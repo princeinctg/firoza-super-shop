@@ -1,3 +1,5 @@
+import { api } from "./api";
+
 // Shared alert helpers: loud WebAudio alarm, browser notifications, in-app toasts.
 // Toasts are rendered by Shell, which listens for the "firoza-toast" window event,
 // so any page can fire one without prop drilling.
@@ -96,6 +98,62 @@ function beep(c: AudioContext, freq: number, dur: number, gainValue: number, del
   osc.stop(t0 + dur + 0.02);
 }
 
+// ---- Custom alarm sound (King: upload own sound; default always fallback) --
+export interface AlarmSoundSetting { mode: "default" | "custom"; customUrl: string; customName: string; hasCustom: boolean }
+const ALARM_CACHE_KEY = "firoza-alarm-sound";
+let alarmSetting: AlarmSoundSetting = { mode: "default", customUrl: "", customName: "", hasCustom: false };
+try {
+  const cached = typeof window !== "undefined" ? localStorage.getItem(ALARM_CACHE_KEY) : null;
+  if (cached) alarmSetting = { ...alarmSetting, ...JSON.parse(cached) };
+} catch {}
+export function getAlarmSound(): AlarmSoundSetting { return alarmSetting; }
+export function setAlarmSoundLocal(s: AlarmSoundSetting) {
+  alarmSetting = s;
+  try { localStorage.setItem(ALARM_CACHE_KEY, JSON.stringify(s)); } catch {}
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new CustomEvent("firoza-alarm-sound-changed", { detail: s }));
+}
+/** Pull the saved choice from the server (persisted across devices). */
+export async function refreshAlarmSound(): Promise<AlarmSoundSetting> {
+  try {
+    const r = await api("/api/admin/settings/alarm-sound");
+    if (r?.data) setAlarmSoundLocal(r.data);
+  } catch { /* keep cached/default */ }
+  return alarmSetting;
+}
+function customSelected(): boolean {
+  return alarmSetting.mode === "custom" && !!alarmSetting.customUrl;
+}
+let customAudio: HTMLAudioElement | null = null;
+function makeCustomAudio(loop: boolean): HTMLAudioElement | null {
+  if (typeof window === "undefined" || !customSelected()) return null;
+  try {
+    const a = new Audio(alarmSetting.customUrl);
+    a.loop = loop;
+    a.volume = 1;
+    a.preload = "auto";
+    return a;
+  } catch { return null; }
+}
+/** Play custom sound once; resolves false if it cannot play (→ default). */
+async function playCustomOnce(): Promise<boolean> {
+  const a = makeCustomAudio(false);
+  if (!a) return false;
+  customAudio = a;
+  try { await a.play(); return true; } catch { return false; }
+}
+export function stopCustomAlarm() {
+  try { customAudio?.pause(); if (customAudio) customAudio.currentTime = 0; } catch {}
+  customAudio = null;
+}
+/** Preview in settings: custom file, or the built-in default burst. */
+export async function previewAlarmSound(which: "custom" | "default"): Promise<boolean> {
+  stopCustomAlarm();
+  if (which === "custom") return playCustomOnce();
+  orderAlarmBurst();
+  return true;
+}
+
 /** One loud alarm burst: alternating high beeps at near-max gain. */
 function orderAlarmBurst() {
   const c = audioCtx();
@@ -117,26 +175,47 @@ let orderAlarmTimer: ReturnType<typeof setInterval> | null = null;
 let orderAlarmStartedAt = 0;
 export function startOrderAlarm() {
   if (typeof window === "undefined") return;
-  orderAlarmBurst();
-  if (orderAlarmTimer) return; // already ringing — keep going
+  if (orderAlarmTimer || customAudio) return; // already ringing — keep going
   orderAlarmStartedAt = Date.now();
-  orderAlarmTimer = setInterval(() => { orderAlarmBurst(); }, 3000);
   window.dispatchEvent(new CustomEvent("firoza-order-alarm", { detail: { ringing: true } }));
+  const ringDefault = () => {
+    orderAlarmBurst();
+    if (!orderAlarmTimer) orderAlarmTimer = setInterval(() => { orderAlarmBurst(); }, 3000);
+  };
+  if (customSelected()) {
+    // Custom sound loops until accept; if it fails, default alarm takes over.
+    const a = makeCustomAudio(true);
+    if (a) {
+      customAudio = a;
+      a.play().catch(() => { if (customAudio === a) customAudio = null; ringDefault(); });
+      try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
+      return;
+    }
+  }
+  ringDefault();
 }
 export function stopOrderAlarm() {
   if (orderAlarmTimer) clearInterval(orderAlarmTimer);
   orderAlarmTimer = null;
+  stopCustomAlarm();
   try { navigator.vibrate?.(0); } catch {}
   if (typeof window !== "undefined")
     window.dispatchEvent(new CustomEvent("firoza-order-alarm", { detail: { ringing: false } }));
 }
-export function isOrderAlarmRinging() { return !!orderAlarmTimer; }
+export function isOrderAlarmRinging() { return !!orderAlarmTimer || !!customAudio; }
 
 /** Back-compat: now starts the long repeating alarm. */
 export function playOrderAlarm() { startOrderAlarm(); }
 
-/** Loud-ish beep for reminders (3 beeps). */
+/** Loud-ish beep for reminders (3 beeps), or the custom alarm sound. */
 export function playReminderBeep() {
+  if (customSelected()) {
+    playCustomOnce().then(ok => { if (!ok) playReminderBeepDefault(); });
+    return;
+  }
+  playReminderBeepDefault();
+}
+function playReminderBeepDefault() {
   const c = audioCtx();
   if (!c) return;
   for (let i = 0; i < 3; i++) beep(c, 988, 0.3, 0.7, i * 0.38);
@@ -181,23 +260,24 @@ export function speakBengali(text: string) {
  */
 export function playProductAddAlarm(productNames?: string, force = false) {
   if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
-  const c = audioCtx();
-  if (c) {
-    // Rising chime 523 -> 659 -> 784 -> 1047, triangle wave, twice.
-    const notes = [523, 659, 784, 1047];
-    for (let round = 0; round < 2; round++)
-      notes.forEach((f, i) => beep(c, f, 0.32, 0.9, round * 1.05 + i * 0.24, "triangle"));
-  }
+  if (customSelected()) playCustomOnce().then(ok => { if (!ok) playProductAddAlarmDefault(); });
+  else playProductAddAlarmDefault();
   try { navigator.vibrate?.([200, 100, 200, 100, 400]); } catch {}
   if (force || productVoiceEnabled()) {
     const names = (productNames || "").trim();
-    // Let the chime play first, then speak twice so it is not missed.
     setTimeout(() => {
       speakBengali(names
         ? `প্রোডাক্ট যোগ করুন। ${names} — মজুদ কম বা শেষ। প্রোডাক্ট যোগ করুন।`
         : "প্রোডাক্ট যোগ করুন। মজুদ কম বা শেষ। প্রোডাক্ট যোগ করুন।");
     }, 1300);
   }
+}
+function playProductAddAlarmDefault() {
+  const c = audioCtx();
+  if (!c) return;
+  const notes = [523, 659, 784, 1047];
+  for (let round = 0; round < 2; round++)
+    notes.forEach((f, i) => beep(c, f, 0.32, 0.9, round * 1.05 + i * 0.24, "triangle"));
 }
 
 /**
@@ -207,12 +287,8 @@ export function playProductAddAlarm(productNames?: string, force = false) {
  */
 export function playStockOutAlarm(productNames?: string, force = false) {
   if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
-  const c = audioCtx();
-  if (c) {
-    const notes = [1047, 784, 659, 523];
-    for (let round = 0; round < 2; round++)
-      notes.forEach((f, i) => beep(c, f, 0.34, 0.95, round * 1.15 + i * 0.26, "triangle"));
-  }
+  if (customSelected()) playCustomOnce().then(ok => { if (!ok) playStockOutAlarmDefault(); });
+  else playStockOutAlarmDefault();
   try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
   if (force || productVoiceEnabled()) {
     const names = (productNames || "").trim();
@@ -222,6 +298,13 @@ export function playStockOutAlarm(productNames?: string, force = false) {
         : "প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন। প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।");
     }, 1400);
   }
+}
+function playStockOutAlarmDefault() {
+  const c = audioCtx();
+  if (!c) return;
+  const notes = [1047, 784, 659, 523];
+  for (let round = 0; round < 2; round++)
+    notes.forEach((f, i) => beep(c, f, 0.34, 0.95, round * 1.15 + i * 0.26, "triangle"));
 }
 
 /** Single short beep (test). */

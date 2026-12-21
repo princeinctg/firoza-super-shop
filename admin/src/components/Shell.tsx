@@ -11,7 +11,7 @@ import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
-  requestNotificationPermission, notifyBrowser, type ToastPayload,
+  requestNotificationPermission, notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { enablePush, currentPushSubscription, pushSupported } from "@/lib/push";
 import {
@@ -187,6 +187,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setDark(document.documentElement.classList.contains("dark"));
     setSoundOn(localStorage.getItem("firoza-sound-enabled") === "1");
+    refreshAlarmSound().catch(() => {}); // custom alarm choice from server
     currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
   }, []);
   const toggleTheme = () => {

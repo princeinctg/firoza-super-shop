@@ -4,7 +4,7 @@ import { AlarmClock, Trash2, Plus } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled } from "@/lib/alerts";
+import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, stopCustomAlarm, type AlarmSoundSetting } from "@/lib/alerts";
 import {
   fetchReminders, normalizeReminder, dueAt, loadLocalReminders, saveLocalReminders,
   STOCK_INTERVAL_KEY, stockReminderMinutes, type Reminder,
@@ -25,6 +25,8 @@ export default function AdminReminders() {
   const [stockMinutes, setStockMinutes] = useState("60");
   const [busy, setBusy] = useState(false);
   const [alarmOn, setAlarmOn] = useState(true);
+  const [alarmSound, setAlarmSound] = useState<AlarmSoundSetting>(() => getAlarmSound());
+  const [alarmBusy, setAlarmBusy] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
 
   const load = useCallback(async () => {
@@ -37,6 +39,7 @@ export default function AdminReminders() {
     load();
     setStockMinutes(String(stockReminderMinutes()));
     setAlarmOn(productAlarmEnabled());
+    refreshAlarmSound().then(setAlarmSound).catch(() => {});
     setVoiceOn(productVoiceEnabled());
     const t = setInterval(load, 30_000); // keep "next due" fresh
     return () => clearInterval(t);
@@ -118,6 +121,48 @@ export default function AdminReminders() {
     try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
     playProductAddAlarm(undefined, true);
     fireToast({ kind: "stock", title: t("reminders.productAlarmTitle"), body: t("reminders.productAlarmTestBody"), href: "/products" });
+  }
+
+
+  // ---- Custom alarm sound (upload own; default always fallback) ----
+  async function uploadAlarmSound(file: File) {
+    if (!/\.(mp3|wav|ogg|m4a|aac|webm)$/i.test(file.name) && !file.type.startsWith("audio/"))
+      return setMsg(t("alarm.badType"));
+    if (file.size > 5 * 1024 * 1024) return setMsg(t("alarm.tooBig"));
+    setAlarmBusy(true);
+    try {
+      const dataUrl: string = await new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = reject;
+        r.readAsDataURL(file);
+      });
+      const res = await api("/api/admin/settings/alarm-sound", {
+        method: "POST", body: JSON.stringify({ dataUrl, name: file.name, mode: "custom" }),
+      });
+      setAlarmSound(res.data); setAlarmSoundLocal(res.data);
+      setMsg(t("alarm.savedCustom", { name: file.name }));
+    } catch (err: any) { setMsg("❌ " + err.message); }
+    finally { setAlarmBusy(false); }
+  }
+  async function selectAlarmMode(mode: "default" | "custom") {
+    setAlarmBusy(true);
+    try {
+      const res = await api("/api/admin/settings/alarm-sound", { method: "POST", body: JSON.stringify({ mode }) });
+      setAlarmSound(res.data); setAlarmSoundLocal(res.data);
+      setMsg(mode === "custom" ? t("alarm.savedCustom", { name: res.data.customName }) : t("alarm.savedDefault"));
+    } catch (err: any) { setMsg("❌ " + err.message); }
+    finally { setAlarmBusy(false); }
+  }
+  async function removeAlarmSound() {
+    setAlarmBusy(true);
+    try {
+      const res = await api("/api/admin/settings/alarm-sound", { method: "DELETE" });
+      stopCustomAlarm();
+      setAlarmSound(res.data); setAlarmSoundLocal(res.data);
+      setMsg(t("alarm.removed"));
+    } catch (err: any) { setMsg("❌ " + err.message); }
+    finally { setAlarmBusy(false); }
   }
 
   const input = "border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white w-full min-w-0";
@@ -202,6 +247,49 @@ export default function AdminReminders() {
               </button>
             </div>
           </div>
+          <div className="border-t mt-4 pt-4">
+            <h3 className="font-black">{t("alarm.title")}</h3>
+            <p className="text-sm text-slate-500 mt-1 mb-3">{t("alarm.hint")}</p>
+            <div className="flex flex-wrap gap-2 items-center">
+              <button disabled={alarmBusy} onClick={() => selectAlarmMode("default")}
+                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "default" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                {t("alarm.default")}{alarmSound.mode === "default" ? " " + t("alarm.selected") : ""}
+              </button>
+              <button disabled={alarmBusy || !alarmSound.hasCustom} onClick={() => selectAlarmMode("custom")}
+                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "custom" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                {t("alarm.custom")}{alarmSound.mode === "custom" ? " " + t("alarm.selected") : ""}
+              </button>
+              <label className={`grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap cursor-pointer ${alarmBusy ? "opacity-50 pointer-events-none" : ""}`}>
+                {alarmBusy ? t("alarm.uploading") : t("alarm.upload")}
+                <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" className="hidden"
+                  onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAlarmSound(f); }} />
+              </label>
+              <button onClick={async () => { await unlockAudio(); previewAlarmSound("default"); }}
+                className="bg-purple-50 text-purple-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                {t("alarm.default")} {t("alarm.preview")}
+              </button>
+              {alarmSound.hasCustom && (
+                <button onClick={async () => { await unlockAudio(); previewAlarmSound("custom"); }}
+                  className="bg-purple-50 text-purple-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                  {t("alarm.custom")} {t("alarm.preview")}
+                </button>
+              )}
+              <button onClick={() => stopCustomAlarm()}
+                className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                {t("alarm.stop")}
+              </button>
+              {alarmSound.hasCustom && (
+                <button disabled={alarmBusy} onClick={removeAlarmSound}
+                  className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50">
+                  {t("alarm.remove")}
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 mt-2 break-words">
+              {alarmSound.hasCustom ? `🎵 ${alarmSound.customName}` : t("alarm.noCustom")}
+            </p>
+          </div>
+
         </div>
       </Reveal>
 

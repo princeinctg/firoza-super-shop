@@ -879,6 +879,89 @@ export function createApp() {
     res.json({ success: true, data: paymentMethodsView(s) });
   });
 
+  // ---------- CUSTOM ADMIN ALARM SOUND (King) ----------
+  // Admin uploads own alarm sound from outside; the built-in default alarm
+  // ALWAYS remains as fallback (mode "default", or custom file fails to play).
+  // Stored in DB Setting key "alarmSound" so every admin device uses it.
+  const alarmView = (s: any) => ({
+    mode: s?.alarm?.mode === "custom" && s?.alarm?.url ? "custom" : "default",
+    customUrl: s?.alarm?.url || "",
+    customName: s?.alarm?.name || "",
+    hasCustom: !!(s?.alarm?.url),
+    updatedAt: s?.updatedAt || null,
+  });
+  const AUDIO_MAGIC: Record<string, (b: Buffer) => boolean> = {
+    mpeg: b => b.length > 3 && (b.toString("ascii", 0, 3) === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)),
+    wav: b => b.length > 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WAVE",
+    ogg: b => b.length > 4 && b.toString("ascii", 0, 4) === "OggS",
+    mp4: b => b.length > 8 && b.toString("ascii", 4, 8) === "ftyp", // m4a/aac container
+    webm: b => b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
+  };
+  async function uploadAudio(dataUrl: any): Promise<{ status: number; body: any }> {
+    const reply = (status: number, body: any) => ({ status, body });
+    const m = typeof dataUrl === "string"
+      ? dataUrl.match(/^data:audio\/(mpeg|mp3|wav|x-wav|ogg|mp4|x-m4a|webm|aac);base64,([A-Za-z0-9+/=\s]+)$/) : null;
+    if (!m) return reply(400, { success: false, message: "dataUrl must be a base64 mp3/wav/ogg/m4a audio file" });
+    const kind = ({ mp3: "mpeg", "x-wav": "wav", "x-m4a": "mp4", aac: "mp4" } as any)[m[1]] || m[1];
+    const decoded = Buffer.from(m[2], "base64");
+    if (decoded.length > 5 * 1024 * 1024)
+      return reply(413, { success: false, message: "Alarm sound too large (max ~5MB)" });
+    if (!AUDIO_MAGIC[kind]?.(decoded))
+      return reply(400, { success: false, message: "Audio data does not match its declared type" });
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME || "vaaejjvb";
+    const preset = process.env.CLOUDINARY_UPLOAD_PRESET || "EcoCollect";
+    try {
+      const form = new FormData();
+      form.append("file", dataUrl);
+      form.append("upload_preset", preset);
+      // Cloudinary stores audio under the video resource type.
+      const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/video/upload`, {
+        method: "POST", body: form, signal: AbortSignal.timeout(30_000),
+      });
+      const j: any = await r.json().catch(() => null);
+      const url = j?.secure_url || j?.url;
+      if (r.ok && url) return reply(200, { success: true, url, provider: "cloudinary" });
+      console.error("Cloudinary audio upload failed, falling back to base64:", r.status, j?.error?.message || "");
+    } catch (e: any) {
+      console.error("Cloudinary audio upload error, falling back to base64:", e?.message);
+    }
+    return reply(200, { success: true, url: dataUrl, provider: "base64" });
+  }
+  app.get("/api/admin/settings/alarm-sound", ...A, async (_req, res) => {
+    const s: any = await Setting.findOne({ key: "alarmSound" });
+    res.json({ success: true, data: alarmView(s) });
+  });
+  app.post("/api/admin/settings/alarm-sound", ...A, async (req, res) => {
+    const existing: any = await Setting.findOne({ key: "alarmSound" });
+    let url = existing?.alarm?.url || "";
+    let name = existing?.alarm?.name || "";
+    let provider: string | undefined;
+    if (req.body?.dataUrl) {
+      const r = await uploadAudio(req.body.dataUrl);
+      if (r.status !== 200) return res.status(r.status).json(r.body);
+      url = r.body.url; provider = r.body.provider;
+      name = String(req.body?.name || "custom-alarm").trim().slice(0, 120);
+    }
+    // Mode: explicit in body, else uploading selects custom automatically.
+    let mode = req.body?.mode === "default" ? "default"
+      : req.body?.mode === "custom" || req.body?.dataUrl ? "custom" : (existing?.alarm?.mode || "default");
+    if (mode === "custom" && !url)
+      return res.status(400).json({ success: false, message: "Upload a custom alarm sound first" });
+    const s: any = await Setting.findOneAndUpdate(
+      { key: "alarmSound" },
+      { $set: { alarm: { mode, url, name }, updatedBy: req.user._id } },
+      { new: true, upsert: true });
+    res.json({ success: true, data: alarmView(s), provider });
+  });
+  app.delete("/api/admin/settings/alarm-sound", ...A, async (req, res) => {
+    // Removing custom sound returns to the built-in default alarm.
+    const s: any = await Setting.findOneAndUpdate(
+      { key: "alarmSound" },
+      { $set: { alarm: { mode: "default", url: "", name: "" }, updatedBy: req.user._id } },
+      { new: true, upsert: true });
+    res.json({ success: true, data: alarmView(s) });
+  });
+
   // ---------- ADMIN BACKUP EXPORT ----------
   // One-file JSON backup of all business data, super-admin only. Password
   // hashes, Google IDs and OTPs are never exported. Hosting/database loss

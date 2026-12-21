@@ -182,6 +182,7 @@ export const Setting = mongoose.model("Setting", new Schema({
   vapidPrivateKey: { type: String, default: "" },
   sentStatements: [{ type: String }], // e.g. "monthly:2026-12", "yearly:2026"
   marketing: { type: Object, default: undefined }, // pixelId, facebookPageUrl/Id, messenger, toggles (no tokens)
+  alarm: { type: Object, default: undefined }, // { mode:"default"|"custom", url, name } custom admin alarm sound; default built-in alarm always fallback
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 
