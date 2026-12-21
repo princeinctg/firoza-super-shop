@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
+import { User } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any;
 beforeAll(async () => {
@@ -34,6 +35,11 @@ describe("Forgot password OTP reset", () => {
     const newLogin = await request(app).post("/api/auth/login").send({ email: "customer@firoza.shop", password: "NewPass123" });
     expect(newLogin.status).toBe(200); expect(newLogin.body.token).toBeTruthy();
     expect(newLogin.body.user.emailVerified).toBe(true);
+  });
+  it("operator cannot reset own password (admin controls it): no OTP issued", async () => {
+    await User.create({ name: "Op", email: "op@firoza.shop", phone: "01711111111", passwordHash: "x", role: "operator" });
+    const r = await request(app).post("/api/auth/forgot-password").send({ email: "op@firoza.shop" });
+    expect(r.status).toBe(200); expect(r.body.devOtp).toBeUndefined();
   });
   it("unknown email gets generic success (no account enumeration), missing email 400", async () => {
     const r = await request(app).post("/api/auth/forgot-password").send({ email: "nobody@example.com" });

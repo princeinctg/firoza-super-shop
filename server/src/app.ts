@@ -295,7 +295,9 @@ export function createApp() {
     const target = email || phone;
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
     const user = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
-    if (!user) return res.json({ success: true, message: "If account exists, OTP sent" });
+    // King: operator cannot change own email/password — admin controls it.
+    // Generic reply (no OTP issued) so account existence is not revealed.
+    if (!user || user.role === "operator") return res.json({ success: true, message: "If account exists, OTP sent" });
     const r: any = await issueOtp(target, email ? "email" : "sms", "reset");
     if (r.error) return res.status(r.status || 400).json({ success: false, message: r.error });
     res.json({ success: true, message: "OTP sent", ...(r.devCode ? { devOtp: r.devCode } : {}) });
@@ -308,7 +310,7 @@ export function createApp() {
     const err = await verifyOtp(email || normalizePhone(phone), email ? "email" : "sms", String(code || ""), "reset");
     if (err) return res.status(400).json({ success: false, message: err });
     const user: any = await User.findOne(email ? { email } : { phone });
-    if (!user) return res.status(404).json({ success: false, message: "User not found" });
+    if (!user || user.role === "operator") return res.status(404).json({ success: false, message: "User not found" });
     user.passwordHash = await bcrypt.hash(newPassword, 10);
     if (email) user.emailVerified = true; else if (phone) user.phoneVerified = true;
     await user.save();

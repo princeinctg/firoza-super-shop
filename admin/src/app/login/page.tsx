@@ -4,31 +4,65 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 export default function AdminLogin() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const router = useRouter();
-  const [email, setEmail] = useState("admin@firoza.shop");
+  const [mode, setMode] = useState<"login" | "forgot" | "reset">("login");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [msg, setMsg] = useState("");
+  const [ok, setOk] = useState("");
+  const [busy, setBusy] = useState(false);
   async function submit(e: any) {
-    e.preventDefault();
+    e.preventDefault(); setMsg(""); setOk(""); setBusy(true);
     try {
-      const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-      if (d.user.role === "customer") { setMsg(t("login.notAdmin")); return; }
-      localStorage.setItem("firoza-admin-token", d.token);
-      localStorage.setItem("firoza-admin-role", d.user.role);
-      router.push(d.user.role === "operator" ? "/operator" : "/");
+      if (mode === "login") {
+        const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        if (d.user.role === "customer") { setMsg(t("login.notAdmin")); return; }
+        localStorage.setItem("firoza-admin-token", d.token);
+        localStorage.setItem("firoza-admin-role", d.user.role);
+        router.push(d.user.role === "operator" ? "/operator" : "/");
+      } else if (mode === "forgot") {
+        await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+        setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে (অ্যাকাউন্ট থাকলে)।", "A 6-digit OTP was sent to your email (if the account exists)."));
+        setMode("reset");
+      } else {
+        await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email, code, newPassword }) });
+        setOk(L("✅ পাসওয়ার্ড বদল হয়েছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন।", "✅ Password changed — login with your new password."));
+        setMode("login"); setPassword(""); setCode(""); setNewPassword("");
+      }
     } catch (err: any) { setMsg(err.message); }
+    finally { setBusy(false); }
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
   return (
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <h1 className="text-3xl font-black text-center grad-text">FIROZA</h1>
-        <p className="text-center text-slate-500 text-sm">{t("login.subtitle")}</p>
-        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} />
-        <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />
+        <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : L("পাসওয়ার্ড ফিরে পান 🔑 ইমেইলে OTP যাবে", "Recover password 🔑 OTP will go to your email")}</p>
+        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} autoComplete="email" />
+        {mode === "login" && <>
+          <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} autoComplete="current-password" />
+          <p className="text-right"><button type="button" onClick={() => { setMode("forgot"); setMsg(""); setOk(""); }}
+            className="text-sm text-purple-700 font-bold">{L("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}</button></p>
+        </>}
+        {mode === "reset" && <>
+          <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
+            onChange={e => setCode(e.target.value.replace(/\D/g, ""))} placeholder={L("৬ সংখ্যার OTP কোড", "6-digit OTP code")} className={input} />
+          <input required type="password" minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)}
+            placeholder={L("নতুন পাসওয়ার্ড", "New password")} className={input} autoComplete="new-password" />
+        </>}
+        {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
-        <button className="grad text-white font-black w-full py-3 rounded-full">{t("login.button")}</button>
+        <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">
+          {mode === "login" ? t("login.button") : mode === "forgot" ? L("OTP পাঠান", "Send OTP") : L("পাসওয়ার্ড বদলান", "Reset password")}
+        </button>
+        {mode !== "login" && (
+          <p className="text-center text-sm"><button type="button" onClick={() => { setMode("login"); setMsg(""); }}
+            className="text-purple-700 font-bold">{L("লগইনে ফিরুন", "Back to login")}</button></p>
+        )}
       </form>
     </div>
   );
