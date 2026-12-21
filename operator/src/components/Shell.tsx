@@ -269,9 +269,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // photo is traceable, (2) blur when window loses focus / tab hidden,
   // (3) PrintScreen, Ctrl/Cmd+P, Ctrl/Cmd+S and print are blocked/blurred
   // and reported to admin (web notification + push + email, server-side).
+  // King: HIGH security ONLY on Orders, Customers, Customer Ledger and
+  // Marketing (watermark + black screen + screenshot alert). Other
+  // operator pages (home/products/categories/reminders) stay free.
+  const HIGH_SECURITY_PATHS = ["/orders", "/customers", "/ledger", "/marketing"];
   const operatorSensitive = (me?.role === "operator"
     || (typeof window !== "undefined" && localStorage.getItem("firoza-admin-role") === "operator"))
-    && path !== "/login"; // King: MAX deterrent — every operator page
+    && HIGH_SECURITY_PATHS.some(p => path === p || path.startsWith(p + "/"));
   const lastSecurityReport = useRef(0);
   useEffect(() => {
     if (!operatorSensitive) { setPrivacyBlur(false); return; }
