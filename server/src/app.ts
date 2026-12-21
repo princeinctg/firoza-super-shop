@@ -349,6 +349,7 @@ export function createApp() {
       .sort((a, b) => b._pct - a._pct || b._save - a._save
         || new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
     const top = discounted[0];
+    if (top) { delete top._pct; delete top._save; }
     res.json({ success: true, data: top ? publicProduct(top) : null });
   });
 
