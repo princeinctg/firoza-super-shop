@@ -415,6 +415,10 @@ export function createApp() {
     if (c.maxDiscount) d = Math.min(d, c.maxDiscount);
     return { coupon: c, discount: Math.min(d, eligible), eligibleSubtotal: eligible, excludedSubtotal: subtotal - eligible };
   }
+  app.get("/api/coupons/visible", async (_req, res) => {
+    const data = await Coupon.find({ isActive: true, isVisible: true }).select("code discountType discountValue minOrder").lean();
+    res.json({ success: true, data });
+  });
   app.post("/api/coupons/validate", auth, async (req, res) => {
     try {
       const { subtotal, items } = await cartView(req.user._id);

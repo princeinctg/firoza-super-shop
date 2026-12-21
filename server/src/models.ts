@@ -89,6 +89,8 @@ export const Coupon = mongoose.model("Coupon", new Schema({
   expiresAt: Date, usageLimit: Number, usedCount: { type: Number, default: 0 },
   usedBy: [{ type: Schema.Types.ObjectId, ref: "User" }],
   isActive: { type: Boolean, default: true },
+  // King: only 5% coupon shown to customers; 10%/20% hidden, special customers type code manually.
+  isVisible: { type: Boolean, default: false },
 }, { timestamps: true }));
 
 export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"] as const;

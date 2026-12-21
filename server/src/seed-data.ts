@@ -69,12 +69,12 @@ export async function seedAll() {
       { upsert: true, new: true });
   }
   await Coupon.findOneAndUpdate({ code: "FIROZA200" },
-    { code: "FIROZA200", discountType: "fixed", discountValue: 200, minOrder: 1500, isActive: true }, { upsert: true });
+    { code: "FIROZA200", discountType: "fixed", discountValue: 200, minOrder: 1500, isActive: true, isVisible: false }, { upsert: true });
   for (const c of [
-    { code: "WELCOME10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true },
-    { code: "FIROZA10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true },
-    { code: "FIROZA20", discountType: "percent", discountValue: 20, minOrder: 0, isActive: true },
-    { code: "FIROZA5", discountType: "percent", discountValue: 5, minOrder: 0, isActive: true },
+    { code: "WELCOME10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false },
+    { code: "FIROZA10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false },
+    { code: "FIROZA20", discountType: "percent", discountValue: 20, minOrder: 0, isActive: true, isVisible: false },
+    { code: "FIROZA5", discountType: "percent", discountValue: 5, minOrder: 0, isActive: true, isVisible: true },
   ]) await Coupon.findOneAndUpdate({ code: c.code }, c, { upsert: true });
 
   if (!(await User.findOne({ email: "admin@firoza.shop" })))

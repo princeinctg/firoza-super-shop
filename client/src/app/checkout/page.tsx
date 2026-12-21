@@ -23,6 +23,8 @@ export default function Checkout() {
     }).catch(() => setEnabledPayments(null)); // API down: show all, server still enforces
   }, []);
   const [coupon, setCoupon] = useState("");
+  const [visibleCoupons, setVisibleCoupons] = useState<any[]>([{ code: "FIROZA5", discountType: "percent", discountValue: 5 }]);
+  useEffect(() => { api("/api/coupons/visible").then(d => setVisibleCoupons(d.data || [])).catch(() => {}); }, []);
   const [discount, setDiscount] = useState(0);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState<any>(null);
@@ -159,9 +161,9 @@ export default function Checkout() {
             <div className="mt-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
               <p className="text-sm font-black text-purple-800">🎟️ কুপনে ছাড়! / Coupon discount!</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {[["FIROZA5","৫% / 5%"],["WELCOME10","১০% / 10%"],["FIROZA20","২০% / 20%"]].map(([code,label]) => (
-                  <button type="button" key={code} onClick={() => setCoupon(code)}
-                    className="bg-white border-2 border-dashed border-purple-300 text-purple-700 text-xs font-black px-2.5 py-1 rounded-full hover:bg-purple-100">{code} • {label} ছাড়</button>
+                {visibleCoupons.map((c: any) => (
+                  <button type="button" key={c.code} onClick={() => setCoupon(c.code)}
+                    className="bg-white border-2 border-dashed border-purple-300 text-purple-700 text-xs font-black px-2.5 py-1 rounded-full hover:bg-purple-100">{c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} ছাড়</button>
                 ))}
               </div><p className="text-[11px] text-slate-500 mt-1.5">কুপন শুধু ছাড়বিহীন পণ্যে প্রযোজ্য, ইতিমধ্যে ছাড় পাওয়া পণ্যে নয়।</p>
             </div>

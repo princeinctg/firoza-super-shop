@@ -98,7 +98,7 @@ export default function Home() {
 
       <Reveal className="mt-12">
         <div className="grad text-white rounded-3xl p-6 sm:p-8 flex flex-wrap items-center gap-4">
-          <div className="min-w-0"><p className="text-sm font-bold">{t("limitedOffer")}</p><h2 className="text-3xl font-black">{t("getOff")}</h2><p className="text-white/90">{t("offerSub")} <b className="border border-dashed px-2 py-0.5 rounded">FIROZA200</b></p></div>
+          <div className="min-w-0"><p className="text-sm font-bold">{t("limitedOffer")}</p><h2 className="text-3xl font-black">{t("getOff")}</h2><p className="text-white/90">{t("offerSub")} <b className="border border-dashed px-2 py-0.5 rounded">FIROZA5</b></p></div>
           <Link href="/shop" className="ml-auto bg-white text-purple-700 font-black px-6 py-3 rounded-full">{t("orderNow")}</Link>
         </div>
       </Reveal>
