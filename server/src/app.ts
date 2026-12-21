@@ -44,6 +44,14 @@ const superAdmin = (req: Request, res: Response, next: NextFunction) =>
 // Sensitive money/PII/settings: admin+manager only, not every staff role.
 const managerOnly = (req: Request, res: Response, next: NextFunction) =>
   ["admin", "manager"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/manager access required" });
+// King (2026-12-21): operator power = everything EXCEPT Dashboard, Statement
+// and Settings. So Ledger, Customers, Marketing and order Paid/Due are open
+// to operators; statements/settings writes below stay managerOnly.
+const operatorAllowed = (req: Request, res: Response, next: NextFunction) =>
+  ["admin", "manager", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/manager/operator access required" });
+// Deletes in Products/Categories/Coupons are part of operator power.
+const adminOrOperator = (req: Request, res: Response, next: NextFunction) =>
+  ["admin", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/operator access required" });
 
 const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
@@ -1175,7 +1183,7 @@ export function createApp() {
     await reminder.save();
     res.json({ success: true, data: reminder, notification });
   });
-  app.get("/api/admin/stats", ...A, async (req, res) => {
+  app.get("/api/admin/stats", auth, adminOnly, (req, res, next) => req.user?.role === "operator" ? res.status(403).json({ success: false, message: "Dashboard access required" }) : next(), async (req, res) => {
     const days = Number(req.query.days) || 30;
     const since = new Date(Date.now() - days * 86400_000);
     const orders: any[] = await Order.find({ createdAt: { $gte: since }, status: { $ne: "Cancelled" } });
@@ -1204,7 +1212,7 @@ export function createApp() {
     const isOperator = req.user?.role === "operator";
     res.json({
       success: true, data: {
-        // King: operator has NO accounts/statement access — money figures hidden.
+        // Operator is blocked above (no Dashboard); keep figures guarded anyway.
         totalSales: isOperator ? 0 : revenue, todaySales: isOperator ? 0 : todayOrders.reduce((s, o) => s + o.total, 0),
         totalOrders: orders.length, pendingOrders: orders.filter(o => o.status === "Pending").length,
         completedOrders: orders.filter(o => o.status === "Delivered").length,
@@ -1296,7 +1304,7 @@ export function createApp() {
     }
     res.json({ success: true, data: p });
   });
-  app.delete("/api/admin/products/:id", auth, superAdmin, async (req, res) => {
+  app.delete("/api/admin/products/:id", auth, adminOrOperator, async (req, res) => {
     await Product.findByIdAndUpdate(req.params.id, { isActive: false });
     res.json({ success: true, message: "Product deactivated" });
   });
@@ -1367,7 +1375,7 @@ export function createApp() {
       if (!d) return res.status(404).json({ success: false, message: "Not found" });
       res.json({ success: true, data: d });
     });
-    app.delete(`/api/admin/${path}/:id`, auth, superAdmin, async (req, res) => {
+    app.delete(`/api/admin/${path}/:id`, auth, adminOrOperator, async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id))
         return res.status(404).json({ success: false, message: "Not found" });
       // King: coupon delete means permanently gone (dustbin), not just off.
@@ -1423,7 +1431,7 @@ export function createApp() {
       ]);
     res.json({ success: true, data: o });
   });
-  app.patch("/api/admin/orders/:id/payment", auth, managerOnly, async (req, res) => {
+  app.patch("/api/admin/orders/:id/payment", auth, operatorAllowed, async (req, res) => {
     const status = String(req.body?.paymentStatus || "");
     if (!["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"].includes(status))
       return res.status(400).json({ success: false, message: "Select Due or Paid" });
@@ -1486,7 +1494,7 @@ export function createApp() {
   // (even with no order yet) + guest customers — paid/due/unpaid + %.
   // A guest order with the same phone/email as a registered customer
   // merges into that customer instead of showing twice.
-  app.get("/api/admin/ledger", auth, managerOnly, async (_req, res) => {
+  app.get("/api/admin/ledger", auth, operatorAllowed, async (_req, res) => {
     const [users, orders]: any[] = await Promise.all([
       User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(1000),
       Order.find({ status: { $ne: "Cancelled" } }).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
@@ -1689,10 +1697,10 @@ export function createApp() {
     res.send("\uFEFF" + lines.join("\r\n") + "\r\n");
   };
 
-  app.get("/api/admin/customers", auth, managerOnly, async (req, res) => {
+  app.get("/api/admin/customers", auth, operatorAllowed, async (req, res) => {
     res.json({ success: true, data: await buildAdminCustomers(String(req.query.search || "")) });
   });
-  app.get("/api/admin/customers/export.csv", auth, managerOnly, async (req, res) => {
+  app.get("/api/admin/customers/export.csv", auth, operatorAllowed, async (req, res) => {
     const rows = await buildAdminCustomers(String(req.query.search || ""));
     const lines = [csvLine(["Name","Type","Email","Phone","Area","Address","Email Verified","Phone Verified","Registered At","Orders","Total (BDT)","Paid (BDT)","Due (BDT)","Unpaid (BDT)","Last Order At"])];
     for (const c of rows) lines.push(csvLine([c.name, c.isGuest ? "Guest" : "Registered", c.email, c.phone, c.area, c.address,
@@ -1700,12 +1708,12 @@ export function createApp() {
       c.orders, c.total, c.paid, c.due, c.unpaid, c.lastOrderAt ? new Date(c.lastOrderAt).toISOString() : ""]));
     sendCsv(res, "firoza-customers-info-sheet.csv", lines);
   });
-  app.get("/api/admin/customers/:key", auth, managerOnly, async (req, res) => {
+  app.get("/api/admin/customers/:key", auth, operatorAllowed, async (req, res) => {
     const data = await buildAdminCustomerDetail(String(req.params.key));
     if (!data) return res.status(404).json({ success: false, message: "Customer not found" });
     res.json({ success: true, data });
   });
-  app.get("/api/admin/customers/:key/export.csv", auth, managerOnly, async (req, res) => {
+  app.get("/api/admin/customers/:key/export.csv", auth, operatorAllowed, async (req, res) => {
     const data: any = await buildAdminCustomerDetail(String(req.params.key));
     if (!data) return res.status(404).json({ success: false, message: "Customer not found" });
     const c = data.customer, s = data.summary;
@@ -1819,7 +1827,7 @@ export function createApp() {
     const { statement, results } = await emailStatement(period, ref);
     res.json({ success: true, data: { statement, results } });
   });
-  app.get("/api/admin/email-logs", ...A, async (req, res) => {
+  app.get("/api/admin/email-logs", auth, managerOnly, async (req, res) => {
     const q: any = {};
     if (req.query.type) q.type = { $regex: escapeRegex(req.query.type), $options: "i" };
     if (req.query.orderNumber) q.orderNumber = String(req.query.orderNumber).toUpperCase();
@@ -1856,16 +1864,16 @@ export function createApp() {
     res.json({ success: true, data: await publicMarketing() }));
   app.get("/api/admin/settings/marketing", ...A, async (_req, res) =>
     res.json({ success: true, data: await adminMarketing() }));
-  app.post("/api/admin/settings/marketing", auth, managerOnly, async (req, res) => {
+  app.post("/api/admin/settings/marketing", auth, operatorAllowed, async (req, res) => {
     try { res.json({ success: true, data: await saveMarketing(req.body, req.user._id) }); }
     catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message }); }
   });
-  app.get("/api/admin/marketing/audience", auth, managerOnly, async (_req, res) => {
+  app.get("/api/admin/marketing/audience", auth, operatorAllowed, async (_req, res) => {
     const a = await marketingAudience();
     res.json({ success: true, data: { consentedCount: a.consentedCount, totalCustomers: a.totalCustomers } });
   });
   // Hashed Custom Audience CSV for Meta Ads Manager — consent-only, no raw PII.
-  app.get("/api/admin/marketing/export.csv", auth, managerOnly, async (_req, res) => {
+  app.get("/api/admin/marketing/export.csv", auth, operatorAllowed, async (_req, res) => {
     const a = await marketingAudience();
     res.set("Content-Type", "text/csv; charset=utf-8");
     res.set("Content-Disposition", 'attachment; filename="firoza-meta-audience-hashed.csv"');
