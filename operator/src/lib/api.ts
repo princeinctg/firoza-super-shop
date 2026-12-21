@@ -55,7 +55,20 @@ export const adminRole = () => { try { return localStorage.getItem("firoza-admin
 export const isOperator = () => adminRole() === "operator";
 export async function api(path: string, opts: RequestInit = {}) {
   const t = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-token") : null;
-  const r = await fetch(API + path, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+  let r: Response;
+  try {
+    r = await fetch(API + path, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+  } catch {
+    // Server waking up (free hosting sleep) or brief network drop: retry once
+    // after a short wait instead of showing raw "Failed to fetch".
+    await new Promise(res => setTimeout(res, 2500));
+    try {
+      r = await fetch(API + path, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+    } catch {
+      throw new Error(pick("⚠️ সার্ভারে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখে আবার চেষ্টা করুন (সার্ভার জাগতে একটু সময় লাগতে পারে)",
+        "⚠️ Cannot reach the server — check your internet and try again (the server may need a moment to wake up)"));
+    }
+  }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(pickServerMessage(data.message || pick("অনুরোধ ব্যর্থ হয়েছে", "Request failed")));
   return data;

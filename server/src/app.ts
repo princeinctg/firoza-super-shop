@@ -173,6 +173,7 @@ export function createApp() {
     "https://firoza-super-shop.onrender.com",
     "https://firoza-super-shop-admin.onrender.com",
     "https://firoza-super-shop-guest.onrender.com",
+    "https://firoza-super-shop-operator.onrender.com",
   ];
   const origins = [...new Set([
     ...(process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim()).filter(Boolean),

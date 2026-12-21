@@ -199,7 +199,7 @@ describe("CORS guest origin", () => {
     const guest = "https://firoza-super-shop-guest.onrender.com";
     const r1 = await request(app).get("/api/health").set("Origin", guest);
     expect(r1.headers["access-control-allow-origin"]).toBe(guest);
-    for (const origin of ["https://firoza-super-shop.onrender.com", "https://firoza-super-shop-admin.onrender.com"]) {
+    for (const origin of ["https://firoza-super-shop.onrender.com", "https://firoza-super-shop-admin.onrender.com", "https://firoza-super-shop-operator.onrender.com"]) {
       const r = await request(app).get("/api/health").set("Origin", origin);
       expect(r.headers["access-control-allow-origin"]).toBe(origin);
     }

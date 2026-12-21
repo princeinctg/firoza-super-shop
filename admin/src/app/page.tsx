@@ -15,6 +15,14 @@ export default function Dashboard() {
   const [chart, setChart] = useState("line");
   const [msg, setMsg] = useState("");
   const [me, setMe] = useState<any>(null);
+  const [showCharts, setShowCharts] = useState(false);
+  const [showHelp, setShowHelp] = useState(true);
+  useEffect(() => {
+    try {
+      setShowCharts(localStorage.getItem("firoza-admin-charts") === "1");
+      setShowHelp(localStorage.getItem("firoza-admin-help") !== "0");
+    } catch {}
+  }, []);
   useEffect(() => { api("/api/auth/me").then(d => setMe(d.user)).catch(() => {}); }, []);
   useEffect(() => { api(`/api/admin/stats?days=${days}`).then(d => setS(d.data)).catch(e => setMsg(e.message)); }, [days]);
   if (msg) return <div className="bg-white rounded-3xl p-8 text-center text-red-600">{msg} {t("dash.backendError")}</div>;
@@ -55,6 +63,51 @@ export default function Dashboard() {
             <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm">⚠️ {L("স্টক কম", "Low stock")}: {s.lowStock}</span>
           </div>
         </div>
+      </div></Reveal>
+
+      {/* King: user-friendly — "what do I do today?" first, one tap each */}
+      <Reveal><div className="bg-white rounded-[2rem] shadow-sm p-4 sm:p-5 mb-5 border-2 border-purple-100">
+        <h2 className="font-black text-lg sm:text-xl">✅ {L("আজকে কী করতে হবে?", "What to do today?")}</h2>
+        <div className="grid sm:grid-cols-3 gap-3 mt-3">
+          <Link href="/orders" className={`rounded-3xl p-4 block ${s.pendingOrders > 0 ? "bg-red-50 border-2 border-red-200" : "bg-green-50 border-2 border-green-100"}`}>
+            <p className="text-2xl">{s.pendingOrders > 0 ? "🔔" : "✔️"}</p>
+            <b className="block mt-1">{s.pendingOrders > 0
+              ? L(`${s.pendingOrders}টা নতুন অর্ডার অপেক্ষা করছে`, `${s.pendingOrders} new order(s) waiting`)
+              : L("নতুন অর্ডার নেই", "No new orders")}</b>
+            <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} →</span>
+          </Link>
+          <Link href="/products" className={`rounded-3xl p-4 block ${(s.lowStock + s.outOfStock) > 0 ? "bg-amber-50 border-2 border-amber-200" : "bg-green-50 border-2 border-green-100"}`}>
+            <p className="text-2xl">{(s.lowStock + s.outOfStock) > 0 ? "⚠️" : "✔️"}</p>
+            <b className="block mt-1">{(s.lowStock + s.outOfStock) > 0
+              ? L(`স্টক কম ${s.lowStock}টা • শেষ ${s.outOfStock}টা`, `Low stock ${s.lowStock} • Out ${s.outOfStock}`)
+              : L("স্টক ঠিক আছে", "Stock is fine")}</b>
+            <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} →</span>
+          </Link>
+          <Link href="/ledger" className={`rounded-3xl p-4 block ${(s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0) > 0 ? "bg-rose-50 border-2 border-rose-200" : "bg-green-50 border-2 border-green-100"}`}>
+            <p className="text-2xl">🧾</p>
+            <b className="block mt-1">{L("বাকি + অপরিশোধিত", "Due + Unpaid")}: {taka((s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0))}</b>
+            <span className="text-sm text-purple-700 font-black">{L("হিসাব খুলুন", "Open ledger")} →</span>
+          </Link>
+        </div>
+        <div className="flex flex-wrap gap-2 mt-4">
+          <Link href="/products?new=1" className="grad text-white font-black px-5 py-3 rounded-full shadow">➕ {L("নতুন প্রোডাক্ট যোগ করুন", "Add new product")}</Link>
+          <Link href="/orders" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full">🛍️ {L("অর্ডার দেখুন", "View orders")}</Link>
+          <Link href="/statement" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full">📊 {L("আজকের হিসাব", "Today's accounts")}</Link>
+        </div>
+        {showHelp && (
+          <div className="mt-4 bg-purple-50/70 rounded-3xl p-4 text-sm leading-relaxed">
+            <div className="flex items-start gap-2">
+              <b>💡 {L("সহজে কাজ করুন — ৩ ধাপ", "Work easily — 3 steps")}</b>
+              <button className="ml-auto shrink-0 font-black text-slate-400 px-2" aria-label={L("বন্ধ করুন", "Dismiss")}
+                onClick={() => { setShowHelp(false); try { localStorage.setItem("firoza-admin-help", "0"); } catch {} }}>✕</button>
+            </div>
+            <p className="mt-1 text-slate-600">
+              1️⃣ {L("নতুন অর্ডার এলে অ্যালার্ম বাজবে — অর্ডারে গিয়ে সবুজ বাটনে এক চাপে গ্রহণ করুন।", "New order rings the alarm — open Orders and accept with one tap.")}<br />
+              2️⃣ {L("প্রোডাক্টের দাম/স্টক বদলাতে উপরের খোঁজার ঘরে নাম লিখুন, চাপলেই এডিট খুলবে।", "To change price/stock, type the name in search above and tap to edit.")}<br />
+              3️⃣ {L("মোবাইলে নিচের বাটন দিয়ে হোম • অর্ডার • প্রোডাক্ট • কাস্টমার এক চাপে যাওয়া যাবে।", "On mobile, the bottom buttons jump to Home • Orders • Products • Customers.")}
+            </p>
+          </div>
+        )}
       </div></Reveal>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
         {([
@@ -114,6 +167,13 @@ export default function Dashboard() {
         </div></Reveal>
       )}
 
+
+      <button onClick={() => { const n = !showCharts; setShowCharts(n); try { localStorage.setItem("firoza-admin-charts", n ? "1" : "0"); } catch {} }}
+        className="w-full mt-5 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base sm:text-lg px-5 py-4 flex items-center gap-2">
+        📈 {L("বিস্তারিত গ্রাফ ও রিপোর্ট", "Detailed graphs & reports")}
+        <span className="ml-auto text-purple-700">{showCharts ? L("লুকান ▲", "Hide ▲") : L("দেখুন ▼", "Show ▼")}</span>
+      </button>
+      {showCharts && (<>
       <Reveal className="mt-5">
         <div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5">
           <div className="flex flex-wrap gap-2 items-center mb-3">
@@ -201,6 +261,7 @@ export default function Dashboard() {
             <tbody>{(s.topProducts || []).map((p: any) => <tr key={p.name} className="border-t"><td className="py-2 font-medium">{p.name}</td><td>{p.sold}</td><td>{p.stock}</td></tr>)}</tbody></table>
         </div>
       </Reveal>
+      </>)}
     </div>
   );
 }
