@@ -24,7 +24,7 @@ export default function Checkout() {
   }, []);
   const [coupon, setCoupon] = useState("");
   const [marketingConsent, setMarketingConsent] = useState(false);
-  const [visibleCoupons, setVisibleCoupons] = useState<any[]>([{ code: "FIROZA5", discountType: "percent", discountValue: 5 }]);
+  const [visibleCoupons, setVisibleCoupons] = useState<any[]>([]);
   useEffect(() => { api("/api/coupons/visible").then(d => setVisibleCoupons(d.data || [])).catch(() => {}); }, []);
   const [discount, setDiscount] = useState(0);
   const [msg, setMsg] = useState("");
@@ -43,7 +43,16 @@ export default function Checkout() {
   const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ");
   const isHalishaharL = (addrText.includes("halishahar") || addrText.includes("halisahar") || addrText.includes("হালিশহর")) &&
     (/(^| )l block( |$)/.test(addrText) || addrText.includes("lblock") || addrText.includes("এল ব্লক") || addrText.includes("এলব্লক"));
-  const delivery = subtotal - discount >= 1500 || isHalishaharL ? 0 : 60;
+  const [areas, setAreas] = useState<any[]>([]);
+  useEffect(() => { api("/api/settings/delivery-areas").then(d => setAreas(d.data || [])).catch(() => {}); }, []);
+  const areaCharge = (() => {
+    if (isHalishaharL) return Number(areas.find((a: any) => /l block/i.test(a.name))?.charge ?? 0);
+    const t = addrText;
+    const m = areas.filter((a: any) => a.name && a.name.toLowerCase() !== "other area" && t.includes(a.name.toLowerCase())).sort((a: any, b: any) => b.name.length - a.name.length)[0];
+    if (m) return Number(m.charge) || 0;
+    return Number(areas.find((a: any) => a.name?.toLowerCase() === "other area")?.charge ?? 60);
+  })();
+  const delivery = subtotal - discount >= 1500 ? 0 : areaCharge;
   const total = subtotal - discount + delivery;
   const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
 
@@ -61,7 +70,7 @@ export default function Checkout() {
   async function placeOrder(e: any) {
     e.preventDefault();
     // Guest checkout: no account/password — just name + phone + address.
-    if (!items().length) { setMsg("Your cart has only demo products (shop API offline) — please try again when the shop is online."); return; }
+    if (!items().length) { setMsg("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন। / Your cart is empty."); return; }
     setBusy(true); setMsg("");
     try {
       const d = await api("/api/guest/orders", {
@@ -163,13 +172,13 @@ export default function Checkout() {
               <p className="text-sm font-black text-purple-800">🎟️ কুপনে ছাড়! / Coupon discount!</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {visibleCoupons.map((c: any) => (
-                  <button type="button" key={c.code} onClick={() => setCoupon(c.code)}
+                  <button type="button" key={c.code} onClick={() => { setCoupon(c.code); setDiscount(0); }}
                     className="bg-white border-2 border-dashed border-purple-300 text-purple-700 text-xs font-black px-2.5 py-1 rounded-full hover:bg-purple-100">{c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} ছাড়</button>
                 ))}
               </div><p className="text-[11px] text-slate-500 mt-1.5">কুপন শুধু ছাড়বিহীন পণ্যে প্রযোজ্য, ইতিমধ্যে ছাড় পাওয়া পণ্যে নয়।</p>
             </div>
             <div className="flex gap-2 mt-3">
-              <input value={coupon} onChange={e => setCoupon(e.target.value)} placeholder={t("couponCode")} className="border rounded-full px-3 py-2 flex-1 min-w-0 outline-none" />
+              <input value={coupon} onChange={e => { setCoupon(e.target.value); setDiscount(0); }} placeholder={t("couponCode")} className="border rounded-full px-3 py-2 flex-1 min-w-0 outline-none" />
               <button type="button" onClick={applyCoupon} className="bg-purple-100 text-purple-700 font-bold px-4 rounded-full shrink-0">{t("apply")}</button>
             </div>
             <div className="space-y-2 text-sm mt-4 border-t pt-3">

@@ -283,7 +283,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       list = arr.map((n: any) => normalizeNotif(n, t)).map((n: Notif) =>
         localReadIds.current.has(n.id) ? { ...n, isRead: true } : n);
     } catch {
-      return; // API not ready / offline — stay quiet, retry next tick
+      list = notifsRef.current; // notifications down: still check pending orders below so alarm rings
     }
     const fresh = list.filter(n => !seenIds.current.has(n.id));
     list.forEach(n => seenIds.current.add(n.id));

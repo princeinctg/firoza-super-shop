@@ -15,16 +15,16 @@ const BRAND_LOGOS: Record<string, string> = {
 export default function Home() {
   const { t } = useLang();
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
-  const [flash, setFlash] = useState<any[]>(FALLBACK_PRODUCTS);
-  const [best, setBest] = useState<any[]>(FALLBACK_PRODUCTS);
-  const [imported, setImported] = useState<any[]>(FALLBACK_PRODUCTS);
+  const [flash, setFlash] = useState<any[]>([]);
+  const [best, setBest] = useState<any[]>([]);
+  const [imported, setImported] = useState<any[]>([]);
   const [brands, setBrands] = useState<any[]>([]);
   const [left, setLeft] = useState("");
   useEffect(() => {
     api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {});
-    api("/api/products?flash=1&limit=10").then(d => d.data?.length && setFlash(d.data)).catch(() => {});
-    api("/api/products?best=1&limit=10").then(d => d.data?.length && setBest(d.data)).catch(() => {});
-    api("/api/products?imported=1&limit=10").then(d => d.data?.length && setImported(d.data)).catch(() => {});
+    api("/api/products?flash=1&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([]));
+    api("/api/products?best=1&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([]));
+    api("/api/products?imported=1&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([]));
     api("/api/brands").then(d => setBrands(d.data || [])).catch(() => {});
     const tick = () => {
       const end = new Date(); end.setHours(23, 59, 59, 999);

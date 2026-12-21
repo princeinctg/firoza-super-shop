@@ -17,8 +17,9 @@ export default function ProductPage() {
   useEffect(() => {
     api("/api/products/" + id)
       .then(d => { setP(d.data); setRelated(d.related || []); setReviews(d.reviews || []); })
-      .catch(() => setP(FALLBACK_PRODUCTS.find(x => x._id === id) || FALLBACK_PRODUCTS[0]));
+      .catch(() => setP({ notFound: true }));
   }, [id]);
+  if (p?.notFound) return <div className="py-16 text-center"><p className="text-6xl">😕</p><h1 className="text-2xl font-black mt-3">পণ্যটি পাওয়া যায়নি</h1><p className="text-slate-500 mt-2">পণ্যটি হয়তো শেষ হয়ে গেছে বা লিংকটি ভুল।</p><a href="/shop" className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">সব পণ্য দেখুন</a></div>;
   if (!p) return <div className="py-16 grid sm:grid-cols-2 gap-6"><div className="bg-white rounded-3xl aspect-square animate-pulse" /><div className="bg-white rounded-3xl animate-pulse" /></div>;
   const out = p.availableStock === 0;
   return (

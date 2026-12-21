@@ -21,7 +21,7 @@ export default function TrackOrder() {
     try {
       const d = await api("/api/guest/orders/slip", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone: form.phone || o.guestPhone || o.address?.phone }) });
       setSlip(d.data);
-      const h = await api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone: form.phone || o.guestPhone }) });
+      const h = await api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone: form.phone || o.guestPhone, orderNumber: o.orderNumber }) });
       setHistory(h.data);
     } catch {}
   }
@@ -34,7 +34,7 @@ export default function TrackOrder() {
         body: JSON.stringify({ orderNumber, phone }),
       });
       setOrder(d.data);
-      api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone }) }).then(h => setHistory(h.data)).catch(() => {});
+      api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone, orderNumber }) }).then(h => setHistory(h.data)).catch(() => {});
     } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   }

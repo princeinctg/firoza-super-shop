@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, ShoppingCart, Heart, Menu, X, Plus, Minus, Star } from "lucide-react";
-import { taka } from "@/lib/api";
+import { taka, api } from "@/lib/api";
 import NotificationBell from "@/components/NotificationBell";
 import { LangToggle, useLang } from "@/lib/i18n";
 
@@ -17,9 +17,11 @@ export function cartCount() {
 }
 export function addToLocalCart(p: any, qty = 1) {
   const cart = JSON.parse(localStorage.getItem("firoza-cart") || "[]");
+  const cap = typeof p.availableStock === "number" ? p.availableStock : 999;
   const item = cart.find((i: any) => i._id === p._id);
-  if (item) item.quantity += qty; else cart.push({ _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: qty });
-  localStorage.setItem("firoza-cart", JSON.stringify(cart));
+  if (item) { item.quantity = Math.min(cap, item.quantity + qty); item.availableStock = cap; }
+  else cart.push({ _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: Math.min(cap, qty), availableStock: cap });
+  localStorage.setItem("firoza-cart", JSON.stringify(cart.filter((i: any) => i.quantity > 0)));
   window.dispatchEvent(new Event("firoza-cart"));
 }
 
@@ -92,7 +94,7 @@ export function Header() {
           <Link href="/track" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <span className="text-lg leading-none" aria-hidden="true">📦</span><span className="hidden md:inline text-xs mt-0.5">{t("trackOrder")}</span>
           </Link>
-          <Link href="/shop" className="hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("wishlist")}</span></Link>
+          <Link href="/shop" className="hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("shop")}</span></Link>
           <Link href="/cart" className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <ShoppingCart size={20} /><span className="hidden md:inline text-xs">{t("cart")}</span>
             {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}
@@ -138,8 +140,8 @@ export function Footer() {
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
           <p className="mb-2">{t("newsletterSub")}</p>
-          <form onSubmit={e => { e.preventDefault(); alert(t("subscribed")); }} className="flex rounded-full overflow-hidden bg-white">
-            <input required type="email" placeholder={t("yourEmail")} className="flex-1 px-3 py-2 text-slate-800 outline-none min-w-0" />
+          <form onSubmit={e => { e.preventDefault(); api("/api/newsletter",{method:"POST",body:JSON.stringify({email:(e.target as any).email.value})}).then(()=>alert(t("subscribed"))).catch((err:any)=>alert(err.message)); }} className="flex rounded-full overflow-hidden bg-white">
+            <input required name="email" type="email" placeholder={t("yourEmail")} className="flex-1 px-3 py-2 text-slate-800 outline-none min-w-0" />
             <button className="grad text-white px-4 shrink-0">{t("join")}</button>
           </form>
         </div>
@@ -177,7 +179,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             <div className="flex items-center border rounded-full shrink-0">
               <button className="px-2 py-1" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={14} /></button>
               <span className="w-6 text-center text-sm">{qty}</span>
-              <button className="px-2 py-1" onClick={() => setQty(qty + 1)} aria-label={t("increase")}><Plus size={14} /></button>
+              <button className="px-2 py-1" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={14} /></button>
             </div>
             <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); setTimeout(() => setAdded(false), 1200); }}
               className="flex-1 min-w-[96px] whitespace-nowrap grad text-white rounded-full px-2 py-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">

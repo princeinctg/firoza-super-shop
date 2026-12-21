@@ -111,6 +111,7 @@ export const Order = mongoose.model("Order", new Schema({
   }],
   subtotal: Number, discount: { type: Number, default: 0 }, couponEligibleSubtotal: Number, deliveryCharge: { type: Number, default: 60 },
   total: Number, couponCode: String,
+  couponReleased: { type: Boolean, default: false },
   address: { type: Object, required: true },
   paymentMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"], default: "COD" },
   paymentStatus: { type: String, enum: ["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"], default: "Unpaid" },
@@ -166,7 +167,7 @@ export const ReturnRequest = mongoose.model("ReturnRequest", new Schema({
   quantity: { type: Number, default: 1 }, reason: String, description: String, images: [String],
   status: { type: String, enum: ["Requested", "Approved", "Rejected", "Inspected", "Refunded", "Replaced"], default: "Requested" },
   condition: { type: String, enum: ["unknown", "resalable", "damaged"], default: "unknown" },
-  refundAmount: Number,
+  refundAmount: Number, restocked: { type: Boolean, default: false }, damagedCounted: { type: Boolean, default: false },
 }, { timestamps: true }));
 
 // Shop settings (singleton docs by key), e.g. Bangla QR payment image.
@@ -182,6 +183,7 @@ export const Setting = mongoose.model("Setting", new Schema({
   vapidPrivateKey: { type: String, default: "" },
   sentStatements: [{ type: String }], // e.g. "monthly:2026-12", "yearly:2026"
   marketing: { type: Object, default: undefined }, // pixelId, facebookPageUrl/Id, messenger, toggles (no tokens)
+  newsletterEmails: { type: Array, default: undefined },
   alarm: { type: Object, default: undefined }, // { mode:"default"|"custom", url, name } custom admin alarm sound; default built-in alarm always fallback
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
@@ -205,7 +207,7 @@ export function publicProduct(p: any) {
   o.availableStock = availableStock(o);
   o.effectivePrice = effectivePrice(o);
   o.discountPercent = o.discountPrice && o.discountPrice < o.price ? Math.round((1 - o.discountPrice / o.price) * 100) : 0;
-  delete o.purchasePrice;
+  delete o.purchasePrice; delete o.physicalStock; delete o.reservedStock; delete o.damagedStock; delete o.lowStockThreshold;
   return o;
 }
 

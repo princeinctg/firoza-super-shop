@@ -78,7 +78,7 @@ export default function Orders() {
     try {
       const d = await api("/api/guest/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
       setTracked(d.data);
-      api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone }) })
+      api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone, orderNumber }) })
         .then(h => { setSummary(h.data.summary); if (!token()) setOrders(dedupe(h.data.orders)); }).catch(() => {});
     } catch (e: any) { setTrackMsg(e.message); }
     setBusy(false);

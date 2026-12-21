@@ -14,7 +14,13 @@ import { EmailLog, PushSubscription } from "./models";
 import { getVapid, sendAdminPush, alertAdminEverywhere } from "./push";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 
-const secret = () => new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
+const secret = () => {
+  if (!process.env.JWT_SECRET && (process.env.NODE_ENV === "production" || process.env.RENDER))
+    throw new Error("JWT_SECRET is required in production");
+  return new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
+};
+export const normalizePhone = (raw: any) => { let d = String(raw || "").replace(/[^\d]/g, ""); if (d.startsWith("880") && d.length === 13) d = "0" + d.slice(3); else if (d.startsWith("1") && d.length === 10) d = "0" + d; return /^01[3-9]\d{8}$/.test(d) ? d : String(raw || "").trim(); };
+export const escapeRegex = (v: any) => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export async function signToken(user: any) {
   return new SignJWT({ sub: String(user._id), role: user.role, email: user.email, name: user.name })
     .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("7d").sign(secret());
@@ -35,6 +41,9 @@ const adminOnly = (req: Request, res: Response, next: NextFunction) =>
   ["admin", "manager", "inventory", "order", "support"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin access required" });
 const superAdmin = (req: Request, res: Response, next: NextFunction) =>
   req.user?.role === "admin" ? next() : res.status(403).json({ success: false, message: "Super admin required" });
+// Sensitive money/PII/settings: admin+manager only, not every staff role.
+const managerOnly = (req: Request, res: Response, next: NextFunction) =>
+  ["admin", "manager"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/manager access required" });
 
 const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
@@ -66,7 +75,7 @@ async function issueOtp(target: string, channel: "email" | "sms", purpose: "veri
   let delivered = false;
   if (channel === "email") delivered = await sendEmailOtp(target, code).catch(() => false);
   // SMS: provider not configured in Phase 1 — never fake delivery.
-  if (!delivered && process.env.NODE_ENV === "production") {
+  if (!delivered && (process.env.NODE_ENV === "production" || process.env.RENDER)) {
     // Drop the undelivered code so the customer can retry immediately
     // instead of being blocked by the 60s resend cooldown.
     await Otp.deleteMany({ target, channel, purpose });
@@ -77,7 +86,7 @@ async function issueOtp(target: string, channel: "email" | "sms", purpose: "veri
           : "Email OTP is not configured yet (BREVO_API_KEY + EMAIL_FROM needed). Please contact the shop on WhatsApp to recover your account.")
       : "SMS OTP is not configured yet. Please use email or contact the shop on WhatsApp.", status: 503 as const };
   }
-  return { delivered, devCode: process.env.NODE_ENV !== "production" && !delivered ? code : undefined };
+  return { delivered, devCode: (process.env.ALLOW_DEV_OTP === "true" || process.env.NODE_ENV === "test") && !delivered ? code : undefined };
 }
 
 async function verifyOtp(target: string, channel: string, code: string, purpose = "verify") {
@@ -94,6 +103,17 @@ const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone
 
 export function createApp() {
   const app = express();
+  app.set("trust proxy", 1); // Render proxy: rate-limit per real client IP
+  // Express 4 does not catch async handler rejections: wrap every route
+  // handler so DB/Cast errors reach the error middleware instead of
+  // hanging the request / crashing the process (search "[" DoS).
+  for (const m of ["get", "post", "patch", "put", "delete"] as const) {
+    const orig = (app as any)[m].bind(app);
+    (app as any)[m] = (path: any, ...handlers: any[]) => orig(path, ...handlers.map(h =>
+      typeof h === "function" && h.length < 4
+        ? (req: Request, res: Response, next: NextFunction) => Promise.resolve(h(req, res, next)).catch(next)
+        : h));
+  }
   app.use(helmet());
   // Known Firoza frontends are always allowed, even when CLIENT_URL overrides the defaults.
   const KNOWN_FIROZA_ORIGINS = [
@@ -162,7 +182,7 @@ export function createApp() {
   app.post("/api/auth/register", async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { name, email, phone, password, marketingConsent } = parsed.data;
+    const { name, password, marketingConsent } = parsed.data; const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
     if (email && await User.findOne({ email })) return res.status(409).json({ success: false, message: "Email already registered" });
     if (phone && await User.findOne({ phone })) return res.status(409).json({ success: false, message: "Phone already registered" });
     const user = await User.create({ name, email, phone, passwordHash: await bcrypt.hash(password, 10), role: "customer",
@@ -177,11 +197,11 @@ export function createApp() {
 
   app.post("/api/auth/verify-otp", async (req, res) => {
     const { email, phone, code } = req.body || {};
-    const target = email || phone, channel = email ? "email" : "sms";
+    const target = email ? String(email).trim().toLowerCase() : normalizePhone(phone), channel = email ? "email" : "sms";
     if (!target || !code) return res.status(400).json({ success: false, message: "Email/phone and code required" });
     const err = await verifyOtp(target, channel, String(code));
     if (err) return res.status(400).json({ success: false, message: err });
-    const user = await User.findOne(email ? { email } : { phone });
+    const user = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
     if (email) user.emailVerified = true; else user.phoneVerified = true;
     await user.save();
@@ -190,7 +210,7 @@ export function createApp() {
 
   app.post("/api/auth/resend-otp", async (req, res) => {
     const { email, phone } = req.body || {};
-    const target = email || phone;
+    const target = email ? String(email).trim().toLowerCase() : normalizePhone(phone);
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
     const r: any = await issueOtp(target, email ? "email" : "sms");
     if (r.error) return res.status(r.status || 400).json({ success: false, message: r.error });
@@ -199,7 +219,7 @@ export function createApp() {
 
   app.post("/api/auth/login", async (req, res) => {
     const { email, phone, password } = req.body || {};
-    const user: any = await User.findOne(email ? { email } : { phone });
+    const user: any = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
     if (!user || !user.passwordHash || !(await bcrypt.compare(password || "", user.passwordHash)))
       return res.status(401).json({ success: false, message: "Invalid credentials" });
     if (user.isBlocked) return res.status(403).json({ success: false, message: "Account blocked" });
@@ -221,7 +241,7 @@ export function createApp() {
     const { phone } = req.body || {};
     const target = email || phone;
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
-    const user = await User.findOne(email ? { email } : { phone });
+    const user = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
     if (!user) return res.json({ success: true, message: "If account exists, OTP sent" });
     const r: any = await issueOtp(target, email ? "email" : "sms", "reset");
     if (r.error) return res.status(r.status || 400).json({ success: false, message: r.error });
@@ -232,7 +252,7 @@ export function createApp() {
     const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
     const { phone, code, newPassword } = req.body || {};
     if (!newPassword || newPassword.length < 6) return res.status(400).json({ success: false, message: "Password min 6 characters" });
-    const err = await verifyOtp(email || phone, email ? "email" : "sms", String(code || ""), "reset");
+    const err = await verifyOtp(email || normalizePhone(phone), email ? "email" : "sms", String(code || ""), "reset");
     if (err) return res.status(400).json({ success: false, message: err });
     const user: any = await User.findOne(email ? { email } : { phone });
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
@@ -245,8 +265,13 @@ export function createApp() {
   app.get("/api/auth/me", auth, (req, res) => res.json({ success: true, user: publicUser(req.user) }));
   app.patch("/api/auth/profile", auth, async (req, res) => {
     if (req.body.name) req.user.name = req.body.name;
-    if (req.body.phone && req.body.phone !== req.user.phone) { req.user.phone = req.body.phone; req.user.phoneVerified = false; }
+    if (req.body.phone && normalizePhone(req.body.phone) !== req.user.phone) {
+      const np = normalizePhone(req.body.phone);
+      if (await User.findOne({ phone: np, _id: { $ne: req.user._id } })) return res.status(409).json({ success: false, message: "Phone already registered" });
+      req.user.phone = np; req.user.phoneVerified = false;
+    }
     if (req.body.newPassword) {
+      if (String(req.body.newPassword).length < 6) return res.status(400).json({ success: false, message: "Password min 6 characters" });
       if (!(await bcrypt.compare(req.body.currentPassword || "", req.user.passwordHash || "")))
         return res.status(400).json({ success: false, message: "Current password incorrect" });
       req.user.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
@@ -298,7 +323,7 @@ export function createApp() {
     const { search, category, brand, sort, flash, best, imported, minPrice, maxPrice } = req.query as any;
     const page = Math.max(1, Number(req.query.page) || 1), limit = Math.min(60, Number(req.query.limit) || 24);
     const q: any = { isActive: true };
-    if (search) q.name = { $regex: String(search), $options: "i" };
+    if (search) q.name = { $regex: escapeRegex(search), $options: "i" };
     if (category) { const c = await Category.findOne({ $or: [{ slug: category }, ...(mongoose.isValidObjectId(category) ? [{ _id: category }] : [])] }); q.category = c?._id || null; }
     if (brand) { const b = await Brand.findOne({ $or: [{ slug: brand }, ...(mongoose.isValidObjectId(brand) ? [{ _id: brand }] : [])] }); q.brand = b?._id || null; }
     if (flash) q.isFlashSale = true;
@@ -337,13 +362,16 @@ export function createApp() {
   }
   app.get("/api/cart", auth, async (req, res) => res.json({ success: true, data: await cartView(req.user._id) }));
   app.post("/api/cart", auth, async (req, res) => {
-    const { productId, quantity = 1 } = req.body || {};
+    const { productId } = req.body || {}; const quantity = Number(req.body?.quantity ?? 1);
+    if (!mongoose.isValidObjectId(productId) || !Number.isInteger(quantity) || quantity < 1 || quantity > 999)
+      return res.status(400).json({ success: false, message: "Invalid item or quantity" });
     const p: any = await Product.findById(productId);
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
     if (availableStock(p) < quantity) return res.status(400).json({ success: false, message: "Insufficient stock" });
     let cart: any = await Cart.findOne({ user: req.user._id }) || await Cart.create({ user: req.user._id, items: [] });
     const item = cart.items.find((i: any) => String(i.product) === String(productId));
-    if (item) item.quantity += quantity; else cart.items.push({ product: productId, quantity });
+    if (item) { if (availableStock(p) < item.quantity + quantity) return res.status(400).json({ success: false, message: "Insufficient stock" }); item.quantity += quantity; }
+    else cart.items.push({ product: productId, quantity });
     await cart.save();
     res.json({ success: true, data: await cartView(req.user._id) });
   });
@@ -352,8 +380,10 @@ export function createApp() {
     if (!cart) return res.status(404).json({ success: false, message: "Cart empty" });
     const item = cart.items.find((i: any) => String(i.product) === req.params.productId);
     if (!item) return res.status(404).json({ success: false, message: "Item not in cart" });
-    if (Number(req.body.quantity) <= 0) cart.items = cart.items.filter((i: any) => String(i.product) !== req.params.productId);
-    else item.quantity = Number(req.body.quantity);
+    const qty = Number(req.body.quantity);
+    if (!Number.isInteger(qty) || qty > 999) return res.status(400).json({ success: false, message: "Invalid quantity" });
+    if (qty <= 0) cart.items = cart.items.filter((i: any) => String(i.product) !== req.params.productId);
+    else { const p: any = await Product.findById(req.params.productId); if (!p || availableStock(p) < qty) return res.status(400).json({ success: false, message: "Insufficient stock" }); item.quantity = qty; }
     await cart.save();
     res.json({ success: true, data: await cartView(req.user._id) });
   });
@@ -431,8 +461,19 @@ export function createApp() {
   });
   app.post("/api/coupons/validate", auth, async (req, res) => {
     try {
-      const { subtotal, items } = await cartView(req.user._id);
-      const eligibleSubtotal = items.filter((i: any) => !i.product.discountPercent).reduce((a: number, i: any) => a + i.lineTotal, 0);
+      let subtotal: number, eligibleSubtotal: number;
+      if (Array.isArray(req.body.items) && req.body.items.length) {
+        subtotal = 0; eligibleSubtotal = 0;
+        for (const i of req.body.items) {
+          const p: any = mongoose.isValidObjectId(i.productId) ? await Product.findOne({ _id: i.productId, isActive: true }) : null;
+          const qty = Number(i.quantity);
+          if (!p || !Number.isInteger(qty) || qty < 1) throw new Error("An item in your cart is unavailable");
+          subtotal += effectivePrice(p) * qty; if (!isDiscounted(p)) eligibleSubtotal += effectivePrice(p) * qty;
+        }
+      } else {
+        const view = await cartView(req.user._id); subtotal = view.subtotal;
+        eligibleSubtotal = view.items.filter((i: any) => !i.product.discountPercent).reduce((a: number, i: any) => a + i.lineTotal, 0);
+      }
       const r = await couponDiscount(req.body.code || "", subtotal, req.user._id, undefined, eligibleSubtotal);
       res.json({ success: true, discount: r.discount, subtotal, eligibleSubtotal: r.eligibleSubtotal, excludedSubtotal: r.excludedSubtotal });
     } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
@@ -524,7 +565,8 @@ export function createApp() {
     const deliveryCharge = await deliveryChargeFor(opts.addr, subtotal - discount);
     const orderNumber = "FSS-" + Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 999);
     const isGuest = !opts.userId;
-    const order = await Order.create({
+    let order: any;
+    try { order = await Order.create({
       orderNumber, user: opts.userId || null, isGuest,
       guestName: isGuest ? opts.guestName : undefined, guestPhone: isGuest ? opts.guestPhone : undefined,
       items: orderItems, subtotal, discount, couponEligibleSubtotal, deliveryCharge,
@@ -535,7 +577,7 @@ export function createApp() {
       paymentHistory: [{ status: opts.paymentMethod === "COD" ? "Unpaid" : "Pending", paidAmount: 0, dueAmount: subtotal - discount + deliveryCharge }],
       marketingConsent: !!opts.marketingConsent,
       status: "Pending", statusHistory: [{ status: "Pending" }], stockReserved: true,
-    });
+    }); } catch (e) { await rollback(); throw e; }
     for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
     if (coupon) { coupon.usedCount++; if (opts.userId) coupon.usedBy.push(opts.userId); await coupon.save(); }
     const notifs: any[] = [{ audience: "admin", title: "New order", message: `Order ${orderNumber} ৳${order.total}${isGuest ? ` (Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`, type: "order" }];
@@ -690,7 +732,7 @@ export function createApp() {
     if (!o || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     if (!["Pending", "Confirmed"].includes(o.status))
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
-    await releaseOrderStock(o);
+    await releaseOrderStock(o); await releaseCoupon(o);
     o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled", note: "Cancelled by customer (guest)" }); await o.save();
     await Notification.create({ audience: "admin", title: "Order cancelled by customer", message: `${o.orderNumber} বাতিল হয়েছে`, type: "order" });
     await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled"),
@@ -699,7 +741,11 @@ export function createApp() {
   });
   app.post("/api/guest/orders/history", guestTrackLimiter, async (req, res) => {
     const phone = normalizeBdPhone(req.body?.phone);
-    if (!phone) return res.status(400).json({ success: false, message: "Enter your mobile number" });
+    const orderNumber = String(req.body?.orderNumber || "").trim().toUpperCase();
+    if (!phone || !orderNumber) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
+    const proof: any = await Order.findOne({ orderNumber });
+    const proofPhone = proof ? (normalizeBdPhone(proof.guestPhone) || normalizeBdPhone(proof.address?.phone)) : "";
+    if (!proof || proofPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     const orders = await Order.find({ $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] }).sort({ createdAt: -1 }).limit(100);
     res.json({ success: true, data: costSummary(orders) });
   });
@@ -722,6 +768,12 @@ export function createApp() {
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     res.json({ success: true, data: slipData(o) });
   });
+  async function releaseCoupon(order: any) {
+    if (!order.couponCode || order.couponReleased) return;
+    await Coupon.updateOne({ code: order.couponCode }, { $inc: { usedCount: -1 }, ...(order.user ? { $pull: { usedBy: order.user } } : {}) });
+    await Coupon.updateMany({ code: order.couponCode, usedCount: { $lt: 0 } }, { $set: { usedCount: 0 } });
+    order.couponReleased = true;
+  }
   async function releaseOrderStock(order: any) {
     if (!order.stockReserved) return;
     for (const i of order.items) {
@@ -734,16 +786,22 @@ export function createApp() {
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (!["Pending", "Confirmed"].includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
-    await releaseOrderStock(o);
+    await releaseOrderStock(o); await releaseCoupon(o);
     o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled" }); await o.save();
     await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", req.user), emailCustomerSlip(o, "cancelled")]);
-    res.json({ success: true, data: o });
+    res.json({ success: true, data: publicOrder(o) });
   });
   app.post("/api/orders/:id/return", auth, async (req, res) => {
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (o.status !== "Delivered") return res.status(400).json({ success: false, message: "Only delivered orders can be returned" });
-    const r = await ReturnRequest.create({ order: o._id, user: req.user._id, product: req.body.productId, quantity: req.body.quantity || 1, reason: req.body.reason, description: req.body.description, images: req.body.images || [] });
+    const line = o.items.find((i: any) => String(i.product) === String(req.body.productId));
+    const qty = Number(req.body.quantity || 1);
+    if (!line || !Number.isInteger(qty) || qty < 1 || qty > line.quantity)
+      return res.status(400).json({ success: false, message: "Return item/quantity does not match this order" });
+    const existingQty = (await ReturnRequest.find({ order: o._id, product: line.product, status: { $ne: "Rejected" } })).reduce((a: number, x: any) => a + (x.quantity || 0), 0);
+    if (existingQty + qty > line.quantity) return res.status(400).json({ success: false, message: "Return quantity exceeds ordered quantity" });
+    const r = await ReturnRequest.create({ order: o._id, user: req.user._id, product: line.product, quantity: qty, reason: String(req.body.reason || "").slice(0, 200), description: String(req.body.description || "").slice(0, 1000), images: Array.isArray(req.body.images) ? req.body.images.slice(0, 5) : [] });
     o.status = "ReturnRequested"; o.statusHistory.push({ status: "ReturnRequested" }); await o.save();
     await Notification.create({ audience: "admin", title: "Return request", message: `Order ${o.orderNumber}`, type: "return" });
     res.status(201).json({ success: true, data: r });
@@ -973,7 +1031,7 @@ export function createApp() {
         Category.find().lean(), Brand.find().lean(), Product.find().lean(),
         Order.find().lean(), Coupon.find().lean(), Supplier.find().lean(),
         InventoryTx.find().lean(), Review.find().lean(), ReturnRequest.find().lean(),
-        Setting.find().lean(),
+        Setting.find().select("-vapidPrivateKey").lean(),
       ]);
     const data = { users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings };
     const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, (v as any[]).length]));
@@ -1111,12 +1169,13 @@ export function createApp() {
 
   app.get("/api/admin/products", ...A, async (req, res) => {
     const q: any = {};
-    if (req.query.search) q.name = { $regex: String(req.query.search), $options: "i" };
+    if (req.query.search) q.name = { $regex: escapeRegex(req.query.search), $options: "i" };
     const data = await Product.find(q).populate("category brand", "name slug").sort({ createdAt: -1 }).limit(200);
     res.json({ success: true, data: data.map((p: any) => ({ ...p.toObject(), availableStock: availableStock(p) })) });
   });
   app.post("/api/admin/products", ...A, async (req, res) => {
-    const b = { ...req.body };
+    const b = { ...req.body }; delete b.reservedStock; delete b.soldCount; delete b.rating; delete b.reviewCount;
+    if (!b.name || !(Number(b.price) > 0)) return res.status(400).json({ success: false, message: "Name and valid price required" });
     b.slug = slugify(b.name) + "-" + crypto.randomInt(1000, 9999);
     const p: any = await Product.create(b);
     if (b.physicalStock) await InventoryTx.create({ product: p._id, type: "StockIn", quantity: b.physicalStock, by: req.user._id });
@@ -1130,7 +1189,10 @@ export function createApp() {
   app.patch("/api/admin/products/:id", ...A, async (req, res) => {
     const before: any = mongoose.isValidObjectId(req.params.id) ? await Product.findById(req.params.id) : null;
     if (!before) return res.status(404).json({ success: false, message: "Product not found" });
-    const p: any = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const allowed = ["name","description","category","brand","images","unit","packageSize","purchasePrice","price","discountPrice","physicalStock","lowStockThreshold","sku","barcode","tags","isImported","isFlashSale","isBestSeller","isActive"];
+    const patch: any = {}; for (const k of allowed) if (k in (req.body || {})) patch[k] = req.body[k];
+    if (patch.physicalStock !== undefined) patch.physicalStock = Math.max(Number(before.reservedStock || 0), Number(patch.physicalStock) || 0);
+    const p: any = await Product.findByIdAndUpdate(req.params.id, patch, { new: true, runValidators: true });
     if (p && p.isActive !== false) {
       const oldPrice = before.price, newPrice = p.price;
       const oldDiscount = before.discountPrice || 0, newDiscount = p.discountPrice || 0;
@@ -1164,7 +1226,8 @@ export function createApp() {
     else return res.status(400).json({ success: false, message: "Invalid stock type" });
     const p: any = await Product.findByIdAndUpdate(req.params.id, { $inc: inc }, { new: true });
     if (!p) return res.status(404).json({ success: false, message: "Product not found" });
-    if (p.physicalStock < 0) { await Product.findByIdAndUpdate(p._id, { physicalStock: 0 }); p.physicalStock = 0; }
+    const floor = Math.max(0, Number(p.reservedStock || 0));
+    if (p.physicalStock < floor) { await Product.findByIdAndUpdate(p._id, { physicalStock: floor }); p.physicalStock = floor; }
     await InventoryTx.create({ product: p._id, type, quantity: qty, note, by: req.user._id });
     await notifyStockLevel(p._id);
     res.json({ success: true, data: { ...p.toObject(), availableStock: availableStock(p) } });
@@ -1177,12 +1240,14 @@ export function createApp() {
   for (const [path, Model] of [["categories", Category], ["brands", Brand], ["coupons", Coupon], ["suppliers", Supplier]] as const) {
     app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
     app.post(`/api/admin/${path}`, ...A, async (req, res) => {
-      const b = { ...req.body };
+      const b = { ...req.body }; delete b.usedCount; delete b.usedBy;
       if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
       res.status(201).json({ success: true, data: await (Model as any).create(b) });
     });
     app.patch(`/api/admin/${path}/:id`, ...A, async (req, res) => {
-      const d = await (Model as any).findByIdAndUpdate(req.params.id, req.body, { new: true });
+      if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
+      const b = { ...(req.body || {}) }; delete b.usedCount; delete b.usedBy; delete b._id;
+      const d = await (Model as any).findByIdAndUpdate(req.params.id, b, { new: true, runValidators: true });
       if (!d) return res.status(404).json({ success: false, message: "Not found" });
       res.json({ success: true, data: d });
     });
@@ -1195,16 +1260,24 @@ export function createApp() {
   app.get("/api/admin/orders", ...A, async (req, res) => {
     const q: any = {};
     if (req.query.status) q.status = req.query.status;
-    if (req.query.search) q.orderNumber = { $regex: String(req.query.search), $options: "i" };
+    if (req.query.search) q.orderNumber = { $regex: escapeRegex(req.query.search), $options: "i" };
     const data = await Order.find(q).populate("user", "name email phone").sort({ createdAt: -1 }).limit(200);
     res.json({ success: true, data });
   });
   app.patch("/api/admin/orders/:id/status", ...A, async (req, res) => {
     const { status, note } = req.body || {};
     if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ success: false, message: "Invalid status" });
-    const o: any = await Order.findById(req.params.id);
+    const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    if (status === "Cancelled") await releaseOrderStock(o);
+    const CHAIN = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered"];
+    const ci = CHAIN.indexOf(o.status), ni = CHAIN.indexOf(status);
+    const allowed = status === o.status
+      || (ci >= 0 && ni > ci) // forward along fulfilment chain (admin may skip steps)
+      || (status === "Cancelled" && ci >= 0 && o.status !== "Delivered")
+      || (["ReturnRequested", "Returned", "Refunded"].includes(status) && ["Delivered", "ReturnRequested", "Returned"].includes(o.status));
+    if (!allowed)
+      return res.status(400).json({ success: false, message: `অর্ডার ${o.status} থেকে ${status} করা যাবে না / Invalid status change ${o.status} -> ${status}` });
+    if (status === "Cancelled") { await releaseOrderStock(o); await releaseCoupon(o); }
     if (status === "Delivered" && o.stockReserved) {
       for (const i of o.items) {
         await Product.findByIdAndUpdate(i.product, { $inc: { physicalStock: -i.quantity, reservedStock: -i.quantity, soldCount: i.quantity } });
@@ -1226,7 +1299,7 @@ export function createApp() {
       ]);
     res.json({ success: true, data: o });
   });
-  app.patch("/api/admin/orders/:id/payment", ...A, async (req, res) => {
+  app.patch("/api/admin/orders/:id/payment", auth, managerOnly, async (req, res) => {
     const status = String(req.body?.paymentStatus || "");
     if (!["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"].includes(status))
       return res.status(400).json({ success: false, message: "Select Due or Paid" });
@@ -1252,7 +1325,7 @@ export function createApp() {
   });
 
   // Customer ledger: per-customer paid/due/unpaid breakdown + overall totals + %.
-  app.get("/api/admin/ledger", ...A, async (_req, res) => {
+  app.get("/api/admin/ledger", auth, managerOnly, async (_req, res) => {
     const orders: any[] = await Order.find({ status: { $ne: "Cancelled" } }).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(1000);
     const map = new Map<string, any>();
     for (const o of orders) {
@@ -1305,7 +1378,7 @@ export function createApp() {
     };
   };
 
-  app.get("/api/admin/customers", ...A, async (req, res) => {
+  app.get("/api/admin/customers", auth, managerOnly, async (req, res) => {
     const search = String(req.query.search || "").trim().toLowerCase();
     const [users, orders]: any[] = await Promise.all([
       User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(500),
@@ -1357,7 +1430,7 @@ export function createApp() {
     res.json({ success: true, data });
   });
 
-  app.get("/api/admin/customers/:key", ...A, async (req, res) => {
+  app.get("/api/admin/customers/:key", auth, managerOnly, async (req, res) => {
     const key = String(req.params.key);
     let profile: any = null, orders: any[] = [], returns: any[] = [];
     if (mongoose.isValidObjectId(key)) {
@@ -1421,14 +1494,19 @@ export function createApp() {
   app.patch("/api/admin/returns/:id", ...A, async (req, res) => {
     const r: any = await ReturnRequest.findById(req.params.id);
     if (!r) return res.status(404).json({ success: false, message: "Return not found" });
-    Object.assign(r, req.body); await r.save();
-    // Only inspected resalable items go back to sellable stock
-    if (r.status === "Inspected" && r.condition === "resalable" && r.product) {
+    for (const k of ["status", "condition", "refundAmount"]) if (k in (req.body || {})) r[k] = req.body[k];
+    if (r.refundAmount !== undefined && (!(Number(r.refundAmount) >= 0))) return res.status(400).json({ success: false, message: "Invalid refund amount" });
+    await r.save();
+    // Only inspected resalable items go back to sellable stock, exactly once.
+    if (r.status === "Inspected" && r.condition === "resalable" && r.product && !r.restocked) {
+      r.restocked = true; await r.save();
       await Product.findByIdAndUpdate(r.product, { $inc: { physicalStock: r.quantity } });
       await InventoryTx.create({ product: r.product, type: "Return", quantity: r.quantity, by: req.user._id });
     }
-    if (r.status === "Inspected" && r.condition === "damaged" && r.product)
+    if (r.status === "Inspected" && r.condition === "damaged" && r.product && !r.damagedCounted) {
+      r.damagedCounted = true; await r.save();
       await Product.findByIdAndUpdate(r.product, { $inc: { damagedStock: r.quantity } });
+    }
     res.json({ success: true, data: r });
   });
 
@@ -1479,7 +1557,7 @@ export function createApp() {
       autoCallConfigured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER),
     } });
   });
-  app.post("/api/admin/settings/notifications", ...A, async (req, res) => {
+  app.post("/api/admin/settings/notifications", auth, managerOnly, async (req, res) => {
     const email = String(req.body?.notificationEmail || "").trim().toLowerCase();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       return res.status(400).json({ success: false, message: "Valid email required" });
@@ -1493,7 +1571,7 @@ export function createApp() {
     if (isNaN(ref.getTime())) return res.status(400).json({ success: false, message: "Invalid date" });
     res.json({ success: true, data: await buildStatement(period, ref) });
   });
-  app.post("/api/admin/statements/send", ...A, async (req, res) => {
+  app.post("/api/admin/statements/send", auth, managerOnly, async (req, res) => {
     const period = req.body?.period === "yearly" ? "yearly" : "monthly";
     const ref = req.body?.date ? new Date(String(req.body.date)) : new Date();
     if (isNaN(ref.getTime())) return res.status(400).json({ success: false, message: "Invalid date" });
@@ -1502,7 +1580,7 @@ export function createApp() {
   });
   app.get("/api/admin/email-logs", ...A, async (req, res) => {
     const q: any = {};
-    if (req.query.type) q.type = { $regex: String(req.query.type), $options: "i" };
+    if (req.query.type) q.type = { $regex: escapeRegex(req.query.type), $options: "i" };
     if (req.query.orderNumber) q.orderNumber = String(req.query.orderNumber).toUpperCase();
     res.json({ success: true, data: await EmailLog.find(q).sort({ createdAt: -1 }).limit(100) });
   });
@@ -1537,16 +1615,16 @@ export function createApp() {
     res.json({ success: true, data: await publicMarketing() }));
   app.get("/api/admin/settings/marketing", ...A, async (_req, res) =>
     res.json({ success: true, data: await adminMarketing() }));
-  app.post("/api/admin/settings/marketing", ...A, async (req, res) => {
+  app.post("/api/admin/settings/marketing", auth, managerOnly, async (req, res) => {
     try { res.json({ success: true, data: await saveMarketing(req.body, req.user._id) }); }
     catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message }); }
   });
-  app.get("/api/admin/marketing/audience", ...A, async (_req, res) => {
+  app.get("/api/admin/marketing/audience", auth, managerOnly, async (_req, res) => {
     const a = await marketingAudience();
     res.json({ success: true, data: { consentedCount: a.consentedCount, totalCustomers: a.totalCustomers } });
   });
   // Hashed Custom Audience CSV for Meta Ads Manager — consent-only, no raw PII.
-  app.get("/api/admin/marketing/export.csv", ...A, async (_req, res) => {
+  app.get("/api/admin/marketing/export.csv", auth, managerOnly, async (_req, res) => {
     const a = await marketingAudience();
     res.set("Content-Type", "text/csv; charset=utf-8");
     res.set("Content-Disposition", 'attachment; filename="firoza-meta-audience-hashed.csv"');
@@ -1559,6 +1637,16 @@ export function createApp() {
     req.user.marketingConsentAt = consent ? new Date() : undefined;
     await req.user.save();
     res.json({ success: true, data: { marketingConsent: consent } });
+  });
+
+  app.post("/api/newsletter", rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
+    const s: any = await Setting.findOne({ key: "newsletter" });
+    const emails: string[] = Array.isArray(s?.newsletterEmails) ? s.newsletterEmails : [];
+    if (!emails.includes(email)) emails.push(email);
+    await Setting.findOneAndUpdate({ key: "newsletter" }, { $set: { newsletterEmails: emails.slice(-5000) } }, { upsert: true });
+    res.json({ success: true, message: "ধন্যবাদ! অফারের খবর পাবেন।" });
   });
 
   // ---------- AI AGENT (website chat + WhatsApp) ----------
@@ -1578,6 +1666,12 @@ export function createApp() {
   });
   // Incoming WhatsApp messages -> AI agent reply; escalation notifies owner
   app.post("/api/whatsapp/webhook", async (req, res) => {
+    const appSecret = process.env.WHATSAPP_APP_SECRET;
+    if (!appSecret) return res.status(503).json({ success: false, message: "WhatsApp webhook not configured" });
+    const sig = String(req.headers["x-hub-signature-256"] || "");
+    const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(JSON.stringify(req.body || {})).digest("hex");
+    if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
+      return res.sendStatus(403);
     res.sendStatus(200); // ack Meta immediately
     try {
       const messages = req.body?.entry?.[0]?.changes?.[0]?.value?.messages || [];
@@ -1604,6 +1698,8 @@ export function createApp() {
     console.error(err?.message);
     if (err?.type === "entity.too.large") return res.status(413).json({ success: false, message: "Payload too large" });
     if (err?.type === "entity.parse.failed") return res.status(400).json({ success: false, message: "Invalid JSON" });
+    if (err?.name === "CastError" || err?.name === "ValidationError")
+      return res.status(400).json({ success: false, message: "Invalid data" });
     res.status(err?.code === 11000 ? 409 : 500).json({ success: false, message: err?.code === 11000 ? "Duplicate value" : "Server error" });
   });
   return app;

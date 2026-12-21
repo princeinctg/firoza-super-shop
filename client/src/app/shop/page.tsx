@@ -27,7 +27,7 @@ function ShopInner() {
     q.set("sort", sort); q.set("limit", "48");
     api("/api/products?" + q.toString())
       .then(d => setProducts(d.data || []))
-      .catch(() => setProducts(FALLBACK_PRODUCTS))
+      .catch(() => setProducts([]))
       .finally(() => setLoading(false));
   }, [category, sort, search, params]);
 

@@ -33,9 +33,15 @@ export default function Profile() {
   }
 
   if (!token()) return (
-    <div className="pt-10 max-w-md mx-auto text-center bg-white rounded-3xl p-8">
-      <p className="mb-4">প্রোফাইল ছবি দিতে লগইন করুন</p>
-      <Link href="/login" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">লগইন</Link>
+    <div className="pt-10 max-w-md mx-auto text-center bg-white rounded-3xl p-8 shadow-sm">
+      <p className="text-6xl mb-3">👤</p>
+      <h1 className="text-2xl font-black mb-2">আমার প্রোফাইল</h1>
+      <p className="mb-5 text-slate-600">প্রোফাইল, অর্ডারের হিসাব আর ছবি পেতে লগইন করুন। অ্যাকাউন্ট না থাকলে সাইন আপ করুন — এক মিনিটেই হয়ে যাবে।</p>
+      <div className="flex flex-col sm:flex-row gap-3 justify-center">
+        <Link href="/register" className="grad text-white font-black px-8 py-3.5 rounded-full inline-block text-base shadow">✨ সাইন আপ করুন</Link>
+        <Link href="/login" className="border-2 border-purple-600 text-purple-700 font-black px-8 py-3.5 rounded-full inline-block text-base">লগইন করুন</Link>
+      </div>
+      <p className="text-sm text-slate-500 mt-4">অ্যাকাউন্ট ছাড়াও অর্ডার করা যায় — <Link href="/shop" className="text-purple-700 font-bold">কেনাকাটা করুন</Link></p>
     </div>
   );
   return (

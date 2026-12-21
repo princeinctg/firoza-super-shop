@@ -33,9 +33,15 @@ export default function Profile() {
   }
 
   if (!token()) return (
-    <div className="pt-10 max-w-md mx-auto text-center bg-white rounded-3xl p-8">
-      <p className="mb-4">প্রোফাইল ছবি দিতে লগইন করুন</p>
-      <Link href="/login" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">লগইন</Link>
+    <div className="pt-10 max-w-md mx-auto text-center bg-white rounded-3xl p-8 shadow-sm">
+      <p className="text-6xl mb-3">👤</p>
+      <h1 className="text-2xl font-black mb-2">আমার প্রোফাইল</h1>
+      <p className="mb-5 text-slate-600">এটা গেস্ট প্যানেল — লগইন ছাড়াই অর্ডার করা যায়। প্রোফাইল ও অর্ডারের হিসাবের জন্য মূল ওয়েবসাইটে সাইন আপ / লগইন করুন।</p>
+      <div className="flex flex-col sm:flex-row gap-3 justify-center">
+        <a href="https://firoza-super-shop.onrender.com/register" className="grad text-white font-black px-8 py-3.5 rounded-full inline-block text-base shadow">✨ সাইন আপ করুন</a>
+        <a href="https://firoza-super-shop.onrender.com/login" className="border-2 border-purple-600 text-purple-700 font-black px-8 py-3.5 rounded-full inline-block text-base">লগইন করুন</a>
+      </div>
+      <p className="text-sm text-slate-500 mt-4">অর্ডার করেছেন? <Link href="/track" className="text-purple-700 font-bold">অর্ডার ট্র্যাক করুন</Link></p>
     </div>
   );
   return (

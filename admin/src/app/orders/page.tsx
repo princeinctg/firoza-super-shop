@@ -61,6 +61,7 @@ export default function AdminOrders() {
                   onChange={e => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: e.target.value, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined }) })
                     .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))}
                   className={`border-2 rounded-full px-3 py-1.5 font-black text-sm bg-white ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
+                  {!["Due", "Paid"].includes(o.paymentStatus) && <option value={o.paymentStatus}>{payLabel(o.paymentStatus)}</option>}
                   <option value="Due">🔴 বাকি / Due</option>
                   <option value="Paid">✅ পরিশোধিত / Paid</option>
                   <option value="Unpaid">Unpaid</option>
@@ -68,7 +69,7 @@ export default function AdminOrders() {
                 </select>
                 <input type="number" min="0" placeholder="Paid ৳" value={paidInputs[o._id] ?? (o.paidAmount ?? "")}
                   onChange={e => setPaidInputs({ ...paidInputs, [o._id]: e.target.value })}
-                  className="border rounded-full px-3 py-1.5 text-sm w-24" />
+                  className="border rounded-full px-3 py-1.5 text-sm w-24" /><button className="bg-purple-100 text-purple-700 font-black text-xs px-3 py-1.5 rounded-full" onClick={() => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: Number(paidInputs[o._id] ?? o.paidAmount ?? 0) >= o.total ? "Paid" : "Due", paidAmount: Number(paidInputs[o._id] ?? o.paidAmount ?? 0) }) }).then(() => load()).catch((e: any) => alert(e.message))}>💾 সেভ</button>
                 <span className="text-xs font-bold">Paid {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • <span className="text-red-600">Due {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))}</span></span>
                 <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">🧾 স্লিপ</button>
                 {!["Cancelled", "Delivered", "Returned", "Refunded"].includes(o.status) && (

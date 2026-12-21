@@ -39,7 +39,7 @@ describe("Due/Paid slip + cost history", () => {
     expect(wrong.status).toBe(404);
   });
   it("guest cost history by phone shows paid/due/unpaid summary", async () => {
-    const r = await request(app).post("/api/guest/orders/history").send({ phone: "+8801712345678" });
+    const r = await request(app).post("/api/guest/orders/history").send({ phone: "+8801712345678", orderNumber: order.orderNumber });
     expect(r.status).toBe(200);
     expect(r.body.data.summary.dueOrders).toBe(1);
     expect(r.body.data.summary.dueAmount).toBeGreaterThan(0);
@@ -51,7 +51,7 @@ describe("Due/Paid slip + cost history", () => {
     const r = await request(app).patch(`/api/admin/orders/${order._id}/payment`).set("Authorization", `Bearer ${adminToken}`).send({ paymentStatus: "Paid" });
     expect(r.body.data.paidAmount).toBe(order.total); expect(r.body.data.dueAmount).toBe(0);
     expect(r.body.slip.slipType).toBe("PAID");
-    const hist = await request(app).post("/api/guest/orders/history").send({ phone: addr.phone });
+    const hist = await request(app).post("/api/guest/orders/history").send({ phone: addr.phone, orderNumber: order.orderNumber });
     expect(hist.body.data.summary.paidOrders).toBe(1); expect(hist.body.data.summary.dueAmount).toBe(0);
   });
   it("admin ledger + stats payment summary with percents", async () => {

@@ -43,6 +43,8 @@ const PRODUCTS: any[] = [
 ];
 
 export async function seedAll() {
+  if ((process.env.NODE_ENV === "production" || process.env.RENDER) && process.env.ALLOW_SEED !== "true")
+    throw new Error("Seeding is disabled in production (set ALLOW_SEED=true only for a deliberate first seed)");
   const cats: any[] = [];
   for (let i = 0; i < CATEGORIES.length; i++) {
     cats.push(await Category.findOneAndUpdate(
@@ -78,8 +80,8 @@ export async function seedAll() {
   ]) await Coupon.findOneAndUpdate({ code: c.code }, c, { upsert: true });
 
   if (!(await User.findOne({ email: "admin@firoza.shop" })))
-    await User.create({ name: "Firoza Admin", email: "admin@firoza.shop", phone: "01700000000", passwordHash: await bcrypt.hash("Admin123", 10), role: "admin", emailVerified: true, phoneVerified: true });
+    await User.create({ name: "Firoza Admin", email: "admin@firoza.shop", phone: "01700000000", passwordHash: await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || "Admin123", 10), role: "admin", emailVerified: true, phoneVerified: true });
   if (!(await User.findOne({ email: "customer@firoza.shop" })))
-    await User.create({ name: "Demo Customer", email: "customer@firoza.shop", phone: "01800000000", passwordHash: await bcrypt.hash("Customer123", 10), role: "customer", emailVerified: true });
+    await User.create({ name: "Demo Customer", email: "customer@firoza.shop", phone: "01800000000", passwordHash: await bcrypt.hash(process.env.SEED_CUSTOMER_PASSWORD || "Customer123", 10), role: "customer", emailVerified: true });
   return { categories: cats.length, brands: BRANDS.length, products: PRODUCTS.length };
 }

@@ -58,7 +58,7 @@ export default function Login() {
           {mode === "login" ? t("login") : mode === "forgot" ? t("sendOtp") : t("resetPassword")}
         </button>
         {mode === "login" ? <>
-          <button type="button" onClick={() => setMsg("Google sign-in activation pending Google credentials.")}
+          <button type="button" onClick={() => setMsg("Google লগইন এখনো চালু হয়নি — ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন, অ্যাকাউন্ট না থাকলে সাইন আপ করুন।")}
             className="w-full border-2 font-bold py-3 rounded-full">{t("googleContinue")}</button>
           <div className="border-t pt-3 space-y-2">
             <p className="text-center text-sm font-bold">{t("newCustomer")}</p>
