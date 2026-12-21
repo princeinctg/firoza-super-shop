@@ -168,6 +168,7 @@ export const Setting = mongoose.model("Setting", new Schema({
   imageUrl: { type: String, default: "" },
   instructions: { type: String, default: "" },
   accountName: { type: String, default: "" },
+  paymentMethods: { type: Object, default: undefined }, // {COD:true,bKash:true,...} admin toggles
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 

@@ -423,6 +423,9 @@ export function createApp() {
   async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string }) {
     const fail = (message: string) => Object.assign(new Error(message), { status: 400 });
     if (!PAYMENT_METHODS.includes(opts.paymentMethod)) throw fail("Invalid payment method");
+    const pmSetting: any = await Setting.findOne({ key: "paymentMethods" });
+    if (pmSetting?.paymentMethods?.[opts.paymentMethod] === false)
+      throw fail("This payment method is currently unavailable");
     // Merge duplicate lines so each product is reserved once, atomically.
     const merged = new Map<string, number>();
     for (const l of opts.lines || []) {
@@ -509,6 +512,14 @@ export function createApp() {
   app.get("/api/settings/payment-qr", async (_req, res) => {
     const s: any = await Setting.findOne({ key: "banglaQr" });
     res.json({ success: true, data: qrView(s) });
+  });
+  // Payment method active/inactive toggles (admin Settings). Inactive methods
+  // are hidden from client+guest checkout and rejected by order creation.
+  const paymentMethodsView = (s: any) => Object.fromEntries(
+    PAYMENT_METHODS.map(m => [m, s?.paymentMethods?.[m] !== false]));
+  app.get("/api/settings/payment-methods", async (_req, res) => {
+    const s: any = await Setting.findOne({ key: "paymentMethods" });
+    res.json({ success: true, data: paymentMethodsView(s) });
   });
 
   // ---------- GUEST CUSTOMER PANEL (no account / no password) ----------
@@ -747,6 +758,22 @@ export function createApp() {
       { $set: { imageUrl: "", instructions: "", accountName: "", updatedBy: req.user._id } },
       { new: true, upsert: true });
     res.json({ success: true, data: qrView(s) });
+  });
+  app.get("/api/admin/settings/payment-methods", ...A, async (_req, res) => {
+    const s: any = await Setting.findOne({ key: "paymentMethods" });
+    res.json({ success: true, data: paymentMethodsView(s) });
+  });
+  app.post("/api/admin/settings/payment-methods", ...A, async (req, res) => {
+    const incoming = req.body?.methods || req.body || {};
+    const methods: Record<string, boolean> = {};
+    for (const m of PAYMENT_METHODS) methods[m] = incoming[m] !== false;
+    if (!Object.values(methods).some(Boolean))
+      return res.status(400).json({ success: false, message: "At least one payment method must stay active" });
+    const s: any = await Setting.findOneAndUpdate(
+      { key: "paymentMethods" },
+      { $set: { paymentMethods: methods, updatedBy: req.user._id } },
+      { new: true, upsert: true });
+    res.json({ success: true, data: paymentMethodsView(s) });
   });
 
   // ---------- ADMIN REMINDERS ----------

@@ -13,6 +13,14 @@ export default function Checkout() {
   const [cart, setCart] = useState<any[]>([]);
   const [form, setForm] = useState({ fullName: "", phone: "", area: "", details: "", instructions: "" });
   const [payment, setPayment] = useState("COD");
+  const [enabledPayments, setEnabledPayments] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    api("/api/settings/payment-methods").then(d => {
+      setEnabledPayments(d.data);
+      setPayment(prev => (d.data?.[prev] === false
+        ? (PAYMENTS.find(([v]) => d.data?.[v] !== false)?.[0] || "COD") : prev));
+    }).catch(() => setEnabledPayments(null)); // API down: show all, server still enforces
+  }, []);
   const [coupon, setCoupon] = useState("");
   const [discount, setDiscount] = useState(0);
   const [msg, setMsg] = useState("");
@@ -107,7 +115,7 @@ export default function Checkout() {
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {PAYMENTS.map(([v, label]) => (
+              {PAYMENTS.filter(([v]) => !enabledPayments || enabledPayments[v] !== false).map(([v, label]) => (
                 <button type="button" key={v} onClick={() => setPayment(v)}
                   className={`border-2 rounded-2xl px-1 py-3 font-bold text-[13px] sm:text-sm whitespace-nowrap ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label}</button>
               ))}

@@ -86,4 +86,32 @@ describe("Bangla QR payment setting", () => {
     const pub = await request(app).get("/api/settings/payment-qr");
     expect(pub.body.data.configured).toBe(false);
   });
+
+  it("payment method toggles: admin off hides + server rejects, on restores", async () => {
+    const all = await request(app).get("/api/settings/payment-methods");
+    expect(all.body.data).toMatchObject({ COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, Bank: true });
+    const off = await request(app).post("/api/admin/settings/payment-methods")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ methods: { COD: true, bKash: false, BanglaQR: true, Nagad: false, Rocket: true, Upay: true, Bank: true } });
+    expect(off.status).toBe(200);
+    expect(off.body.data.bKash).toBe(false); expect(off.body.data.Nagad).toBe(false);
+    const pub = await request(app).get("/api/settings/payment-methods");
+    expect(pub.body.data.bKash).toBe(false);
+    const rejected = await request(app).post("/api/guest/orders").send({
+      address: addr, paymentMethod: "bKash",
+      items: [{ productId: String(product._id), quantity: 1 }],
+    });
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.message).toMatch(/unavailable/i);
+    const noAuth = await request(app).post("/api/admin/settings/payment-methods").send({ methods: { COD: false } });
+    expect(noAuth.status).toBe(401);
+    const allOff = await request(app).post("/api/admin/settings/payment-methods")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ methods: { COD: false, bKash: false, BanglaQR: false, Nagad: false, Rocket: false, Upay: false, Bank: false } });
+    expect(allOff.status).toBe(400);
+    const back = await request(app).post("/api/admin/settings/payment-methods")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ methods: { COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, Bank: true } });
+    expect(back.body.data.bKash).toBe(true);
+  });
 });

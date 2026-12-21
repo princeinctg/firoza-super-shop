@@ -16,6 +16,8 @@ export default function AdminSettings() {
   const [accountName, setAccountName] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [methods, setMethods] = useState<Record<string, boolean>>({});
+  const [methodMsg, setMethodMsg] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function load() {
@@ -24,7 +26,24 @@ export default function AdminSettings() {
       setQr(d.data); setInstructions(d.data.instructions || ""); setAccountName(d.data.accountName || "");
     } catch (e: any) { setMsg("❌ " + e.message); }
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    api("/api/admin/settings/payment-methods").then(d => setMethods(d.data)).catch(() => {});
+  }, []);
+
+  async function toggleMethod(name: string) {
+    const next = { ...methods, [name]: methods[name] === false ? true : false };
+    if (!Object.values(next).some(Boolean)) {
+      setMethodMsg("❌ " + L("অন্তত একটি পেমেন্ট মাধ্যম চালু রাখতে হবে", "At least one payment method must stay active"));
+      return;
+    }
+    setMethods(next); setMethodMsg("");
+    try {
+      const d = await api("/api/admin/settings/payment-methods", { method: "POST", body: JSON.stringify({ methods: next }) });
+      setMethods(d.data);
+      setMethodMsg("✅ " + L("সেভ হয়েছে — বন্ধ মাধ্যম checkout-এ দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
+    } catch (e: any) { setMethodMsg("❌ " + e.message); }
+  }
 
   function onFile(files: FileList | null) {
     const file = files?.[0];
@@ -99,6 +118,28 @@ export default function AdminSettings() {
               </button>
             )}
           </div>
+        </div>
+      </Reveal>
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+          <h2 className="font-black text-lg">💳 {L("পেমেন্ট মাধ্যম চালু / বন্ধ", "Payment Methods On / Off")}</h2>
+          <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও guest checkout-এ দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
+          {[["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank"]].map(([name, label]) => {
+            const on = methods[name] !== false;
+            return (
+              <div key={name} className="flex items-center justify-between border rounded-2xl px-4 py-3">
+                <span className="font-bold">{label}</span>
+                <button type="button" onClick={() => toggleMethod(name)} aria-pressed={on}
+                  className={`relative w-14 h-8 rounded-full transition-colors ${on ? "bg-green-500" : "bg-slate-300"}`}>
+                  <span className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-all ${on ? "left-7" : "left-1"}`} />
+                </button>
+                <span className={`text-sm font-black w-16 text-right ${on ? "text-green-600" : "text-slate-400"}`}>
+                  {on ? L("চালু", "Active") : L("বন্ধ", "Inactive")}
+                </span>
+              </div>
+            );
+          })}
+          {methodMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{methodMsg}</p>}
         </div>
       </Reveal>
     </div>
