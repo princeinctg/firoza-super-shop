@@ -9,7 +9,7 @@ import { useLang } from "@/lib/i18n";
 
 const APP_BN = "ফিরোজা অপারেটর অ্যাপ";
 const APP_EN = "Firoza Operator App";
-const APP_ICON = "🧑‍💼";
+const APP_ICON = "/logo-mark.svg";
 
 export default function InstallApp() {
   const { lang } = useLang();
@@ -60,7 +60,7 @@ export default function InstallApp() {
         <button onClick={dismiss} aria-label={L("বন্ধ করুন", "Dismiss")}
           className="absolute top-2.5 right-3 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/20 font-black">✕</button>
         <div className="relative flex items-center gap-3">
-          <span className="shrink-0 w-14 h-14 rounded-2xl bg-white grid place-items-center text-3xl shadow-lg">{APP_ICON}</span>
+          <img src={APP_ICON} alt="Firoza Super Shop logo" className="shrink-0 w-14 h-14 rounded-2xl bg-white object-cover shadow-lg" />
           <span className="min-w-0 pr-6">
             <b className="block text-base leading-snug">{L(APP_BN, APP_EN)} 📲</b>
             <span className="block text-[13px] opacity-95 leading-snug">

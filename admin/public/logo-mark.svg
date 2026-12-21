@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Firoza Super Shop Admin logo">
+<defs>
+<linearGradient id="abg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#020617"/><stop offset=".45" stop-color="#1e1b4b"/><stop offset=".78" stop-color="#4c1d95"/><stop offset="1" stop-color="#701a3d"/></linearGradient>
+<linearGradient id="agold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset=".5" stop-color="#f59e0b"/><stop offset="1" stop-color="#b45309"/></linearGradient>
+<linearGradient id="ashield" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#312e81"/><stop offset="1" stop-color="#6d28d9"/></linearGradient>
+<clipPath id="aclip"><rect x="9" y="9" width="494" height="494" rx="116"/></clipPath>
+</defs>
+<g clip-path="url(#aclip)">
+<rect width="512" height="512" fill="url(#abg)"/>
+<circle cx="52" cy="34" r="150" fill="#818cf8" opacity=".16"/>
+<circle cx="478" cy="470" r="160" fill="#ec4899" opacity=".14"/>
+<path d="M92 402l5 14 14 5-14 5-5 14-5-14-14-5 14-5zM424 96l5 14 14 5-14 5-5 14-5-14-14-5 14-5z" fill="#fde68a" opacity=".9"/>
+<path d="M256 108l118 40v104c0 92-50 154-118 190-68-36-118-98-118-190V148z" fill="url(#ashield)" stroke="url(#agold)" stroke-width="11" stroke-linejoin="round"/>
+<path d="M256 130l96 33v90c0 76-40 128-96 158-56-30-96-82-96-158v-90z" fill="none" stroke="#fde68a" stroke-opacity=".45" stroke-width="4" stroke-linejoin="round"/>
+<path d="M196 196l14-52 34 34 12-58 12 58 34-34 14 52z" fill="url(#agold)" stroke="#fff7ed" stroke-width="5" stroke-linejoin="round"/>
+<rect x="196" y="196" width="120" height="18" rx="9" fill="url(#agold)" stroke="#fff7ed" stroke-width="4"/>
+<circle cx="210" cy="138" r="9" fill="#fde68a"/><circle cx="256" cy="112" r="10" fill="#fde68a"/><circle cx="302" cy="138" r="9" fill="#fde68a"/>
+<rect x="222" y="238" width="34" height="118" rx="12" fill="#fff"/>
+<rect x="222" y="238" width="92" height="34" rx="13" fill="#fff"/>
+<rect x="222" y="292" width="70" height="30" rx="12" fill="#f59e0b"/>
+<rect x="330" y="322" width="17" height="34" rx="6" fill="#2dd4bf"/>
+<rect x="354" y="302" width="17" height="54" rx="6" fill="#38bdf8"/>
+</g>
+<rect x="15" y="15" width="482" height="482" rx="110" fill="none" stroke="url(#agold)" stroke-opacity=".75" stroke-width="5"/>
+</svg>
