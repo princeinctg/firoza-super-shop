@@ -522,7 +522,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (path === "/login") return;
     pollNotifications();
-    const t = setInterval(pollNotifications, 20_000);
+    const t = setInterval(() => { if (!document.hidden) pollNotifications(); }, 20_000); // hang fix: no polling in hidden tab
     return () => clearInterval(t);
   }, [path, pollNotifications]);
 
@@ -585,7 +585,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (path === "/login") return;
     checkReminders();
-    const t = setInterval(checkReminders, 30_000);
+    const t = setInterval(() => { if (!document.hidden) checkReminders(); }, 30_000);
     const onChanged = () => checkReminders();
     window.addEventListener("firoza-reminders-changed", onChanged);
     return () => { clearInterval(t); window.removeEventListener("firoza-reminders-changed", onChanged); };
@@ -710,9 +710,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </span>
           {privacyBlur && (
             <div className="fixed inset-0 z-[999] bg-black grid place-items-center p-6">
-              <p className="text-white text-center font-black text-lg leading-relaxed">
-                🔒 {L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin")}
-              </p>
+              {/* King: black screen hole watermark RED hobe — one big red
+                  watermark (name + ID + email + time) on the black screen,
+                  so a capture of the black screen still identifies who. */}
+              <div className="text-center max-w-full">
+                <p className="inline-block rounded-2xl border-2 border-red-600/70 bg-red-950/40 px-5 py-4 text-red-500 font-black leading-relaxed break-all shadow-[0_0_40px_rgba(220,38,38,0.35)]">
+                  <span className="block text-2xl sm:text-3xl">🔒 {me?.name || "Operator"}</span>
+                  <span className="block text-base sm:text-lg mt-1">ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}</span>
+                  <span className="block text-sm sm:text-base mt-1">{privacyClock}</span>
+                </p>
+                <p className="text-red-500 text-center font-black text-lg leading-relaxed mt-5">
+                  🚨 {L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin")}
+                </p>
+              </div>
             </div>
           )}
         </div>

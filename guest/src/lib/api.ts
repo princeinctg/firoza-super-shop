@@ -58,13 +58,22 @@ export function localizeSystemText(message: string, en: boolean): string {
 export async function api(path: string, opts: RequestInit = {}) {
   const t = token();
   let r: Response;
-  try {
-    r = await fetch(API + path, { cache: "no-store",
-      ...opts,
-      headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
-    });
-  } catch {
+  // King: app hang fix — 25s timeout + one retry for safe GETs only.
+  const doFetch = () => fetch(API + path, { cache: "no-store",
+    ...opts,
+    signal: opts.signal ?? AbortSignal.timeout(25_000),
+    headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
+  });
+  const fail = (): never => {
     throw new Error(localizeMessage("সংযোগ ব্যর্থ হয়েছে — আবার চেষ্টা করুন। / Connection failed — please try again."));
+  };
+  try {
+    r = await doFetch();
+  } catch {
+    if (!opts.method || opts.method === "GET") {
+      await new Promise(res => setTimeout(res, 1500));
+      try { r = await doFetch(); } catch { return fail(); }
+    } else return fail();
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(localizeMessage(data.message || "অনুরোধ ব্যর্থ হয়েছে / Request failed"));

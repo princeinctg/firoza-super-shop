@@ -65,7 +65,7 @@ export default function NotificationBell() {
       } catch { /* offline / backend down — retry next poll */ }
     };
     poll();
-    const t = setInterval(poll, POLL_MS);
+    const t = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS); // hang fix: no polling in hidden tab
     const onVis = () => { if (document.visibilityState === "visible") poll(); };
     document.addEventListener("visibilitychange", onVis);
     return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", onVis); };

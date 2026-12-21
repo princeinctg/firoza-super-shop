@@ -56,18 +56,23 @@ export const isOperator = () => adminRole() === "operator";
 export async function api(path: string, opts: RequestInit = {}) {
   const t = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-token") : null;
   let r: Response;
+  // King: app hang fix — 25s timeout so a sleeping free server cannot
+  // hang the panel forever; one retry for safe GETs only (a POST retry
+  // could create an order twice).
+  const doFetch = () => fetch(API + path, { cache: "no-store", ...opts,
+    signal: opts.signal ?? AbortSignal.timeout(25_000),
+    headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+  const fail = (): never => {
+    throw new Error(pick("⚠️ সার্ভারে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখে আবার চেষ্টা করুন (সার্ভার জাগতে একটু সময় লাগতে পারে)",
+      "⚠️ Cannot reach the server — check your internet and try again (the server may need a moment to wake up)"));
+  };
   try {
-    r = await fetch(API + path, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+    r = await doFetch();
   } catch {
-    // Server waking up (free hosting sleep) or brief network drop: retry once
-    // after a short wait instead of showing raw "Failed to fetch".
-    await new Promise(res => setTimeout(res, 2500));
-    try {
-      r = await fetch(API + path, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
-    } catch {
-      throw new Error(pick("⚠️ সার্ভারে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখে আবার চেষ্টা করুন (সার্ভার জাগতে একটু সময় লাগতে পারে)",
-        "⚠️ Cannot reach the server — check your internet and try again (the server may need a moment to wake up)"));
-    }
+    if (!opts.method || opts.method === "GET") {
+      await new Promise(res => setTimeout(res, 1500));
+      try { r = await doFetch(); } catch { return fail(); }
+    } else return fail();
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(pickServerMessage(data.message || pick("অনুরোধ ব্যর্থ হয়েছে", "Request failed")));

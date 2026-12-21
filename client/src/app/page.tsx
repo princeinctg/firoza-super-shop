@@ -12,6 +12,25 @@ const BRAND_LOGOS: Record<string, string> = {
   lindt: "/brands/lindt.svg", maybelline: "/brands/maybelline.svg", nestle: "/brands/nestle.svg", nestl: "/brands/nestle.svg",
   nivea: "/brands/nivea.svg", pran: "/brands/pran.svg", square: "/brands/square.svg", unilever: "/brands/unilever.svg", "bombay-sweets": "/brands/bombay-sweets.svg",
 };
+
+// King: app hang fix — countdown ticks every second in its OWN tiny
+// component; before, it re-rendered the whole home page (30+ product
+// cards) every second and janked/hung low-end phones.
+function FlashCountdown() {
+  const [left, setLeft] = useState("");
+  useEffect(() => {
+    const tick = () => {
+      if (document.hidden) return;
+      const end = new Date(); end.setHours(23, 59, 59, 999);
+      const ms = Math.max(0, end.getTime() - Date.now());
+      const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), sec = Math.floor(ms % 60000 / 1000);
+      setLeft(`${String(h).padStart(2, "0")} : ${String(m).padStart(2, "0")} : ${String(sec).padStart(2, "0")}`);
+    };
+    tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
+  }, []);
+  return <>{left}</>;
+}
+
 export default function Home() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -20,20 +39,12 @@ export default function Home() {
   const [best, setBest] = useState<any[]>([]);
   const [imported, setImported] = useState<any[]>([]);
   const [brands, setBrands] = useState<any[]>([]);
-  const [left, setLeft] = useState("");
   useEffect(() => {
     api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {});
     api("/api/products?flash=1&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([]));
     api("/api/products?best=1&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([]));
     api("/api/products?imported=1&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([]));
     api("/api/brands").then(d => setBrands(d.data || [])).catch(() => {});
-    const tick = () => {
-      const end = new Date(); end.setHours(23, 59, 59, 999);
-      const ms = Math.max(0, end.getTime() - Date.now());
-      const h = Math.floor(ms / 3600000), m = Math.floor(ms % 3600000 / 60000), s = Math.floor(ms % 60000 / 1000);
-      setLeft(`${String(h).padStart(2, "0")} : ${String(m).padStart(2, "0")} : ${String(s).padStart(2, "0")}`);
-    };
-    tick(); const t = setInterval(tick, 1000); return () => clearInterval(t);
   }, []);
 
   const grid = (items: any[]) => (
@@ -75,7 +86,7 @@ export default function Home() {
         <Reveal>
           <div className="grad text-white rounded-3xl px-5 py-4 flex flex-wrap items-center gap-3 mb-4">
             <div className="min-w-0"><h2 className="text-xl sm:text-2xl font-black">⚡ {t("flashSale")}</h2><p className="text-sm text-white/85">{t("flashSub")}</p></div>
-            <div className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg" aria-label={L("বাকি সময়", "Time left")}>{left}</div>
+            <div className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg" aria-label={L("বাকি সময়", "Time left")}><FlashCountdown /></div>
             <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 py-2 rounded-full text-sm">{t("viewAllDeals")}</Link>
           </div>
         </Reveal>

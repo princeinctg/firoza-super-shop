@@ -54,15 +54,26 @@ export function localizeSystemText(message: string, en: boolean): string {
 export async function api(path: string, opts: RequestInit = {}) {
   const t = token();
   let r: Response;
-  try {
-    r = await fetch(API + path, { cache: "no-store",
-      ...opts,
-      headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
-    });
-  } catch {
+  // King: app hang fix — a sleeping free server must not hang the app
+  // forever: 25s timeout, one retry for safe GETs only (never retry a
+  // POST, an order must not be created twice).
+  const doFetch = () => fetch(API + path, { cache: "no-store",
+    ...opts,
+    signal: opts.signal ?? AbortSignal.timeout(25_000),
+    headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
+  });
+  const fail = (): never => {
     let en = false;
     try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
     throw new Error(en ? "Network error — please check your connection and try again." : "নেটওয়ার্কে সমস্যা — সংযোগ যাচাই করে আবার চেষ্টা করুন।");
+  };
+  try {
+    r = await doFetch();
+  } catch {
+    if (!opts.method || opts.method === "GET") {
+      await new Promise(res => setTimeout(res, 1500));
+      try { r = await doFetch(); } catch { return fail(); }
+    } else return fail();
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {

@@ -91,18 +91,20 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
    Pointer-events are off (see Shell), so roaming never blocks taps. */
 .firoza-wm-corner {
   width: min(168px, 42vw);
-  will-change: left, top, opacity;
+  will-change: transform, opacity;
 }
+/* King: app hang fix — roam with transform (GPU) only; animating
+   left/top forced layout every frame and janked low-end phones. */
 @keyframes firoza-wm-roam {
-  0%, 100% { left: 0.5rem; top: 0.5rem; opacity: .78; }
-  14% { left: calc(100% - min(168px, 42vw) - 0.5rem); top: 0.5rem; opacity: .68; }
-  28% { left: calc(100% - min(168px, 42vw) - 0.5rem); top: calc(50% - 20px); opacity: .78; }
-  42% { left: calc(100% - min(168px, 42vw) - 0.5rem); top: calc(100% - 48px); opacity: .68; }
-  56% { left: calc(50% - min(84px, 21vw)); top: calc(50% - 20px); opacity: .78; }
-  70% { left: 0.5rem; top: calc(100% - 48px); opacity: .68; }
-  84% { left: 0.5rem; top: calc(50% - 20px); opacity: .78; }
+  0%, 100% { transform: translate(0, 0); opacity: .78; }
+  14% { transform: translate(calc(100vw - min(168px, 42vw) - 1rem), 0); opacity: .68; }
+  28% { transform: translate(calc(100vw - min(168px, 42vw) - 1rem), calc(50vh - 28px)); opacity: .78; }
+  42% { transform: translate(calc(100vw - min(168px, 42vw) - 1rem), calc(100vh - 56px)); opacity: .68; }
+  56% { transform: translate(calc(50vw - min(84px, 21vw) - 0.5rem), calc(50vh - 28px)); opacity: .78; }
+  70% { transform: translate(0, calc(100vh - 56px)); opacity: .68; }
+  84% { transform: translate(0, calc(50vh - 28px)); opacity: .78; }
 }
 .firoza-wm-top { animation: firoza-wm-roam 28s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .firoza-wm-top { animation: none; left: 0.5rem; top: 0.5rem; }
+  .firoza-wm-top { animation: none; transform: none; }
 }
