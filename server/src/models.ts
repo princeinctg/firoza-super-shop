@@ -1,7 +1,7 @@
 import mongoose, { Schema, Document } from "mongoose";
 
 export interface IUser extends Document {
-  name: string; email?: string; phone?: string; passwordHash?: string;
+  name: string; email?: string; phone?: string; phones?: string[]; passwordHash?: string;
   role: "customer" | "admin" | "manager" | "operator" | "inventory" | "order" | "support";
   emailVerified: boolean; phoneVerified: boolean; googleId?: string; avatar?: string;
   addresses: any[]; wishlist: mongoose.Types.ObjectId[]; isBlocked: boolean;
@@ -18,6 +18,7 @@ export const User = mongoose.model<IUser>("User", new Schema({
   name: { type: String, required: true, trim: true },
   email: { type: String, lowercase: true, trim: true, sparse: true, unique: true },
   phone: { type: String, trim: true, sparse: true, unique: true },
+  phones: [{ type: String, trim: true }], // operator: multiple numbers (King)
   passwordHash: String,
   role: { type: String, enum: ["customer", "admin", "manager", "operator", "inventory", "order", "support"], default: "customer" },
   emailVerified: { type: Boolean, default: false },

@@ -16,7 +16,7 @@ beforeAll(async () => {
   app = createApp();
   adminToken = (await request(app).post("/api/auth/login").send({ email: "admin@firoza.shop", password: "Admin123" })).body.token;
   const created = await request(app).post("/api/admin/operators").set(auth(adminToken))
-    .send({ name: "Op Test", email: "op@test.shop", password: "Operator123" });
+    .send({ name: "Op Test", email: "op@test.shop", password: "Operator123", phones: "01711111111, 01822222222" });
   expect(created.status).toBe(201);
   opToken = (await request(app).post("/api/auth/login").send({ email: "op@test.shop", password: "Operator123" })).body.token;
   expect(opToken).toBeTruthy();
@@ -103,6 +103,22 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     const sec: any = await Notification.findOne({ type: "security" }).sort({ createdAt: -1 });
     expect(sec.message).toContain("Op Test");
     expect(sec.message).toContain("op@test.shop");
+    expect(sec.message).toContain("01711111111");
+    expect(sec.message).toContain("01822222222");
+    // operator adds own number (multiple), cannot delete/update via admin route
+    const addNum = await request(app).post("/api/admin/operator/phones")
+      .set(auth(opToken)).send({ phone: "01933333333" });
+    expect(addNum.status).toBe(200);
+    expect(addNum.body.data.phones).toEqual(["01711111111", "01822222222", "01933333333"]);
+    const opsBefore = await request(app).get("/api/admin/operators").set(auth(adminToken));
+    const opId0 = opsBefore.body.data.find((o: any) => o.email === "op@test.shop").id;
+    expect((await request(app).patch(`/api/admin/operators/${opId0}/phones`)
+      .set(auth(opToken)).send({ phones: [] })).status).toBe(403);
+    // admin updates/deletes numbers
+    const upd = await request(app).patch(`/api/admin/operators/${opId0}/phones`)
+      .set(auth(adminToken)).send({ phones: "01644444444" });
+    expect(upd.status).toBe(200);
+    expect(upd.body.data.phones).toEqual(["01644444444"]);
     // admin blocks operator: existing session + new login both stop at once
     const ops = await request(app).get("/api/admin/operators").set(auth(adminToken));
     const opId = ops.body.data.find((o: any) => o.email === "op@test.shop").id;

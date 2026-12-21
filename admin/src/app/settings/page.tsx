@@ -32,19 +32,27 @@ export default function AdminSettings() {
   const [operators, setOperators] = useState<any[]>([]);
   const [opName, setOpName] = useState(""); const [opEmail, setOpEmail] = useState("");
   const [opPass, setOpPass] = useState(""); const [opMsg, setOpMsg] = useState("");
+  const [opPhones, setOpPhones] = useState(""); const [phoneEdits, setPhoneEdits] = useState<Record<string, string>>({});
   const loadOperators = () => api("/api/admin/operators").then(d => setOperators(d.data)).catch(() => {});
   useEffect(() => { loadOperators(); }, []);
   async function addOperator() {
     setOpMsg("");
     try {
-      await api("/api/admin/operators", { method: "POST", body: JSON.stringify({ name: opName, email: opEmail, password: opPass }) });
-      setOpName(""); setOpEmail(""); setOpPass(""); loadOperators();
+      await api("/api/admin/operators", { method: "POST", body: JSON.stringify({ name: opName, email: opEmail, password: opPass, phones: opPhones }) });
+      setOpName(""); setOpEmail(""); setOpPass(""); setOpPhones(""); loadOperators();
       setOpMsg("✅ " + L("অপারেটর তৈরি হয়েছে — এই ইমেইল+পাসওয়ার্ড দিয়ে অ্যাডমিন প্যানেলে লগইন করবে", "Operator created — they log in to the admin panel with this email + password"));
     } catch (e: any) { setOpMsg("❌ " + e.message); }
   }
   async function toggleOperator(o: any) {
     try { await api(`/api/admin/operators/${o.id}/block`, { method: "PATCH", body: JSON.stringify({ blocked: !o.isBlocked }) }); loadOperators(); }
     catch (e: any) { setOpMsg("❌ " + e.message); }
+  }
+  async function saveOperatorPhones(o: any) {
+    try {
+      await api(`/api/admin/operators/${o.id}/phones`, { method: "PATCH",
+        body: JSON.stringify({ phones: phoneEdits[o.id] ?? (o.phones || []).join(", ") }) });
+      loadOperators(); setOpMsg("✅ " + L("অপারেটরের নম্বর আপডেট হয়েছে", "Operator numbers updated"));
+    } catch (e: any) { setOpMsg("❌ " + e.message); }
   }
   async function deleteOperator(o: any) {
     if (!confirm(L(`${o.name} (${o.email}) মুছে ফেলবেন?`, `Remove ${o.name} (${o.email})?`))) return;
@@ -153,6 +161,7 @@ export default function AdminSettings() {
           <input value={opName} onChange={e => setOpName(e.target.value)} className={input} placeholder={L("অপারেটরের নাম", "Operator name")} />
           <input value={opEmail} onChange={e => setOpEmail(e.target.value)} type="email" className={input} placeholder={L("অপারেটরের ইমেইল", "Operator email")} />
           <input value={opPass} onChange={e => setOpPass(e.target.value)} type="password" className={input} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} />
+          <input value={opPhones} onChange={e => setOpPhones(e.target.value)} inputMode="tel" className={input} placeholder={L("মোবাইল নম্বর (একাধিক হলে কমা দিয়ে)", "Mobile numbers (comma-separated for multiple)")} />
           <button type="button" onClick={addOperator} className="grad text-white font-black w-full py-3 rounded-full">➕ {L("অপারেটর যোগ করুন", "Add operator")}</button>
           {opMsg && <p className="text-sm font-bold">{opMsg}</p>}
           {operators.map(o => (
@@ -162,7 +171,16 @@ export default function AdminSettings() {
                 : <span className="w-11 h-11 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(o.name || "O")[0]?.toUpperCase()}</span>}
               <div className="min-w-0 flex-1">
                 <b className="block break-words">🧑‍💼 {o.name} {o.isBlocked && <span className="text-red-600 text-xs">({L("বন্ধ", "Blocked")})</span>}</b>
-                <span className="text-xs text-slate-500 break-all">{o.email}</span>
+                <span className="text-xs text-slate-500 break-all block">{o.email}</span>
+                <span className="text-xs font-bold text-slate-600 break-all block">📱 {(o.phones || []).join(", ") || L("নম্বর নেই", "No number")}</span>
+                <span className="flex gap-1.5 mt-1.5">
+                  <input value={phoneEdits[o.id] ?? (o.phones || []).join(", ")} inputMode="tel"
+                    onChange={e => setPhoneEdits({ ...phoneEdits, [o.id]: e.target.value })}
+                    placeholder={L("নম্বর আপডেট (কমা দিয়ে একাধিক, মুছতে খালি)", "Update numbers (comma-separated, empty deletes)")}
+                    className="border rounded-full px-3 py-1.5 text-xs flex-1 min-w-0 outline-none focus:border-purple-500" />
+                  <button type="button" onClick={() => saveOperatorPhones(o)}
+                    className="px-3 py-1.5 rounded-full text-xs font-black grad text-white shrink-0">{L("নম্বর সেভ", "Save numbers")}</button>
+                </span>
               </div>
               <button type="button" onClick={() => toggleOperator(o)} className="px-3 py-1.5 rounded-full text-xs font-black bg-amber-100 text-amber-700">{o.isBlocked ? L("চালু করুন", "Unblock") : L("বন্ধ করুন", "Block")}</button>
               <button type="button" onClick={() => deleteOperator(o)} className="px-3 py-1.5 rounded-full text-xs font-black bg-red-600 text-white">🗑️ {L("মুছুন", "Delete")}</button>

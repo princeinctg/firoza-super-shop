@@ -71,7 +71,8 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     securityAlertAt.set(key, now);
     const when = new Date(now).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" });
     const title = "🚨 অপারেটর নিরাপত্তা সতর্কতা / Operator security alert";
-    const message = `অপারেটর ${who.name || ""} (${who.email || ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
+    const phones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
+    const message = `অপারেটর ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
     await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security" });
     await sendAdminPush({ title, body: message, url: "/customers", tag: "firoza-security" }).catch(() => {});
     const recipients = await adminEmails().catch(() => [] as string[]);
@@ -148,7 +149,7 @@ async function verifyOtp(target: string, channel: string, code: string, purpose 
   return null;
 }
 
-const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, avatar: u.avatar || "", role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
+const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, phones: [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))], avatar: u.avatar || "", role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
 
 export function createApp() {
   // King: existing special codes become lifetime-unlimited (idempotent).
@@ -1514,7 +1515,22 @@ export function createApp() {
   // Operator logs in with own email, works orders/products/stock/reminders,
   // but has NO accounts/statement/ledger/customers/payment/settings access
   // (managerOnly guards above). Only super admin creates/removes operators.
-  const operatorView = (u: any) => ({ id: String(u._id), name: u.name, email: u.email || "", phone: u.phone || "", avatar: u.avatar || "",
+  // King: operator multiple numbers. Admin can add/update/delete numbers;
+  // operator can only ADD own number, never delete (no operator delete route).
+  const cleanPhones = (raw: any): string[] | null => {
+    const list = Array.isArray(raw) ? raw : String(raw || "").split(/[,;\s]+/);
+    const out: string[] = [];
+    for (const item of list) {
+      if (!String(item || "").trim()) continue;
+      const p = normalizePhone(item);
+      if (!/^01[3-9]\d{8}$/.test(p)) return null;
+      if (!out.includes(p)) out.push(p);
+    }
+    return out.slice(0, 5);
+  };
+  const operatorPhones = (u: any) => [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))];
+  const operatorView = (u: any) => ({ id: String(u._id), name: u.name, email: u.email || "",
+    phone: operatorPhones(u)[0] || "", phones: operatorPhones(u), avatar: u.avatar || "",
     role: u.role, isBlocked: !!u.isBlocked, createdAt: u.createdAt });
   app.get("/api/admin/operators", auth, superAdmin, async (_req, res) => {
     const data = await User.find({ role: "operator" }).sort({ createdAt: -1 });
@@ -1528,7 +1544,9 @@ export function createApp() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
     if (password.length < 6) return res.status(400).json({ success: false, message: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর / Password min 6 characters" });
     if (await User.findOne({ email })) return res.status(409).json({ success: false, message: "এই ইমেইলে অ্যাকাউন্ট আছে / Email already registered" });
-    const u = await User.create({ name, email, passwordHash: await bcrypt.hash(password, 10), role: "operator", emailVerified: true });
+    const phones = cleanPhones(req.body?.phones ?? req.body?.phone ?? []);
+    if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
+    const u = await User.create({ name, email, phones, passwordHash: await bcrypt.hash(password, 10), role: "operator", emailVerified: true });
     res.status(201).json({ success: true, data: operatorView(u) });
   });
   app.patch("/api/admin/operators/:id/block", auth, superAdmin, async (req, res) => {
@@ -1536,6 +1554,28 @@ export function createApp() {
     if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
     u.isBlocked = !!req.body?.blocked; await u.save();
     res.json({ success: true, data: operatorView(u) });
+  });
+  // Admin updates operator numbers (add / change / delete by saving the list).
+  app.patch("/api/admin/operators/:id/phones", auth, superAdmin, async (req, res) => {
+    const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
+    if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    const phones = cleanPhones(req.body?.phones ?? []);
+    if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
+    u.phones = phones; u.phone = undefined; await u.save();
+    res.json({ success: true, data: operatorView(u) });
+  });
+  // Operator adds own number only — deliberately NO operator delete/update route.
+  app.post("/api/admin/operator/phones", auth, async (req, res) => {
+    if (req.user.role !== "operator")
+      return res.status(403).json({ success: false, message: "Operator access required" });
+    const phones = cleanPhones([req.body?.phone]);
+    if (!phones?.length) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
+    const current = operatorPhones(req.user);
+    if (!current.includes(phones[0])) {
+      if (current.length >= 5) return res.status(400).json({ success: false, message: "সর্বোচ্চ ৫টি নম্বর / Maximum 5 numbers" });
+      req.user.phones = [...current, phones[0]]; req.user.phone = undefined; await req.user.save();
+    }
+    res.json({ success: true, data: operatorView(req.user) });
   });
   app.delete("/api/admin/operators/:id", auth, superAdmin, async (req, res) => {
     const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
