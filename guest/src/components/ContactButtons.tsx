@@ -15,7 +15,7 @@ export default function ContactButtons() {
   if (pathname === "/login" || pathname === "/register") return null; // clean auth pages (King)
   if (!WA && !CALL) return null;
   return (
-    <div className="fixed bottom-24 left-3 sm:left-5 z-[60] flex flex-col gap-3">
+    <div className="fixed bottom-24 md:bottom-5 left-3 sm:left-5 z-[60] flex flex-col gap-3">
       {WA && (
         <motion.a
           href={`https://wa.me/${WA}?text=${encodeURIComponent("Assalamu Alaikum! Firoza Super Shop theke product somporke jante chai.")}`}

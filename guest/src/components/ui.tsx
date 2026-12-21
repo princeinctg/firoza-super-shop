@@ -105,6 +105,7 @@ export function Header() {
   }, []);
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
+    <>
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur shadow-sm">
       <div className="grad text-white text-xs sm:text-sm">
         <div className="max-w-7xl mx-auto px-3 py-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[11px] sm:text-sm">
@@ -116,9 +117,9 @@ export function Header() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
-        <button className="lg:hidden p-1.5 sm:p-2 shrink-0" onClick={() => setOpen(!open)} aria-label={t("menu")}>{open ? <X /> : <Menu />}</button>
+        <button className="md:hidden p-1.5 sm:p-2 shrink-0" onClick={() => setOpen(!open)} aria-label={t("menu")}>{open ? <X /> : <Menu />}</button>
         <Link href="/" className="shrink-0 leading-none">
-          <span className="text-xl sm:text-3xl font-black grad-text">FIROZA</span>
+          <span className="text-lg min-[400px]:text-xl sm:text-3xl font-black grad-text">FIROZA</span>
           <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span>
         </Link>
         <form className="flex-1 hidden sm:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
@@ -128,14 +129,14 @@ export function Header() {
           </div>
         </form>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-3 text-sm shrink-0">
-          <span className="hidden sm:flex items-center gap-1"><LangToggle /><ThemeToggle /></span>
+          <span className="hidden sm:flex items-center gap-1"><LangToggle /></span><ThemeToggle />
           <NotificationBell />
           <span className="hidden xl:inline text-xs font-bold bg-green-100 text-green-700 rounded-full px-3 py-1.5">{t("guestNoLogin")}</span>
           <Link href="/track" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <span className="text-lg leading-none" aria-hidden="true">📦</span><span className="hidden md:inline text-xs mt-0.5">{t("trackOrder")}</span>
           </Link>
           <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
-          <Link href="/cart" className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+          <Link href="/cart" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <ShoppingCart size={20} /><span className="hidden md:inline text-xs">{t("cart")}</span>
             {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}
           </Link>
@@ -147,14 +148,14 @@ export function Header() {
           <button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
         </div>
       </form>
-      <nav className="hidden lg:block border-t">
-        <div className="max-w-7xl mx-auto px-3 flex gap-6 py-2 text-sm font-medium overflow-x-auto no-scrollbar">
+      <nav className="hidden md:block border-t">
+        <div className="max-w-7xl mx-auto px-4 flex gap-5 lg:gap-8 py-3 text-[15px] lg:text-base font-semibold overflow-x-auto no-scrollbar">
           {nav.map(([label, href]) => <Link key={label} href={href} className="hover:text-purple-700 whitespace-nowrap">{label}</Link>)}
           <Link href="/shop?flash=1" className="ml-auto text-pink-600 font-bold whitespace-nowrap">⚡ {t("flashSale")}</Link>
         </div>
       </nav>
       {open && (
-        <nav className="lg:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium">
+        <nav className="md:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium">
           <span className="col-span-2 flex items-center gap-3 pb-1 border-b"><LangToggle /><ThemeToggle /></span>
           {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
           <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold">⚡ {t("flashSale")}</Link>
@@ -165,8 +166,9 @@ export function Header() {
         </nav>
       )}
 
+    </header>
       {/* Mobile bottom navbar: guest only, no sign up / sign in */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-5 text-slate-700" aria-label="Mobile">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-5 text-slate-700 pb-[env(safe-area-inset-bottom)]" aria-label="Mobile">
         <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
         <Link href="/shop" className="flex flex-col items-center gap-0.5 py-2"><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
         <Link href="/cart" className="relative flex flex-col items-center gap-0.5 py-2"><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
@@ -175,7 +177,7 @@ export function Header() {
             <User size={22} /><span className="text-[11px] leading-none">গেস্ট</span>
           </Link>
       </nav>
-    </header>
+    </>
   );
 }
 
