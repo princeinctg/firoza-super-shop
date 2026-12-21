@@ -290,29 +290,45 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     notifsRef.current = list;
     setNotifs(list);
     checkStockReminder();
-    // King: ring keeps ringing until order is accepted/confirmed.
-    // Any Pending order -> alarm on; none pending -> alarm off.
+    // King: ring keeps ringing until order is accepted/confirmed, BUT a
+    // page refresh must not re-ring for orders that already alarmed on this
+    // device. Remember alarmed pending order IDs in localStorage: only a
+    // pending order never alarmed before starts the sound. The banner still
+    // shows for any pending order (below), so nothing is hidden — refresh
+    // just stays silent for old pending orders.
     try {
       const od = await api("/api/admin/orders?status=Pending");
       const pending = Array.isArray(od?.data) ? od.data : [];
       setPendingOrders(pending);
+      const KEY = "firoza-alarmed-order-ids";
+      let alarmedIds = new Set<string>();
+      try { alarmedIds = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch {}
+      const pendingIds = pending.map((o: any) => String(o._id));
+      // prune IDs no longer pending (accepted/cancelled) so storage stays small
+      alarmedIds = new Set(Array.from(alarmedIds).filter(id => pendingIds.includes(id)));
+      const freshPending = pending.filter((o: any) => !alarmedIds.has(String(o._id)));
       if (pending.length > 0) {
         setAlarmInfo(pending.map((o: any) =>
           `${o.orderNumber} • ${o.guestName || o.address?.fullName || ""} • ${taka(o.total)}`).join("  |  "));
+      }
+      if (freshPending.length > 0) {
+        freshPending.forEach((o: any) => alarmedIds.add(String(o._id)));
         if (!isOrderAlarmRinging()) startOrderAlarm();
-      } else {
+      } else if (pending.length === 0) {
         stopOrderAlarm();
       }
+      try { localStorage.setItem(KEY, JSON.stringify(Array.from(alarmedIds))); } catch {}
     } catch {}
     if (firstPoll.current) { firstPoll.current = false; return; } // no alarm storm on load
     const freshUnread = fresh.filter(n => !n.isRead);
     if (freshUnread.length === 0) return;
     setBellShake(s => s + 1);
-    let alarmed = false;
     let stockAlarmed = false;
     freshUnread.slice(0, 5).forEach(n => {
       if (n.type.includes("order")) {
-        if (!alarmed) { playOrderAlarm(); alarmed = true; }
+        // Sound is handled by the pending-order check above (only for orders
+        // never alarmed on this device) — ringing here too would re-ring on
+        // refresh/old orders. Toast + browser notification still fire.
         const bits = [
           n.orderNumber ? t("notif.orderNo", { number: n.orderNumber }) : "",
           n.total != null ? taka(n.total) : "",
@@ -412,6 +428,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       for (const o of pendingOrders)
         await api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Confirmed" }) });
       stopOrderAlarm();
+      try { localStorage.removeItem("firoza-alarmed-order-ids"); } catch {}
       setPendingOrders([]);
       markAllRead();
       pushToast({ kind: "info", title: "✅ অর্ডার Accept/Confirm হয়েছে — অ্যালার্ম বন্ধ", href: "/orders" });
@@ -501,13 +518,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <main className="p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0">{children}</main>
       </div>
 
-      {/* LONG order alarm banner: rings until admin acknowledges */}
-      {alarmRinging && (
+      {/* Pending-order banner: sound rings only for orders never alarmed on
+          this device; after a refresh old pending orders show silently. */}
+      {(alarmRinging || pendingOrders.length > 0) && (
         <div className="fixed z-[70] top-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
-          <div className="bg-red-600 text-white rounded-3xl shadow-2xl p-4 animate-pulse">
+          <div className={`bg-red-600 text-white rounded-3xl shadow-2xl p-4 ${alarmRinging ? "animate-pulse" : ""}`}>
             <p className="font-black text-lg leading-snug">🔔🔔 {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
-            {!audioUnlocked && (
+            {alarmRinging && !audioUnlocked && (
               <button onClick={enableSound}
                 className="mt-3 w-full bg-yellow-300 text-red-900 font-black text-lg px-5 py-3.5 rounded-full shadow-lg border-4 border-white animate-bounce">
                 🔊 শব্দ চালু করুন — জোরে অ্যালার্ম বাজবে
@@ -520,7 +538,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </button>
               <button onClick={() => router.push("/orders")}
                 className="bg-red-800 text-white font-black px-5 py-2.5 rounded-full border-2 border-white/60">
-                🛍️ {t("shell.view")} (অ্যালার্ম বাজতেই থাকবে)
+                🛍️ {t("shell.view")}{alarmRinging ? " (অ্যালার্ম বাজতেই থাকবে)" : ""}
               </button>
             </div>
           </div>
