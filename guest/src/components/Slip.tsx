@@ -1,54 +1,103 @@
 "use client";
 import { taka } from "@/lib/api";
 
-// Printable customer slip / invoice. Shows PAID or DUE clearly.
+// Printable customer slip / invoice — design by King (2026-12-21):
+// gradient header, greeting box, info-card grid, bordered item table,
+// soft totals box, pill buttons. Fully responsive (1 column on mobile).
 export function SlipModal({ order, onClose }: { order: any; onClose: () => void }) {
   if (!order) return null;
   const paid = order.paidAmount ?? (order.paymentStatus === "Paid" ? order.total : 0);
   const due = order.dueAmount ?? Math.max(0, order.total - paid);
   const isPaid = order.paymentStatus === "Paid";
-  const isDue = order.paymentStatus === "Due" || due > 0;
+  const name = order.guestName || order.address?.fullName || order.user?.name || "";
+  const phone = order.guestPhone || order.address?.phone || order.user?.phone || "";
+  const address = [order.address?.area, order.address?.details].filter(Boolean).join(", ");
+  const info: [string, React.ReactNode][] = [
+    ["কাস্টমার / Customer", name],
+    ["মোবাইল / Mobile", phone],
+    ["অর্ডার নম্বর / Order ID", order.orderNumber],
+    ["তারিখ / Date", order.createdAt ? new Date(order.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) : ""],
+    ...(address ? [["ঠিকানা / Address", address] as [string, React.ReactNode]] : []),
+    ["অবস্থা / Status", (
+      <span key="s">{order.status}<br />
+        <span className={`inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-bold ${isPaid ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
+          {isPaid ? "✅ পরিশোধিত / PAID" : `Unpaid / বাকি ${taka(due)}`}
+        </span>
+      </span>
+    )],
+    ["পেমেন্ট / Payment", `${order.paymentMethod} • ${order.paymentStatus}`],
+  ];
   return (
-    <div className="fixed inset-0 z-[80] bg-black/50 flex items-start sm:items-center justify-center p-3 overflow-y-auto print:bg-white print:p-0">
-      <div className="bg-white text-slate-800 rounded-3xl w-full max-w-md min-w-0 p-4 sm:p-6 my-6 print:shadow-none print:my-0" id="firoza-slip">
-        <div className="text-center border-b border-dashed pb-4">
-          <p className="text-2xl font-black grad-text">FIROZA SUPER SHOP</p>
-          <p className="text-xs text-slate-500">মালিক: Zakaria Islam Farhan • কাস্টমার স্লিপ / Customer Slip</p>
-          <span className={`inline-block mt-3 px-5 py-1.5 rounded-full font-black text-white ${isPaid ? "bg-green-600" : "bg-red-600"}`}>
-            {isPaid ? "✅ পরিশোধিত / PAID" : isDue ? "🔴 বাকি / DUE" : order.paymentStatus}
-          </span>
+    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4 print:bg-white print:p-0"
+      style={{ background: "linear-gradient(135deg, rgba(243,232,255,.96) 0%, rgba(252,231,243,.96) 100%)" }}>
+      <div id="firoza-slip" className="my-4 w-full max-w-[680px] min-w-0 overflow-hidden rounded-[18px] border border-pink-600/10 bg-white text-[#1E1B4B] shadow-[0_12px_32px_rgba(109,40,217,0.14)] print:my-0 print:shadow-none">
+        {/* Header */}
+        <div className="px-5 py-6 text-center text-white print:[print-color-adjust:exact]"
+          style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide">FIROZA SUPER SHOP</h1>
+          <p className="mt-1 text-[13px] opacity-95">অর্ডার স্লিপ / Order Slip</p>
+          <p className="text-xs opacity-80">মালিক: Zakaria Islam Farhan</p>
         </div>
-        <div className="text-sm py-3 space-y-1 border-b border-dashed">
-          <p className="flex justify-between gap-3"><span>অর্ডার নম্বর</span><b className="min-w-0 break-all text-right">{order.orderNumber}</b></p>
-          <p className="flex justify-between gap-3"><span>তারিখ</span><b>{order.createdAt ? new Date(order.createdAt).toLocaleString() : ""}</b></p>
-          <p className="flex justify-between gap-3"><span>কাস্টমার</span><b>{order.guestName || order.address?.fullName || order.user?.name || ""}</b></p>
-          <p className="flex justify-between gap-3"><span>মোবাইল</span><b>{order.guestPhone || order.address?.phone || order.user?.phone || ""}</b></p>
-          <p className="flex justify-between gap-3"><span>পেমেন্ট</span><b>{order.paymentMethod} • {order.paymentStatus}</b></p>
+        <div className="p-4 sm:p-5">
+          {/* Greeting */}
+          <div className="mb-4 rounded-lg border-l-4 border-pink-600 bg-[#F8F5FF] px-3.5 py-3 text-sm leading-relaxed">
+            আসসালামু আলাইকুম <strong>{name}</strong>,<br />
+            আপনার অর্ডারটি পেয়েছি। নিচে আপনার স্লিপ দেওয়া হলো।
+          </div>
+          {/* Info grid */}
+          <div className="mb-5 grid grid-cols-1 gap-3 min-[520px]:grid-cols-2">
+            {info.map(([label, value]) => (
+              <div key={label} className="rounded-[10px] border border-[#E2E8F0] bg-[#FAFAFA] px-3 py-2.5">
+                <div className="mb-1 text-[11px] font-semibold uppercase text-[#64748B]">{label}</div>
+                <div className="break-words text-[13px] font-bold">{value}</div>
+              </div>
+            ))}
+          </div>
+          {/* Items */}
+          <div className="mb-4 overflow-x-auto rounded-xl border border-[#E2E8F0]">
+            <table className="w-full min-w-[320px] border-collapse text-[13px]">
+              <thead className="bg-[#F8F5FF]">
+                <tr>
+                  <th className="px-3 py-2.5 text-left text-xs font-bold text-[#6D28D9]">পণ্য / Item</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">পরিমাণ</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">একক দাম</th>
+                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">মূল্য</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(order.items || []).map((x: any, i: number) => (
+                  <tr key={i} className="border-b border-[#E2E8F0] last:border-0">
+                    <td className="break-words px-3 py-2.5">{x.name}{x.packageSize ? <span className="text-slate-400"> ({x.packageSize})</span> : ""}</td>
+                    <td className="px-3 py-2.5 text-right">{x.quantity}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right">{taka(x.price)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-right font-bold">{taka((x.price || 0) * x.quantity)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {/* Totals */}
+          <div className="rounded-xl border border-violet-700/15 bg-[#F8F5FF] px-4 py-3.5 text-[13px]">
+            <p className="mb-1.5 flex justify-between gap-3 text-[#64748B]"><span>সাবটোটাল (Subtotal)</span><b className="whitespace-nowrap text-[#1E1B4B]">{taka(order.subtotal)}</b></p>
+            {order.discount > 0 && <p className="mb-1.5 flex justify-between gap-3 text-green-600"><span>কুপন ছাড়{order.couponCode ? ` (${order.couponCode})` : ""}</span><b className="whitespace-nowrap">-{taka(order.discount)}</b></p>}
+            {order.discount > 0 && order.couponEligibleSubtotal !== undefined && <p className="mb-1.5 text-xs text-slate-400">কুপন শুধু ছাড়বিহীন পণ্য {taka(order.couponEligibleSubtotal)}-এর উপর প্রযোজ্য</p>}
+            <p className="mb-1.5 flex justify-between gap-3 text-[#64748B]"><span>ডেলিভারি চার্জ (Delivery)</span><b className="whitespace-nowrap text-[#1E1B4B]">{order.deliveryCharge === 0 ? "ফ্রি / FREE" : taka(order.deliveryCharge)}</b></p>
+            <p className="mt-2 flex justify-between gap-3 border-t border-dashed border-slate-300 pt-2.5 text-base font-extrabold text-[#6D28D9]"><span>মোট প্রদেয় (Total Due)</span><span className="whitespace-nowrap">{taka(order.total)}</span></p>
+            <p className="mt-1.5 flex justify-between gap-3 font-bold text-green-700"><span>পরিশোধিত / Paid</span><b className="whitespace-nowrap">{taka(paid)}</b></p>
+            <p className="mt-1 flex justify-between gap-3 text-base font-black text-red-600"><span>বাকি / Due</span><b className="whitespace-nowrap">{taka(due)}</b></p>
+          </div>
+          {/* Actions */}
+          <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
+            <button onClick={() => window.print()} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98]"
+              style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>প্রিন্ট / PDF ডাউনলোড</button>
+            <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98]">ফিরে যান</button>
+          </div>
         </div>
-        <div className="py-3 space-y-1.5 text-sm border-b border-dashed">
-          {(order.items || []).map((x: any, i: number) => (
-            <p key={i} className="flex justify-between gap-2">
-              <span className="min-w-0 break-words">{x.name} <span className="text-slate-400">×{x.quantity}</span></span>
-              <b className="shrink-0">{taka((x.price || 0) * x.quantity)}</b>
-            </p>
-          ))}
-        </div>
-        <div className="py-3 space-y-1 text-sm">
-          <p className="flex justify-between gap-3"><span>সাবটোটাল</span><b className="shrink-0 whitespace-nowrap">{taka(order.subtotal)}</b></p>
-          {order.discount > 0 && <p className="flex justify-between text-green-600"><span>কুপন ছাড়{order.couponCode ? ` (${order.couponCode})` : ""}</span><b className="shrink-0 whitespace-nowrap">-{taka(order.discount)}</b></p>}
-          {order.discount > 0 && order.couponEligibleSubtotal !== undefined && <p className="text-xs text-slate-400">কুপন শুধু ছাড়বিহীন পণ্য {taka(order.couponEligibleSubtotal)}-এর উপর প্রযোজ্য</p>}
-          <p className="flex justify-between gap-3"><span>ডেলিভারি</span><b className="shrink-0 whitespace-nowrap">{order.deliveryCharge === 0 ? "ফ্রি" : taka(order.deliveryCharge)}</b></p>
-          <p className="flex justify-between text-lg border-t pt-2"><span>মোট খরচ</span><b className="text-purple-700 shrink-0 whitespace-nowrap">{taka(order.total)}</b></p>
-          <p className="flex justify-between gap-3 text-green-700 font-bold"><span>পরিশোধিত (Paid)</span><b className="shrink-0 whitespace-nowrap">{taka(paid)}</b></p>
-          <p className="flex justify-between gap-3 text-red-600 font-black text-lg"><span>বাকি (Due)</span><b className="shrink-0 whitespace-nowrap">{taka(due)}</b></p>
-        </div>
-        <p className="text-center text-xs text-slate-400 pt-2">ধন্যবাদ! আবার আসবেন 🛒</p>
-        <div className="flex gap-2 mt-4 print:hidden">
-          <button onClick={() => window.print()} className="grad text-white font-black flex-1 py-2.5 rounded-full">🖨️ প্রিন্ট / ডাউনলোড (PDF)</button>
-          <button onClick={onClose} className="border font-bold px-5 py-2.5 rounded-full">বন্ধ</button>
+        <div className="border-t border-[#E2E8F0] bg-[#FAFAFA] px-5 py-3.5 text-center text-xs text-[#64748B]">
+          ১০০% অরিজিনাল পণ্য • দ্রুত ডেলিভারি • Firoza Super Shop-এর সাথে থাকার জন্য ধন্যবাদ!
         </div>
       </div>
-      <style>{`@media print { body * { visibility: hidden; } #firoza-slip, #firoza-slip * { visibility: visible; } #firoza-slip { position: absolute; left: 0; top: 0; width: 100%; } }`}</style>
+      <style>{`@media print { body * { visibility: hidden; } #firoza-slip, #firoza-slip * { visibility: visible; } #firoza-slip { position: absolute; left: 0; top: 0; width: 100%; max-width: 100%; } }`}</style>
     </div>
   );
 }

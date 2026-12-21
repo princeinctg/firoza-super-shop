@@ -69,16 +69,20 @@ describe("King: admin search + email slips/alerts + statements", () => {
     const html = slipHtml({ ...order, discount: 50, couponCode: "FIROZA5" }, "অর্ডার স্লিপ");
     // Mobile-responsive (King 2026-12-21: amounts were cut off on phone):
     expect(html).toContain('content="width=device-width,initial-scale=1"');
-    expect(html).toContain("max-width:640px");
-    expect(html).toContain("padding:18px 14px"); // small mobile margin, not 36px sides
+    expect(html).toContain("max-width:680px"); // King slip design container
+    expect(html).toContain("padding:20px 14px"); // small mobile margin, not 36px sides
     expect(html).toContain("table-layout:fixed");
     expect(html).toContain("white-space:nowrap"); // amounts stay whole
     expect(html).not.toContain("width:150px"); // no fixed label column squeezing values
     expect(html).toContain("Email Rahim");
     expect(html).toContain("একক দাম");
-    expect(html).toContain("সর্বমোট");
+    expect(html).toContain("মোট প্রদেয়");
     expect(html).toContain("FIROZA5");
     expect(html).toContain(order.orderNumber);
+    // King slip design: gradient header, greeting/info cards, totals box
+    expect(html).toContain("linear-gradient(135deg,#6D28D9");
+    expect(html).toContain("fss-card");
+    expect(html).toContain("অর্ডার নম্বর / Order ID");
   });
 
   it("payment Due -> customer slip email + admin audit email logged", async () => {

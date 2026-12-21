@@ -102,7 +102,8 @@ const emailHead = `<head><meta charset="utf-8"><meta name="viewport" content="wi
 <style>
   *{box-sizing:border-box;}
   body{margin:0!important;padding:10px!important;}
-  .fss-wrap{width:100%!important;max-width:640px!important;}
+  .fss-wrap{width:100%!important;max-width:680px!important;}
+  @media only screen and (max-width:520px){.fss-card{display:block!important;width:100%!important;padding-right:0!important;}}
   .fss-pad{padding:18px 14px!important;}
   .fss-head{padding:20px 16px!important;}
   .fss-title{font-size:22px!important;}
@@ -135,67 +136,85 @@ export const shopContactHtml = () => {
   </p>`;
 };
 
-/** Nicely formatted slip email HTML — proper margin, table, totals. */
+/** Slip email HTML — King's design (2026-12-21), email-safe inline styles:
+ *  gradient header, greeting box, info-card grid, bordered item table,
+ *  soft totals box, pill contact buttons, footer. Mobile-first: info cards
+ *  stack on narrow screens via media query; amounts never cut off. */
 export function slipHtml(order: any, heading: string, note = ""): string {
   const o = order.toObject ? order.toObject() : order;
   const { paid, due } = amounts(o);
   const rows = (o.items || []).map((i: any) => `
     <tr>
-      <td style="padding:8px 6px;border-bottom:1px solid #eee;">${esc(i.name)}${i.packageSize ? ` <span style="color:#888;">(${esc(i.packageSize)})</span>` : ""}</td>
-      <td style="padding:8px 4px;border-bottom:1px solid #eee;text-align:center;">${esc(i.quantity)}</td>
-      <td class="fss-amt" style="padding:8px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;">${taka(i.price)}</td>
-      <td class="fss-amt" style="padding:8px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:bold;white-space:nowrap;">${taka(Number(i.price || 0) * Number(i.quantity || 0))}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;">${esc(i.name)}${i.packageSize ? ` <span style="color:#888;">(${esc(i.packageSize)})</span>` : ""}</td>
+      <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;">${esc(i.quantity)}</td>
+      <td class="fss-amt" style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;white-space:nowrap;">${taka(i.price)}</td>
+      <td class="fss-amt" style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;font-weight:bold;white-space:nowrap;">${taka(Number(i.price || 0) * Number(i.quantity || 0))}</td>
     </tr>`).join("");
   const badge = o.paymentStatus === "Paid"
-    ? `<span style="background:#dcfce7;color:#15803d;display:inline-block;max-width:100%;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;line-height:1.5;">✅ PAID / পরিশোধিত</span>`
-    : o.paymentStatus === "Due"
-      ? `<span style="background:#fee2e2;color:#b91c1c;display:inline-block;max-width:100%;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;line-height:1.5;">🔴 DUE / বাকি ${taka(due)}</span>`
-      : `<span style="background:#fef3c7;color:#b45309;display:inline-block;max-width:100%;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;line-height:1.5;">${esc(o.paymentStatus)} / বাকি ${taka(due)}</span>`;
-  const totalRow = (label: string, value: string, bold = false, color = "#111") => `
-    <tr><td colspan="3" style="padding:6px;text-align:right;color:#555;">${label}</td>
-    <td class="fss-amt" style="padding:6px;text-align:right;white-space:nowrap;${bold ? "font-weight:bold;font-size:16px;" : ""}color:${color};">${value}</td></tr>`;
-  return `<!doctype html><html>${emailHead}<body style="margin:0;padding:10px;background:#f4f0fa;font-family:Arial,'Hind Siliguri',sans-serif;color:#111;">
-  <div class="fss-wrap" style="width:100%;max-width:640px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
-    <div class="fss-head" style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:20px 16px;">
-      <div class="fss-title" style="font-size:22px;font-weight:900;letter-spacing:.5px;">FIROZA <span style="font-weight:400;">SUPER SHOP</span></div>
-      <div style="opacity:.9;margin-top:4px;">${esc(heading)}</div>
+    ? `<span style="background:#dcfce7;color:#15803d;display:inline-block;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;">✅ পরিশোধিত / PAID</span>`
+    : `<span style="background:#FEF3C7;color:#B45309;display:inline-block;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;">Unpaid / বাকি ${taka(due)}</span>`;
+  const card = (label: string, value: string) =>
+    `<td class="fss-card" width="50%" valign="top" style="padding:0 6px 12px 0;">
+       <div style="background:#FAFAFA;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;">
+         <div style="font-size:11px;color:#64748B;font-weight:600;margin-bottom:4px;text-transform:uppercase;">${label}</div>
+         <div style="font-size:13px;font-weight:700;color:#1E1B4B;word-break:break-word;">${value}</div>
+       </div></td>`;
+  const infoCards = [
+    card("কাস্টমার / Customer", esc(customerName(o))),
+    card("মোবাইল / Mobile", esc(customerPhone(o))),
+    card("অর্ডার নম্বর / Order ID", esc(o.orderNumber)),
+    card("তারিখ / Date", esc(dhakaDate(o.createdAt))),
+    card("ঠিকানা / Address", esc([o.address?.area, o.address?.details].filter(Boolean).join(", "))),
+    card("অবস্থা / Status", `${esc(o.status)}<br>${badge}`),
+    card("পেমেন্ট / Payment", `${esc(o.paymentMethod)} • ${esc(o.paymentStatus)}`),
+  ];
+  const infoRows: string[] = [];
+  for (let i = 0; i < infoCards.length; i += 2)
+    infoRows.push(`<tr>${infoCards[i]}${infoCards[i + 1] || '<td class="fss-card" width="50%"></td>'}</tr>`);
+  const totalRow = (label: string, value: string, opts: { bold?: boolean; color?: string; grand?: boolean } = {}) => `
+    <tr>
+      <td style="padding:6px 0;color:${opts.grand ? "#6D28D9" : "#64748B"};font-size:${opts.grand ? "16px" : "13px"};${opts.grand ? "font-weight:800;border-top:1px dashed #CBD5E1;padding-top:10px;" : ""}">${label}</td>
+      <td class="fss-amt" style="padding:6px 0;text-align:right;white-space:nowrap;font-size:${opts.grand ? "16px" : "13px"};font-weight:${opts.bold || opts.grand ? "800" : "700"};color:${opts.color || (opts.grand ? "#6D28D9" : "#1E1B4B")};${opts.grand ? "border-top:1px dashed #CBD5E1;padding-top:10px;" : ""}">${value}</td>
+    </tr>`;
+  return `<!doctype html><html lang="bn">${emailHead}<body style="margin:0;padding:10px;background:linear-gradient(135deg,#F3E8FF 0%,#FCE7F3 100%);background-color:#F8F5FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Hind Siliguri',Arial,sans-serif;color:#1E1B4B;">
+  <div class="fss-wrap" style="width:100%;max-width:680px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 12px 32px rgba(109,40,217,0.14);border:1px solid rgba(219,39,119,0.12);">
+    <div class="fss-head" style="background:linear-gradient(135deg,#6D28D9 0%,#9333EA 50%,#DB2777 100%);background-color:#9333EA;color:#ffffff;padding:24px 20px;text-align:center;">
+      <div class="fss-title" style="font-size:24px;font-weight:800;letter-spacing:.5px;">FIROZA SUPER SHOP</div>
+      <div style="font-size:13px;opacity:.95;margin-top:4px;">${esc(heading)}</div>
     </div>
-    <div class="fss-pad" style="padding:18px 14px;">
-      ${note ? `<p style="margin:0 0 16px;line-height:1.6;">${esc(note)}</p>` : ""}
-      <table class="fss-info" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;line-height:1.7;">
-        <colgroup><col style="width:38%"><col style="width:62%"></colgroup>
-        <tr><td style="color:#777;padding-right:8px;">কাস্টমার / Customer</td><td><b>${esc(customerName(o))}</b></td></tr>
-        <tr><td style="color:#777;">মোবাইল / Mobile</td><td>${esc(customerPhone(o))}</td></tr>
-        <tr><td style="color:#777;">অর্ডার নম্বর / Order</td><td style="word-break:break-all;"><b>${esc(o.orderNumber)}</b></td></tr>
-        <tr><td style="color:#777;">তারিখ / Date</td><td>${esc(dhakaDate(o.createdAt))}</td></tr>
-        <tr><td style="color:#777;">ঠিকানা / Address</td><td>${esc([o.address?.area, o.address?.details].filter(Boolean).join(", "))}</td></tr>
-        <tr><td style="color:#777;">অবস্থা / Status</td><td>${esc(o.status)} &nbsp; ${badge}</td></tr>
-        <tr><td style="color:#777;">পেমেন্ট / Payment</td><td>${esc(o.paymentMethod)}</td></tr>
+    <div class="fss-pad" style="padding:20px 14px;">
+      ${note ? `<div style="background:#F8F5FF;border-left:4px solid #DB2777;padding:12px 14px;border-radius:8px;font-size:14px;line-height:1.5;margin-bottom:18px;">${esc(note)}</div>` : ""}
+      <table role="presentation" style="width:100%;max-width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;margin-bottom:8px;">
+        ${infoRows.join("")}
       </table>
-      <table class="fss-items" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin-top:20px;font-size:13px;">
-        <colgroup><col style="width:34%"><col style="width:12%"><col style="width:26%"><col style="width:28%"></colgroup>
-        <thead><tr style="background:#f5f0ff;text-align:left;">
-          <th style="padding:8px 6px;">পণ্য / Product</th>
-          <th style="padding:8px 4px;text-align:center;">পরিমাণ</th>
-          <th style="padding:8px 6px;text-align:right;">একক দাম</th>
-          <th style="padding:8px 6px;text-align:right;">মোট</th>
+      <table class="fss-items" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:18px;">
+        <colgroup><col style="width:34%"><col style="width:14%"><col style="width:24%"><col style="width:28%"></colgroup>
+        <thead><tr style="background:#F8F5FF;">
+          <th style="padding:11px 12px;text-align:left;font-size:12px;color:#6D28D9;">পণ্য / Item</th>
+          <th style="padding:11px 12px;text-align:right;font-size:12px;color:#6D28D9;">পরিমাণ</th>
+          <th style="padding:11px 12px;text-align:right;font-size:12px;color:#6D28D9;">একক দাম</th>
+          <th style="padding:11px 12px;text-align:right;font-size:12px;color:#6D28D9;">মূল্য</th>
         </tr></thead>
-        <tbody>${rows}
-          ${totalRow("সাবটোটাল / Subtotal", taka(o.subtotal))}
-          ${Number(o.discount || 0) > 0 ? totalRow(`ছাড় / Discount${o.couponCode ? ` (${esc(o.couponCode)})` : ""}`, "-" + taka(o.discount), false, "#15803d") : ""}
-          ${totalRow("ডেলিভারি চার্জ / Delivery", Number(o.deliveryCharge || 0) === 0 ? "ফ্রি / FREE" : taka(o.deliveryCharge))}
-          ${totalRow("সর্বমোট / Grand total", taka(o.total), true, "#7c3aed")}
-          ${totalRow("পরিশোধিত / Paid", taka(paid), false, "#15803d")}
-          ${totalRow("বাকি / Due", taka(due), true, due > 0 ? "#b91c1c" : "#15803d")}
-        </tbody>
+        <tbody>${rows}</tbody>
       </table>
-      <p style="margin:24px 0 0;color:#666;font-size:13px;line-height:1.7;">
-        ধন্যবাদ Firoza Super Shop থেকে কেনাকাটা করার জন্য 🛍️<br>
-        কোনো প্রশ্ন থাকলে WhatsApp / কল করুন। এই স্লিপটি আপনার অর্ডারের প্রমাণ হিসেবে রাখুন।
+      <div style="background:#F8F5FF;border-radius:12px;border:1px solid rgba(109,40,217,0.15);padding:14px 16px;">
+        <table role="presentation" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;">
+          <colgroup><col style="width:64%"><col style="width:36%"></colgroup>
+          ${totalRow("সাবটোটাল (Subtotal)", taka(o.subtotal))}
+          ${Number(o.discount || 0) > 0 ? totalRow(`কুপন ছাড়${o.couponCode ? ` (${esc(o.couponCode)})` : ""}`, "-" + taka(o.discount), { color: "#15803d" }) : ""}
+          ${totalRow("ডেলিভারি চার্জ (Delivery)", Number(o.deliveryCharge || 0) === 0 ? "ফ্রি / FREE" : taka(o.deliveryCharge))}
+          ${totalRow("মোট প্রদেয় (Total Due)", taka(o.total), { grand: true })}
+          ${totalRow("পরিশোধিত / Paid", taka(paid), { color: "#15803d", bold: true })}
+          ${totalRow("বাকি / Due", taka(due), { color: due > 0 ? "#b91c1c" : "#15803d", bold: true })}
+        </table>
+      </div>
+      <p style="margin:18px 0 0;color:#64748B;font-size:13px;line-height:1.7;">
+        ধন্যবাদ Firoza Super Shop থেকে কেনাকাটা করার জন্য 🛍️ কোনো প্রশ্ন থাকলে WhatsApp / কল করুন। এই স্লিপটি আপনার অর্ডারের প্রমাণ হিসেবে রাখুন।
       </p>
       ${shopContactHtml()}
     </div>
-    <div class="fss-foot" style="background:#1e1033;color:#cbb8f5;padding:14px 16px;font-size:12px;">
+    <div class="fss-foot" style="text-align:center;padding:14px 20px;font-size:12px;color:#64748B;background:#FAFAFA;border-top:1px solid #E2E8F0;">
+      ১০০% অরিজিনাল পণ্য • দ্রুত ডেলিভারি • Firoza Super Shop-এর সাথে থাকার জন্য ধন্যবাদ!<br>
       Firoza Super Shop • Owner: Zakaria Islam Farhan • 📞 +${shopPhone()}
     </div>
   </div></body></html>`;
