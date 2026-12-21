@@ -19,29 +19,64 @@ export function fireToast(t: ToastPayload) {
 
 // ---- WebAudio -------------------------------------------------------------
 let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+
+function emitAudioState() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("firoza-audio-state", {
+    detail: { unlocked: !!ctx && ctx.state === "running", state: ctx?.state || "none" },
+  }));
+}
+
+/** True only when the browser will actually let us make noise right now. */
+export function isAudioUnlocked(): boolean {
+  return !!ctx && ctx.state === "running";
+}
 
 function audioCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
   try {
     const AC = window.AudioContext || (window as any).webkitAudioContext;
     if (!AC) return null;
-    if (!ctx) ctx = new AC();
-    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    if (!ctx) {
+      ctx = new AC();
+      // Master chain: full-volume gain -> compressor (prevents clipping
+      // distortion while staying as loud as the device allows).
+      master = ctx.createGain();
+      master.gain.value = 1.0;
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -12;
+      comp.ratio.value = 8;
+      master.connect(comp).connect(ctx.destination);
+      ctx.onstatechange = emitAudioState;
+    }
+    // NOTE: resume() without a user gesture is rejected by Chrome/Android —
+    // the context stays "suspended" and every beep is silently dropped.
+    // That was King's bug: banner showed, no sound. We still try (it works
+    // after any prior gesture in some browsers) and report state so the UI
+    // can show a big "শব্দ চালু করুন" button while locked.
+    if (ctx.state === "suspended" || (ctx.state as string) === "interrupted")
+      ctx.resume().then(emitAudioState).catch(() => emitAudioState());
     return ctx;
   } catch {
     return null;
   }
 }
 
-/** Call from a user gesture (the "🔔 Sound চালু করো" button) to unlock audio. */
+/** Call from a user gesture (the "🔊 শব্দ চালু করুন" button) to unlock audio. */
 export async function unlockAudio(): Promise<boolean> {
   const c = audioCtx();
   if (!c) return false;
   try {
     await c.resume();
   } catch {}
-  // A near-silent blip so the browser marks the context as user-activated.
-  beep(c, 880, 0.05, 0.02, 0);
+  if (c.state === "running") {
+    // Audible confirmation blip at real volume so admin HEARS it worked.
+    beep(c, 1175, 0.18, 0.9, 0);
+    beep(c, 1568, 0.22, 0.9, 0.22);
+    try { navigator.vibrate?.(120); } catch {}
+  }
+  emitAudioState();
   return c.state === "running";
 }
 
@@ -56,7 +91,7 @@ function beep(c: AudioContext, freq: number, dur: number, gainValue: number, del
   gain.gain.exponentialRampToValueAtTime(Math.max(gainValue, 0.0002), t0 + 0.02);
   gain.gain.setValueAtTime(Math.max(gainValue, 0.0002), t0 + dur - 0.04);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(gain).connect(c.destination);
+  osc.connect(gain).connect(master || c.destination);
   osc.start(t0);
   osc.stop(t0 + dur + 0.02);
 }
@@ -65,10 +100,13 @@ function beep(c: AudioContext, freq: number, dur: number, gainValue: number, del
 function orderAlarmBurst() {
   const c = audioCtx();
   if (!c) return;
+  emitAudioState();
   for (let i = 0; i < 6; i++) {
-    beep(c, i % 2 === 0 ? 1175 : 1568, 0.4, 1.0, i * 0.46);
+    const f = i % 2 === 0 ? 1175 : 1568;
+    beep(c, f, 0.42, 1.0, i * 0.46);
+    beep(c, f * 2, 0.42, 0.55, i * 0.46); // octave layer = noticeably louder
   }
-  try { navigator.vibrate?.([300, 120, 300, 120, 500]); } catch {}
+  try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
 }
 
 /**

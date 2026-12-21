@@ -10,7 +10,7 @@ import {
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
   requestNotificationPermission, notifyBrowser, type ToastPayload,
 } from "@/lib/alerts";
 import {
@@ -143,6 +143,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bellShake, setBellShake] = useState(0);
@@ -197,12 +198,29 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [path, router]);
 
   // ---- sound unlock ------------------------------------------------------------
+  // ROOT CAUSE of King's silent alarm: Chrome/Android keeps AudioContext
+  // "suspended" until a user gesture; beeps scheduled while suspended are
+  // dropped silently. The old unlock button hid in the (closed) mobile
+  // sidebar, and auto-unlock only ran if sound had been enabled before.
+  // Fix: track real audio state, unlock on ANY tap/click/key, and show a
+  // big "শব্দ চালু করুন" button in the alarm banner + mobile header while locked.
+  useEffect(() => {
+    const onState = (e: Event) => setAudioUnlocked(!!(e as CustomEvent).detail?.unlocked);
+    window.addEventListener("firoza-audio-state", onState);
+    setAudioUnlocked(isAudioUnlocked());
+    return () => window.removeEventListener("firoza-audio-state", onState);
+  }, []);
+
   const enableSound = async () => {
     const ok = await unlockAudio();
     const perm = await requestNotificationPermission();
-    try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
-    setSoundOn(true);
-    playBeep();
+    setAudioUnlocked(ok);
+    if (ok) {
+      try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
+      setSoundOn(true);
+      // If an order alarm is already ringing silently, restart it LOUD now.
+      if (isOrderAlarmRinging()) { stopOrderAlarm(); startOrderAlarm(); }
+    }
     pushToast({
       kind: "info",
       title: ok ? t("shell.soundOnTitle") : t("shell.soundTryTitle"),
@@ -213,14 +231,20 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           : t("shell.soundBodyDefault"),
     });
   };
-  // After a reload the AudioContext starts suspended; the first click anywhere
-  // re-unlocks it if the admin already enabled sound before.
+  // Any gesture anywhere unlocks audio (not only if enabled before, not once).
   useEffect(() => {
-    const unlock = () => {
-      if (localStorage.getItem("firoza-sound-enabled") === "1") unlockAudio();
+    const unlock = () => { if (!isAudioUnlocked()) unlockAudio().then(ok => { if (ok) setSoundOn(true); }); };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("touchend", unlock);
+    window.addEventListener("keydown", unlock);
+    const onVis = () => { if (!document.hidden) unlock(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("touchend", unlock);
+      window.removeEventListener("keydown", unlock);
+      document.removeEventListener("visibilitychange", onVis);
     };
-    window.addEventListener("pointerdown", unlock, { once: true });
-    return () => window.removeEventListener("pointerdown", unlock);
   }, []);
 
   // ---- stock-out auto re-toast -------------------------------------------------
@@ -448,6 +472,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} className="shrink-0 p-1">{open ? <X /> : <Menu />}</button>
           <b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">FIROZA ADMIN</b>
           <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
+            {!audioUnlocked && (
+              <button onClick={enableSound} aria-label="শব্দ চালু করুন"
+                className="bg-red-600 text-white font-black text-xs px-3 py-2 rounded-full shadow animate-pulse whitespace-nowrap">
+                🔊 শব্দ চালু করুন
+              </button>
+            )}
             <LangToggle />
             {bell("right")}
             {themeBtn(false)}
@@ -463,6 +493,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className="bg-red-600 text-white rounded-3xl shadow-2xl p-4 animate-pulse">
             <p className="font-black text-lg leading-snug">🔔🔔 {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
+            {!audioUnlocked && (
+              <button onClick={enableSound}
+                className="mt-3 w-full bg-yellow-300 text-red-900 font-black text-lg px-5 py-3.5 rounded-full shadow-lg border-4 border-white animate-bounce">
+                🔊 শব্দ চালু করুন — জোরে অ্যালার্ম বাজবে
+              </button>
+            )}
             <div className="flex flex-wrap gap-2 mt-3">
               <button disabled={accepting} onClick={acceptPendingOrders}
                 className="bg-white text-red-700 font-black px-5 py-2.5 rounded-full disabled:opacity-50">
