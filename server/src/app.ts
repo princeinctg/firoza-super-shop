@@ -2080,7 +2080,7 @@ export function createApp() {
     res.json({ success: true, data: { consentedCount: a.consentedCount, totalCustomers: a.totalCustomers } });
   });
   // Hashed Custom Audience CSV for Meta Ads Manager — consent-only, no raw PII.
-  app.get("/api/admin/marketing/export.csv", auth, blockOperatorDownload("মার্কেটিং কাস্টমার লিস্ট / Marketing customer list"), async (_req, res) => {
+  app.get("/api/admin/marketing/export.csv", auth, blockOperatorDownload("মার্কেটিং কাস্টমার লিস্ট / Marketing customer list"), async (req, res) => {
     const a = await marketingAudience();
     logActivity(req, "download", `marketing-audience (${a.rows.length} rows)`);
     res.set("Content-Type", "text/csv; charset=utf-8");
