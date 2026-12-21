@@ -157,6 +157,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const seenIds = useRef<Set<string>>(new Set());
   const firstPoll = useRef(true);
+  const firstReminderCheck = useRef(true);
   const localReadIds = useRef<Set<string>>(new Set());
   const notifsRef = useRef<Notif[]>([]);
   const lastStockToastAt = useRef<number | null>(null);
@@ -311,7 +312,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         setAlarmInfo(pending.map((o: any) =>
           `${o.orderNumber} • ${o.guestName || o.address?.fullName || ""} • ${taka(o.total)}`).join("  |  "));
       }
-      if (freshPending.length > 0) {
+      if (firstPoll.current) {
+        // Refresh/load: NEVER ring for orders already pending at load,
+        // regardless of localStorage (cleared storage, new browser, etc.).
+        // Seed them as seen; only orders arriving AFTER load will ring.
+        pending.forEach((o: any) => alarmedIds.add(String(o._id)));
+        stopOrderAlarm();
+      } else if (freshPending.length > 0) {
         freshPending.forEach((o: any) => alarmedIds.add(String(o._id)));
         if (!isOrderAlarmRinging()) startOrderAlarm();
       } else if (pending.length === 0) {
@@ -385,6 +392,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     checkStockReminder();
     const { reminders } = await fetchReminders();
     const now = Date.now();
+    if (firstReminderCheck.current) {
+      // Refresh/load: don't ring reminders already due; start their clock now.
+      firstReminderCheck.current = false;
+      reminders.forEach(r => firedAt.current.set(r.id, now));
+      return;
+    }
     for (const r of reminders) {
       if (!r.isActive) continue;
       const localFired = firedAt.current.get(r.id) || 0;
