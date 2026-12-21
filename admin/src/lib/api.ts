@@ -51,6 +51,8 @@ export function localizeSystemText(message: string, en: boolean): string {
   }
   return m;
 }
+export const adminRole = () => { try { return localStorage.getItem("firoza-admin-role") || ""; } catch { return ""; } };
+export const isOperator = () => adminRole() === "operator";
 export async function api(path: string, opts: RequestInit = {}) {
   const t = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-token") : null;
   const r = await fetch(API + path, { cache: "no-store", ...opts, headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Reveal } from "@/components/Shell";
-import { api, taka } from "@/lib/api";
+import { api, taka, isOperator } from "@/lib/api";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { downloadCustomerCsv, printCustomerPdf } from "@/lib/customerSheet";
@@ -56,10 +56,10 @@ export default function CustomerDetail() {
             {c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 {L("কল করুন", "Call")}</a>}
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-2 rounded-full text-sm">💬 WhatsApp</a>}
             {c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ {L("ইমেইল", "Email")}</a>}
-            <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
+            {!isOperator() && <><button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
               className="grad text-white font-bold px-4 py-2 rounded-full text-sm">⬇️ {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
             <button onClick={() => printCustomerPdf(String(id), d).catch(e => setMsg(e.message))}
-              className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 {L("তথ্য শিট PDF", "Info Sheet PDF")}</button>
+              className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 {L("তথ্য শিট PDF", "Info Sheet PDF")}</button></>}
           </div>
         </div>
       </div></Reveal>

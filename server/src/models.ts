@@ -148,6 +148,7 @@ export const Notification = mongoose.model("Notification", new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", index: true },
   audience: { type: String, enum: ["customer", "admin"], default: "customer" },
   title: String, message: String, type: String,
+  adminOnly: { type: Boolean, default: false }, // security alerts: admin/manager only, never operator
   isRead: { type: Boolean, default: false },
 }, { timestamps: true }));
 

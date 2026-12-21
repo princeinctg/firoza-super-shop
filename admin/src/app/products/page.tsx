@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pencil, X, Upload, ImagePlus, Star } from "lucide-react";
+import { Pencil, X, Upload, ImagePlus, Star, Camera } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
@@ -399,11 +399,19 @@ export default function AdminProducts() {
             )}
             <div className="grid sm:grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
+                <div className="grid grid-cols-2 gap-2">
                 <label className="flex items-center gap-2 grad text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
                   <Upload size={18} /> {upload ? t("products.uploading") : t("products.uploadImage")}
                   <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
                     disabled={!!upload} onChange={e => onFiles(e.target.files)} />
                 </label>
+                {/* King: product photo straight from phone camera */}
+                <label className="flex items-center gap-2 bg-emerald-600 text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
+                  <Camera size={18} /> {upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Camera" : "ক্যামেরা")}
+                  <input type="file" accept="image/*" capture="environment" className="hidden"
+                    disabled={!!upload} onChange={e => { onFiles(e.target.files); e.target.value = ""; }} />
+                </label>
+                </div>
                 {upload && (
                   <div className="mt-2">
                     <div className="h-2.5 bg-purple-50 rounded-full overflow-hidden">

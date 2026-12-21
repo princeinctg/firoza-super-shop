@@ -170,6 +170,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [alarmInfo, setAlarmInfo] = useState("");
   const [pendingOrders, setPendingOrders] = useState<any[]>([]);
   const [accepting, setAccepting] = useState(false);
+  const [privacyBlur, setPrivacyBlur] = useState(false);
+  const [privacyClock, setPrivacyClock] = useState("");
 
   const seenIds = useRef<Set<string>>(new Set());
   const firstPoll = useRef(true);
@@ -228,9 +230,65 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     try {
       if (localStorage.getItem("firoza-admin-role") === "operator"
         && ["/", "/statement", "/settings", "/coupons"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
-        router.push("/orders");
+        router.push("/operator");
     } catch {}
   }, [path, router]);
+
+  // ---- operator privacy deterrent (King) -----------------------------------
+  // A website cannot truly stop a phone screenshot or a photo taken with
+  // another phone. Closest real protection on customer/ledger pages for
+  // operators: (1) repeating watermark with operator name/email/time so any
+  // photo is traceable, (2) blur when window loses focus / tab hidden,
+  // (3) PrintScreen, Ctrl/Cmd+P, Ctrl/Cmd+S and print are blocked/blurred
+  // and reported to admin (web notification + push + email, server-side).
+  const operatorSensitive = (me?.role === "operator"
+    || (typeof window !== "undefined" && localStorage.getItem("firoza-admin-role") === "operator"))
+    && ["/customers", "/ledger", "/marketing"].some(h => path === h || path.startsWith(h + "/"));
+  const lastSecurityReport = useRef(0);
+  useEffect(() => {
+    if (!operatorSensitive) { setPrivacyBlur(false); return; }
+    const tick = () => setPrivacyClock(new Date().toLocaleString("en-GB"));
+    tick(); const clock = setInterval(tick, 30_000);
+    const report = (event: string) => {
+      const now = Date.now();
+      if (now - lastSecurityReport.current < 60_000) return;
+      lastSecurityReport.current = now;
+      api("/api/admin/security/screenshot-attempt", {
+        method: "POST", body: JSON.stringify({ event, path }),
+      }).catch(() => {});
+    };
+    const blurOn = () => setPrivacyBlur(true);
+    const blurOff = () => setTimeout(() => setPrivacyBlur(false), 600);
+    const onVis = () => { if (document.hidden) { setPrivacyBlur(true); report("blur"); } else blurOff(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "PrintScreen") { setPrivacyBlur(true); report("printscreen"); blurOff(); }
+      if ((e.ctrlKey || e.metaKey) && ["p", "s"].includes(e.key.toLowerCase())) {
+        e.preventDefault(); setPrivacyBlur(true); report(e.key.toLowerCase() === "p" ? "print" : "save"); blurOff();
+      }
+    };
+    const onBeforePrint = () => { setPrivacyBlur(true); report("print"); };
+    const onAfterPrint = () => setPrivacyBlur(false);
+    const onContext = (e: Event) => { e.preventDefault(); report("contextmenu"); };
+    window.addEventListener("blur", blurOn);
+    window.addEventListener("focus", blurOff);
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("beforeprint", onBeforePrint);
+    window.addEventListener("afterprint", onAfterPrint);
+    document.addEventListener("contextmenu", onContext);
+    return () => {
+      clearInterval(clock);
+      window.removeEventListener("blur", blurOn);
+      window.removeEventListener("focus", blurOff);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("beforeprint", onBeforePrint);
+      window.removeEventListener("afterprint", onAfterPrint);
+      document.removeEventListener("contextmenu", onContext);
+    };
+  }, [operatorSensitive, path]);
 
   // ---- sound + push auto-enable on tap (King) ------------------------------
   // Header/sidebar শব্দ/Push buttons removed — controls live in Settings +
@@ -503,6 +561,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </div>
       <GlobalSearch onNavigate={(href) => { setOpen(false); router.push(href); }} />
       <nav className="space-y-1">
+        {(() => { let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
+          return role === "operator" ? (
+            <Link href="/operator" onClick={() => setOpen(false)}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-black ${path === "/operator" ? "grad text-white shadow" : "bg-purple-50 text-purple-800"}`}>
+              🧑‍💼 {L("অপারেটর প্যানেল", "Operator Panel")}
+            </Link>) : null; })()}
         {NAV.filter(([, href]) => {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
@@ -552,8 +616,27 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         {open && <div className="lg:hidden fixed inset-x-0 top-[57px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className="p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0">{children}</main>
+        <main className={`p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-xl" : ""}`}>{children}</main>
       </div>
+
+      {operatorSensitive && (
+        <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
+          <div className="absolute -inset-24 rotate-[-24deg] grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-16 content-start opacity-[0.13]">
+            {Array.from({ length: 18 }).map((_, i) => (
+              <span key={i} className="text-sm sm:text-base font-black text-purple-900 whitespace-nowrap">
+                🔒 {me?.name || "Operator"} • {me?.email || ""} • {privacyClock}
+              </span>
+            ))}
+          </div>
+          {privacyBlur && (
+            <div className="absolute inset-0 bg-purple-950/70 grid place-items-center p-6">
+              <p className="text-white text-center font-black text-lg leading-relaxed">
+                🔒 {L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin")}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Pending-order banner: sound rings only for orders never alarmed on
           this device; after a refresh old pending orders show silently. */}

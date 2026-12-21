@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, API, pickServerMessage } from "@/lib/api";
+import { api, API, pickServerMessage, isOperator } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // Admin marketing settings (King): Meta Pixel, Facebook Page/chat,
@@ -133,10 +133,10 @@ export default function AdminMarketing() {
           {audience && <> {L("এখন সম্মতি দেওয়া কাস্টমার:", "Consented customers now:")} <b>{audience.consentedCount}</b>
             {L(` (মোট নিবন্ধিত ${audience.totalCustomers} জন)।`, ` (of ${audience.totalCustomers} registered).`)}</>}
         </p>
-        <button onClick={downloadCsv}
+        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold">🔒 {L("কাস্টমার লিস্ট ডাউনলোড শুধু অ্যাডমিনের জন্য।", "Customer list download is admin-only.")}</p> : <button onClick={downloadCsv}
           className="bg-[#1877F2] text-white font-black px-6 py-3 rounded-full">
           ⬇️ {L("হ্যাশ করা CSV ডাউনলোড", "Download hashed CSV")}
-        </button>
+        </button>}
         <p className="text-xs text-slate-500">
           {L("Meta Ads Manager → Audiences → Create Custom Audience → Customer list-এ এই ফাইল আপলোড করলে ওই কাস্টমারদের আবার বিজ্ঞাপন দেখানো যাবে।", "Upload this file in Meta Ads Manager → Audiences → Create Custom Audience → Customer list to show ads to those customers again (retargeting).")}
         </p>

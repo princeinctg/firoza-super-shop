@@ -80,3 +80,8 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
   60% { transform: rotate(10deg); } 80% { transform: rotate(-8deg); }
 }
 .bell-shake { animation: firoza-bell-shake 0.7s ease-in-out 3; transform-origin: top center; }
+
+/* Operator on customer/ledger pages: print/save-as-PDF shows nothing. */
+@media print {
+  main.operator-sensitive { display: none !important; }
+}

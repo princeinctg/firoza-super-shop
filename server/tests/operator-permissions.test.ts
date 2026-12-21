@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
-import { Product } from "../src/models";
+import { Product, Notification, EmailLog } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any, adminToken = "", opToken = "";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -26,9 +26,9 @@ afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 describe("Operator power = everything except Dashboard, Statement, Settings, Coupons", () => {
   it("can use Products/Orders/Customers/Ledger/Categories/Reminders/Marketing", async () => {
     for (const url of ["/api/admin/products", "/api/admin/orders", "/api/admin/customers",
-      "/api/admin/customers/export.csv", "/api/admin/ledger", "/api/admin/categories",
+      "/api/admin/ledger", "/api/admin/categories",
       "/api/admin/reminders", "/api/admin/settings/marketing",
-      "/api/admin/marketing/audience", "/api/admin/marketing/export.csv", "/api/admin/search?q=a"]) {
+      "/api/admin/marketing/audience", "/api/admin/search?q=a"]) {
       const r = await request(app).get(url).set(auth(opToken));
       expect(r.status, url).toBe(200);
     }
@@ -73,5 +73,47 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
       const r = await (request(app) as any)[method](url).set(auth(opToken)).send(body || {});
       expect(r.status, `${method} ${url}`).toBe(403);
     }
+  });
+  it("cannot download customer/ledger/marketing info — attempt alerts admin web+email, hidden from operator", async () => {
+    for (const url of ["/api/admin/customers/export.csv",
+      "/api/admin/customers/507f1f77bcf86cd799439011/export.csv",
+      "/api/admin/marketing/export.csv"]) {
+      const r = await request(app).get(url).set(auth(opToken));
+      expect(r.status, url).toBe(403);
+    }
+    // screenshot/print attempt report endpoint
+    const shot = await request(app).post("/api/admin/security/screenshot-attempt")
+      .set(auth(opToken)).send({ event: "printscreen", path: "/ledger" });
+    expect(shot.status).toBe(200);
+    expect(shot.body.data.reported).toBe(true);
+    // admin sees security notifications; operator never does
+    const adminNotifs = await request(app).get("/api/notifications").set(auth(adminToken));
+    expect(adminNotifs.body.data.some((n: any) => n.type === "security")).toBe(true);
+    const opNotifs = await request(app).get("/api/notifications").set(auth(opToken));
+    expect(opNotifs.body.data.some((n: any) => n.type === "security")).toBe(false);
+    expect(await Notification.countDocuments({ type: "security", adminOnly: true })).toBeGreaterThan(0);
+    // email attempt logged to admin recipient (Brevo unset in tests = not-configured, never faked sent)
+    const logs = await EmailLog.find({ type: "security-alert" });
+    expect(logs.length).toBeGreaterThan(0);
+    expect(logs.every((l: any) => l.status !== "sent")).toBe(true);
+    // admin can still download
+    const ok = await request(app).get("/api/admin/customers/export.csv").set(auth(adminToken));
+    expect(ok.status).toBe(200);
+    // alert carries operator name + email
+    const sec: any = await Notification.findOne({ type: "security" }).sort({ createdAt: -1 });
+    expect(sec.message).toContain("Op Test");
+    expect(sec.message).toContain("op@test.shop");
+    // admin blocks operator: existing session + new login both stop at once
+    const ops = await request(app).get("/api/admin/operators").set(auth(adminToken));
+    const opId = ops.body.data.find((o: any) => o.email === "op@test.shop").id;
+    const blocked = await request(app).patch(`/api/admin/operators/${opId}/block`)
+      .set(auth(adminToken)).send({ blocked: true });
+    expect(blocked.status).toBe(200);
+    expect(blocked.body.data.isBlocked).toBe(true);
+    expect((await request(app).get("/api/notifications").set(auth(opToken))).status).toBe(401);
+    expect((await request(app).post("/api/auth/login")
+      .send({ email: "op@test.shop", password: "Operator123" })).status).toBe(403);
+    await request(app).patch(`/api/admin/operators/${opId}/block`)
+      .set(auth(adminToken)).send({ blocked: false });
   });
 });

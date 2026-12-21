@@ -147,8 +147,9 @@ export default function AdminSettings() {
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg">🧑‍💼 {L("অপারেটর অ্যাকাউন্ট", "Operator accounts")}</h2>
-          <p className="text-sm text-slate-500">{L("অপারেটর নিজের ইমেইল দিয়ে লগইন করে ড্যাশবোর্ড, স্টেটমেন্ট, সেটিংস ও কুপন ছাড়া সব কাজ করতে পারবে — প্রোডাক্ট, অর্ডার, কাস্টমার, হিসাব (Ledger), ক্যাটাগরি, রিমাইন্ডার ও মার্কেটিং।",
-            "An operator logs in with their own email and can do everything except Dashboard, Statement, Settings and Coupons — Products, Orders, Customers, Ledger, Categories, Reminders and Marketing.")}</p>
+          <p className="text-sm text-slate-500">{L("অপারেটর নিজের ইমেইল দিয়ে আলাদা অপারেটর প্যানেলে লগইন করবে। ড্যাশবোর্ড, স্টেটমেন্ট, সেটিংস ও কুপন ছাড়া সব কাজ করতে পারবে — প্রোডাক্ট, অর্ডার, কাস্টমার, হিসাব (Ledger), ক্যাটাগরি, রিমাইন্ডার ও মার্কেটিং। কাস্টমারের তথ্য ডাউনলোড পারবে না; স্ক্রিনশট/প্রিন্টের চেষ্টা হলে অপারেটরের নাম ও ইমেইলসহ ওয়েব নোটিফিকেশন ও ইমেইলে অ্যালার্ট যাবে। Block চাপলেই অপারেটর সাথে সাথে লগআউট হয়ে যাবে।",
+            "An operator logs in with their own email to a separate Operator Panel and can do everything except Dashboard, Statement, Settings and Coupons — Products, Orders, Customers, Ledger, Categories, Reminders and Marketing. Customer info cannot be downloaded; screenshot/print attempts alert admin by web notification and email with the operator name and email. Block logs the operator out immediately.")}</p>
+          <p className="text-sm font-bold break-all">🧑‍💼 {L("অপারেটর প্যানেল লিংক", "Operator panel link")}: <span className="text-purple-700">https://firoza-super-shop-admin.onrender.com/operator</span></p>
           <input value={opName} onChange={e => setOpName(e.target.value)} className={input} placeholder={L("অপারেটরের নাম", "Operator name")} />
           <input value={opEmail} onChange={e => setOpEmail(e.target.value)} type="email" className={input} placeholder={L("অপারেটরের ইমেইল", "Operator email")} />
           <input value={opPass} onChange={e => setOpPass(e.target.value)} type="password" className={input} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} />

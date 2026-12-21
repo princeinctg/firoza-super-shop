@@ -16,7 +16,7 @@ export default function AdminLogin() {
       if (d.user.role === "customer") { setMsg(t("login.notAdmin")); return; }
       localStorage.setItem("firoza-admin-token", d.token);
       localStorage.setItem("firoza-admin-role", d.user.role);
-      router.push(d.user.role === "operator" ? "/orders" : "/");
+      router.push(d.user.role === "operator" ? "/operator" : "/");
     } catch (err: any) { setMsg(err.message); }
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";

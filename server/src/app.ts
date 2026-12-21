@@ -9,7 +9,7 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
-import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails } from "./email";
+import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc } from "./email";
 import { EmailLog, PushSubscription } from "./models";
 import { getVapid, sendAdminPush, alertAdminEverywhere } from "./push";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
@@ -54,6 +54,45 @@ const adminOrOperator = (req: Request, res: Response, next: NextFunction) =>
   ["admin", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/operator access required" });
 const blockOperator = (label: string) => (req: Request, res: Response, next: NextFunction) =>
   req.user?.role === "operator" ? res.status(403).json({ success: false, message: `${label} access required` }) : next();
+
+// King (2026-12-21): operator must not download customer info/ledger or
+// screenshot it. A web page cannot truly stop a phone screenshot or a photo
+// from another phone — the admin UI adds watermark + blur deterrents, and
+// every detected attempt is reported here: admin-only web notification +
+// push + email to the admin-set address. Throttled so it cannot spam.
+const securityAlertAt = new Map<string, number>();
+export async function notifyAdminSecurityAttempt(req: Request, action: string, detail = "") {
+  try {
+    const who = req.user;
+    if (!who || who.role !== "operator") return false;
+    const key = `${who._id}:${action}`;
+    const now = Date.now();
+    if (now - (securityAlertAt.get(key) || 0) < 120_000) return false;
+    securityAlertAt.set(key, now);
+    const when = new Date(now).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" });
+    const title = "🚨 অপারেটর নিরাপত্তা সতর্কতা / Operator security alert";
+    const message = `অপারেটর ${who.name || ""} (${who.email || ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
+    await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security" });
+    await sendAdminPush({ title, body: message, url: "/customers", tag: "firoza-security" }).catch(() => {});
+    const recipients = await adminEmails().catch(() => [] as string[]);
+    await Promise.allSettled(recipients.map(to => sendMail(to,
+      "🚨 Firoza Super Shop — Operator security alert / অপারেটর নিরাপত্তা সতর্কতা",
+      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚨 Operator security alert</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
+      `${title}\n${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/customers`,
+      { type: "security-alert" })));
+    return true;
+  } catch { return false; }
+}
+// Download/export routes: admin+manager only. An operator attempt is
+// blocked AND reported to admin (web + push + email).
+const blockOperatorDownload = (label: string) => (req: Request, res: Response, next: NextFunction) => {
+  if (req.user?.role === "operator") {
+    void notifyAdminSecurityAttempt(req, `ডাউনলোডের চেষ্টা বন্ধ করা হয়েছে: ${label} / Blocked download attempt: ${label}`, req.path);
+    return res.status(403).json({ success: false, message: "ডাউনলোড শুধু অ্যাডমিনের জন্য — এই চেষ্টা অ্যাডমিনকে জানানো হয়েছে / Downloads are admin-only — this attempt has been reported to admin" });
+  }
+  return ["admin", "manager"].includes(req.user?.role) ? next()
+    : res.status(403).json({ success: false, message: "Admin/manager access required" });
+};
 
 const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
@@ -911,7 +950,10 @@ export function createApp() {
     res.json({ success: true, data: await Notification.find(q).sort({ createdAt: -1 }).limit(30) });
   });
   const notificationScope = (req: Request) =>
-    req.user.role === "customer" ? { user: req.user._id } : { audience: "admin" };
+    req.user.role === "customer" ? { user: req.user._id }
+    // Security alerts about an operator must never show to that operator.
+    : req.user.role === "operator" ? { audience: "admin", adminOnly: { $ne: true } }
+    : { audience: "admin" };
   app.get("/api/notifications", auth, async (req, res) => {
     res.json({ success: true, data: await Notification.find(notificationScope(req)).sort({ createdAt: -1 }).limit(50) });
   });
@@ -925,6 +967,16 @@ export function createApp() {
   app.post("/api/notifications/read-all", auth, async (req, res) => {
     const r = await Notification.updateMany({ ...notificationScope(req), isRead: false }, { isRead: true });
     res.json({ success: true, modifiedCount: r.modifiedCount });
+  });
+  // Operator screenshot/print attempt detected by admin UI (PrintScreen,
+  // Ctrl+P/S, beforeprint, window blur on customer/ledger pages).
+  app.post("/api/admin/security/screenshot-attempt", auth, operatorAllowed, async (req, res) => {
+    const event = ["printscreen", "print", "save", "blur", "contextmenu"].includes(String(req.body?.event))
+      ? String(req.body.event) : "screenshot";
+    const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
+    const reported = await notifyAdminSecurityAttempt(req,
+      `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`, path);
+    res.json({ success: true, data: { reported } });
   });
 
   // ---------- ADMIN ----------
@@ -1702,7 +1754,7 @@ export function createApp() {
   app.get("/api/admin/customers", auth, operatorAllowed, async (req, res) => {
     res.json({ success: true, data: await buildAdminCustomers(String(req.query.search || "")) });
   });
-  app.get("/api/admin/customers/export.csv", auth, operatorAllowed, async (req, res) => {
+  app.get("/api/admin/customers/export.csv", auth, blockOperatorDownload("সব কাস্টমার তথ্য শিট / All customers info sheet"), async (req, res) => {
     const rows = await buildAdminCustomers(String(req.query.search || ""));
     const lines = [csvLine(["Name","Type","Email","Phone","Area","Address","Email Verified","Phone Verified","Registered At","Orders","Total (BDT)","Paid (BDT)","Due (BDT)","Unpaid (BDT)","Last Order At"])];
     for (const c of rows) lines.push(csvLine([c.name, c.isGuest ? "Guest" : "Registered", c.email, c.phone, c.area, c.address,
@@ -1715,7 +1767,7 @@ export function createApp() {
     if (!data) return res.status(404).json({ success: false, message: "Customer not found" });
     res.json({ success: true, data });
   });
-  app.get("/api/admin/customers/:key/export.csv", auth, operatorAllowed, async (req, res) => {
+  app.get("/api/admin/customers/:key/export.csv", auth, blockOperatorDownload("কাস্টমার তথ্য শিট / Customer info sheet"), async (req, res) => {
     const data: any = await buildAdminCustomerDetail(String(req.params.key));
     if (!data) return res.status(404).json({ success: false, message: "Customer not found" });
     const c = data.customer, s = data.summary;
@@ -1875,7 +1927,7 @@ export function createApp() {
     res.json({ success: true, data: { consentedCount: a.consentedCount, totalCustomers: a.totalCustomers } });
   });
   // Hashed Custom Audience CSV for Meta Ads Manager — consent-only, no raw PII.
-  app.get("/api/admin/marketing/export.csv", auth, operatorAllowed, async (_req, res) => {
+  app.get("/api/admin/marketing/export.csv", auth, blockOperatorDownload("মার্কেটিং কাস্টমার লিস্ট / Marketing customer list"), async (_req, res) => {
     const a = await marketingAudience();
     res.set("Content-Type", "text/csv; charset=utf-8");
     res.set("Content-Disposition", 'attachment; filename="firoza-meta-audience-hashed.csv"');
