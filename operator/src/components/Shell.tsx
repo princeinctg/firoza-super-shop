@@ -240,6 +240,28 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [path, router]);
 
+  // ---- operator session security (King) ------------------------------------
+  // Secure logout revokes the token server-side (logout-all bumps
+  // tokenVersion), so a copied token dies too — not just localStorage.
+  const secureLogout = useCallback(async () => {
+    try { await api("/api/auth/logout-all", { method: "POST" }); } catch {}
+    try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+    router.push("/login");
+  }, [router]);
+  // Inactivity auto-logout, configurable at build time
+  // (NEXT_PUBLIC_OPERATOR_IDLE_MINUTES, default 15, 0 disables).
+  useEffect(() => {
+    if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
+    const mins = Number(process.env.NEXT_PUBLIC_OPERATOR_IDLE_MINUTES ?? 15);
+    if (!Number.isFinite(mins) || mins <= 0) return;
+    let timer: any = null;
+    const arm = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { void secureLogout(); }, mins * 60_000); };
+    const events = ["pointerdown", "keydown", "touchstart", "scroll"] as const;
+    events.forEach(e => window.addEventListener(e, arm, { passive: true }));
+    arm();
+    return () => { if (timer) clearTimeout(timer); events.forEach(e => window.removeEventListener(e, arm)); };
+  }, [path, secureLogout]);
+
   // ---- operator privacy deterrent (King) -----------------------------------
   // A website cannot truly stop a phone screenshot or a photo taken with
   // another phone. Closest real protection on customer/ledger pages for
@@ -663,7 +685,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         )}
         <LangToggle full />
         {themeBtn(true)}
-        <button onClick={() => { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); router.push("/login"); }}
+        <button onClick={() => { void secureLogout(); }}
           className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-red-600 hover:bg-red-50 w-full"><LogOut size={18} /> {t("nav.logout")}</button>
       </div>
     </div>
@@ -691,7 +713,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {/* King: ONLY one watermark, roaming all over the screen
               (corners, side middles, centre). */}
           <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-left">
-            🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
+            🔒 {me?.name || "Operator"}<br />ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (
             <div className="fixed inset-0 z-[999] bg-black grid place-items-center p-6">

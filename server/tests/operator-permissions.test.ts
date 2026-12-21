@@ -140,6 +140,9 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
   it("admin edits operator name/email/password/numbers from Operator Control; operator cannot", async () => {
     const ops = await request(app).get("/api/admin/operators").set(auth(adminToken));
     const opId = ops.body.data.find((o: any) => o.email === "op@test.shop").id;
+    // block revoked the old session; operator logs in again after unblock
+    opToken = (await request(app).post("/api/auth/login").send({ email: "op@test.shop", password: "Operator123" })).body.token;
+    expect(opToken).toBeTruthy();
     // operator cannot edit own info via admin route
     expect((await request(app).patch(`/api/admin/operators/${opId}`)
       .set(auth(opToken)).send({ name: "Hacked Name" })).status).toBe(403);
@@ -162,5 +165,18 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     const dup = await request(app).patch(`/api/admin/operators/${opId}`)
       .set(auth(adminToken)).send({ email: "admin@firoza.shop" });
     expect(dup.status).toBe(409);
+  });
+
+  it("operator single-session: new login revokes old token; logout revokes token", async () => {
+    const first = await request(app).post("/api/auth/login").send({ email: "op2@test.shop", password: "NewPass123" });
+    expect(first.status).toBe(200);
+    const second = await request(app).post("/api/auth/login").send({ email: "op2@test.shop", password: "NewPass123" });
+    expect(second.status).toBe(200);
+    // first (concurrent) session is dead, second works
+    expect((await request(app).get("/api/auth/me").set(auth(first.body.token))).status).toBe(401);
+    expect((await request(app).get("/api/auth/me").set(auth(second.body.token))).status).toBe(200);
+    // secure logout revokes the token server-side
+    expect((await request(app).post("/api/auth/logout-all").set(auth(second.body.token))).status).toBe(200);
+    expect((await request(app).get("/api/auth/me").set(auth(second.body.token))).status).toBe(401);
   });
 });

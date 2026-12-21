@@ -10,7 +10,7 @@ import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
 import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc } from "./email";
-import { EmailLog, PushSubscription } from "./models";
+import { EmailLog, PushSubscription, ActivityLog } from "./models";
 import { getVapid, sendAdminPush, alertAdminEverywhere } from "./push";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 
@@ -22,8 +22,26 @@ const secret = () => {
 export const normalizePhone = (raw: any) => { let d = String(raw || "").replace(/[^\d]/g, ""); if (d.startsWith("880") && d.length === 13) d = "0" + d.slice(3); else if (d.startsWith("1") && d.length === 10) d = "0" + d; return /^01[3-9]\d{8}$/.test(d) ? d : String(raw || "").trim(); };
 export const escapeRegex = (v: any) => String(v).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export async function signToken(user: any) {
-  return new SignJWT({ sub: String(user._id), role: user.role, email: user.email, name: user.name })
-    .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("7d").sign(secret());
+  // Staff sessions are short (12h); customers 7d. tv = tokenVersion: bumping
+  // it on the user revokes every token issued before (password change,
+  // block, logout-everywhere) even though JWTs are otherwise stateless.
+  const staff = user.role !== "customer";
+  return new SignJWT({ sub: String(user._id), role: user.role, email: user.email, name: user.name, tv: user.tokenVersion || 0 })
+    .setProtectedHeader({ alg: "HS256" }).setIssuedAt()
+    .setExpirationTime(user.role === "operator" ? "8h" : staff ? "12h" : "7d").sign(secret());
+}
+// Fire-and-forget audit write; never blocks or fails the real request.
+export function logActivity(req: Request, action: string, detail = "", actorOverride?: any) {
+  try {
+    const u = actorOverride || req.user;
+    if (!u) return;
+    void ActivityLog.create({
+      actor: u._id, actorName: u.name || "", actorEmail: u.email || "", role: u.role || "",
+      action, detail: String(detail || "").slice(0, 500),
+      ip: String(req.ip || req.headers["x-forwarded-for"] || "").slice(0, 80),
+      userAgent: String(req.headers["user-agent"] || "").slice(0, 200),
+    }).catch(() => {});
+  } catch {}
 }
 declare global { namespace Express { interface Request { user?: any } } }
 
@@ -34,6 +52,10 @@ async function auth(req: Request, res: Response, next: NextFunction) {
     const { payload } = await jwtVerify(h.slice(7), secret());
     const user = await User.findById(payload.sub);
     if (!user || user.isBlocked) return res.status(401).json({ success: false, message: "Invalid session" });
+    // Session revocation: tokens issued before a tokenVersion bump are dead.
+    // Legacy tokens without tv count as version 0 (no mass logout on deploy).
+    if ((Number(payload.tv) || 0) !== (user.tokenVersion || 0))
+      return res.status(401).json({ success: false, message: "Session expired — please login again" });
     req.user = user; next();
   } catch { return res.status(401).json({ success: false, message: "Invalid or expired token" }); }
 }
@@ -65,6 +87,7 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
   try {
     const who = req.user;
     if (!who || who.role !== "operator") return false;
+    logActivity(req, "security-attempt", `${action}${detail ? ` (${detail})` : ""}`);
     const key = `${who._id}:${action}`;
     const now = Date.now();
     if (now - (securityAlertAt.get(key) || 0) < 120_000) return false;
@@ -274,9 +297,19 @@ export function createApp() {
   app.post("/api/auth/login", async (req, res) => {
     const { email, phone, password } = req.body || {};
     const user: any = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
-    if (!user || !user.passwordHash || !(await bcrypt.compare(password || "", user.passwordHash)))
+    if (!user || !user.passwordHash || !(await bcrypt.compare(password || "", user.passwordHash))) {
+      if (user && user.role !== "customer") logActivity(req, "login-failed", user.email || "", user);
       return res.status(401).json({ success: false, message: "Invalid credentials" });
-    if (user.isBlocked) return res.status(403).json({ success: false, message: "Account blocked" });
+    }
+    if (user.isBlocked) {
+      if (user.role !== "customer") logActivity(req, "login-blocked", user.email || "", user);
+      return res.status(403).json({ success: false, message: "Account blocked" });
+    }
+    if (user.role !== "customer") logActivity(req, "login", user.email || "", user);
+    // Operator single-session (King security brief): a new operator login
+    // revokes every earlier operator token, so the account cannot be used
+    // concurrently on another phone/browser. Admin/customer unaffected.
+    if (user.role === "operator") { user.tokenVersion = (user.tokenVersion || 0) + 1; await user.save(); }
     res.json({ success: true, user: publicUser(user), token: await signToken(user) });
   });
 
@@ -313,13 +346,26 @@ export function createApp() {
     const user: any = await User.findOne(email ? { email } : { phone });
     if (!user || user.role === "operator") return res.status(404).json({ success: false, message: "User not found" });
     user.passwordHash = await bcrypt.hash(newPassword, 10);
+    user.tokenVersion = (user.tokenVersion || 0) + 1; // old sessions die
     if (email) user.emailVerified = true; else if (phone) user.phoneVerified = true;
     await user.save();
+    logActivity(req, "password-reset", user.email || "", user);
     res.json({ success: true, message: "Password reset. Please login with your new password." });
   });
 
   app.get("/api/auth/me", auth, (req, res) => res.json({ success: true, user: publicUser(req.user) }));
+  // Logout everywhere: revoke every existing session for this account.
+  app.post("/api/auth/logout-all", auth, async (req, res) => {
+    req.user.tokenVersion = (req.user.tokenVersion || 0) + 1;
+    await req.user.save();
+    logActivity(req, "logout-all", req.user.email || "");
+    res.json({ success: true, message: "All sessions logged out" });
+  });
   app.patch("/api/auth/profile", auth, async (req, res) => {
+    // King: operator cannot change own name/email/password (admin controls
+    // them) — only profile picture + adding a number. Enforced server-side.
+    if (req.user.role === "operator" && (req.body.name || req.body.phone || req.body.newPassword || req.body.email))
+      return res.status(403).json({ success: false, message: "অপারেটর নিজের নাম/ইমেইল/পাসওয়ার্ড বদলাতে পারবে না — অ্যাডমিন বদলাবে / Operators cannot change their own name, email or password — admin controls them" });
     if (req.body.name) req.user.name = req.body.name;
     if (req.body.phone && normalizePhone(req.body.phone) !== req.user.phone) {
       const np = normalizePhone(req.body.phone);
@@ -331,6 +377,10 @@ export function createApp() {
       if (!(await bcrypt.compare(req.body.currentPassword || "", req.user.passwordHash || "")))
         return res.status(400).json({ success: false, message: "Current password incorrect" });
       req.user.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+      req.user.tokenVersion = (req.user.tokenVersion || 0) + 1; // revoke other sessions
+      await req.user.save();
+      logActivity(req, "password-change", req.user.email || "");
+      return res.json({ success: true, user: publicUser(req.user), token: await signToken(req.user) });
     }
     await req.user.save();
     res.json({ success: true, user: publicUser(req.user) });
@@ -1330,6 +1380,7 @@ export function createApp() {
     if (!b.name || !(Number(b.price) > 0)) return res.status(400).json({ success: false, message: "Name and valid price required" });
     b.slug = slugify(b.name) + "-" + crypto.randomInt(1000, 9999);
     const p: any = await Product.create(b);
+    logActivity(req, "product-create", p.name);
     if (b.physicalStock) await InventoryTx.create({ product: p._id, type: "StockIn", quantity: b.physicalStock, by: req.user._id });
     if (p.isActive !== false)
       await notifyCustomers(
@@ -1345,6 +1396,7 @@ export function createApp() {
     const patch: any = {}; for (const k of allowed) if (k in (req.body || {})) patch[k] = req.body[k];
     if (patch.physicalStock !== undefined) patch.physicalStock = Math.max(Number(before.reservedStock || 0), Number(patch.physicalStock) || 0);
     const p: any = await Product.findByIdAndUpdate(req.params.id, patch, { new: true, runValidators: true });
+    logActivity(req, "product-update", `${before.name}: ${Object.keys(patch).join(",")}`);
     if (p && p.isActive !== false) {
       const oldPrice = before.price, newPrice = p.price;
       const oldDiscount = before.discountPrice || 0, newDiscount = p.discountPrice || 0;
@@ -1363,7 +1415,8 @@ export function createApp() {
     res.json({ success: true, data: p });
   });
   app.delete("/api/admin/products/:id", auth, adminOrOperator, async (req, res) => {
-    await Product.findByIdAndUpdate(req.params.id, { isActive: false });
+    const gone: any = await Product.findByIdAndUpdate(req.params.id, { isActive: false });
+    logActivity(req, "product-deactivate", gone?.name || req.params.id);
     res.json({ success: true, message: "Product deactivated" });
   });
   app.post("/api/admin/products/:id/stock", ...A, async (req, res) => {
@@ -1381,6 +1434,7 @@ export function createApp() {
     const floor = Math.max(0, Number(p.reservedStock || 0));
     if (p.physicalStock < floor) { await Product.findByIdAndUpdate(p._id, { physicalStock: floor }); p.physicalStock = floor; }
     await InventoryTx.create({ product: p._id, type, quantity: qty, note, by: req.user._id });
+    logActivity(req, "stock-change", `${p.name}: ${type} ${qty}`);
     await notifyStockLevel(p._id);
     res.json({ success: true, data: { ...p.toObject(), availableStock: availableStock(p) } });
   });
@@ -1423,7 +1477,9 @@ export function createApp() {
       const b = { ...req.body }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones;
       if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b); }
       if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
-      res.status(201).json({ success: true, data: await (Model as any).create(b) });
+      const created = await (Model as any).create(b);
+      logActivity(req, `${path}-create`, created.name || created.code || String(created._id));
+      res.status(201).json({ success: true, data: created });
     });
     app.patch(`/api/admin/${path}/:id`, ...A, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
@@ -1431,6 +1487,7 @@ export function createApp() {
       if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b, req.params.id); }
       const d = await (Model as any).findByIdAndUpdate(req.params.id, b, { new: true, runValidators: true });
       if (!d) return res.status(404).json({ success: false, message: "Not found" });
+      logActivity(req, `${path}-update`, d.name || d.code || String(d._id));
       res.json({ success: true, data: d });
     });
     app.delete(`/api/admin/${path}/:id`, auth, adminOrOperator, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
@@ -1440,6 +1497,7 @@ export function createApp() {
       if (path === "coupons") {
         const gone = await Coupon.findByIdAndDelete(req.params.id);
         if (!gone) return res.status(404).json({ success: false, message: "Coupon not found" });
+        logActivity(req, "coupons-delete", gone.code);
         return res.json({ success: true, message: "কুপন একদম মুছে ফেলা হয়েছে / Coupon permanently deleted", data: { code: gone.code } });
       }
       await (Model as any).findByIdAndUpdate(req.params.id, { isActive: false }).catch(() => null);
@@ -1480,6 +1538,7 @@ export function createApp() {
     if (status === "Refunded") o.paymentStatus = "Refunded";
     const prevStatus = o.status;
     o.status = status; o.statusHistory.push({ status, note }); await o.save();
+    if (status !== prevStatus) logActivity(req, "order-status", `${o.orderNumber}: ${prevStatus} -> ${status}`);
     if (o.user) await Notification.create({ user: o.user, audience: "customer", title: "অর্ডারের খবর / Order update", message: `${o.orderNumber}: ${status}`, type: "order" });
     // King anti-theft: delivered/cancelled -> automatic admin email (+ customer slip).
     if (status !== prevStatus && ["Delivered", "Cancelled"].includes(status))
@@ -1503,6 +1562,7 @@ export function createApp() {
     if (req.body?.transactionId) o.transactionId = req.body.transactionId;
     o.paymentHistory.push({ status, paidAmount: paid, dueAmount: total - paid, note: req.body?.note });
     await o.save();
+    logActivity(req, "order-payment", `${o.orderNumber}: ${status} paid=${paid} due=${total - paid}`);
     if (o.user) await Notification.create({ user: o.user, audience: "customer", title: status === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : status === "Due" ? "বাকি আছে / Due" : "Payment update", message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`, type: "payment" });
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
     await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user)]);
@@ -1550,12 +1610,16 @@ export function createApp() {
     const phones = cleanPhones(req.body?.phones ?? req.body?.phone ?? []);
     if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
     const u = await User.create({ name, email, phones, passwordHash: await bcrypt.hash(password, 10), role: "operator", emailVerified: true });
+    logActivity(req, "operator-create", `${name} (${email})`);
     res.status(201).json({ success: true, data: operatorView(u) });
   });
   app.patch("/api/admin/operators/:id/block", auth, superAdmin, async (req, res) => {
     const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
     if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
-    u.isBlocked = !!req.body?.blocked; await u.save();
+    u.isBlocked = !!req.body?.blocked;
+    if (u.isBlocked) u.tokenVersion = (u.tokenVersion || 0) + 1; // unblock must not revive old session
+    await u.save();
+    logActivity(req, u.isBlocked ? "operator-block" : "operator-unblock", `${u.name} (${u.email})`);
     res.json({ success: true, data: operatorView(u) });
   });
   // Admin updates operator numbers (add / change / delete by saving the list).
@@ -1565,6 +1629,7 @@ export function createApp() {
     const phones = cleanPhones(req.body?.phones ?? []);
     if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
     u.phones = phones; u.phone = undefined; await u.save();
+    logActivity(req, "operator-phones", `${u.name} (${u.email}): ${phones.join(", ")}`);
     res.json({ success: true, data: operatorView(u) });
   });
   // Admin edits operator name/email/password/numbers (King: operator
@@ -1590,6 +1655,7 @@ export function createApp() {
       const password = String(req.body.password);
       if (password.length < 6) return res.status(400).json({ success: false, message: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর / Password min 6 characters" });
       u.passwordHash = await bcrypt.hash(password, 10);
+      u.tokenVersion = (u.tokenVersion || 0) + 1; // old operator session dies
     }
     if (req.body?.phones !== undefined) {
       const phones = cleanPhones(req.body.phones);
@@ -1597,6 +1663,7 @@ export function createApp() {
       u.phones = phones; u.phone = undefined;
     }
     await u.save();
+    logActivity(req, "operator-edit", `${u.name} (${u.email})`);
     res.json({ success: true, data: operatorView(u) });
   });
   // Operator adds own number only — deliberately NO operator delete/update route.
@@ -1609,12 +1676,14 @@ export function createApp() {
     if (!current.includes(phones[0])) {
       if (current.length >= 5) return res.status(400).json({ success: false, message: "সর্বোচ্চ ৫টি নম্বর / Maximum 5 numbers" });
       req.user.phones = [...current, phones[0]]; req.user.phone = undefined; await req.user.save();
+      logActivity(req, "operator-phone-add", phones[0]);
     }
     res.json({ success: true, data: operatorView(req.user) });
   });
   app.delete("/api/admin/operators/:id", auth, superAdmin, async (req, res) => {
     const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
     if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    logActivity(req, "operator-delete", `${u.name} (${u.email})`);
     await u.deleteOne();
     res.json({ success: true, message: "Operator removed" });
   });
@@ -1835,6 +1904,7 @@ export function createApp() {
     for (const c of rows) lines.push(csvLine([c.name, c.isGuest ? "Guest" : "Registered", c.email, c.phone, c.area, c.address,
       c.emailVerified ? "Yes" : "No", c.phoneVerified ? "Yes" : "No", c.registeredAt ? new Date(c.registeredAt).toISOString() : "",
       c.orders, c.total, c.paid, c.due, c.unpaid, c.lastOrderAt ? new Date(c.lastOrderAt).toISOString() : ""]));
+    logActivity(req, "download", `all-customers (${rows.length} rows)`);
     sendCsv(res, "firoza-customers-info-sheet.csv", lines);
   });
   app.get("/api/admin/customers/:key", auth, operatorAllowed, async (req, res) => {
@@ -1864,6 +1934,7 @@ export function createApp() {
         o.total, o.paidAmount, o.dueAmount, sheetAddress(o.address)])),
     ];
     const safe = String(c.name || "customer").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "customer";
+    logActivity(req, "download", `customer-sheet ${c.name} (${c.phone || c.email || ""})`);
     sendCsv(res, `firoza-customer-${safe}-info-sheet.csv`, lines);
   });
   app.get("/api/admin/returns", ...A, async (_req, res) =>
@@ -1956,6 +2027,13 @@ export function createApp() {
     const { statement, results } = await emailStatement(period, ref);
     res.json({ success: true, data: { statement, results } });
   });
+  app.get("/api/admin/activity-logs", auth, managerOnly, async (req, res) => {
+    const q: any = {};
+    if (req.query.action) q.action = String(req.query.action);
+    if (req.query.role) q.role = String(req.query.role);
+    const data = await ActivityLog.find(q).sort({ createdAt: -1 }).limit(200).lean();
+    res.json({ success: true, data });
+  });
   app.get("/api/admin/email-logs", auth, managerOnly, async (req, res) => {
     const q: any = {};
     if (req.query.type) q.type = { $regex: escapeRegex(req.query.type), $options: "i" };
@@ -2004,6 +2082,7 @@ export function createApp() {
   // Hashed Custom Audience CSV for Meta Ads Manager — consent-only, no raw PII.
   app.get("/api/admin/marketing/export.csv", auth, blockOperatorDownload("মার্কেটিং কাস্টমার লিস্ট / Marketing customer list"), async (_req, res) => {
     const a = await marketingAudience();
+    logActivity(req, "download", `marketing-audience (${a.rows.length} rows)`);
     res.set("Content-Type", "text/csv; charset=utf-8");
     res.set("Content-Disposition", 'attachment; filename="firoza-meta-audience-hashed.csv"');
     res.send(audienceCsv(a.rows));
