@@ -38,6 +38,7 @@ Set `NEXT_PUBLIC_API_URL` in client/admin if API is not `http://localhost:4000`.
 ## What's implemented (Phase 1)
 - **Auth**: email/phone + password (bcrypt), JWT (jose HS256, 7d), 6-digit OTP (5 min expiry, 60s resend cooldown, 5 attempts, hashed storage, separate `emailVerified`/`phoneVerified`), forgot/reset via OTP. Email OTP sends via **Brevo** when `BREVO_API_KEY` + `EMAIL_FROM` are set; in production without provider it returns honest 503 (never fakes delivery); in dev it returns `devOtp`. Google OAuth: redirect endpoint ready, returns 501 until `GOOGLE_CLIENT_ID/SECRET` set. SMS gateway: not configured — honest 503 in production.
 - **Catalog**: 24 seeded categories, 12 brands, 26 sample products, search/filter/sort/pagination, product details + related + reviews, wishlist.
+- **Guest customer panel (no user/password)**: checkout works without login — name + mobile + address only, same website + same MongoDB, guest orders land in the same `Order` collection so admin sees/manages them ("Guest (no login)" badge). `POST /api/guest/orders` (rate-limited, BD phone validation, DB price/stock, atomic reservation, coupon one-per-phone, COD Unpaid / online Pending — never fake success), `POST /api/guest/coupons/validate`, tracking `POST /api/guest/orders/track` by order number + mobile (generic 404 on mismatch, no other orders leaked). Login stays optional.
 - **Cart/checkout**: server cart + local cart, coupons (percent/fixed, min order, max discount, expiry, usage limit, one-per-user), COD fully working; bKash/Nagad/Rocket/Upay/Bank selectable as Pending payment (gateway activation needs merchant credentials — never fake success).
 - **Orders**: Pending→Confirmed→Processing→Packed→Shipped→Delivered / Cancelled / ReturnRequested→Returned→Refunded, status history, cancel releases reserved stock, invoice print.
 - **Inventory**: physical/reserved/available (`available = physical − reserved`), atomic reservation at checkout (no oversell), release on cancel, physical deduction + sold count on delivery, stock in/out/damaged/adjustment, auditable `InventoryTx` log, low/out-of-stock admin notifications. Returns restock **only** after inspection marked resalable.
@@ -49,7 +50,7 @@ Set `NEXT_PUBLIC_API_URL` in client/admin if API is not `http://localhost:4000`.
 ```bash
 cd server && npm test   # vitest + supertest + in-memory Mongo
 ```
-Covers: health/categories, products/search, register/OTP/login/duplicate, Google 501 honesty, cart→COD checkout stock reservation, cancel release, oversell block, admin guard/stats/stock-in, delivered deducts stock.
+Covers: health/categories, products/search, register/OTP/login/duplicate, Google 501 honesty, cart→COD checkout stock reservation, cancel release, oversell block, admin guard/stats/stock-in, delivered deducts stock, guest order (DB price/stock, invalid phone/empty items, coupon per-phone, tracking match/mismatch, admin sees guest order).
 
 ## WhatsApp AI Agent (owner: Zakaria Islam Farhan)
 Same agent powers the website chat widget (💬 bottom-right) and WhatsApp.
@@ -70,3 +71,9 @@ Same agent powers the website chat widget (💬 bottom-right) and WhatsApp.
 - Deploy: Vercel (client+admin), Render/Railway (server), MongoDB Atlas — **needs approval**
 - Brevo email OTP keys, SMS gateway (BD), Google OAuth client, bKash/Nagad merchant gateway, Cloudinary uploads
 - Redis/BullMQ scheduled inventory scans, push notifications, Expo EAS store builds
+
+## Update 2026-12-21 (King)
+- Guest customer panel (`guest/`): no login/password, same backend+DB, COD checkout name/phone/address, order tracking by order number + mobile, WhatsApp/call, AI chat.
+- Admin: product image upload (Cloudinary unsigned, base64 fallback), full product customize/edit, dark mode, loud order alarm + browser notifications, stock-out/low-stock alerts naming product, reminder system (minutes/hours) + auto stock re-reminder.
+- Client/admin/guest: dark mode switch, khanti Bangla default + English toggle, fully responsive, Buy Now direct to checkout (client+guest), customer notifications for new products/offers (bell + browser), desktop-mode card fix (viewport + aspect ratio).
+- AI assistant: Bengali script default, English if user writes English.

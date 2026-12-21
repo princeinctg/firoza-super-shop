@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import mongoose from "mongoose";
-import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Supplier, ReturnRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
+import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
 
 const secret = () => new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
@@ -82,10 +82,53 @@ const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone
 export function createApp() {
   const app = express();
   app.use(helmet());
-  const origins = (process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim());
+  // Known Firoza frontends are always allowed, even when CLIENT_URL overrides the defaults.
+  const KNOWN_FIROZA_ORIGINS = [
+    "https://firoza-super-shop.onrender.com",
+    "https://firoza-super-shop-admin.onrender.com",
+    "https://firoza-super-shop-guest.onrender.com",
+  ];
+  const origins = [...new Set([
+    ...(process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim()).filter(Boolean),
+    ...KNOWN_FIROZA_ORIGINS,
+  ])];
   app.use(cors({ origin: (o, cb) => cb(null, !o || origins.includes(o)), credentials: true }));
-  app.use(express.json({ limit: "2mb" }));
+  app.use(express.json({ limit: "8mb" })); // headroom for base64 image uploads (<=~4MB decoded)
   app.use("/api/auth", rateLimit({ windowMs: 15 * 60_000, max: 100 }));
+
+  // Admin stock alert after any stock-changing event. Deduped: skip if an unread
+  // notification with the same title was created within the last hour.
+  async function notifyStockLevel(productId: any) {
+    try {
+      const p: any = await Product.findById(productId);
+      if (!p) return;
+      const available = availableStock(p);
+      const threshold = p.lowStockThreshold ?? 5;
+      let title = "", type = "";
+      if (available === 0) { title = `🔴 Stock শেষ: ${p.name}`; type = "stock-out"; }
+      else if (available <= threshold) { title = `🟠 Low stock: ${p.name} (${available} বাকি)`; type = "low-stock"; }
+      else return;
+      const dupe = await Notification.findOne({
+        audience: "admin", title, isRead: false,
+        createdAt: { $gte: new Date(Date.now() - 60 * 60_000) },
+      });
+      if (dupe) return;
+      await Notification.create({
+        audience: "admin", title, type,
+        message: available === 0
+          ? `${p.name} এর stock শেষ হয়ে গেছে। নতুন stock আনুন।`
+          : `${p.name} এর মাত্র ${available}টি বাকি আছে।`,
+      });
+    } catch (e: any) { console.error("Stock notification failed:", e?.message); }
+  }
+
+  // Broadcast notification for all customers/guests (no user attached).
+  // Served publicly via GET /api/notifications/public for guest-panel polling.
+  async function notifyCustomers(title: string, message: string, type: string) {
+    try {
+      await Notification.create({ audience: "customer", title, message, type });
+    } catch (e: any) { console.error("Customer notification failed:", e?.message); }
+  }
 
   app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
@@ -293,13 +336,29 @@ export function createApp() {
   });
 
   // ---------- COUPONS + CHECKOUT ----------
-  async function couponDiscount(code: string, subtotal: number, userId: any) {
+  // BD mobile: accepts 01XXXXXXXXX, +8801..., 8801... -> normalized 01XXXXXXXXX ("" if invalid)
+  const normalizeBdPhone = (raw: any) => {
+    let d = String(raw || "").replace(/[^\d]/g, "");
+    if (d.startsWith("880") && d.length === 13) d = "0" + d.slice(3);
+    else if (d.startsWith("1") && d.length === 10) d = "0" + d;
+    return /^01[3-9]\d{8}$/.test(d) ? d : "";
+  };
+  const publicOrder = (o: any) => {
+    const obj = o.toObject ? o.toObject() : { ...o };
+    delete obj.user;
+    obj.items = (obj.items || []).map((i: any) => { const { purchasePrice, ...rest } = i; return rest; });
+    return obj;
+  };
+  async function couponDiscount(code: string, subtotal: number, userId: any, guestPhone?: string) {
     const c: any = await Coupon.findOne({ code: code.toUpperCase(), isActive: true });
     if (!c) throw new Error("Invalid coupon");
     if (c.expiresAt && c.expiresAt < new Date()) throw new Error("Coupon expired");
     if (subtotal < c.minOrder) throw new Error(`Minimum order ৳${c.minOrder}`);
     if (c.usageLimit && c.usedCount >= c.usageLimit) throw new Error("Coupon usage limit reached");
-    if (c.usedBy.some((u: any) => String(u) === String(userId))) throw new Error("Coupon already used");
+    if (userId && c.usedBy.some((u: any) => String(u) === String(userId))) throw new Error("Coupon already used");
+    // Guests have no account: one use per phone number instead of per user.
+    if (!userId && guestPhone && await Order.findOne({ couponCode: c.code, $or: [{ guestPhone }, { "address.phone": guestPhone }] }))
+      throw new Error("Coupon already used with this phone number");
     let d = c.discountType === "percent" ? Math.round(subtotal * c.discountValue / 100) : c.discountValue;
     if (c.maxDiscount) d = Math.min(d, c.maxDiscount);
     return { coupon: c, discount: Math.min(d, subtotal) };
@@ -312,61 +371,143 @@ export function createApp() {
     } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
   });
 
-  app.post("/api/orders", auth, async (req, res) => {
-    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems } = req.body || {};
-    let addr = address;
-    if (!addr && addressId) addr = req.user.addresses.id(addressId)?.toObject();
-    if (!addr && req.user.addresses.length) addr = (req.user.addresses.find((a: any) => a.isDefault) || req.user.addresses[0]).toObject();
-    if (!addr) return res.status(400).json({ success: false, message: "Delivery address required" });
-
-    let lines: { productId: string; quantity: number }[] = directItems || [];
-    if (!lines.length) {
-      const cart: any = await Cart.findOne({ user: req.user._id });
-      lines = (cart?.items || []).map((i: any) => ({ productId: String(i.product), quantity: i.quantity }));
+  const PAYMENT_METHODS = ["COD", "bKash", "Nagad", "Rocket", "Upay", "Bank"];
+  // Shared order core for logged-in AND guest checkout: same Order collection/DB,
+  // prices + stock always from DB (client price never trusted), atomic stock reservation.
+  async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string }) {
+    const fail = (message: string) => Object.assign(new Error(message), { status: 400 });
+    if (!PAYMENT_METHODS.includes(opts.paymentMethod)) throw fail("Invalid payment method");
+    // Merge duplicate lines so each product is reserved once, atomically.
+    const merged = new Map<string, number>();
+    for (const l of opts.lines || []) {
+      const qty = Number(l?.quantity);
+      if (!mongoose.isValidObjectId(l?.productId) || !Number.isInteger(qty) || qty < 1 || qty > 99) throw fail("Invalid item or quantity");
+      merged.set(String(l.productId), (merged.get(String(l.productId)) || 0) + qty);
     }
-    if (!lines.length) return res.status(400).json({ success: false, message: "Cart is empty" });
+    const lines = [...merged.entries()].map(([productId, quantity]) => ({ productId, quantity }));
+    if (!lines.length) throw fail("Cart is empty");
+    if (lines.some(l => l.quantity > 99)) throw fail("Quantity too large for an item");
 
-    // Reserve stock atomically per product (available = physical - reserved)
     const reserved: { p: any; quantity: number }[] = [];
+    const rollback = async () => { for (const r of reserved) await Product.findByIdAndUpdate(r.p._id, { $inc: { reservedStock: -r.quantity } }); };
     const orderItems: any[] = [];
     let subtotal = 0;
     for (const line of lines) {
       const p: any = await Product.findOneAndUpdate(
         { _id: line.productId, isActive: true, $expr: { $gte: [{ $subtract: ["$physicalStock", "$reservedStock"] }, line.quantity] } },
         { $inc: { reservedStock: line.quantity } }, { new: true });
-      if (!p) {
-        for (const r of reserved) await Product.findByIdAndUpdate(r.p._id, { $inc: { reservedStock: -r.quantity } });
-        return res.status(400).json({ success: false, message: "Insufficient stock for an item" });
-      }
+      if (!p) { await rollback(); throw fail("Insufficient stock for an item"); }
       reserved.push({ p, quantity: line.quantity });
       const price = effectivePrice(p);
       subtotal += price * line.quantity;
       orderItems.push({ product: p._id, name: p.name, image: p.images?.[0], unit: p.unit, packageSize: p.packageSize, price, purchasePrice: p.purchasePrice, quantity: line.quantity });
     }
     let discount = 0, coupon: any = null;
-    if (couponCode) {
-      try { const r = await couponDiscount(couponCode, subtotal, req.user._id); discount = r.discount; coupon = r.coupon; }
-      catch (e: any) {
-        for (const r of reserved) await Product.findByIdAndUpdate(r.p._id, { $inc: { reservedStock: -r.quantity } });
-        return res.status(400).json({ success: false, message: e.message });
-      }
+    if (opts.couponCode) {
+      try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, opts.guestPhone); discount = r.discount; coupon = r.coupon; }
+      catch (e: any) { await rollback(); throw fail(e.message); }
     }
     const deliveryCharge = subtotal - discount >= 1500 ? 0 : 60;
     const orderNumber = "FSS-" + Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 999);
+    const isGuest = !opts.userId;
     const order = await Order.create({
-      orderNumber, user: req.user._id, items: orderItems, subtotal, discount, deliveryCharge,
-      total: subtotal - discount + deliveryCharge, couponCode: coupon?.code, address: addr,
-      paymentMethod, paymentStatus: paymentMethod === "COD" ? "Unpaid" : "Pending",
+      orderNumber, user: opts.userId || null, isGuest,
+      guestName: isGuest ? opts.guestName : undefined, guestPhone: isGuest ? opts.guestPhone : undefined,
+      items: orderItems, subtotal, discount, deliveryCharge,
+      total: subtotal - discount + deliveryCharge, couponCode: coupon?.code, address: opts.addr,
+      // COD is active (Unpaid until delivery); online methods stay Pending — never fake success.
+      paymentMethod: opts.paymentMethod, paymentStatus: opts.paymentMethod === "COD" ? "Unpaid" : "Pending",
       status: "Pending", statusHistory: [{ status: "Pending" }], stockReserved: true,
     });
-    for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: req.user._id });
-    if (coupon) { coupon.usedCount++; coupon.usedBy.push(req.user._id); await coupon.save(); }
-    await Cart.updateOne({ user: req.user._id }, { items: [] });
-    await Notification.create([
-      { user: req.user._id, audience: "customer", title: "Order placed", message: `Order ${orderNumber} placed successfully`, type: "order" },
-      { audience: "admin", title: "New order", message: `Order ${orderNumber} ৳${order.total}`, type: "order" },
-    ]);
-    res.status(201).json({ success: true, data: order });
+    for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
+    if (coupon) { coupon.usedCount++; if (opts.userId) coupon.usedBy.push(opts.userId); await coupon.save(); }
+    const notifs: any[] = [{ audience: "admin", title: "New order", message: `Order ${orderNumber} ৳${order.total}${isGuest ? ` (Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`, type: "order" }];
+    if (opts.userId) notifs.push({ user: opts.userId, audience: "customer", title: "Order placed", message: `Order ${orderNumber} placed successfully`, type: "order" });
+    await Notification.create(notifs);
+    for (const r of reserved) await notifyStockLevel(r.p._id);
+    return order;
+  }
+
+  app.post("/api/orders", auth, async (req, res) => {
+    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems } = req.body || {};
+    let addr = address;
+    if (!addr && addressId) addr = req.user.addresses.id(addressId)?.toObject();
+    if (!addr && req.user.addresses.length) addr = (req.user.addresses.find((a: any) => a.isDefault) || req.user.addresses[0]).toObject();
+    if (!addr) return res.status(400).json({ success: false, message: "Delivery address required" });
+    let lines: { productId: string; quantity: number }[] = directItems || [];
+    if (!lines.length) {
+      const cart: any = await Cart.findOne({ user: req.user._id });
+      lines = (cart?.items || []).map((i: any) => ({ productId: String(i.product), quantity: i.quantity }));
+    }
+    if (!lines.length) return res.status(400).json({ success: false, message: "Cart is empty" });
+    try {
+      const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode });
+      await Cart.updateOne({ user: req.user._id }, { items: [] });
+      res.status(201).json({ success: true, data: order });
+    } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
+  });
+
+  // ---------- GUEST CUSTOMER PANEL (no account / no password) ----------
+  // Same website + same database: guest orders land in the same Order collection,
+  // so the admin panel sees and manages them exactly like logged-in orders.
+  const guestOrderLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
+  const guestTrackLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
+  const guestItemSchema = z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(99) });
+  const guestOrderSchema = z.object({
+    address: z.object({
+      fullName: z.string().trim().min(2, "Please enter your full name").max(80),
+      phone: z.string().trim().min(6, "Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)").max(20),
+      division: z.string().trim().max(60).optional(),
+      district: z.string().trim().min(2, "Please enter your district").max(60),
+      area: z.string().trim().max(80).optional(),
+      details: z.string().trim().min(5, "Please enter your full address (house, road, flat)").max(300),
+      instructions: z.string().trim().max(200).optional(),
+    }),
+    items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
+    paymentMethod: z.enum(["COD", "bKash", "Nagad", "Rocket", "Upay", "Bank"]).default("COD"),
+    couponCode: z.string().trim().max(30).optional(),
+  });
+
+  app.post("/api/guest/coupons/validate", guestOrderLimiter, async (req, res) => {
+    try {
+      const items = z.array(guestItemSchema).min(1).max(50).parse(req.body?.items);
+      let subtotal = 0;
+      for (const i of items) {
+        const p: any = mongoose.isValidObjectId(i.productId) ? await Product.findOne({ _id: i.productId, isActive: true }) : null;
+        if (!p) return res.status(400).json({ success: false, message: "An item in your cart is unavailable" });
+        subtotal += effectivePrice(p) * i.quantity;
+      }
+      const { discount } = await couponDiscount(req.body.code || "", subtotal, null, normalizeBdPhone(req.body.phone) || undefined);
+      res.json({ success: true, discount, subtotal });
+    } catch (e: any) { res.status(400).json({ success: false, message: e.issues?.[0]?.message || e.message }); }
+  });
+
+  app.post("/api/guest/orders", guestOrderLimiter, async (req, res) => {
+    const parsed = guestOrderSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
+    const { address, items, paymentMethod, couponCode } = parsed.data;
+    const phone = normalizeBdPhone(address.phone);
+    if (!phone) return res.status(400).json({ success: false, message: "Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" });
+    try {
+      const order = await createOrder({
+        userId: null, guestName: address.fullName, guestPhone: phone,
+        lines: items, addr: { ...address, phone }, paymentMethod, couponCode: couponCode || undefined,
+      });
+      res.status(201).json({ success: true, data: publicOrder(order) });
+    } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
+  });
+
+  // Guest tracking: order number + the phone used at checkout. No password.
+  // Generic 404 for any mismatch so other orders are never leaked.
+  app.post("/api/guest/orders/track", guestTrackLimiter, async (req, res) => {
+    const orderNumber = String(req.body?.orderNumber || "").trim().toUpperCase();
+    const phone = normalizeBdPhone(req.body?.phone);
+    if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
+    const o: any = await Order.findOne({ orderNumber });
+    const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
+    if (!o || orderPhone !== phone)
+      return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
+    res.json({ success: true, data: publicOrder(o) });
   });
 
   app.get("/api/orders", auth, async (req, res) => {
@@ -403,13 +544,129 @@ export function createApp() {
     await Notification.create({ audience: "admin", title: "Return request", message: `Order ${o.orderNumber}`, type: "return" });
     res.status(201).json({ success: true, data: r });
   });
+  // Public customer broadcast feed (new product / offer) for guest polling.
+  // Only notifications with no user attached: a customer's own order
+  // notifications (audience "customer" + user) must never leak here.
+  app.get("/api/notifications/public", async (req, res) => {
+    const q: any = { audience: "customer", $or: [{ user: null }, { user: { $exists: false } }] };
+    if (req.query.since) {
+      const since = new Date(String(req.query.since));
+      if (isNaN(since.getTime())) return res.status(400).json({ success: false, message: "Invalid since timestamp" });
+      q.createdAt = { $gt: since };
+    }
+    res.json({ success: true, data: await Notification.find(q).sort({ createdAt: -1 }).limit(30) });
+  });
+  const notificationScope = (req: Request) =>
+    req.user.role === "customer" ? { user: req.user._id } : { audience: "admin" };
   app.get("/api/notifications", auth, async (req, res) => {
-    const q = req.user.role === "customer" ? { user: req.user._id } : { audience: "admin" };
-    res.json({ success: true, data: await Notification.find(q).sort({ createdAt: -1 }).limit(50) });
+    res.json({ success: true, data: await Notification.find(notificationScope(req)).sort({ createdAt: -1 }).limit(50) });
+  });
+  app.patch("/api/notifications/:id/read", auth, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Notification not found" });
+    const n = await Notification.findOneAndUpdate(
+      { _id: req.params.id, ...notificationScope(req) }, { isRead: true }, { new: true });
+    if (!n) return res.status(404).json({ success: false, message: "Notification not found" });
+    res.json({ success: true, data: n });
+  });
+  app.post("/api/notifications/read-all", auth, async (req, res) => {
+    const r = await Notification.updateMany({ ...notificationScope(req), isRead: false }, { isRead: true });
+    res.json({ success: true, modifiedCount: r.modifiedCount });
   });
 
   // ---------- ADMIN ----------
   const A = [auth, adminOnly];
+
+  // ---------- ADMIN IMAGE UPLOAD ----------
+  // JSON { dataUrl } base64 image. Tries Cloudinary unsigned upload first
+  // (preset EcoCollect / cloud vaaejjvb, env-overridable); on any Cloudinary
+  // failure falls back to returning the dataUrl itself so the admin UI still works.
+  const IMAGE_MAGIC: Record<string, (b: Buffer) => boolean> = {
+    png: b => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
+    jpeg: b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+    gif: b => b.length > 6 && b.toString("ascii", 0, 4) === "GIF8",
+    webp: b => b.length > 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP",
+  };
+  app.post("/api/admin/upload/image", ...A, async (req, res) => {
+    const dataUrl = req.body?.dataUrl;
+    const m = typeof dataUrl === "string"
+      ? dataUrl.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/) : null;
+    if (!m) return res.status(400).json({ success: false, message: "dataUrl must be a base64 png/jpg/webp/gif image" });
+    const kind = m[1] === "jpg" ? "jpeg" : m[1];
+    const decoded = Buffer.from(m[2], "base64");
+    if (decoded.length > 4 * 1024 * 1024)
+      return res.status(413).json({ success: false, message: "Image too large (max ~4MB)" });
+    if (!IMAGE_MAGIC[kind](decoded))
+      return res.status(400).json({ success: false, message: "Image data does not match its declared type" });
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME || "vaaejjvb";
+    const preset = process.env.CLOUDINARY_UPLOAD_PRESET || "EcoCollect";
+    try {
+      const form = new FormData();
+      form.append("file", dataUrl);
+      form.append("upload_preset", preset);
+      const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, {
+        method: "POST", body: form, signal: AbortSignal.timeout(20_000),
+      });
+      const j: any = await r.json().catch(() => null);
+      const url = j?.secure_url || j?.url;
+      if (r.ok && url) return res.json({ success: true, url, provider: "cloudinary" });
+      console.error("Cloudinary upload failed, falling back to base64:", r.status, j?.error?.message || "");
+    } catch (e: any) {
+      console.error("Cloudinary upload error, falling back to base64:", e?.message);
+    }
+    return res.json({ success: true, url: dataUrl, provider: "base64" });
+  });
+
+  // ---------- ADMIN REMINDERS ----------
+  const reminderSchema = z.object({
+    title: z.string().trim().min(1, "Title required").max(120),
+    message: z.string().trim().max(500).optional().default(""),
+    intervalMinutes: z.number().int().min(1).max(525600),
+    nextAt: z.coerce.date().optional(),
+    isActive: z.boolean().optional().default(true),
+  });
+  const reminderPatchSchema = reminderSchema.partial().extend({
+    message: z.string().trim().max(500).optional(),
+    isActive: z.boolean().optional(),
+  });
+  app.get("/api/admin/reminders", ...A, async (_req, res) =>
+    res.json({ success: true, data: await Reminder.find().sort({ nextAt: 1 }) }));
+  app.post("/api/admin/reminders", ...A, async (req, res) => {
+    const parsed = reminderSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
+    const d = parsed.data;
+    const reminder = await Reminder.create({
+      ...d, nextAt: d.nextAt || new Date(Date.now() + d.intervalMinutes * 60_000),
+    });
+    res.status(201).json({ success: true, data: reminder });
+  });
+  app.patch("/api/admin/reminders/:id", ...A, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Reminder not found" });
+    const parsed = reminderPatchSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
+    const reminder = await Reminder.findByIdAndUpdate(req.params.id, parsed.data, { new: true, runValidators: true });
+    if (!reminder) return res.status(404).json({ success: false, message: "Reminder not found" });
+    res.json({ success: true, data: reminder });
+  });
+  app.delete("/api/admin/reminders/:id", ...A, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Reminder not found" });
+    const reminder = await Reminder.findByIdAndDelete(req.params.id);
+    if (!reminder) return res.status(404).json({ success: false, message: "Reminder not found" });
+    res.json({ success: true, message: "Reminder deleted" });
+  });
+  // Fire now: creates an admin Notification and advances nextAt by the interval.
+  app.post("/api/admin/reminders/:id/fire", ...A, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Reminder not found" });
+    const reminder: any = await Reminder.findById(req.params.id);
+    if (!reminder) return res.status(404).json({ success: false, message: "Reminder not found" });
+    const now = new Date();
+    const notification = await Notification.create({
+      audience: "admin", title: reminder.title, message: reminder.message, type: "reminder",
+    });
+    reminder.lastFiredAt = now;
+    reminder.nextAt = new Date(now.getTime() + reminder.intervalMinutes * 60_000);
+    await reminder.save();
+    res.json({ success: true, data: reminder, notification });
+  });
   app.get("/api/admin/stats", ...A, async (req, res) => {
     const days = Number(req.query.days) || 30;
     const since = new Date(Date.now() - days * 86400_000);
@@ -463,13 +720,34 @@ export function createApp() {
   app.post("/api/admin/products", ...A, async (req, res) => {
     const b = { ...req.body };
     b.slug = slugify(b.name) + "-" + crypto.randomInt(1000, 9999);
-    const p = await Product.create(b);
+    const p: any = await Product.create(b);
     if (b.physicalStock) await InventoryTx.create({ product: p._id, type: "StockIn", quantity: b.physicalStock, by: req.user._id });
+    if (p.isActive !== false)
+      await notifyCustomers(
+        `🆕 নতুন প্রোডাক্ট: ${p.name}`,
+        `${p.name} এখন Firoza Super Shop-এ পাওয়া যাচ্ছে মাত্র ৳${effectivePrice(p)} দামে!`,
+        "new-product");
     res.status(201).json({ success: true, data: p });
   });
   app.patch("/api/admin/products/:id", ...A, async (req, res) => {
-    const p = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
-    if (!p) return res.status(404).json({ success: false, message: "Product not found" });
+    const before: any = mongoose.isValidObjectId(req.params.id) ? await Product.findById(req.params.id) : null;
+    if (!before) return res.status(404).json({ success: false, message: "Product not found" });
+    const p: any = await Product.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (p && p.isActive !== false) {
+      const oldPrice = before.price, newPrice = p.price;
+      const oldDiscount = before.discountPrice || 0, newDiscount = p.discountPrice || 0;
+      const hasDiscount = newDiscount > 0 && newDiscount < newPrice;
+      const discountNewOrLowered = hasDiscount && (oldDiscount <= 0 || newDiscount < oldDiscount);
+      const priceLowered = newPrice < oldPrice;
+      if (discountNewOrLowered || priceLowered) {
+        const nowPrice = hasDiscount ? newDiscount : newPrice;
+        const beforePrice = discountNewOrLowered ? newPrice : oldPrice;
+        await notifyCustomers(
+          `🔥 অফার: ${p.name} এখন ৳${nowPrice} (আগে ৳${beforePrice})`,
+          `${p.name} এখন মাত্র ৳${nowPrice} (আগে ৳${beforePrice})। অফার শেষ হওয়ার আগেই অর্ডার করুন!`,
+          "offer");
+      }
+    }
     res.json({ success: true, data: p });
   });
   app.delete("/api/admin/products/:id", auth, superAdmin, async (req, res) => {
@@ -490,8 +768,7 @@ export function createApp() {
     if (!p) return res.status(404).json({ success: false, message: "Product not found" });
     if (p.physicalStock < 0) { await Product.findByIdAndUpdate(p._id, { physicalStock: 0 }); p.physicalStock = 0; }
     await InventoryTx.create({ product: p._id, type, quantity: qty, note, by: req.user._id });
-    if (availableStock(p) === 0) await Notification.create({ audience: "admin", title: "Out of stock", message: p.name, type: "stock" });
-    else if (availableStock(p) <= p.lowStockThreshold) await Notification.create({ audience: "admin", title: "Low stock", message: p.name, type: "stock" });
+    await notifyStockLevel(p._id);
     res.json({ success: true, data: { ...p.toObject(), availableStock: availableStock(p) } });
   });
   app.get("/api/admin/inventory", ...A, async (_req, res) => {
@@ -537,10 +814,11 @@ export function createApp() {
       }
       o.stockReserved = false;
       if (o.paymentMethod === "COD") o.paymentStatus = "Paid";
+      for (const i of o.items) await notifyStockLevel(i.product);
     }
     if (status === "Refunded") o.paymentStatus = "Refunded";
     o.status = status; o.statusHistory.push({ status, note }); await o.save();
-    await Notification.create({ user: o.user, audience: "customer", title: "Order update", message: `${o.orderNumber}: ${status}`, type: "order" });
+    if (o.user) await Notification.create({ user: o.user, audience: "customer", title: "Order update", message: `${o.orderNumber}: ${status}`, type: "order" });
     res.json({ success: true, data: o });
   });
   app.patch("/api/admin/orders/:id/payment", ...A, async (req, res) => {
@@ -610,6 +888,8 @@ export function createApp() {
   app.use((_req, res) => res.status(404).json({ success: false, message: "Route not found" }));
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     console.error(err?.message);
+    if (err?.type === "entity.too.large") return res.status(413).json({ success: false, message: "Payload too large" });
+    if (err?.type === "entity.parse.failed") return res.status(400).json({ success: false, message: "Invalid JSON" });
     res.status(err?.code === 11000 ? 409 : 500).json({ success: false, message: err?.code === 11000 ? "Duplicate value" : "Server error" });
   });
   return app;

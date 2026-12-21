@@ -3,15 +3,25 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useLang } from "@/lib/i18n";
 
 const SLIDES = [
-  { badge: "✨ DAILY ESSENTIALS | UP TO 40% OFF", title: <>Imported Chocolates<br /><span className="grad-text">& Cosmetics</span></>, sub: "Original products from UK, USA, Korea & Europe — delivered to your doorstep.", cta: "Shop Now", href: "/shop?imported=1", emoji: "🍫💄", bg: "from-purple-100 via-pink-50 to-cyan-50" },
-  { badge: "⚡ FLASH SALE | LIMITED TIME", title: <>Flash Sale<br /><span className="grad-text">Up to 45% OFF</span></>, sub: "Ferrero, Lindt, L'Oréal, CeraVe and more — while stock lasts.", cta: "Grab Deals", href: "/shop?flash=1", emoji: "⚡🛍️", bg: "from-pink-100 via-purple-50 to-blue-50" },
-  { badge: "🧴 SKINCARE & GLOW", title: <>Glow &<br /><span className="grad-text">Self Care</span></>, sub: "K-Beauty, L'Oréal, CeraVe — 100% authentic skincare essentials.", cta: "Shop Beauty", href: "/shop?category=skin-care", emoji: "🧴✨", bg: "from-cyan-50 via-pink-50 to-purple-100" },
-  { badge: "🛒 GROCERY ESSENTIALS", title: <>Everyday Grocery<br /><span className="grad-text">& Breakfast</span></>, sub: "Rice, milk powder, coffee, biscuits and daily essentials at best price.", cta: "Shop Grocery", href: "/shop?category=grocery-essentials", emoji: "🛒🥣", bg: "from-blue-50 via-purple-50 to-pink-100" },
+  { bn: { badge: "✨ প্রতিদিনের প্রয়োজন | সর্বোচ্চ ৪০% ছাড়", title: <>আমদানি করা চকলেট<br /><span className="grad-text">ও প্রসাধনী</span></>, sub: "যুক্তরাজ্য, যুক্তরাষ্ট্র, কোরিয়া ও ইউরোপের আসল পণ্য — আপনার দরজায় পৌঁছে যাবে।", cta: "এখনই কিনুন" },
+    en: { badge: "✨ DAILY ESSENTIALS | UP TO 40% OFF", title: <>Imported Chocolates<br /><span className="grad-text">& Cosmetics</span></>, sub: "Original products from UK, USA, Korea & Europe — delivered to your doorstep.", cta: "Shop Now" },
+    href: "/shop?imported=1", emoji: "🍫💄", bg: "from-purple-100 via-pink-50 to-cyan-50" },
+  { bn: { badge: "⚡ ফ্ল্যাশ সেল | সীমিত সময়", title: <>ফ্ল্যাশ সেল<br /><span className="grad-text">সর্বোচ্চ ৪৫% ছাড়</span></>, sub: "Ferrero, Lindt, L'Oréal, CeraVe ও আরও অনেক কিছু — মজুদ থাকা পর্যন্ত।", cta: "অফার লুফে নিন" },
+    en: { badge: "⚡ FLASH SALE | LIMITED TIME", title: <>Flash Sale<br /><span className="grad-text">Up to 45% OFF</span></>, sub: "Ferrero, Lindt, L'Oréal, CeraVe and more — while stock lasts.", cta: "Grab Deals" },
+    href: "/shop?flash=1", emoji: "⚡🛍️", bg: "from-pink-100 via-purple-50 to-blue-50" },
+  { bn: { badge: "🧴 ত্বকের যত্ন ও উজ্জ্বলতা", title: <>উজ্জ্বলতা ও<br /><span className="grad-text">নিজের যত্ন</span></>, sub: "K-Beauty, L'Oréal, CeraVe — ১০০% আসল ত্বকের যত্নের পণ্য।", cta: "সৌন্দর্য পণ্য কিনুন" },
+    en: { badge: "🧴 SKINCARE & GLOW", title: <>Glow &<br /><span className="grad-text">Self Care</span></>, sub: "K-Beauty, L'Oréal, CeraVe — 100% authentic skincare essentials.", cta: "Shop Beauty" },
+    href: "/shop?category=skin-care", emoji: "🧴✨", bg: "from-cyan-50 via-pink-50 to-purple-100" },
+  { bn: { badge: "🛒 মুদি পণ্য", title: <>প্রতিদিনের মুদি পণ্য<br /><span className="grad-text">ও সকালের নাস্তা</span></>, sub: "চাল, দুধের গুঁড়া, কফি, বিস্কুট ও প্রতিদিনের প্রয়োজনীয় পণ্য সেরা দামে।", cta: "মুদি পণ্য কিনুন" },
+    en: { badge: "🛒 GROCERY ESSENTIALS", title: <>Everyday Grocery<br /><span className="grad-text">& Breakfast</span></>, sub: "Rice, milk powder, coffee, biscuits and daily essentials at best price.", cta: "Shop Grocery" },
+    href: "/shop?category=grocery-essentials", emoji: "🛒🥣", bg: "from-blue-50 via-purple-50 to-pink-100" },
 ];
 
 export default function HeroCarousel() {
+  const { lang, t } = useLang();
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchX = useRef<number | null>(null);
@@ -24,7 +34,8 @@ export default function HeroCarousel() {
     return () => clearInterval(t);
   }, [paused, go]);
 
-  const s = SLIDES[i];
+  const slide = SLIDES[i];
+  const s = { ...slide, ...slide[lang] };
   return (
     <section
       className="relative overflow-hidden rounded-3xl shadow-sm"
@@ -40,18 +51,18 @@ export default function HeroCarousel() {
       <AnimatePresence mode="wait">
         <motion.div key={i} initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }}
           transition={{ duration: 0.45, ease: "easeOut" }}
-          className={`bg-gradient-to-br ${s.bg} px-5 py-10 sm:px-10 sm:py-14 lg:py-16 min-h-[300px] sm:min-h-[360px] flex items-center`}>
-          <div className="grid sm:grid-cols-[1.2fr_1fr] gap-6 items-center w-full">
-            <div>
-              <span className="inline-block bg-white/80 text-purple-700 text-xs font-bold px-3 py-1 rounded-full">{s.badge}</span>
-              <h1 className="mt-3 text-3xl sm:text-5xl lg:text-6xl font-black leading-tight text-slate-900">{s.title}</h1>
+          className={`bg-gradient-to-br ${s.bg} px-4 py-9 sm:px-10 sm:py-14 lg:py-16 min-h-[300px] sm:min-h-[360px] flex items-center`}>
+          <div className="grid sm:grid-cols-[1.2fr_1fr] gap-6 items-center w-full min-w-0">
+            <div className="min-w-0">
+              <span className="inline-block bg-white/80 text-purple-700 text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full max-w-full">{s.badge}</span>
+              <h1 className="mt-3 text-[1.7rem] leading-tight sm:text-5xl lg:text-6xl font-black sm:leading-tight text-slate-900 break-words">{s.title}</h1>
               <p className="mt-3 text-slate-600 max-w-md">{s.sub}</p>
               <div className="mt-5 flex flex-wrap gap-3">
                 <Link href={s.href} className="grad text-white font-bold px-6 py-3 rounded-full shadow-lg hover:scale-105 transition">{s.cta} →</Link>
-                <Link href="/shop" className="bg-white font-bold px-6 py-3 rounded-full shadow hover:scale-105 transition">Explore All</Link>
+                <Link href="/shop" className="bg-white font-bold px-6 py-3 rounded-full shadow hover:scale-105 transition">{lang === "bn" ? "সব দেখুন" : "Explore All"}</Link>
               </div>
-              <div className="mt-5 flex gap-4 text-xs sm:text-sm text-slate-600 font-medium">
-                <span>🛡️ 100% Original</span><span>🚚 Fast Delivery</span><span>💰 Best Price</span>
+              <div className="mt-5 flex flex-wrap gap-x-4 gap-y-1 text-xs sm:text-sm text-slate-600 font-medium">
+                <span>{t("hundredOriginal")}</span><span>{t("fastDelivery")}</span><span>{lang === "bn" ? "💰 সেরা দাম" : "💰 Best Price"}</span>
               </div>
             </div>
             <motion.div animate={{ y: [0, -12, 0] }} transition={{ repeat: Infinity, duration: 3.5, ease: "easeInOut" }}
@@ -61,9 +72,9 @@ export default function HeroCarousel() {
       </AnimatePresence>
 
       <button onClick={() => go(-1)} aria-label="Previous slide"
-        className="absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronLeft /></button>
+        className="hidden sm:block absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronLeft /></button>
       <button onClick={() => go(1)} aria-label="Next slide"
-        className="absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronRight /></button>
+        className="hidden sm:block absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronRight /></button>
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
         {SLIDES.map((_, d) => (
           <button key={d} onClick={() => setI(d)} aria-label={`Slide ${d + 1}`}

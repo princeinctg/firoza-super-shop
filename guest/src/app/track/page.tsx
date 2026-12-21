@@ -1,0 +1,99 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Reveal } from "@/components/ui";
+import { api, taka } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+
+const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
+
+export default function TrackOrder() {
+  const { t } = useLang();
+  const [form, setForm] = useState({ orderNumber: "", phone: "" });
+  const [order, setOrder] = useState<any>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function track(orderNumber: string, phone: string) {
+    setBusy(true); setMsg(""); setOrder(null);
+    try {
+      const d = await api("/api/guest/orders/track", {
+        method: "POST",
+        body: JSON.stringify({ orderNumber, phone }),
+      });
+      setOrder(d.data);
+    } catch (e: any) { setMsg(e.message); }
+    setBusy(false);
+  }
+  useEffect(() => {
+    // Prefill from checkout success link (?order=...) + last order saved this session.
+    const q = new URLSearchParams(window.location.search).get("order") || "";
+    let saved: any = {};
+    try { saved = JSON.parse(sessionStorage.getItem("firoza-last-order") || "{}"); } catch {}
+    const orderNumber = q || saved.orderNumber || "";
+    const phone = saved.phone || "";
+    if (orderNumber || phone) setForm({ orderNumber, phone });
+    if (orderNumber && phone) track(orderNumber, phone);
+  }, []);
+
+  const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
+  return (
+    <div className="pt-6 max-w-4xl mx-auto">
+      <h1 className="text-3xl font-black mb-5">{t("trackTitle")}</h1>
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
+          <h2 className="font-black text-lg">{t("trackYourOrder")}</h2>
+          <p className="text-sm text-slate-500 mt-1">{t("trackHelp")}</p>
+          <form className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 mt-4"
+            onSubmit={e => { e.preventDefault(); track(form.orderNumber, form.phone); }}>
+            <input required placeholder={t("orderNumber")} value={form.orderNumber}
+              onChange={e => setForm({ ...form, orderNumber: e.target.value })} className={input} />
+            <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone}
+              onChange={e => setForm({ ...form, phone: e.target.value })} className={input} />
+            <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40">
+              {busy ? t("checking") : t("track")}
+            </button>
+          </form>
+          {msg && <p className="text-sm bg-red-50 text-red-600 rounded-xl p-3 mt-3">{msg}</p>}
+        </div>
+      </Reveal>
+
+      {order && (
+        <Reveal>
+          <div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
+            <div className="flex flex-wrap gap-2 items-center">
+              <b className="break-all">{order.orderNumber}</b>
+              <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>
+              <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[order.status] || "bg-slate-100"}`}>{order.status}</span>
+              {order.createdAt && <span className="text-xs text-slate-500">{new Date(order.createdAt).toLocaleString()}</span>}
+              <b className="ml-auto text-purple-700">{taka(order.total)}</b>
+            </div>
+            <div className="mt-3 space-y-1">
+              {(order.items || []).map((x: any, i: number) => (
+                <p key={i} className="flex justify-between text-sm">
+                  <span className="truncate mr-2">{x.name} ×{x.quantity}</span>
+                  {x.price != null && <b>{taka(x.price * x.quantity)}</b>}
+                </p>
+              ))}
+            </div>
+            <div className="text-sm mt-3 border-t pt-3 space-y-1">
+              {order.subtotal != null && <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(order.subtotal)}</b></p>}
+              {order.discount > 0 && <p className="flex justify-between text-green-600"><span>{t("discount")}</span><b>-{taka(order.discount)}</b></p>}
+              {order.deliveryCharge != null && <p className="flex justify-between"><span>{t("delivery")}</span><b>{order.deliveryCharge === 0 ? t("free") : taka(order.deliveryCharge)}</b></p>}
+              <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(order.total)}</b></p>
+            </div>
+            <p className="text-sm text-slate-500 mt-2">{order.paymentMethod} • {order.paymentStatus}{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
+            {(order.statusHistory?.length > 1) && (
+              <p className="text-xs text-slate-400 mt-2">{order.statusHistory.map((h: any) => h.status).join(" → ")}</p>
+            )}
+            <button onClick={() => window.print()} className="text-purple-700 border border-purple-200 font-bold text-sm px-4 py-1.5 rounded-full mt-3">{t("invoicePrint")}</button>
+          </div>
+        </Reveal>
+      )}
+
+      <p className="text-center text-sm text-slate-500">
+        <Link href="/shop" className="text-purple-700 font-bold">{t("continueShopping")} →</Link>
+      </p>
+    </div>
+  );
+}

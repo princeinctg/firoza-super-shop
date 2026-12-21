@@ -3,36 +3,109 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { api, taka, token } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+
+const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
+
+function OrderCard({ o, i, onCancel }: { o: any; i: number; onCancel?: () => void }) {
+  const { t } = useLang();
+  return (
+    <Reveal delay={i * 0.05}>
+      <div className="bg-white rounded-3xl shadow-sm p-5">
+        <div className="flex flex-wrap gap-2 items-center">
+          <b>{o.orderNumber}</b>
+          {o.isGuest && <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>}
+          <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{o.status}</span>
+          <span className="text-xs text-slate-500">{new Date(o.createdAt).toLocaleString()}</span>
+          <b className="ml-auto text-purple-700">{taka(o.total)}</b>
+        </div>
+        <p className="text-sm text-slate-600 mt-2 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
+        <p className="text-sm text-slate-500 mt-1">{o.paymentMethod} • {o.paymentStatus} • {o.address?.district}</p>
+        {(o.statusHistory?.length > 1) && (
+          <p className="text-xs text-slate-400 mt-2">{o.statusHistory.map((h: any) => h.status).join(" → ")}</p>
+        )}
+        <div className="flex flex-wrap gap-2 mt-3">
+          {onCancel && ["Pending", "Confirmed"].includes(o.status) && (
+            <button onClick={onCancel} className="text-red-600 border border-red-200 font-bold text-sm px-4 py-1.5 rounded-full">{t("cancelOrder")}</button>
+          )}
+          <button onClick={() => window.print()} className="text-purple-700 border border-purple-200 font-bold text-sm px-4 py-1.5 rounded-full">{t("invoicePrint")}</button>
+        </div>
+      </div>
+    </Reveal>
+  );
+}
+
 export default function Orders() {
+  const { t } = useLang();
   const [orders, setOrders] = useState<any[]>([]);
-  const [msg, setMsg] = useState("");
-  const load = () => api("/api/orders").then(d => setOrders(d.data)).catch(e => setMsg(e.message));
-  useEffect(() => { if (token()) load(); else setMsg("Please login to see your orders."); }, []);
-  const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [trackForm, setTrackForm] = useState({ orderNumber: "", phone: "" });
+  const [tracked, setTracked] = useState<any>(null);
+  const [trackMsg, setTrackMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = () => api("/api/orders").then(d => setOrders(d.data)).catch(() => {});
+  async function track(orderNumber: string, phone: string) {
+    setBusy(true); setTrackMsg(""); setTracked(null);
+    try {
+      const d = await api("/api/guest/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
+      setTracked(d.data);
+    } catch (e: any) { setTrackMsg(e.message); }
+    setBusy(false);
+  }
+  useEffect(() => {
+    const isLoggedIn = !!token();
+    setLoggedIn(isLoggedIn);
+    if (isLoggedIn) load();
+    // Prefill from checkout success link (?order=...) + last order saved this session.
+    const q = new URLSearchParams(window.location.search).get("order") || "";
+    let saved: any = {};
+    try { saved = JSON.parse(sessionStorage.getItem("firoza-last-order") || "{}"); } catch {}
+    const orderNumber = q || saved.orderNumber || "";
+    const phone = saved.phone || "";
+    if (orderNumber || phone) setTrackForm({ orderNumber, phone });
+    if (orderNumber && phone) track(orderNumber, phone);
+  }, []);
+
+  const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
   return (
     <div className="pt-6 max-w-4xl mx-auto">
-      <h1 className="text-3xl font-black mb-5">My Orders 📦</h1>
-      {msg && <Reveal><div className="bg-white rounded-3xl p-8 text-center"><p className="text-slate-500 mb-4">{msg}</p><Link href="/login" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">Login</Link></div></Reveal>}
+      <h1 className="text-3xl font-black mb-5">{t("myOrders")} 📦</h1>
+
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
+          <h2 className="font-black text-lg">{t("trackYourOrder")}</h2>
+          <p className="text-sm text-slate-500 mt-1">{t("trackHelp")}</p>
+          <form className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 mt-4"
+            onSubmit={e => { e.preventDefault(); track(trackForm.orderNumber, trackForm.phone); }}>
+            <input required placeholder={t("orderNumber")} value={trackForm.orderNumber}
+              onChange={e => setTrackForm({ ...trackForm, orderNumber: e.target.value })} className={input} />
+            <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={trackForm.phone}
+              onChange={e => setTrackForm({ ...trackForm, phone: e.target.value })} className={input} />
+            <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40">
+              {busy ? t("checking") : t("track")}
+            </button>
+          </form>
+          {trackMsg && <p className="text-sm bg-red-50 text-red-600 rounded-xl p-3 mt-3">{trackMsg}</p>}
+        </div>
+      </Reveal>
+
+      {tracked && <div className="mb-5"><OrderCard o={tracked} i={0} /></div>}
+
+      {!loggedIn && (
+        <Reveal>
+          <div className="bg-white rounded-3xl p-6 text-center">
+            <p className="text-slate-500 mb-3">Ordered as guest? Track above with order number + mobile — no login needed.<br />Have an account? Login to see all your orders together.</p>
+            <Link href="/login" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">Login (optional)</Link>
+            <Link href="/shop" className="text-purple-700 font-bold px-6 py-3 inline-block">{t("continueShopping")}</Link>
+          </div>
+        </Reveal>
+      )}
+
       <div className="space-y-3">
         {orders.map((o, i) => (
-          <Reveal key={o._id} delay={i * 0.05}>
-            <div className="bg-white rounded-3xl shadow-sm p-5">
-              <div className="flex flex-wrap gap-2 items-center">
-                <b>{o.orderNumber}</b>
-                <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{o.status}</span>
-                <span className="text-xs text-slate-500">{new Date(o.createdAt).toLocaleString()}</span>
-                <b className="ml-auto text-purple-700">{taka(o.total)}</b>
-              </div>
-              <p className="text-sm text-slate-600 mt-2">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-sm text-slate-500 mt-1">{o.paymentMethod} • {o.paymentStatus} • {o.address?.district}</p>
-              <div className="flex gap-2 mt-3">
-                {["Pending", "Confirmed"].includes(o.status) && (
-                  <button onClick={() => api(`/api/orders/${o._id}/cancel`, { method: "POST" }).then(load)} className="text-red-600 border border-red-200 font-bold text-sm px-4 py-1.5 rounded-full">Cancel Order</button>
-                )}
-                <button onClick={() => window.print()} className="text-purple-700 border border-purple-200 font-bold text-sm px-4 py-1.5 rounded-full">Invoice / Print</button>
-              </div>
-            </div>
-          </Reveal>
+          <OrderCard key={o._id} o={o} i={i}
+            onCancel={() => api(`/api/orders/${o._id}/cancel`, { method: "POST" }).then(load)} />
         ))}
       </div>
     </div>

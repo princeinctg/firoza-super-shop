@@ -1,0 +1,209 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import { AlarmClock, Trash2, Plus } from "lucide-react";
+import { Reveal } from "@/components/Shell";
+import { api } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+import { fireToast } from "@/lib/alerts";
+import {
+  fetchReminders, normalizeReminder, dueAt, loadLocalReminders, saveLocalReminders,
+  STOCK_INTERVAL_KEY, stockReminderMinutes, type Reminder,
+} from "@/lib/reminders";
+
+const changed = () => window.dispatchEvent(new Event("firoza-reminders-changed"));
+
+export default function AdminReminders() {
+  const { t } = useLang();
+  const unitLabel = (u: string) => t(u === "hours" ? "reminders.hours" : "reminders.minutes");
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [serverOk, setServerOk] = useState(true);
+  const [msg, setMsg] = useState("");
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [value, setValue] = useState("60");
+  const [unit, setUnit] = useState<"minutes" | "hours">("minutes");
+  const [stockMinutes, setStockMinutes] = useState("60");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const { reminders: list, serverOk: ok } = await fetchReminders();
+    setReminders(list);
+    setServerOk(ok);
+  }, []);
+
+  useEffect(() => {
+    load();
+    setStockMinutes(String(stockReminderMinutes()));
+    const t = setInterval(load, 30_000); // keep "next due" fresh
+    return () => clearInterval(t);
+  }, [load]);
+
+  async function create(e: any) {
+    e.preventDefault();
+    const intervalValue = Math.max(1, Number(value) || 0);
+    if (!title.trim()) return setMsg(t("reminders.errTitle"));
+    if (!intervalValue) return setMsg(t("reminders.errInterval"));
+    const body = { title: title.trim(), message: message.trim(), intervalValue, intervalUnit: unit, isActive: true };
+    setBusy(true);
+    try {
+      await api("/api/admin/reminders", { method: "POST", body: JSON.stringify(body) });
+      setMsg(t("reminders.created", { title: body.title, value: intervalValue, unit: unitLabel(unit) }));
+    } catch {
+      // Server API not ready yet — keep it on this device so it still fires.
+      const local = normalizeReminder({
+        ...body, id: "local-" + Date.now(), createdAt: new Date().toISOString(), local: true,
+      });
+      saveLocalReminders([...loadLocalReminders(), local]);
+      setMsg(t("reminders.createdLocal", { title: body.title }));
+    } finally {
+      setBusy(false);
+      setTitle("");
+      setMessage("");
+      await load();
+      changed();
+    }
+  }
+
+  async function toggle(r: Reminder) {
+    const next = !r.isActive;
+    setReminders(prev => prev.map(x => (x.id === r.id ? { ...x, isActive: next } : x)));
+    if (r.local) {
+      saveLocalReminders(loadLocalReminders().map(x => (x.id === r.id ? { ...x, isActive: next } : x)));
+    } else {
+      try {
+        await api(`/api/admin/reminders/${r.id}`, { method: "PATCH", body: JSON.stringify({ isActive: next }) });
+      } catch (err: any) {
+        setMsg("❌ " + err.message);
+        load();
+      }
+    }
+    changed();
+  }
+
+  async function remove(r: Reminder) {
+    if (!confirm(t("reminders.confirmDelete", { title: r.title }))) return;
+    setReminders(prev => prev.filter(x => x.id !== r.id));
+    if (r.local) {
+      saveLocalReminders(loadLocalReminders().filter(x => x.id !== r.id));
+    } else {
+      try {
+        await api(`/api/admin/reminders/${r.id}`, { method: "DELETE" });
+      } catch (err: any) {
+        setMsg("❌ " + err.message);
+        load();
+      }
+    }
+    changed();
+  }
+
+  function saveStockInterval() {
+    const v = Math.max(1, Number(stockMinutes) || 60);
+    try { localStorage.setItem(STOCK_INTERVAL_KEY, String(v)); } catch {}
+    setStockMinutes(String(v));
+    fireToast({
+      kind: "stock",
+      title: t("reminders.stockSetTitle"),
+      body: t("reminders.stockSetBody", { minutes: v }),
+      href: "/products",
+    });
+    setMsg(t("reminders.stockSetMsg", { minutes: v }));
+  }
+
+  const input = "border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white w-full min-w-0";
+  const label = "block text-xs font-bold text-slate-500 mb-1";
+
+  return (
+    <div>
+      <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("reminders.title")}</h1>
+      {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
+      {!serverOk && (
+        <p className="bg-amber-50 text-amber-600 rounded-xl p-3 mb-3 text-sm font-medium">
+          {t("reminders.serverDown")}
+        </p>
+      )}
+
+      <Reveal>
+        <form onSubmit={create} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5">
+          <h2 className="font-black text-lg mb-4 flex items-center gap-2"><AlarmClock size={20} /> {t("reminders.new")}</h2>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 [&>*]:min-w-0">
+            <div>
+              <label className={label}>{t("reminders.fieldTitle")}</label>
+              <input required placeholder={t("reminders.titlePlaceholder")} value={title}
+                onChange={e => setTitle(e.target.value)} className={input} />
+            </div>
+            <div>
+              <label className={label}>{t("reminders.fieldMessage")}</label>
+              <input placeholder={t("reminders.messagePlaceholder")} value={message}
+                onChange={e => setMessage(e.target.value)} className={input} />
+            </div>
+            <div>
+              <label className={label}>{t("reminders.fieldInterval")}</label>
+              <input required type="number" min="1" value={value}
+                onChange={e => setValue(e.target.value)} className={input} />
+            </div>
+            <div>
+              <label className={label}>{t("reminders.fieldUnit")}</label>
+              <select value={unit} onChange={e => setUnit(e.target.value as "minutes" | "hours")} className={input}>
+                <option value="minutes">{t("reminders.minutes")}</option>
+                <option value="hours">{t("reminders.hours")}</option>
+              </select>
+            </div>
+          </div>
+          <button disabled={busy} className="grad text-white font-black rounded-xl px-5 sm:px-6 py-3 mt-4 disabled:opacity-50 inline-flex items-center gap-2 whitespace-nowrap max-w-full">
+            <Plus size={18} /> {busy ? t("reminders.saving") : t("reminders.add")}
+          </button>
+          <p className="text-xs text-slate-400 mt-2">{t("reminders.hint")}</p>
+        </form>
+      </Reveal>
+
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5">
+          <h2 className="font-black text-lg mb-1">{t("reminders.stockTitle")}</h2>
+          <p className="text-sm text-slate-500 mb-3">{t("reminders.stockHint")}</p>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="w-36 min-w-0">
+              <label className={label}>{t("reminders.stockInterval")}</label>
+              <input type="number" min="1" value={stockMinutes}
+                onChange={e => setStockMinutes(e.target.value)} className={input} />
+            </div>
+            <button onClick={saveStockInterval}
+              className="bg-purple-50 text-purple-700 font-black rounded-xl px-5 py-2.5 whitespace-nowrap shrink-0">{t("reminders.save")}</button>
+          </div>
+        </div>
+      </Reveal>
+
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5">
+          <h2 className="font-black text-lg mb-3">{t("reminders.all", { count: reminders.length })}</h2>
+          {reminders.length === 0 && (
+            <p className="text-center text-slate-400 py-6">{t("reminders.empty")}</p>
+          )}
+          <div className="space-y-2">
+            {reminders.map(r => (
+              <div key={r.id} className={`flex flex-wrap items-center gap-3 border rounded-2xl px-4 py-3 ${r.isActive ? "" : "opacity-55"}`}>
+                <span className="text-2xl shrink-0">⏰</span>
+                <div className="min-w-0 flex-1">
+                  <b className="block leading-snug break-words">{r.title}</b>
+                  {r.message && <span className="block text-sm text-slate-500 break-words">{r.message}</span>}
+                  <span className="block text-xs text-slate-400 mt-0.5">
+                    {t("reminders.every", { value: r.intervalValue, unit: unitLabel(r.intervalUnit) })}
+                    {r.isActive && <> • {t("reminders.next", { time: new Date(dueAt(r)).toLocaleString() })}</>}
+                    {r.local ? ` • ${t("reminders.onThisDevice")}` : ""}
+                  </span>
+                </div>
+                <button onClick={() => toggle(r)}
+                  className={`font-black text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 ${r.isActive ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                  {r.isActive ? t("reminders.on") : t("reminders.off")}
+                </button>
+                <button onClick={() => remove(r)} aria-label={t("reminders.delete")}
+                  className="text-red-600 bg-red-50 p-2 rounded-full shrink-0">
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Reveal>
+    </div>
+  );
+}

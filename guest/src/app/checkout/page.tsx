@@ -1,0 +1,135 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Reveal } from "@/components/ui";
+import { useLang } from "@/lib/i18n";
+import { api, taka } from "@/lib/api";
+
+const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"]];
+export default function Checkout() {
+  const { t } = useLang();
+  const [cart, setCart] = useState<any[]>([]);
+  const [form, setForm] = useState({ fullName: "", phone: "", district: "Dhaka", area: "", details: "", instructions: "" });
+  const [payment, setPayment] = useState("COD");
+  const [coupon, setCoupon] = useState("");
+  const [discount, setDiscount] = useState(0);
+  const [msg, setMsg] = useState("");
+  const [done, setDone] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [isBuyNow, setIsBuyNow] = useState(false);
+  useEffect(() => {
+    try {
+      const bn = JSON.parse(localStorage.getItem("firoza-buynow") || "[]");
+      if (Array.isArray(bn) && bn.length) { setCart(bn); setIsBuyNow(true); return; }
+    } catch {}
+    setCart(JSON.parse(localStorage.getItem("firoza-cart") || "[]"));
+  }, []);
+  const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const delivery = subtotal - discount >= 1500 ? 0 : 60;
+  const total = subtotal - discount + delivery;
+  const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
+
+  const items = () => cart.filter(i => !String(i._id).startsWith("sample"))
+    .map(i => ({ productId: i._id, quantity: i.quantity }));
+  async function applyCoupon() {
+    try {
+      const d = await api("/api/guest/coupons/validate", {
+        method: "POST",
+        body: JSON.stringify({ code: coupon, items: items(), phone: form.phone }),
+      });
+      setDiscount(d.discount); setMsg(`Coupon applied: -${taka(d.discount)}`);
+    } catch (e: any) { setDiscount(0); setMsg(e.message); }
+  }
+  async function placeOrder(e: any) {
+    e.preventDefault();
+    // Guest checkout: no account/password — just name + phone + address.
+    if (!items().length) { setMsg("Your cart has only demo products (shop API offline) — please try again when the shop is online."); return; }
+    setBusy(true); setMsg("");
+    try {
+      const d = await api("/api/guest/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          address: { fullName: form.fullName, phone: form.phone, district: form.district, area: form.area, details: form.details, instructions: form.instructions },
+          items: items(),
+          paymentMethod: payment,
+          couponCode: discount ? coupon : undefined,
+        }),
+      });
+      if (isBuyNow) localStorage.removeItem("firoza-buynow");
+      else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
+      sessionStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone }));
+      setDone(d.data);
+    } catch (err: any) { setMsg(err.message); }
+    setBusy(false);
+  }
+  if (done) return (
+    <div className="pt-10 max-w-xl mx-auto text-center">
+      <Reveal><div className="bg-white rounded-3xl shadow p-5 sm:p-8">
+        <p className="text-6xl">🎉</p><h1 className="text-2xl font-black mt-3">{t("orderPlaced")}</h1>
+        <p className="text-slate-500 mt-2">{t("order")} <b>{done.orderNumber}</b> • {t("total")} <b>{taka(done.total)}</b> • {done.paymentMethod}</p>
+        <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-4">{t("saveOrderNumber")} <b>{done.orderNumber}</b></p>
+        <Link href={`/track?order=${done.orderNumber}`} className="grad text-white font-bold px-6 py-3 rounded-full inline-block mt-5">{t("trackMyOrder")}</Link>
+      </div></Reveal>
+    </div>
+  );
+  const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
+  return (
+    <div className="pt-6 max-w-5xl mx-auto">
+      <h1 className="text-3xl font-black mb-2">{t("checkout")}</h1>
+      <p className="bg-green-50 text-green-800 text-sm font-medium rounded-2xl px-4 py-3 mb-5">{t("guestCheckoutBanner")}</p>
+      {isBuyNow && (
+        <p className="bg-purple-50 text-purple-800 text-sm font-medium rounded-2xl px-4 py-3 mb-5 flex flex-wrap items-center gap-2">
+          <span className="min-w-0">{t("buyNowBanner")}</span>
+          <button type="button" className="font-bold underline shrink-0"
+            onClick={() => { localStorage.removeItem("firoza-buynow"); setIsBuyNow(false); setCart(JSON.parse(localStorage.getItem("firoza-cart") || "[]")); }}>
+            {t("useCartItems")}
+          </button>
+        </p>
+      )}
+      <form onSubmit={placeOrder} className="grid lg:grid-cols-[1fr_340px] gap-5 items-start">
+        <Reveal>
+          <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+            <h2 className="font-black text-lg">{t("deliveryAddress")}</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <input required placeholder={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
+              <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone} onChange={set("phone")} className={input} />
+              <input required placeholder={t("district")} value={form.district} onChange={set("district")} className={input} />
+              <input placeholder={t("area")} value={form.area} onChange={set("area")} className={input} />
+            </div>
+            <textarea required placeholder={t("addressDetails")} value={form.details} onChange={set("details")} className={input} rows={2} />
+            <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
+            <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {PAYMENTS.map(([v, label]) => (
+                <button type="button" key={v} onClick={() => setPayment(v)}
+                  className={`border-2 rounded-2xl px-1 py-3 font-bold text-[13px] sm:text-sm whitespace-nowrap ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label}</button>
+              ))}
+            </div>
+            {payment !== "COD" && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("paymentPending")}</p>}
+          </div>
+        </Reveal>
+        <Reveal delay={0.1}>
+          <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36">
+            <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
+            {cart.map(i => <p key={i._id} className="flex justify-between text-sm py-1"><span className="truncate mr-2">{i.name} ×{i.quantity}</span><b>{taka(i.price * i.quantity)}</b></p>)}
+            <div className="flex gap-2 mt-3">
+              <input value={coupon} onChange={e => setCoupon(e.target.value)} placeholder={t("couponCode")} className="border rounded-full px-3 py-2 flex-1 min-w-0 outline-none" />
+              <button type="button" onClick={applyCoupon} className="bg-purple-100 text-purple-700 font-bold px-4 rounded-full shrink-0">{t("apply")}</button>
+            </div>
+            <div className="space-y-2 text-sm mt-4 border-t pt-3">
+              <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(subtotal)}</b></p>
+              {discount > 0 && <p className="flex justify-between text-green-600"><span>{t("discount")}</span><b>-{taka(discount)}</b></p>}
+              <p className="flex justify-between"><span>{t("delivery")}</span><b>{delivery === 0 ? t("free") : taka(delivery)}</b></p>
+              <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(total)}</b></p>
+            </div>
+            {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
+            <button disabled={busy || cart.length === 0} className="grad text-white font-black w-full py-3.5 rounded-full mt-4 disabled:opacity-40">
+              {busy ? t("placingOrder") : `${t("placeOrder")} • ${taka(total)}`}
+            </button>
+            <p className="text-center text-sm mt-2 text-slate-500">{t("orderingAsGuest")}</p>
+          </div>
+        </Reveal>
+      </form>
+    </div>
+  );
+}

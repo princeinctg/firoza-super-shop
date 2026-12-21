@@ -93,7 +93,10 @@ export const Coupon = mongoose.model("Coupon", new Schema({
 export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"] as const;
 export const Order = mongoose.model("Order", new Schema({
   orderNumber: { type: String, required: true, unique: true },
-  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  // Guest checkout: no account/password — user is null, identity is delivery name+phone.
+  user: { type: Schema.Types.ObjectId, ref: "User", required: false, default: null, index: true },
+  isGuest: { type: Boolean, default: false },
+  guestName: String, guestPhone: String,
   items: [{
     product: { type: Schema.Types.ObjectId, ref: "Product" },
     name: String, image: String, unit: String, packageSize: String,
@@ -128,6 +131,17 @@ export const Notification = mongoose.model("Notification", new Schema({
   audience: { type: String, enum: ["customer", "admin"], default: "customer" },
   title: String, message: String, type: String,
   isRead: { type: Boolean, default: false },
+}, { timestamps: true }));
+
+// Admin reminder: fires an admin Notification every intervalMinutes.
+// Scheduling/firing is driven by the admin client calling POST /:id/fire when due.
+export const Reminder = mongoose.model("Reminder", new Schema({
+  title: { type: String, required: true, trim: true },
+  message: { type: String, default: "" },
+  intervalMinutes: { type: Number, required: true, min: 1 },
+  nextAt: { type: Date, required: true, index: true },
+  isActive: { type: Boolean, default: true },
+  lastFiredAt: { type: Date, default: null },
 }, { timestamps: true }));
 
 export const Supplier = mongoose.model("Supplier", new Schema({

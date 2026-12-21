@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 export default function Register() {
+  const { t } = useLang();
   const router = useRouter();
   const [f, setF] = useState({ name: "", email: "", phone: "", password: "", confirmPassword: "" });
   const [otp, setOtp] = useState("");
@@ -34,15 +36,15 @@ export default function Register() {
       <Reveal>
         {step === 1 ? (
           <form onSubmit={register} className="bg-white rounded-3xl shadow p-7 space-y-3">
-            <h1 className="text-2xl font-black text-center">Create Account 🛍️</h1>
-            <input required value={f.name} onChange={set("name")} placeholder="Full name" className={input} />
+            <h1 className="text-2xl font-black text-center">{t("createAccount")}</h1>
+            <input required value={f.name} onChange={set("name")} placeholder={t("fullName")} className={input} />
             <input type="email" value={f.email} onChange={set("email")} placeholder="Email address" className={input} />
-            <input value={f.phone} onChange={set("phone")} placeholder="Mobile number" className={input} />
+            <input value={f.phone} onChange={set("phone")} placeholder={t("mobileNumber")} className={input} />
             <input required type="password" value={f.password} onChange={set("password")} placeholder="Password (min 6)" className={input} />
             <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder="Confirm password" className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
             <button className="grad text-white font-black w-full py-3 rounded-full">Register & Get OTP</button>
-            <p className="text-center text-sm">Already have account? <Link href="/login" className="text-purple-700 font-bold">Login</Link></p>
+            <p className="text-center text-sm">{t("alreadyAccount")} <Link href="/login" className="text-purple-700 font-bold">{t("login")}</Link></p>
           </form>
         ) : (
           <form onSubmit={verify} className="bg-white rounded-3xl shadow p-7 space-y-3 text-center">

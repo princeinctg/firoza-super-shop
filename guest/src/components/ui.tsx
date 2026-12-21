@@ -1,0 +1,205 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { Search, ShoppingCart, Heart, Menu, X, Plus, Minus, Star } from "lucide-react";
+import { taka } from "@/lib/api";
+import NotificationBell from "@/components/NotificationBell";
+import { LangToggle, useLang } from "@/lib/i18n";
+
+export const Reveal = ({ children, delay = 0, className }: any) => (
+  <motion.div className={className} initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
+    viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.55, delay, ease: "easeOut" }}>{children}</motion.div>
+);
+
+export function cartCount() {
+  try { return JSON.parse(localStorage.getItem("firoza-cart") || "[]").reduce((s: number, i: any) => s + i.quantity, 0); } catch { return 0; }
+}
+export function addToLocalCart(p: any, qty = 1) {
+  const cart = JSON.parse(localStorage.getItem("firoza-cart") || "[]");
+  const item = cart.find((i: any) => i._id === p._id);
+  if (item) item.quantity += qty; else cart.push({ _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: qty });
+  localStorage.setItem("firoza-cart", JSON.stringify(cart));
+  window.dispatchEvent(new Event("firoza-cart"));
+}
+
+export function ThemeToggle() {
+  const { t } = useLang();
+  const [dark, setDark] = useState(false);
+  useEffect(() => { setDark(document.documentElement.classList.contains("dark")); }, []);
+  const toggle = () => {
+    const next = !document.documentElement.classList.contains("dark");
+    document.documentElement.classList.toggle("dark", next);
+    try { localStorage.setItem("firoza-theme", next ? "dark" : "light"); } catch {}
+    setDark(next);
+  };
+  return (
+    <button type="button" onClick={toggle} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
+      title={dark ? "Light mode" : "Dark mode"}
+      className="flex flex-col items-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
+      <span aria-hidden="true">{dark ? "☀️" : "🌙"}</span>
+      <span className="hidden md:inline text-xs mt-0.5">{dark ? t("light") : t("dark")}</span>
+    </button>
+  );
+}
+
+// Buy Now: checkout reads this single item instead of the cart (cart is preserved).
+export function buyNow(p: any, qty = 1) {
+  const item = { _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: qty };
+  try { localStorage.setItem("firoza-buynow", JSON.stringify([item])); } catch {}
+  location.href = "/checkout";
+}
+
+export function Header() {
+  const { t } = useLang();
+  const [count, setCount] = useState(0);
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    const sync = () => setCount(cartCount());
+    sync(); window.addEventListener("firoza-cart", sync);
+    return () => window.removeEventListener("firoza-cart", sync);
+  }, []);
+  const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
+  return (
+    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur shadow-sm">
+      <div className="grad text-white text-xs sm:text-sm">
+        <div className="max-w-7xl mx-auto px-3 py-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[11px] sm:text-sm">
+          <span>{t("freeDelivery")}</span>
+          <span className="font-bold">{t("guestNoLogin")}</span>
+          {process.env.NEXT_PUBLIC_CALL_NUMBER && (
+            <a href={`tel:${process.env.NEXT_PUBLIC_CALL_NUMBER}`} className="hidden md:inline font-bold">📞 {process.env.NEXT_PUBLIC_CALL_NUMBER}</a>
+          )}
+        </div>
+      </div>
+      <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
+        <button className="lg:hidden p-1.5 sm:p-2 shrink-0" onClick={() => setOpen(!open)} aria-label={t("menu")}>{open ? <X /> : <Menu />}</button>
+        <Link href="/" className="shrink-0 leading-none">
+          <span className="text-[1.35rem] sm:text-3xl font-black grad-text">FIROZA</span>
+          <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span>
+        </Link>
+        <form className="flex-1 hidden sm:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
+          <div className="flex w-full border-2 border-purple-200 rounded-full overflow-hidden focus-within:border-purple-500">
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchPlaceholder")} className="flex-1 px-4 py-2 outline-none min-w-0" />
+            <button className="grad text-white px-5" aria-label={t("search")}><Search size={18} /></button>
+          </div>
+        </form>
+        <div className="ml-auto flex items-center gap-0.5 sm:gap-3 text-sm shrink-0">
+          <LangToggle />
+          <ThemeToggle />
+          <NotificationBell />
+          <span className="hidden xl:inline text-xs font-bold bg-green-100 text-green-700 rounded-full px-3 py-1.5">{t("guestNoLogin")}</span>
+          <Link href="/track" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+            <span className="text-lg leading-none" aria-hidden="true">📦</span><span className="hidden md:inline text-xs mt-0.5">{t("trackOrder")}</span>
+          </Link>
+          <Link href="/shop" className="hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("wishlist")}</span></Link>
+          <Link href="/cart" className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+            <ShoppingCart size={20} /><span className="hidden md:inline text-xs">{t("cart")}</span>
+            {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}
+          </Link>
+        </div>
+      </div>
+      <form className="sm:hidden px-3 pb-3" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
+        <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
+          <button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
+        </div>
+      </form>
+      <nav className="hidden lg:block border-t">
+        <div className="max-w-7xl mx-auto px-3 flex gap-6 py-2 text-sm font-medium overflow-x-auto no-scrollbar">
+          {nav.map(([label, href]) => <Link key={label} href={href} className="hover:text-purple-700 whitespace-nowrap">{label}</Link>)}
+          <Link href="/shop?flash=1" className="ml-auto text-pink-600 font-bold whitespace-nowrap">⚡ {t("flashSale")}</Link>
+        </div>
+      </nav>
+      {open && (
+        <nav className="lg:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium">
+          {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
+          <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold">⚡ {t("flashSale")}</Link>
+          <Link href="/track" className="py-2">📦 {t("trackOrder")}</Link>
+          <span className="py-2 text-green-700 font-bold">{t("guestNoLogin")}</span>
+        </nav>
+      )}
+    </header>
+  );
+}
+
+export function Footer() {
+  const { t } = useLang();
+  return (
+    <footer className="mt-16 bg-[#17102e] text-purple-100">
+      <div className="max-w-7xl mx-auto px-4 py-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+        <div>
+          <div className="text-2xl font-black text-white">FIROZA <span className="text-pink-400 text-sm tracking-widest">SUPER SHOP</span></div>
+          <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
+          <p className="mt-3">{t("weAccept")}</p>
+        </div>
+        <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("trackOrder"), "/track"]].map(([x, href]) => <Link key={x} href={href} className="block py-1 hover:text-white">{x}</Link>)}</div>
+        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="block py-1 hover:text-white">{t("trackOrder")}</Link><p className="py-1">{t("returns")}</p><p className="py-1">{t("deliveryInfo")}</p><p className="py-1">{t("privacy")}</p></div>
+        <div>
+          <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
+          <p className="mb-2">{t("newsletterSub")}</p>
+          <form onSubmit={e => { e.preventDefault(); alert(t("subscribed")); }} className="flex rounded-full overflow-hidden bg-white">
+            <input required type="email" placeholder={t("yourEmail")} className="flex-1 px-3 py-2 text-slate-800 outline-none min-w-0" />
+            <button className="grad text-white px-4 shrink-0">{t("join")}</button>
+          </form>
+        </div>
+      </div>
+      <div className="border-t border-white/10 text-center text-xs py-3">© {new Date().getFullYear()} Firoza Super Shop. {t("rights")}</div>
+    </footer>
+  );
+}
+
+export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
+  const { t } = useLang();
+  const [qty, setQty] = useState(1);
+  const [added, setAdded] = useState(false);
+  const out = p.availableStock === 0;
+  return (
+    <Reveal delay={delay}>
+      <motion.div whileHover={{ y: -5 }} className="bg-white rounded-2xl shadow-sm hover:shadow-xl transition overflow-hidden h-full flex flex-col min-w-0">
+        <Link href={`/product/${p._id}`} className="relative block w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
+          {p.images?.[0]
+            ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+            : <div className="absolute inset-0 grid place-items-center text-5xl sm:text-6xl">🛍️</div>}
+          {p.discountPercent > 0 && <span className="absolute top-2 left-2 grad text-white text-xs font-bold px-2 py-1 rounded-full">-{p.discountPercent}%</span>}
+          {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
+        </Link>
+        <div className="p-3 flex flex-col gap-1 flex-1">
+          <span className="text-[11px] uppercase tracking-wide text-purple-600 font-bold">{p.brand?.name || "Firoza"}</span>
+          <Link href={`/product/${p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 hover:text-purple-700 break-words">{p.name}</Link>
+          <span className="text-xs text-slate-500">{p.packageSize} {out ? "" : `• ${p.availableStock} ${t("inStock")}`}</span>
+          <span className="flex items-center gap-1 text-xs text-amber-500"><Star size={13} fill="currentColor" /> {Number(p.rating || 0).toFixed(1)} <span className="text-slate-400">({p.reviewCount || 0})</span></span>
+          <div className="mt-auto pt-1">
+            <span className="text-base sm:text-lg font-black text-purple-700">{taka(p.effectivePrice ?? p.price)}</span>{" "}
+            {p.discountPrice && p.discountPrice < p.price && <span className="text-sm text-slate-400 line-through">{taka(p.price)}</span>}
+          </div>
+          <div className="flex flex-wrap gap-2 mt-2">
+            <div className="flex items-center border rounded-full shrink-0">
+              <button className="px-2 py-1" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={14} /></button>
+              <span className="w-6 text-center text-sm">{qty}</span>
+              <button className="px-2 py-1" onClick={() => setQty(qty + 1)} aria-label={t("increase")}><Plus size={14} /></button>
+            </div>
+            <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); setTimeout(() => setAdded(false), 1200); }}
+              className="flex-1 min-w-[96px] whitespace-nowrap grad text-white rounded-full px-2 py-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
+              {added ? t("added") : t("addToCart")}
+            </button>
+          </div>
+          <button disabled={out} onClick={() => buyNow(p, qty)}
+            className="w-full whitespace-nowrap bg-slate-900 text-white rounded-full px-2 py-2 mt-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
+            ⚡ {t("buyNow")}
+          </button>
+        </div>
+      </motion.div>
+    </Reveal>
+  );
+}
+
+export function SectionTitle({ title, sub, href }: any) {
+  const { t } = useLang();
+  return (
+    <Reveal><div className="flex items-end justify-between gap-3 mb-4">
+      <div className="min-w-0"><h2 className="text-xl sm:text-2xl lg:text-3xl font-black">{title}</h2>{sub && <p className="text-sm text-slate-500">{sub}</p>}</div>
+      {href && <Link href={href} className="text-purple-700 font-bold text-sm whitespace-nowrap shrink-0">{t("viewAll")}</Link>}
+    </div></Reveal>
+  );
+}

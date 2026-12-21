@@ -3,8 +3,10 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductCard, Reveal } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 
 function ShopInner() {
+  const { t } = useLang();
   const params = useSearchParams();
   const [products, setProducts] = useState<any[]>([]);
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
@@ -31,12 +33,12 @@ function ShopInner() {
 
   return (
     <div className="pt-6 grid lg:grid-cols-[230px_1fr] gap-6">
-      <aside className="lg:sticky lg:top-36 h-fit">
+      <aside className="lg:sticky lg:top-36 h-fit min-w-0">
         <Reveal>
           <div className="bg-white rounded-2xl shadow-sm p-4">
-            <h2 className="font-black mb-3">Categories</h2>
+            <h2 className="font-black mb-3">{t("categories")}</h2>
             <div className="flex lg:flex-col gap-2 overflow-x-auto no-scrollbar">
-              <a href="/shop" className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${!category ? "grad text-white" : "bg-purple-50"}`}>All Products</a>
+              <a href="/shop" className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${!category ? "grad text-white" : "bg-purple-50"}`}>{t("allProducts")}</a>
               {cats.map(c => (
                 <a key={c._id} href={`/shop?category=${c.slug}`} className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${category === c.slug ? "grad text-white" : "bg-purple-50 hover:bg-purple-100"}`}>{c.icon} {c.name}</a>
               ))}
@@ -44,25 +46,25 @@ function ShopInner() {
           </div>
         </Reveal>
       </aside>
-      <section>
+      <section className="min-w-0">
         <Reveal>
           <div className="flex flex-wrap gap-3 items-center mb-4">
-            <h1 className="text-2xl font-black capitalize">{category ? category.replace(/-/g, " ") : params.get("flash") ? "⚡ Flash Sale" : "Shop"}</h1>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search…" className="border rounded-full px-4 py-2 flex-1 min-w-[160px] outline-none focus:border-purple-500" />
-            <select value={sort} onChange={e => setSort(e.target.value)} className="border rounded-full px-3 py-2 bg-white">
-              <option value="newest">Newest</option><option value="popular">Popular</option>
-              <option value="priceAsc">Price: Low to High</option><option value="priceDesc">Price: High to Low</option>
-              <option value="rating">Top Rated</option>
+            <h1 className="text-2xl font-black capitalize break-words min-w-0">{category ? category.replace(/-/g, " ") : params.get("flash") ? `⚡ ${t("flashSale")}` : t("shop")}</h1>
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchProducts")} className="border rounded-full px-4 py-2 flex-1 min-w-[160px] outline-none focus:border-purple-500" />
+            <select value={sort} onChange={e => setSort(e.target.value)} className="border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
+              <option value="newest">{t("sortNewest")}</option><option value="popular">{t("sortPopular")}</option>
+              <option value="priceAsc">{t("sortPriceAsc")}</option><option value="priceDesc">{t("sortPriceDesc")}</option>
+              <option value="rating">{t("sortRating")}</option>
             </select>
           </div>
         </Reveal>
         {loading
-          ? <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-2xl aspect-[3/4] animate-pulse" />)}</div>
+          ? <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-2xl aspect-[3/4] animate-pulse" />)}</div>
           : products.length === 0
-            ? <div className="bg-white rounded-3xl p-10 text-center text-slate-500">No products found. Try another category.</div>
-            : <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">{products.map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 4) * 0.06} />)}</div>}
+            ? <div className="bg-white rounded-3xl p-10 text-center text-slate-500">{t("noProducts")}</div>
+            : <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">{products.map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 4) * 0.06} />)}</div>}
       </section>
     </div>
   );
 }
-export default function Shop() { return <Suspense fallback={<div className="py-16 text-center">Loading…</div>}><ShopInner /></Suspense>; }
+export default function Shop() { const { t } = useLang(); return <Suspense fallback={<div className="py-16 text-center">{t("loading")}</div>}><ShopInner /></Suspense>; }

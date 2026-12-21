@@ -2,8 +2,13 @@
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
+import { useLang, type TKey } from "@/lib/i18n";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
 export default function AdminOrders() {
+  const { t } = useLang();
+  // Status/payment values sent to the server stay English; only labels translate.
+  const statusLabel = (s: string) => (STATUSES.includes(s) ? t(`status.${s}` as TKey) : s);
+  const payLabel = (s: string) => (["Paid", "Pending", "Failed", "Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
   const [orders, setOrders] = useState<any[]>([]);
   const [filter, setFilter] = useState("");
   const [msg, setMsg] = useState("");
@@ -12,9 +17,9 @@ export default function AdminOrders() {
   return (
     <div>
       <div className="flex flex-wrap gap-3 items-center mb-4">
-        <h1 className="text-2xl sm:text-3xl font-black">Orders 🧾</h1>
-        <select value={filter} onChange={e => setFilter(e.target.value)} className="ml-auto border rounded-full px-3 py-2 bg-white">
-          <option value="">All Statuses</option>{STATUSES.map(s => <option key={s}>{s}</option>)}
+        <h1 className="text-2xl sm:text-3xl font-black">{t("orders.title")}</h1>
+        <select value={filter} onChange={e => setFilter(e.target.value)} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
+          <option value="">{t("orders.allStatuses")}</option>{STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </select>
       </div>
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
@@ -24,27 +29,28 @@ export default function AdminOrders() {
             <div className="bg-white rounded-3xl shadow-sm p-4">
               <div className="flex flex-wrap gap-2 items-center">
                 <b>{o.orderNumber}</b>
-                <span className="text-sm text-slate-500">{o.user?.name} • {o.user?.phone || o.user?.email}</span>
-                <span className="text-xs bg-purple-50 text-purple-700 font-bold px-2 py-1 rounded-full">{o.paymentMethod} • {o.paymentStatus}</span>
+                <span className="text-sm text-slate-500">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.user?.email || o.guestPhone || o.address?.phone}</span>
+                {o.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-1 rounded-full">{t("orders.guest")}</span>}
+                <span className="text-xs bg-purple-50 text-purple-700 font-bold px-2 py-1 rounded-full">{o.paymentMethod} • {payLabel(o.paymentStatus)}</span>
                 <b className="ml-auto text-purple-700">{taka(o.total)}</b>
               </div>
-              <p className="text-sm text-slate-600 mt-1">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-xs text-slate-400">{o.address?.details}, {o.address?.district} • {new Date(o.createdAt).toLocaleString()}</p>
+              <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
+              <p className="text-xs text-slate-400 break-words">{o.address?.details}, {o.address?.district} • {new Date(o.createdAt).toLocaleString()}</p>
               <div className="flex flex-wrap gap-2 mt-3 items-center">
-                <span className="text-sm font-medium">Status:</span>
+                <span className="text-sm font-medium">{t("orders.status")}</span>
                 <select value={o.status} onChange={e => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }).then(load).catch(err => setMsg(err.message))}
-                  className="border-2 border-purple-200 rounded-full px-3 py-1.5 font-bold text-sm bg-white">
-                  {STATUSES.map(s => <option key={s}>{s}</option>)}
+                  className="border-2 border-purple-200 rounded-full px-3 py-1.5 font-bold text-sm bg-white max-w-full min-w-0">
+                  {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
                 </select>
                 {o.paymentStatus !== "Paid" && (
                   <button onClick={() => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: "Paid" }) }).then(load)}
-                    className="bg-green-100 text-green-700 font-bold text-sm px-4 py-1.5 rounded-full">Mark Paid</button>
+                    className="bg-green-100 text-green-700 font-bold text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">{t("orders.markPaid")}</button>
                 )}
               </div>
             </div>
           </Reveal>
         ))}
-        {orders.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">No orders yet.</p>}
+        {orders.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{t("orders.empty")}</p>}
       </div>
     </div>
   );

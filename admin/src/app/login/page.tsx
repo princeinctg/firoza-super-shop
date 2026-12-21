@@ -2,7 +2,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 export default function AdminLogin() {
+  const { t } = useLang();
   const router = useRouter();
   const [email, setEmail] = useState("admin@firoza.shop");
   const [password, setPassword] = useState("");
@@ -11,7 +13,7 @@ export default function AdminLogin() {
     e.preventDefault();
     try {
       const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-      if (d.user.role === "customer") { setMsg("This account is not an admin."); return; }
+      if (d.user.role === "customer") { setMsg(t("login.notAdmin")); return; }
       localStorage.setItem("firoza-admin-token", d.token);
       router.push("/");
     } catch (err: any) { setMsg(err.message); }
@@ -21,11 +23,11 @@ export default function AdminLogin() {
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <h1 className="text-3xl font-black text-center grad-text">FIROZA</h1>
-        <p className="text-center text-slate-500 text-sm">Admin Panel Login</p>
-        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder="Admin email" />
-        <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder="Password" />
+        <p className="text-center text-slate-500 text-sm">{t("login.subtitle")}</p>
+        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} />
+        <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
-        <button className="grad text-white font-black w-full py-3 rounded-full">Login to Dashboard</button>
+        <button className="grad text-white font-black w-full py-3 rounded-full">{t("login.button")}</button>
       </form>
     </div>
   );

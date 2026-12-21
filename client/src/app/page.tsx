@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import HeroCarousel from "@/components/HeroCarousel";
 import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 
 export default function Home() {
+  const { t } = useLang();
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
   const [flash, setFlash] = useState<any[]>(FALLBACK_PRODUCTS);
   const [best, setBest] = useState<any[]>(FALLBACK_PRODUCTS);
@@ -28,7 +30,7 @@ export default function Home() {
   }, []);
 
   const grid = (items: any[]) => (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">
       {items.slice(0, 10).map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 5) * 0.06} />)}
     </div>
   );
@@ -39,17 +41,17 @@ export default function Home() {
 
       <Reveal className="mt-5">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[["🚚", "Fast Nationwide Delivery", "Inside Dhaka 24-48 hrs"], ["🛡️", "100% Authentic Products", "Sourced from verified stores"], ["💳", "Secure Payment", "bKash, Nagad, COD"], ["↩️", "7-Day Easy Return", "Hassle-free policy"]].map(([icon, t, s]) => (
-            <div key={t} className="bg-white rounded-2xl p-4 shadow-sm flex gap-3 items-center">
-              <span className="text-2xl bg-purple-50 rounded-full p-2">{icon}</span>
-              <span><b className="block text-sm">{t}</b><span className="text-xs text-slate-500">{s}</span></span>
+          {[["🚚", t("trustDelivery"), t("trustDeliverySub")], ["🛡️", t("trustAuthentic"), t("trustAuthenticSub")], ["💳", t("trustPayment"), t("trustPaymentSub")], ["↩️", t("trustReturn"), t("trustReturnSub")]].map(([icon, title, s]) => (
+            <div key={title} className="bg-white rounded-2xl p-3 sm:p-4 shadow-sm flex gap-2.5 sm:gap-3 items-center min-w-0">
+              <span className="text-xl sm:text-2xl bg-purple-50 rounded-full p-2 shrink-0">{icon}</span>
+              <span className="min-w-0"><b className="block text-sm">{title}</b><span className="text-xs text-slate-500">{s}</span></span>
             </div>
           ))}
         </div>
       </Reveal>
 
       <section className="mt-10">
-        <SectionTitle title="Shop by Category" sub="Find everything you need, quickly" href="/shop" />
+        <SectionTitle title={t("shopByCategory")} sub={t("shopByCategorySub")} href="/shop" />
         <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 lg:grid lg:grid-cols-8 lg:overflow-visible">
           {cats.slice(0, 16).map((c, i) => (
             <Reveal key={c._id} delay={(i % 8) * 0.05} className="shrink-0 w-24 lg:w-auto">
@@ -65,9 +67,9 @@ export default function Home() {
       <section className="mt-10">
         <Reveal>
           <div className="grad text-white rounded-3xl px-5 py-4 flex flex-wrap items-center gap-3 mb-4">
-            <div><h2 className="text-xl sm:text-2xl font-black">⚡ Flash Sale</h2><p className="text-sm text-white/85">Up to 45% OFF — Limited Time Only!</p></div>
+            <div className="min-w-0"><h2 className="text-xl sm:text-2xl font-black">⚡ {t("flashSale")}</h2><p className="text-sm text-white/85">{t("flashSub")}</p></div>
             <div className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg" aria-label="Time left">{left}</div>
-            <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 py-2 rounded-full text-sm">View All Deals →</Link>
+            <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 py-2 rounded-full text-sm">{t("viewAllDeals")}</Link>
           </div>
         </Reveal>
         {grid(flash)}
@@ -77,31 +79,31 @@ export default function Home() {
         <div className="grid sm:grid-cols-3 gap-3">
           {[["🍫 WEEKEND DEAL", "Imported Chocolates Buy 2 Get 1 Free*", "/shop?category=chocolate-confectionery", "from-purple-600 to-blue-600"],
             ["🌸 FRAGRANCE COLLECTION", "Luxury Scents from ৳1,200", "/shop?category=perfumes-fragrances", "from-slate-800 to-purple-800"],
-            ["✨ GLOW UP SALE", "Skincare Essentials Up to 30% OFF", "/shop?category=skin-care", "from-pink-400 to-rose-300"]].map(([t, s, href, bg]) => (
-            <Link key={t} href={href} className={`bg-gradient-to-r ${bg} text-white rounded-3xl p-5 hover:scale-[1.02] transition`}>
-              <b className="text-sm">{t}</b><p className="mt-1 font-bold">{s}</p><span className="inline-block mt-3 bg-white text-purple-700 text-sm font-bold px-4 py-1.5 rounded-full">Shop Now</span>
+            ["✨ GLOW UP SALE", "Skincare Essentials Up to 30% OFF", "/shop?category=skin-care", "from-pink-400 to-rose-300"]].map(([title, s, href, bg]) => (
+            <Link key={title} href={href} className={`bg-gradient-to-r ${bg} text-white rounded-3xl p-5 hover:scale-[1.02] transition`}>
+              <b className="text-sm">{title}</b><p className="mt-1 font-bold">{s}</p><span className="inline-block mt-3 bg-white text-purple-700 text-sm font-bold px-4 py-1.5 rounded-full">{t("shopNow")}</span>
             </Link>
           ))}
         </div>
       </Reveal>
 
-      <section className="mt-12"><SectionTitle title="Best Sellers" sub="Loved by our customers every day" href="/shop?best=1" />{grid(best)}</section>
-      <section className="mt-12"><SectionTitle title="Imported Products" sub="100% original, from UK, USA, Korea & Europe" href="/shop?imported=1" />{grid(imported)}</section>
+      <section className="mt-12"><SectionTitle title={t("bestSellers")} sub={t("bestSellersSub")} href="/shop?best=1" />{grid(best)}</section>
+      <section className="mt-12"><SectionTitle title={t("importedProducts")} sub={t("importedSub")} href="/shop?imported=1" />{grid(imported)}</section>
 
       <Reveal className="mt-12">
         <div className="grad text-white rounded-3xl p-6 sm:p-8 flex flex-wrap items-center gap-4">
-          <div><p className="text-sm font-bold">✨ LIMITED TIME OFFER</p><h2 className="text-3xl font-black">Get ৳200 Off</h2><p className="text-white/90">On your first order over ৳1,500 — Use Code: <b className="border border-dashed px-2 py-0.5 rounded">FIROZA200</b></p></div>
-          <Link href="/shop" className="ml-auto bg-white text-purple-700 font-black px-6 py-3 rounded-full">Order Now →</Link>
+          <div className="min-w-0"><p className="text-sm font-bold">{t("limitedOffer")}</p><h2 className="text-3xl font-black">{t("getOff")}</h2><p className="text-white/90">{t("offerSub")} <b className="border border-dashed px-2 py-0.5 rounded">FIROZA200</b></p></div>
+          <Link href="/shop" className="ml-auto bg-white text-purple-700 font-black px-6 py-3 rounded-full">{t("orderNow")}</Link>
         </div>
       </Reveal>
 
       {brands.length > 0 && (
         <section className="mt-12">
-          <SectionTitle title="Popular Brands" href="/shop" />
+          <SectionTitle title={t("popularBrands")} href="/shop" />
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
-                <Link href={`/shop?brand=${b.slug}`} className="block bg-white rounded-2xl shadow-sm py-5 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition">{b.name}</Link>
+                <Link href={`/shop?brand=${b.slug}`} className="block bg-white rounded-2xl shadow-sm py-5 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words">{b.name}</Link>
               </Reveal>
             ))}
           </div>

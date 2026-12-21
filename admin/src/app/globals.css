@@ -1,6 +1,82 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-body { @apply bg-[#f6f4fc] text-slate-800 antialiased; }
+body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
 .grad { background: linear-gradient(92deg, #6d28d9, #2563eb 45%, #ec4899); }
 .grad-text { background: linear-gradient(92deg, #6d28d9, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ------------------------------------------------------------------ */
+/* Dark mode (class strategy). Pragmatic broad overrides so every     */
+/* existing page turns dark without rewriting each className.         */
+/* ------------------------------------------------------------------ */
+.dark body { background-color: #0f0a1e; color: #e2e8f0; }
+.dark .bg-white { background-color: #1c1533 !important; }
+.dark .bg-purple-50, .dark .bg-pink-50, .dark .bg-cyan-50 { background-color: #2a2145 !important; }
+.dark .bg-purple-100 { background-color: #352a55 !important; }
+.dark .bg-red-50 { background-color: #3b1520 !important; }
+.dark .bg-green-100 { background-color: #123324 !important; }
+.dark .bg-amber-50, .dark .bg-amber-100 { background-color: #3a2a10 !important; }
+.dark .bg-slate-50, .dark .bg-slate-100 { background-color: #241b42 !important; }
+.dark .bg-gradient-to-br { background-image: linear-gradient(to bottom right, #1c1038, #2a1030, #0b2530) !important; }
+
+/* text */
+.dark .text-slate-800, .dark .text-slate-700, .dark .text-slate-600 { color: #e2e8f0 !important; }
+.dark .text-slate-500, .dark .text-slate-400 { color: #9d94bd !important; }
+.dark .text-purple-800, .dark .text-purple-700 { color: #c4b5fd !important; }
+.dark .text-red-600 { color: #f87171 !important; }
+.dark .text-green-700, .dark .text-green-600 { color: #4ade80 !important; }
+.dark .text-amber-600 { color: #fbbf24 !important; }
+.dark .grad-text { background: linear-gradient(92deg, #a78bfa, #f472b6); -webkit-background-clip: text; background-clip: text; }
+
+/* borders + shadows */
+.dark .border, .dark .border-b, .dark .border-t, .dark .border-2,
+.dark .border-purple-200, .dark .border-slate-200 { border-color: #352a55 !important; }
+.dark .shadow-sm, .dark .shadow, .dark .shadow-xl { box-shadow: 0 2px 14px rgba(0, 0, 0, 0.45) !important; }
+
+/* hover states used across pages */
+.dark .hover\:bg-purple-50:hover { background-color: #2a2145 !important; }
+.dark .hover\:bg-red-50:hover { background-color: #3b1520 !important; }
+.dark tr:hover { background-color: rgba(124, 58, 237, 0.12); }
+
+/* form controls */
+.dark input, .dark select, .dark textarea {
+  background-color: #241b42 !important;
+  color: #e2e8f0 !important;
+  border-color: #3b2d63 !important;
+  color-scheme: dark;
+}
+.dark input::placeholder, .dark textarea::placeholder { color: #7c739e; }
+.dark input[type="checkbox"], .dark input[type="radio"] { accent-color: #8b5cf6; }
+.dark input[type="file"]::file-selector-button {
+  background: #352a55; color: #e2e8f0; border: 0; border-radius: 0.5rem;
+  padding: 0.35rem 0.7rem; margin-right: 0.6rem; font-weight: 700; cursor: pointer;
+}
+
+/* tables */
+.dark table thead th { color: #9d94bd; }
+.dark table td, .dark table th { border-color: #352a55; }
+
+/* recharts on dashboard */
+.dark .recharts-text { fill: #9d94bd; }
+.dark .recharts-cartesian-grid line { stroke: #352a55; }
+.dark .recharts-tooltip-wrapper .recharts-default-tooltip {
+  background-color: #241b42 !important; border-color: #3b2d63 !important; color: #e2e8f0;
+}
+
+/* scrollbars */
+.dark ::-webkit-scrollbar { width: 10px; height: 10px; }
+.dark ::-webkit-scrollbar-thumb { background: #3b2d63; border-radius: 8px; }
+.dark ::-webkit-scrollbar-track { background: #150f28; }
+
+/* toast slide-in + bell shake */
+@keyframes firoza-toast-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.toast-in { animation: firoza-toast-in 0.25s ease-out; }
+@keyframes firoza-bell-shake {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(16deg); } 40% { transform: rotate(-14deg); }
+  60% { transform: rotate(10deg); } 80% { transform: rotate(-8deg); }
+}
+.bell-shake { animation: firoza-bell-shake 0.7s ease-in-out 3; transform-origin: top center; }
