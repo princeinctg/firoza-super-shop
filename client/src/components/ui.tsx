@@ -89,7 +89,7 @@ export function ThemeToggle() {
 export function buyNow(p: any, qty = 1) {
   const item = { _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: qty };
   try { localStorage.setItem("firoza-buynow", JSON.stringify([item])); } catch {}
-  location.href = "/checkout";
+  location.href = localStorage.getItem("firoza-token") ? "/checkout" : "/login?next=/checkout";
 }
 
 export function Header() {

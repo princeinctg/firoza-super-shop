@@ -32,6 +32,8 @@ export default function Checkout() {
   const [showSlip, setShowSlip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [isBuyNow, setIsBuyNow] = useState(false);
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  useEffect(() => { setAuthed(!!token()); }, []);
   useEffect(() => {
     try {
       const bn = JSON.parse(localStorage.getItem("firoza-buynow") || "[]");
@@ -60,25 +62,19 @@ export default function Checkout() {
     .map(i => ({ productId: i._id, quantity: i.quantity }));
   async function applyCoupon() {
     try {
-      // Coupon works with or without login — guest validates against DB prices.
-      const d = token()
-        ? await api("/api/coupons/validate", { method: "POST", body: JSON.stringify({ code: coupon, items: realItems() }) })
-        : await api("/api/guest/coupons/validate", { method: "POST", body: JSON.stringify({ code: coupon, phone: form.phone, items: realItems() }) });
+      if (!token()) { location.href = "/login?next=/checkout"; return; }
+      const d = await api("/api/coupons/validate", { method: "POST", body: JSON.stringify({ code: coupon, items: realItems() }) });
       setDiscount(d.discount); setMsg(`🎟️ কুপন ছাড় -${taka(d.discount)} (শুধু ছাড়বিহীন পণ্য ${taka(d.eligibleSubtotal ?? 0)}-এর উপর${d.excludedSubtotal ? `; ইতিমধ্যে ছাড় পাওয়া পণ্য ${taka(d.excludedSubtotal)} বাদ` : ""})`);
     } catch (e: any) { setDiscount(0); setMsg(e.message); }
   }
   async function placeOrder(e: any) {
     e.preventDefault();
-    // No account/password needed: guests order with just name + phone + address.
+    // Main site: buying requires signup/signin. Guest site stays login-free.
+    if (!token()) { location.href = "/login?next=/checkout"; return; }
     if (!realItems().length) { setMsg("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন। / Your cart is empty."); return; }
     setBusy(true); setMsg("");
     try {
-      let d: any;
-      if (token()) {
-        d = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent }) });
-      } else {
-        d = await api("/api/guest/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent }) });
-      }
+      const d: any = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent }) });
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
       sessionStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone }));
@@ -102,10 +98,21 @@ export default function Checkout() {
     </div>
   );
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
+  if (authed === false) return (
+    <div className="pt-10 max-w-md mx-auto text-center px-3">
+      <Reveal><div className="bg-white rounded-3xl shadow p-7">
+        <p className="text-6xl">🔐</p>
+        <h1 className="text-2xl font-black mt-3">কিনতে লগইন করুন</h1>
+        <p className="text-slate-500 mt-2 text-sm">এই ওয়েবসাইটে প্রোডাক্ট কিনতে সাইন আপ / সাইন ইন লাগবে। আপনার কার্ট সেভ থাকবে।<br />Please sign up or sign in to buy. Your cart is saved.</p>
+        <Link href="/login?next=/checkout" className="grad text-white font-black block py-3.5 rounded-full mt-5">লগইন করুন / Sign In</Link>
+        <Link href="/register?next=/checkout" className="border-2 border-purple-200 text-purple-700 font-black block py-3.5 rounded-full mt-3">✨ সাইন আপ করুন / Sign Up</Link>
+      </div></Reveal>
+    </div>
+  );
   return (
     <div className="pt-6 max-w-5xl mx-auto">
       <h1 className="text-3xl font-black mb-2">{t("checkout")}</h1>
-      <p className="bg-green-50 text-green-800 text-sm font-medium rounded-2xl px-4 py-3 mb-5">{t("guestCheckoutBanner")} {token() ? "আপনি লগইন করা আছেন।" : <>লগইন ঐচ্ছিক: অ্যাকাউন্ট থাকলে <Link href="/login" className="font-bold underline">লগইন করুন</Link>, না থাকলে <Link href="/register" className="font-bold underline">সাইন আপ করুন</Link>।</>}</p>
+      <p className="bg-green-50 text-green-800 text-sm font-medium rounded-2xl px-4 py-3 mb-5">✅ আপনি লগইন করা আছেন — এখন অর্ডার করতে পারবেন।</p>
       {isBuyNow && (
         <p className="bg-purple-50 text-purple-800 text-sm font-medium rounded-2xl px-4 py-3 mb-5 flex flex-wrap items-center gap-2">
           <span className="min-w-0">{t("buyNowBanner")}</span>
@@ -192,7 +199,7 @@ export default function Checkout() {
             <button disabled={busy || cart.length === 0} className="grad text-white font-black w-full py-3.5 rounded-full mt-4 disabled:opacity-40">
               {busy ? t("placingOrder") : `${t("placeOrder")} • ${taka(total)}`}
             </button>
-            {!token() && <p className="text-center text-sm mt-2 text-slate-500">গেস্ট হিসেবে অর্ডার হচ্ছে — পাসওয়ার্ড লাগবে না। <Link href="/login" className="text-purple-700 font-bold">লগইন (ঐচ্ছিক)</Link> • <Link href="/register" className="text-purple-700 font-bold">সাইন আপ</Link></p>}
+            
           </div>
         </Reveal>
       </form>

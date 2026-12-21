@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
-import { taka } from "@/lib/api";
+import { taka, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 export default function CartPage() {
@@ -51,7 +51,7 @@ export default function CartPage() {
                 <p className="flex justify-between"><span>{t("delivery")}</span><b>{delivery === 0 ? t("free") : taka(delivery)}</b></p>
                 <p className="flex justify-between text-lg border-t pt-2"><span>{t("total")}</span><b className="text-purple-700">{taka(subtotal + delivery)}</b></p>
               </div>
-              <Link href="/checkout" className="grad text-white font-bold block text-center py-3 rounded-full mt-4">{t("checkout")} →</Link>
+              <Link href={token() ? "/checkout" : "/login?next=/checkout"} className="grad text-white font-bold block text-center py-3 rounded-full mt-4">{t("checkout")} →</Link>
               <Link href="/shop" className="block text-center text-purple-700 font-bold py-2 text-sm">{t("continueShopping")}</Link>
             </div>
           </Reveal>

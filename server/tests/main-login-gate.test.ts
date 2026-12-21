@@ -1,0 +1,46 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import request from "supertest";
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { createApp } from "../src/app";
+import { seedAll } from "../src/seed-data";
+import { Product } from "../src/models";
+
+let mongo: MongoMemoryServer, app: any, product: any;
+const addr = { fullName: "Gate Test", phone: "01712345678", area: "Halishahar L Block", details: "House 1, Road 2" };
+const MAIN = "https://firoza-super-shop.onrender.com";
+const GUEST = "https://firoza-super-shop-guest.onrender.com";
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+  await seedAll();
+  app = createApp();
+  product = await Product.findOne({ isActive: true }).sort({ price: 1 });
+}, 120000);
+afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
+
+describe("Main site login gate (guest site stays login-free)", () => {
+  it("main-site origin cannot guest-order (401 login required)", async () => {
+    const r = await request(app).post("/api/guest/orders").set("Origin", MAIN)
+      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+    expect(r.status).toBe(401);
+    expect(r.body.message).toMatch(/sign up or sign in/i);
+  });
+  it("main-site origin cannot guest-validate coupon", async () => {
+    const r = await request(app).post("/api/guest/coupons/validate").set("Origin", MAIN)
+      .send({ code: "FIROZA5", phone: addr.phone, items: [{ productId: String(product._id), quantity: 1 }] });
+    expect(r.status).toBe(401);
+  });
+  it("guest-panel origin still orders without login", async () => {
+    const r = await request(app).post("/api/guest/orders").set("Origin", GUEST)
+      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+    expect(r.status).toBe(201);
+    expect(r.body.data.isGuest).toBe(true);
+  });
+  it("main order endpoint without token is 401", async () => {
+    const r = await request(app).post("/api/orders").set("Origin", MAIN)
+      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+    expect(r.status).toBe(401);
+  });
+});

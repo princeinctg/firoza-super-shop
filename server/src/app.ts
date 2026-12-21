@@ -667,7 +667,20 @@ export function createApp() {
     marketingConsent: z.boolean().optional(),
   });
 
-  app.post("/api/guest/coupons/validate", guestOrderLimiter, async (req, res) => {
+  // Main customer site requires signup/signin to buy (King): guest ordering is
+  // only for the guest panel. A browser on the main site sends its Origin, so
+  // reject guest checkout/coupon calls coming from there. /api/orders already
+  // requires auth. Guest panel origin (and no-origin API tests) pass through.
+  const MAIN_SITE_HOSTS = new Set(["firoza-super-shop.onrender.com",
+    ...(process.env.MAIN_SITE_ORIGIN ? [(() => { try { return new URL(process.env.MAIN_SITE_ORIGIN!).host; } catch { return ""; } })()] : [])]);
+  const rejectMainSiteGuest = (req: any, res: any, next: any) => {
+    let host = "";
+    try { host = new URL(req.get("origin") || req.get("referer") || "").host; } catch {}
+    if (MAIN_SITE_HOSTS.has(host))
+      return res.status(401).json({ success: false, message: "প্রোডাক্ট কিনতে সাইন আপ / সাইন ইন করুন। / Please sign up or sign in to buy." });
+    next();
+  };
+  app.post("/api/guest/coupons/validate", rejectMainSiteGuest, guestOrderLimiter, async (req, res) => {
     try {
       const items = z.array(guestItemSchema).min(1).max(50).parse(req.body?.items);
       let subtotal = 0, eligibleSubtotal = 0;
@@ -682,7 +695,7 @@ export function createApp() {
     } catch (e: any) { res.status(400).json({ success: false, message: e.issues?.[0]?.message || e.message }); }
   });
 
-  app.post("/api/guest/orders", guestOrderLimiter, async (req, res) => {
+  app.post("/api/guest/orders", rejectMainSiteGuest, guestOrderLimiter, async (req, res) => {
     const parsed = guestOrderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
     const { address, items, paymentMethod, couponCode, marketingConsent } = parsed.data;

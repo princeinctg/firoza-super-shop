@@ -28,7 +28,7 @@ export default function Register() {
       const d = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone, code: otp }) });
       localStorage.setItem("firoza-token", d.token);
       localStorage.setItem("firoza-user", JSON.stringify(d.user));
-      router.push("/orders");
+      router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })());
     } catch (err: any) { setMsg(err.message); }
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
