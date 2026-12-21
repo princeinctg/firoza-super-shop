@@ -682,9 +682,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       {operatorSensitive && (
         <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
-          <div className="absolute -inset-24 rotate-[-24deg] grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-16 content-start opacity-[0.18]">
-            {Array.from({ length: 18 }).map((_, i) => (
-              <span key={i} className="text-sm sm:text-base font-black text-purple-900 whitespace-nowrap">
+          {/* King: watermark animated/moving + less heavy — slow diagonal
+              drift (GPU transform only), lighter opacity, fewer repeats.
+              Still traceable in any photo: name + email + time everywhere. */}
+          <div className="firoza-wm-drift absolute -inset-24 rotate-[-24deg] grid grid-cols-2 sm:grid-cols-3 gap-x-10 gap-y-20 content-start opacity-[0.10]">
+            {Array.from({ length: 12 }).map((_, i) => (
+              <span key={i} className="text-xs sm:text-sm font-bold text-purple-900 whitespace-nowrap">
                 🔒 {me?.name || "Operator"} • {me?.email || ""} • {privacyClock}
               </span>
             ))}
@@ -696,17 +699,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             "top-2 right-2 text-right",
             "bottom-2 left-2 text-left",
             "bottom-2 right-2 text-right",
-          ].map(pos => (
-            <span key={pos}
-              className={`absolute ${pos} z-10 max-w-[46vw] rounded-xl bg-purple-950/75 text-white px-2.5 py-1.5 text-[11px] sm:text-xs font-black leading-tight break-all shadow-lg`}>
+          ].map((pos, i) => (
+            <span key={pos} style={{ animationDelay: `${i * 1.6}s` }}
+              className={`firoza-wm-float absolute ${pos} z-10 max-w-[46vw] rounded-lg bg-purple-950/45 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm`}>
               🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
             </span>
           ))}
           {/* Left + right middle edges too */}
-          <span className="absolute left-1 top-1/2 -translate-y-1/2 -rotate-90 origin-left z-10 whitespace-nowrap rounded-full bg-purple-950/60 text-white px-3 py-1 text-[11px] font-black">
+          <span className="absolute left-1 top-1/2 -translate-y-1/2 -rotate-90 origin-left z-10 whitespace-nowrap rounded-full bg-purple-950/35 text-white/90 px-2.5 py-0.5 text-[10px] font-bold">
             🔒 {me?.name || "Operator"} • {me?.email || ""}
           </span>
-          <span className="absolute right-1 top-1/2 -translate-y-1/2 rotate-90 origin-right z-10 whitespace-nowrap rounded-full bg-purple-950/60 text-white px-3 py-1 text-[11px] font-black">
+          <span className="absolute right-1 top-1/2 -translate-y-1/2 rotate-90 origin-right z-10 whitespace-nowrap rounded-full bg-purple-950/35 text-white/90 px-2.5 py-0.5 text-[10px] font-bold">
             🔒 {me?.name || "Operator"} • {me?.email || ""}
           </span>
           {privacyBlur && (

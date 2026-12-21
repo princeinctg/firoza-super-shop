@@ -85,3 +85,20 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
 @media print {
   main.operator-sensitive { display: none !important; }
 }
+
+/* Operator watermark: animated/moving, less heavy (King). Transform-only
+   GPU animation, slow so it never distracts or costs battery. */
+@keyframes firoza-wm-drift {
+  0% { transform: rotate(-24deg) translate3d(0, 0, 0); }
+  50% { transform: rotate(-24deg) translate3d(36px, 22px, 0); }
+  100% { transform: rotate(-24deg) translate3d(0, 0, 0); }
+}
+.firoza-wm-drift { animation: firoza-wm-drift 26s ease-in-out infinite; will-change: transform; }
+@keyframes firoza-wm-float {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: .92; }
+  50% { transform: translate3d(0, -5px, 0); opacity: .75; }
+}
+.firoza-wm-float { animation: firoza-wm-float 6.5s ease-in-out infinite; will-change: transform, opacity; }
+@media (prefers-reduced-motion: reduce) {
+  .firoza-wm-drift, .firoza-wm-float { animation: none; }
+}
