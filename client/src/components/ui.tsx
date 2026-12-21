@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star } from "lucide-react";
+import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store } from "lucide-react";
 import { taka, api, token } from "@/lib/api";
 import NotificationBell from "@/components/NotificationBell";
 import { LangToggle, useLang } from "@/lib/i18n";
@@ -141,6 +141,17 @@ export function Header() {
           <Link href="/profile" className="py-2">প্রোফাইল</Link>
         </nav>
       )}
+
+      {/* Mobile bottom navbar (King): profile/signup always visible on phone */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-4 text-slate-700" aria-label="Mobile">
+        <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
+        <Link href="/shop" className="flex flex-col items-center gap-0.5 py-2"><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
+        <Link href="/cart" className="relative flex flex-col items-center gap-0.5 py-2"><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
+        <Link href={user ? "/profile" : "/register"} className="flex flex-col items-center gap-0.5 py-2 font-black text-purple-700">
+            {user?.avatar ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />}
+            <span className="text-[11px] leading-none">{user ? "প্রোফাইল" : "✨ সাইন আপ"}</span>
+          </Link>
+      </nav>
     </header>
   );
 }

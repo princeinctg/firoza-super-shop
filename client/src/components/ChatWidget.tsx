@@ -32,13 +32,13 @@ export default function ChatWidget() {
   return (
     <>
       <button onClick={() => setOpen(!open)} aria-label={t("chatOpen")}
-        className="fixed bottom-5 right-3 sm:right-5 z-[60] grad text-white rounded-full p-4 shadow-2xl hover:scale-110 transition">
+        className="fixed bottom-24 lg:bottom-5 right-3 sm:right-5 z-[60] grad text-white rounded-full p-4 shadow-2xl hover:scale-110 transition">
         {open ? <X /> : <MessageCircle />}
       </button>
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: 30, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.95 }}
-            className="fixed bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70vh)" }}>
+            className="fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70vh)" }}>
             <div className="grad text-white px-4 py-3">
               <b>{t("chatTitle")}</b>
               <p className="text-xs text-white/85">{t("chatSub")}</p>

@@ -89,7 +89,7 @@ export default function Marketing() {
 
       {/* Marketing consent banner — pixel stays off until "yes" */}
       {cfg?.consentBanner !== false && choice === null && (
-        <div className="fixed bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm z-[70] bg-white dark:bg-slate-900 border border-purple-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4">
+        <div className="fixed bottom-20 lg:bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm z-[70] bg-white dark:bg-slate-900 border border-purple-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4">
           <p className="font-black text-sm">
             {bn ? "🎯 অফার ও বিজ্ঞাপন" : "🎯 Offers & ads"}
           </p>
