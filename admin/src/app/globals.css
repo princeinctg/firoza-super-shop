@@ -86,19 +86,25 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
   main.operator-sensitive { display: none !important; }
 }
 
-/* Operator watermark: animated/moving, less heavy (King). Transform-only
-   GPU animation, slow so it never distracts or costs battery. */
-@keyframes firoza-wm-drift {
-  0% { transform: rotate(-24deg) translate3d(0, 0, 0); }
-  50% { transform: rotate(-24deg) translate3d(36px, 22px, 0); }
-  100% { transform: rotate(-24deg) translate3d(0, 0, 0); }
+/* Operator watermark (King): ONLY two badges, opposite corners, moving.
+   Top badge travels left -> right while bottom badge travels right -> left,
+   so they always stay in opposite corners. Transform/left animation only. */
+.firoza-wm-corner {
+  width: min(220px, 46vw);
+  will-change: left, opacity;
 }
-.firoza-wm-drift { animation: firoza-wm-drift 26s ease-in-out infinite; will-change: transform; }
-@keyframes firoza-wm-float {
-  0%, 100% { transform: translate3d(0, 0, 0); opacity: .92; }
-  50% { transform: translate3d(0, -5px, 0); opacity: .75; }
+@keyframes firoza-wm-top {
+  0%, 100% { left: 0.5rem; opacity: .92; }
+  50% { left: calc(100% - min(220px, 46vw) - 0.5rem); opacity: .82; }
 }
-.firoza-wm-float { animation: firoza-wm-float 6.5s ease-in-out infinite; will-change: transform, opacity; }
+@keyframes firoza-wm-bottom {
+  0%, 100% { left: calc(100% - min(220px, 46vw) - 0.5rem); opacity: .92; }
+  50% { left: 0.5rem; opacity: .82; }
+}
+.firoza-wm-top { animation: firoza-wm-top 16s ease-in-out infinite; }
+.firoza-wm-bottom { animation: firoza-wm-bottom 16s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .firoza-wm-drift, .firoza-wm-float { animation: none; }
+  .firoza-wm-top, .firoza-wm-bottom { animation: none; }
+  .firoza-wm-top { left: 0.5rem; }
+  .firoza-wm-bottom { left: calc(100% - min(220px, 46vw) - 0.5rem); }
 }

@@ -682,35 +682,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       {operatorSensitive && (
         <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
-          {/* King: watermark animated/moving + less heavy — slow diagonal
-              drift (GPU transform only), lighter opacity, fewer repeats.
-              Still traceable in any photo: name + email + time everywhere. */}
-          <div className="firoza-wm-drift absolute -inset-24 rotate-[-24deg] grid grid-cols-2 sm:grid-cols-3 gap-x-10 gap-y-20 content-start opacity-[0.10]">
-            {Array.from({ length: 12 }).map((_, i) => (
-              <span key={i} className="text-xs sm:text-sm font-bold text-purple-900 whitespace-nowrap">
-                🔒 {me?.name || "Operator"} • {me?.email || ""} • {privacyClock}
-              </span>
-            ))}
-          </div>
-          {/* King: watermark clearly visible in ALL FOUR corners (left+right,
-              top+bottom) so any photo/screenshot shows whose screen it was. */}
-          {[
-            "top-2 left-2 text-left",
-            "top-2 right-2 text-right",
-            "bottom-2 left-2 text-left",
-            "bottom-2 right-2 text-right",
-          ].map((pos, i) => (
-            <span key={pos} style={{ animationDelay: `${i * 1.6}s` }}
-              className={`firoza-wm-float absolute ${pos} z-10 max-w-[46vw] rounded-lg bg-purple-950/45 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm`}>
-              🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
-            </span>
-          ))}
-          {/* Left + right middle edges too */}
-          <span className="absolute left-1 top-1/2 -translate-y-1/2 -rotate-90 origin-left z-10 whitespace-nowrap rounded-full bg-purple-950/35 text-white/90 px-2.5 py-0.5 text-[10px] font-bold">
-            🔒 {me?.name || "Operator"} • {me?.email || ""}
+          {/* King: ONLY two watermarks, in opposite corners and moving.
+              Top travels left -> right; bottom travels right -> left. */}
+          <span className="firoza-wm-corner firoza-wm-top absolute top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-left">
+            🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
           </span>
-          <span className="absolute right-1 top-1/2 -translate-y-1/2 rotate-90 origin-right z-10 whitespace-nowrap rounded-full bg-purple-950/35 text-white/90 px-2.5 py-0.5 text-[10px] font-bold">
-            🔒 {me?.name || "Operator"} • {me?.email || ""}
+          <span className="firoza-wm-corner firoza-wm-bottom absolute bottom-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-right">
+            🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (
             <div className="fixed inset-0 z-[999] bg-black grid place-items-center p-6">
