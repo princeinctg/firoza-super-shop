@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { usePathname } from "next/navigation";
 
 // Meta Pixel + Facebook Page/chat + marketing consent (King).
 // Pixel loads ONLY after the visitor accepts the consent banner.
@@ -36,6 +37,7 @@ export function trackMeta(event: string, params?: any) {
 
 export default function Marketing() {
   const { lang } = useLang();
+  const pathname = usePathname();
   const bn = lang !== "en";
   const [cfg, setCfg] = useState<any>(null);
   const [choice, setChoice] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export default function Marketing() {
   return (
     <>
       {/* Facebook Page / Messenger chat buttons (only when admin configured) */}
-      {(pageUrl || chatUrl) && (
+      {!(pathname === "/login" || pathname === "/register") && (pageUrl || chatUrl) && (
         <div className="fixed bottom-24 right-3 sm:right-5 z-[60] flex flex-col gap-3 items-end">
           {chatUrl && (
             <a href={chatUrl} target="_blank" rel="noopener noreferrer"
@@ -88,7 +90,7 @@ export default function Marketing() {
       )}
 
       {/* Marketing consent banner — pixel stays off until "yes" */}
-      {cfg?.consentBanner !== false && choice === null && (
+      {!(pathname === "/login" || pathname === "/register") && cfg?.consentBanner !== false && choice === null && (
         <div className="fixed bottom-20 lg:bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm z-[70] bg-white dark:bg-slate-900 border border-purple-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4">
           <p className="font-black text-sm">
             {bn ? "🎯 অফার ও বিজ্ঞাপন" : "🎯 Offers & ads"}

@@ -118,7 +118,7 @@ export function Header() {
       <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
         <button className="lg:hidden p-1.5 sm:p-2 shrink-0" onClick={() => setOpen(!open)} aria-label={t("menu")}>{open ? <X /> : <Menu />}</button>
         <Link href="/" className="shrink-0 leading-none">
-          <span className="text-[1.35rem] sm:text-3xl font-black grad-text">FIROZA</span>
+          <span className="text-xl sm:text-3xl font-black grad-text">FIROZA</span>
           <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span>
         </Link>
         <form className="flex-1 hidden sm:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
@@ -128,8 +128,7 @@ export function Header() {
           </div>
         </form>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-3 text-sm shrink-0">
-          <LangToggle />
-          <ThemeToggle />
+          <span className="hidden sm:flex items-center gap-1"><LangToggle /><ThemeToggle /></span>
           <NotificationBell />
           <span className="hidden xl:inline text-xs font-bold bg-green-100 text-green-700 rounded-full px-3 py-1.5">{t("guestNoLogin")}</span>
           <Link href="/track" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
@@ -156,6 +155,7 @@ export function Header() {
       </nav>
       {open && (
         <nav className="lg:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium">
+          <span className="col-span-2 flex items-center gap-3 pb-1 border-b"><LangToggle /><ThemeToggle /></span>
           {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
           <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold">⚡ {t("flashSale")}</Link>
           <Link href="/track" className="py-2">📦 {t("trackOrder")}</Link>

@@ -2,6 +2,7 @@
 import { motion } from "framer-motion";
 import { Phone } from "lucide-react";
 import { useLang } from "@/lib/i18n";
+import { usePathname } from "next/navigation";
 
 // Numbers come from env only — never hardcode real numbers in code.
 // NEXT_PUBLIC_WHATSAPP_NUMBER / NEXT_PUBLIC_CALL_NUMBER (country code + number, digits)
@@ -10,6 +11,8 @@ const CALL = (process.env.NEXT_PUBLIC_CALL_NUMBER || "").replace(/[^\d+]/g, "");
 
 export default function ContactButtons() {
   const { t } = useLang();
+  const pathname = usePathname();
+  if (pathname === "/login" || pathname === "/register") return null; // clean auth pages (King)
   if (!WA && !CALL) return null;
   return (
     <div className="fixed bottom-24 left-3 sm:left-5 z-[60] flex flex-col gap-3">

@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { MessageCircle, X, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { usePathname } from "next/navigation";
 
 type Msg = { from: "user" | "agent"; text: string };
 export default function ChatWidget() {
@@ -14,6 +15,8 @@ export default function ChatWidget() {
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, open]);
+  const pathname = usePathname();
+  if (pathname === "/login" || pathname === "/register") return null; // clean auth pages (King)
 
   async function send(e: any) {
     e.preventDefault();
