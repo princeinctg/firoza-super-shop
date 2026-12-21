@@ -61,14 +61,45 @@ function beep(c: AudioContext, freq: number, dur: number, gainValue: number, del
   osc.stop(t0 + dur + 0.02);
 }
 
-/** LOUD alarm for new orders: 5 alternating high beeps at near-max gain. */
-export function playOrderAlarm() {
+/** One loud alarm burst: alternating high beeps at near-max gain. */
+function orderAlarmBurst() {
   const c = audioCtx();
   if (!c) return;
-  for (let i = 0; i < 5; i++) {
-    beep(c, i % 2 === 0 ? 1175 : 1568, 0.38, 0.9, i * 0.45);
+  for (let i = 0; i < 6; i++) {
+    beep(c, i % 2 === 0 ? 1175 : 1568, 0.4, 1.0, i * 0.46);
   }
+  try { navigator.vibrate?.([300, 120, 300, 120, 500]); } catch {}
 }
+
+/**
+ * King rule: new-order alarm is LONG and REPEATING until admin acknowledges.
+ * startOrderAlarm() loops the burst every ~3s; stopOrderAlarm() is the
+ * acknowledge/stop button. Safety cap: auto-stops after 10 minutes.
+ */
+let orderAlarmTimer: ReturnType<typeof setInterval> | null = null;
+let orderAlarmStartedAt = 0;
+export function startOrderAlarm() {
+  if (typeof window === "undefined") return;
+  orderAlarmBurst();
+  if (orderAlarmTimer) return; // already ringing — keep going
+  orderAlarmStartedAt = Date.now();
+  orderAlarmTimer = setInterval(() => {
+    if (Date.now() - orderAlarmStartedAt > 10 * 60_000) { stopOrderAlarm(); return; }
+    orderAlarmBurst();
+  }, 3000);
+  window.dispatchEvent(new CustomEvent("firoza-order-alarm", { detail: { ringing: true } }));
+}
+export function stopOrderAlarm() {
+  if (orderAlarmTimer) clearInterval(orderAlarmTimer);
+  orderAlarmTimer = null;
+  try { navigator.vibrate?.(0); } catch {}
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new CustomEvent("firoza-order-alarm", { detail: { ringing: false } }));
+}
+export function isOrderAlarmRinging() { return !!orderAlarmTimer; }
+
+/** Back-compat: now starts the long repeating alarm. */
+export function playOrderAlarm() { startOrderAlarm(); }
 
 /** Loud-ish beep for reminders (3 beeps). */
 export function playReminderBeep() {

@@ -10,7 +10,7 @@ import {
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, playReminderBeep, playBeep, unlockAudio,
+  playOrderAlarm, stopOrderAlarm, playReminderBeep, playBeep, unlockAudio,
   requestNotificationPermission, notifyBrowser, type ToastPayload,
 } from "@/lib/alerts";
 import {
@@ -140,6 +140,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bellShake, setBellShake] = useState(0);
+  const [alarmRinging, setAlarmRinging] = useState(false);
+  const [alarmInfo, setAlarmInfo] = useState("");
 
   const seenIds = useRef<Set<string>>(new Set());
   const firstPoll = useRef(true);
@@ -154,6 +156,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     setToasts(prev => [...prev.slice(-4), { ...t, id }]);
     const ttl = t.ttl ?? (t.kind === "order" ? 20000 : 12000);
     if (ttl > 0) setTimeout(() => setToasts(prev => prev.filter(x => x.id !== id)), ttl);
+  }, []);
+
+  useEffect(() => {
+    const onAlarm = (e: Event) => setAlarmRinging(!!(e as CustomEvent).detail?.ringing);
+    window.addEventListener("firoza-order-alarm", onAlarm);
+    return () => window.removeEventListener("firoza-order-alarm", onAlarm);
   }, []);
 
   // toast events from any page (reminders page, products page, …)
@@ -255,7 +263,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           n.total != null ? taka(n.total) : "",
           n.message,
         ].filter(Boolean).join(" • ");
-        pushToast({ kind: "order", title: t("notif.newOrderArrived"), body: bits || n.title, href: "/orders" });
+        setAlarmInfo(bits || n.title);
+        pushToast({ kind: "order", title: t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0 });
         notifyBrowser(t("notif.newOrderBrowser"), bits || n.title, "/orders");
       } else if (isStockType(n.type)) {
         const body = n.productName
@@ -398,6 +407,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {open && <div className="lg:hidden bg-white shadow">{side}</div>}
         <main className="p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0">{children}</main>
       </div>
+
+      {/* LONG order alarm banner: rings until admin acknowledges */}
+      {alarmRinging && (
+        <div className="fixed z-[70] top-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
+          <div className="bg-red-600 text-white rounded-3xl shadow-2xl p-4 animate-pulse">
+            <p className="font-black text-lg leading-snug">🔔🔔 {t("notif.newOrderArrived")}</p>
+            {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button onClick={() => { stopOrderAlarm(); markAllRead(); router.push("/orders"); }}
+                className="bg-white text-red-700 font-black px-5 py-2.5 rounded-full">
+                🛍️ {t("shell.view")} + {t("shell.dismiss")}
+              </button>
+              <button onClick={() => { stopOrderAlarm(); markAllRead(); }}
+                className="bg-red-800 text-white font-black px-5 py-2.5 rounded-full border-2 border-white/60">
+                🔕 বন্ধ করুন / Stop alarm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* in-app toasts */}
       <div className="fixed z-[60] bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none">
