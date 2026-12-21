@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis } from "recharts";
 import { Reveal } from "@/components/Shell";
+import Link from "next/link";
 import { api, taka } from "@/lib/api";
 
 export default function Ledger() {
@@ -63,7 +64,7 @@ export default function Ledger() {
       <div className="space-y-3">
         {customers.map((c: any, i: number) => (
           <Reveal key={c.key} delay={(i % 5) * 0.04}>
-            <div className="bg-white rounded-3xl shadow-sm p-4">
+            <Link href={`/customers/${encodeURIComponent(c.isGuest ? `guest-${c.phone || c.key}` : c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
               <div className="flex flex-wrap gap-2 items-center">
                 {c.avatar
                   ? <img src={c.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
@@ -85,7 +86,7 @@ export default function Ledger() {
                 <span className="text-amber-600 font-bold">Unpaid {taka(c.unpaid)}</span>
                 <span className="text-slate-400 text-xs">Paid অর্ডার {c.paidOrders} • Due {c.dueOrders} • Unpaid {c.unpaidOrders}</span>
               </p>
-            </div>
+            </Link>
           </Reveal>
         ))}
         {customers.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">কাস্টমার পাওয়া যায়নি</p>}

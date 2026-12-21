@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
@@ -32,7 +33,7 @@ export default function AdminOrders() {
             <div className="bg-white rounded-3xl shadow-sm p-4">
               <div className="flex flex-wrap gap-2 items-center">
                 <b>{o.orderNumber}</b>
-                <span className="text-sm text-slate-500">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.user?.email || o.guestPhone || o.address?.phone}</span>
+                <Link href={`/customers/${encodeURIComponent(o.user?._id || `guest-${o.guestPhone || o.address?.phone || o.orderNumber}`)}`} className="text-sm text-purple-700 font-bold hover:underline">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.user?.email || o.guestPhone || o.address?.phone}</Link>
                 {o.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-1 rounded-full">{t("orders.guest")}</span>}
                 <span className="text-xs bg-purple-50 text-purple-700 font-bold px-2 py-1 rounded-full">{o.paymentMethod} • {payLabel(o.paymentStatus)}</span>
                 <b className="ml-auto text-purple-700">{taka(o.total)}</b>

@@ -62,8 +62,17 @@ async function issueOtp(target: string, channel: "email" | "sms", purpose: "veri
   let delivered = false;
   if (channel === "email") delivered = await sendEmailOtp(target, code).catch(() => false);
   // SMS: provider not configured in Phase 1 — never fake delivery.
-  if (!delivered && process.env.NODE_ENV === "production")
-    return { error: channel === "email" ? "Email OTP provider not configured (set BREVO_API_KEY + EMAIL_FROM)" : "SMS gateway not configured (set SMS_API_KEY)", status: 503 as const };
+  if (!delivered && process.env.NODE_ENV === "production") {
+    // Drop the undelivered code so the customer can retry immediately
+    // instead of being blocked by the 60s resend cooldown.
+    await Otp.deleteMany({ target, channel, purpose });
+    const emailConfigured = !!(process.env.BREVO_API_KEY && process.env.EMAIL_FROM);
+    return { error: channel === "email"
+      ? (emailConfigured
+          ? "OTP email could not be delivered right now. Please try again in a few minutes or contact the shop on WhatsApp."
+          : "Email OTP is not configured yet (BREVO_API_KEY + EMAIL_FROM needed). Please contact the shop on WhatsApp to recover your account.")
+      : "SMS OTP is not configured yet. Please use email or contact the shop on WhatsApp.", status: 503 as const };
+  }
   return { delivered, devCode: process.env.NODE_ENV !== "production" && !delivered ? code : undefined };
 }
 
@@ -196,7 +205,8 @@ export function createApp() {
     res.status(501).json({ success: false, message: "Google callback exchange pending provider credentials (Phase 2)." }));
 
   app.post("/api/auth/forgot-password", async (req, res) => {
-    const { email, phone } = req.body || {};
+    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
+    const { phone } = req.body || {};
     const target = email || phone;
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
     const user = await User.findOne(email ? { email } : { phone });
@@ -207,14 +217,17 @@ export function createApp() {
   });
 
   app.post("/api/auth/reset-password", async (req, res) => {
-    const { email, phone, code, newPassword } = req.body || {};
+    const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
+    const { phone, code, newPassword } = req.body || {};
     if (!newPassword || newPassword.length < 6) return res.status(400).json({ success: false, message: "Password min 6 characters" });
     const err = await verifyOtp(email || phone, email ? "email" : "sms", String(code || ""), "reset");
     if (err) return res.status(400).json({ success: false, message: err });
     const user: any = await User.findOne(email ? { email } : { phone });
     if (!user) return res.status(404).json({ success: false, message: "User not found" });
-    user.passwordHash = await bcrypt.hash(newPassword, 10); await user.save();
-    res.json({ success: true, message: "Password reset" });
+    user.passwordHash = await bcrypt.hash(newPassword, 10);
+    if (email) user.emailVerified = true; else if (phone) user.phoneVerified = true;
+    await user.save();
+    res.json({ success: true, message: "Password reset. Please login with your new password." });
   });
 
   app.get("/api/auth/me", auth, (req, res) => res.json({ success: true, user: publicUser(req.user) }));
@@ -978,9 +991,141 @@ export function createApp() {
     res.json({ success: true, data: { customers, totals: { ...totals, customers: customers.length, paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } } });
   });
 
-  app.get("/api/admin/customers", ...A, async (_req, res) => {
-    const data = await User.find({ role: "customer" }).select("-passwordHash").sort({ createdAt: -1 }).limit(200);
+  // Admin customer directory + detail: everything the customer gave at
+  // registration / checkout so admin can help them. Password hashes, Google
+  // ids and OTPs are NEVER included (explicit field whitelist below).
+  const adminCustomerProfile = (u: any) => ({
+    id: String(u._id), key: String(u._id), isGuest: false,
+    name: u.name || "", email: u.email || "", phone: u.phone || "",
+    avatar: u.avatar || "", role: u.role,
+    emailVerified: !!u.emailVerified, phoneVerified: !!u.phoneVerified,
+    isBlocked: !!u.isBlocked,
+    addresses: (u.addresses || []).map((a: any) => (a.toObject ? a.toObject() : a)),
+    wishlistCount: (u.wishlist || []).length,
+    registeredAt: u.createdAt, updatedAt: u.updatedAt,
+  });
+  const orderPhoneOf = (o: any) =>
+    normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone) || normalizeBdPhone(o.user?.phone) || "";
+  const summarizeOrders = (orders: any[]) => {
+    const { summary } = costSummary(orders);
+    return {
+      orders: summary.totalOrders, total: summary.totalCost,
+      paid: summary.paidAmount, due: summary.dueAmount, unpaid: summary.unpaidAmount,
+      paidOrders: summary.paidOrders, dueOrders: summary.dueOrders, unpaidOrders: summary.unpaidOrders,
+      lastOrderAt: orders[0]?.createdAt || null,
+    };
+  };
+
+  app.get("/api/admin/customers", ...A, async (req, res) => {
+    const search = String(req.query.search || "").trim().toLowerCase();
+    const [users, orders]: any[] = await Promise.all([
+      User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(500),
+      Order.find({}).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
+    ]);
+    const byUser = new Map<string, any[]>(), guests = new Map<string, any[]>();
+    for (const o of orders) {
+      if (o.user) {
+        const k = String(o.user._id || o.user);
+        byUser.set(k, [...(byUser.get(k) || []), o]);
+      } else {
+        const phone = orderPhoneOf(o);
+        const k = phone ? `guest-${phone}` : `guest-${o.orderNumber}`;
+        guests.set(k, [...(guests.get(k) || []), o]);
+      }
+    }
+    const registered = users.map((u: any) => {
+      const own = byUser.get(String(u._id)) || [];
+      const phone = normalizeBdPhone(u.phone);
+      // Guest orders placed with the same mobile belong to the same person.
+      const samePhoneGuest = phone ? (guests.get(`guest-${phone}`) || []) : [];
+      if (phone) guests.delete(`guest-${phone}`);
+      const all = [...own, ...samePhoneGuest].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+      const latestAddr = all[0]?.address || {};
+      return {
+        ...adminCustomerProfile(u),
+        area: u.addresses?.find((a: any) => a.isDefault)?.area || u.addresses?.[0]?.area || latestAddr.area || "",
+        address: latestAddr.details || latestAddr.address || "",
+        ...summarizeOrders(all),
+      };
+    });
+    const guestRows = [...guests.entries()].map(([key, list]) => {
+      const latest = list[0];
+      return {
+        id: key, key, isGuest: true,
+        name: latest.guestName || latest.address?.fullName || "Guest customer",
+        email: latest.address?.email || "", phone: orderPhoneOf(latest),
+        avatar: "", role: "customer", emailVerified: false, phoneVerified: false, isBlocked: false,
+        addresses: list.map((o: any) => o.address).filter(Boolean),
+        wishlistCount: 0, registeredAt: list[list.length - 1]?.createdAt, updatedAt: latest.createdAt,
+        area: latest.address?.area || "", address: latest.address?.details || latest.address?.address || "",
+        ...summarizeOrders(list),
+      };
+    });
+    let data = [...registered, ...guestRows].sort((a, b) =>
+      +new Date(b.lastOrderAt || b.registeredAt || 0) - +new Date(a.lastOrderAt || a.registeredAt || 0));
+    if (search) data = data.filter(c =>
+      [c.name, c.email, c.phone, c.area].join(" ").toLowerCase().includes(search));
     res.json({ success: true, data });
+  });
+
+  app.get("/api/admin/customers/:key", ...A, async (req, res) => {
+    const key = String(req.params.key);
+    let profile: any = null, orders: any[] = [], returns: any[] = [];
+    if (mongoose.isValidObjectId(key)) {
+      const u: any = await User.findOne({ _id: key, role: "customer" }).populate("wishlist", "name price discountPrice images");
+      if (!u) return res.status(404).json({ success: false, message: "Customer not found" });
+      profile = { ...adminCustomerProfile(u), wishlist: (u.wishlist || []).map((w: any) => ({
+        id: String(w._id), name: w.name, price: w.discountPrice && w.discountPrice < w.price ? w.discountPrice : w.price,
+        image: w.images?.[0] || "",
+      })) };
+      const phone = normalizeBdPhone(u.phone);
+      const all: any[] = await Order.find({}).sort({ createdAt: -1 }).limit(2000);
+      orders = all.filter(o => String(o.user || "") === key || (phone && !o.user && orderPhoneOf(o) === phone));
+      returns = await ReturnRequest.find({ user: u._id }).populate("order product", "orderNumber name").sort({ createdAt: -1 });
+    } else if (key.startsWith("guest-")) {
+      const phone = normalizeBdPhone(key.slice(6));
+      const all: any[] = await Order.find({ user: null }).sort({ createdAt: -1 }).limit(2000);
+      orders = phone ? all.filter(o => orderPhoneOf(o) === phone)
+        : all.filter(o => o.orderNumber === key.slice(6));
+      if (!orders.length) return res.status(404).json({ success: false, message: "Customer not found" });
+      const latest = orders[0];
+      profile = {
+        id: key, key, isGuest: true,
+        name: latest.guestName || latest.address?.fullName || "Guest customer",
+        email: latest.address?.email || "", phone: orderPhoneOf(latest),
+        avatar: "", role: "customer", emailVerified: false, phoneVerified: false, isBlocked: false,
+        addresses: [], wishlist: [], wishlistCount: 0,
+        registeredAt: orders[orders.length - 1]?.createdAt, updatedAt: latest.createdAt,
+      };
+    } else {
+      return res.status(404).json({ success: false, message: "Customer not found" });
+    }
+    // Every delivery address they ever gave (profile + orders), de-duplicated.
+    const seenAddr = new Set<string>(), addresses: any[] = [];
+    for (const a of [...(profile.addresses || []), ...orders.map((o: any) => o.address)]) {
+      if (!a) continue;
+      const sig = [a.fullName, a.phone, a.area, a.details || a.address, a.house, a.road].join("|").toLowerCase();
+      if (seenAddr.has(sig)) continue;
+      seenAddr.add(sig); addresses.push(a);
+    }
+    const { orders: orderRows, summary } = costSummary(orders);
+    res.json({ success: true, data: {
+      customer: { ...profile, addresses, area: addresses[0]?.area || "" },
+      summary: {
+        orders: summary.totalOrders, total: summary.totalCost, paid: summary.paidAmount,
+        due: summary.dueAmount, unpaid: summary.unpaidAmount,
+        paidOrders: summary.paidOrders, dueOrders: summary.dueOrders, unpaidOrders: summary.unpaidOrders,
+        paidPercent: summary.totalCost ? Math.round(summary.paidAmount / summary.totalCost * 1000) / 10 : 0,
+        duePercent: summary.totalCost ? Math.round(summary.dueAmount / summary.totalCost * 1000) / 10 : 0,
+        lastOrderAt: orders[0]?.createdAt || null,
+      },
+      orders: orderRows,
+      returns: returns.map((r: any) => ({
+        id: String(r._id), orderNumber: r.order?.orderNumber || "", product: r.product?.name || "",
+        quantity: r.quantity, reason: r.reason, status: r.status, condition: r.condition,
+        refundAmount: r.refundAmount, createdAt: r.createdAt,
+      })),
+    } });
   });
   app.get("/api/admin/returns", ...A, async (_req, res) =>
     res.json({ success: true, data: await ReturnRequest.find().populate("order user product", "orderNumber name email").sort({ createdAt: -1 }) }));

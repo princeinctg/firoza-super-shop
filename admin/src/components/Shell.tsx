@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Volume2, Check,
+  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users,
 } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -27,6 +27,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.dashboard", "/", LayoutDashboard],
   ["nav.products", "/products", Package],
   ["nav.orders", "/orders", ShoppingBag],
+  ["nav.customers", "/customers", Users],
   ["nav.ledger", "/ledger", ShoppingBag],
   ["nav.categories", "/categories", Layers],
   ["nav.reminders", "/reminders", AlarmClock],
@@ -293,7 +294,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <nav className="space-y-1">
         {NAV.map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${path === href ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
+            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
             <Icon size={18} /> {t(labelKey)}
             {href === "/orders" && unread > 0 && (
               <span className="ml-auto bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{unread}</span>

@@ -76,6 +76,12 @@ const dict = {
     welcomeBack: "আবার স্বাগতম 👋", loginTo: "ফিরোজা সুপার শপে লগইন করুন", email: "ইমেইল",
     password: "পাসওয়ার্ড", googleContinue: "গুগল দিয়ে চালিয়ে যান", newCustomer: "নতুন গ্রাহক?",
     createAccount: "অ্যাকাউন্ট তৈরি করুন", alreadyAccount: "ইতিমধ্যে অ্যাকাউন্ট আছে?",
+    forgotPassword: "পাসওয়ার্ড ভুলে গেছেন?", forgotTitle: "পাসওয়ার্ড ফিরে পান 🔑",
+    forgotSub: "ইমেইল দিন — ৬ সংখ্যার OTP কোড পাঠানো হবে", sendOtp: "OTP পাঠান",
+    otpCode: "৬ সংখ্যার OTP কোড", newPassword: "নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)",
+    resetPassword: "নতুন পাসওয়ার্ড সেট করুন", backToLogin: "← লগইনে ফিরুন",
+    otpSent: "OTP পাঠানো হয়েছে — ইমেইল দেখুন (৫ মিনিটের মধ্যে ব্যবহার করুন)",
+    passwordResetDone: "✅ পাসওয়ার্ড বদলে গেছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন",
   },
   en: {
     home: "Home", shop: "Shop", chocolates: "Chocolates", cosmetics: "Cosmetics", skincare: "Skincare",
@@ -145,6 +151,12 @@ const dict = {
     welcomeBack: "Welcome Back 👋", loginTo: "Login to Firoza Super Shop", email: "Email",
     password: "Password", googleContinue: "Continue with Google", newCustomer: "New customer?",
     createAccount: "Create Account 🛍️", alreadyAccount: "Already have account?",
+    forgotPassword: "Forgot password?", forgotTitle: "Recover password 🔑",
+    forgotSub: "Enter your email — a 6-digit OTP code will be sent", sendOtp: "Send OTP",
+    otpCode: "6-digit OTP code", newPassword: "New password (min 6 characters)",
+    resetPassword: "Set new password", backToLogin: "← Back to login",
+    otpSent: "OTP sent — check your email (use within 5 minutes)",
+    passwordResetDone: "✅ Password changed — login with your new password",
   },
 } as const;
 export type TKey = keyof typeof dict.bn;
