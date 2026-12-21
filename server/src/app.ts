@@ -365,10 +365,11 @@ export function createApp() {
     return { shop: "Firoza Super Shop", owner: "Zakaria Islam Farhan", slipType: obj.paymentStatus === "Paid" ? "PAID" : obj.paymentStatus === "Due" ? "DUE" : obj.paymentStatus.toUpperCase(), ...obj };
   };
   const costSummary = (orders: any[]) => {
-    const rows = orders.map(publicOrder);
+    const all = orders.map(publicOrder);
+    const rows = all.filter(o => o.status !== "Cancelled"); // cancelled never counts as cost/due
     const sum = (f: (o: any) => boolean, k: string) => rows.filter(f).reduce((a, o) => a + Number(o[k] || 0), 0);
     return {
-      orders: rows,
+      orders: all,
       summary: {
         totalOrders: rows.length,
         totalCost: sum(() => true, "total"),
