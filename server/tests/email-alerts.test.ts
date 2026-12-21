@@ -76,6 +76,10 @@ describe("King: admin search + email slips/alerts + statements", () => {
     expect(html).not.toContain("width:150px"); // no fixed label column squeezing values
     expect(html).toContain("Email Rahim");
     expect(html).toContain("একক দাম");
+    // King: পরিমাণ header broke vertical on mobile — nowrap + wider column
+    expect(html).toContain('class="fss-th"');
+    expect(html).toMatch(/fss-th"[^>]*white-space:nowrap[^>]*>পরিমাণ</);
+    expect(html).toContain('<col style="width:18%">');
     expect(html).toContain("মোট প্রদেয়");
     expect(html).toContain("FIROZA5");
     expect(html).toContain(order.orderNumber);

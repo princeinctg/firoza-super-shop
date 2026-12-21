@@ -111,6 +111,7 @@ const emailHead = `<head><meta charset="utf-8"><meta name="viewport" content="wi
   table{width:100%!important;max-width:100%!important;}
   td,th{word-break:break-word;overflow-wrap:anywhere;}
   .fss-amt{white-space:nowrap!important;}
+  .fss-th{white-space:nowrap!important;word-break:keep-all!important;overflow-wrap:normal!important;}
   @media only screen and (min-width:601px){
     body{padding:24px!important;}
     .fss-pad{padding:28px 36px!important;}
@@ -146,7 +147,7 @@ export function slipHtml(order: any, heading: string, note = ""): string {
   const rows = (o.items || []).map((i: any) => `
     <tr>
       <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;">${esc(i.name)}${i.packageSize ? ` <span style="color:#888;">(${esc(i.packageSize)})</span>` : ""}</td>
-      <td style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;">${esc(i.quantity)}</td>
+      <td style="padding:11px 6px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;white-space:nowrap;">${esc(i.quantity)}</td>
       <td class="fss-amt" style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;white-space:nowrap;">${taka(i.price)}</td>
       <td class="fss-amt" style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;font-weight:bold;white-space:nowrap;">${taka(Number(i.price || 0) * Number(i.quantity || 0))}</td>
     </tr>`).join("");
@@ -188,12 +189,12 @@ export function slipHtml(order: any, heading: string, note = ""): string {
         ${infoRows.join("")}
       </table>
       <table class="fss-items" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:18px;">
-        <colgroup><col style="width:34%"><col style="width:14%"><col style="width:24%"><col style="width:28%"></colgroup>
+        <colgroup><col style="width:36%"><col style="width:18%"><col style="width:22%"><col style="width:24%"></colgroup>
         <thead><tr style="background:#F8F5FF;">
-          <th style="padding:11px 12px;text-align:left;font-size:12px;color:#6D28D9;">পণ্য / Item</th>
-          <th style="padding:11px 12px;text-align:right;font-size:12px;color:#6D28D9;">পরিমাণ</th>
-          <th style="padding:11px 12px;text-align:right;font-size:12px;color:#6D28D9;">একক দাম</th>
-          <th style="padding:11px 12px;text-align:right;font-size:12px;color:#6D28D9;">মূল্য</th>
+          <th class="fss-th" style="padding:10px 6px;text-align:left;font-size:12px;color:#6D28D9;white-space:nowrap;word-break:keep-all;">পণ্য / Item</th>
+          <th class="fss-th" style="padding:10px 6px;text-align:right;font-size:12px;color:#6D28D9;white-space:nowrap;word-break:keep-all;">পরিমাণ</th>
+          <th class="fss-th" style="padding:10px 6px;text-align:right;font-size:12px;color:#6D28D9;white-space:nowrap;word-break:keep-all;">একক দাম</th>
+          <th class="fss-th" style="padding:10px 6px;text-align:right;font-size:12px;color:#6D28D9;white-space:nowrap;word-break:keep-all;">মূল্য</th>
         </tr></thead>
         <tbody>${rows}</tbody>
       </table>
