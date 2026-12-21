@@ -1290,8 +1290,10 @@ export function createApp() {
     if (b.isSpecial !== undefined) b.isSpecial = !!b.isSpecial;
     if (Array.isArray(b.products)) {
       b.products = [...new Set(b.products.map(String).filter((x: string) => mongoose.isValidObjectId(x)))].slice(0, 100);
-      // King: admin adds product coupon -> customer sees it by default.
-      if (b.products.length && b.isVisible === undefined) b.isVisible = true;
+      // King: admin adds product coupon -> customer sees it and click applies.
+      // Saving with products publishes it (active+visible); the toggle
+      // buttons PATCH without products, so deliberate off/hide still works.
+      if (b.products.length) { b.isVisible = true; b.isActive = true; }
     } else delete b.products;
     return b;
   };

@@ -64,6 +64,17 @@ describe("coupon visibility + product coupons (King)", () => {
     expect(v2.body.data[0].productNames).toEqual(["Coupon Other"]);
     const adminList = await request(app).get("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`);
     expect(adminList.body.data.find((c: any) => c.code === "CHOSEN15").products[0].name).toBe("Coupon Other");
+    // King FAPORBAZ bug: saving a product coupon publishes it active+visible
+    // even if flags were off, so checkout shows it and click applies.
+    const off = await request(app).patch(`/api/admin/coupons/${coupon._id}`).set("Authorization", `Bearer ${adminToken}`)
+      .send({ isActive: false, isVisible: false });
+    expect(off.body.data.isActive).toBe(false); // deliberate toggle still works
+    const republish = await request(app).patch(`/api/admin/coupons/${coupon._id}`).set("Authorization", `Bearer ${adminToken}`)
+      .send({ products: [String(other._id)], isActive: false, isVisible: false });
+    expect(republish.body.data.isActive).toBe(true);
+    expect(republish.body.data.isVisible).toBe(true);
+    const v3 = await request(app).get("/api/coupons/visible");
+    expect(v3.body.data.map((c: any) => c.code)).toContain("CHOSEN15");
   });
 
   it("admin dustbin delete removes coupon permanently (King)", async () => {
