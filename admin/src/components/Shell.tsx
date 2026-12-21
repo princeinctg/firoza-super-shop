@@ -432,9 +432,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (r.local) {
         saveLocalReminders(loadLocalReminders().map(x =>
           x.id === r.id ? { ...x, lastFiredAt: new Date(now).toISOString(), nextFireAt: null } : x));
-      } else {
-        api(`/api/admin/reminders/${r.id}/fire`, { method: "POST" }).catch(() => {});
       }
+      // Server reminders fire server-side (screen-off push scheduler);
+      // calling /fire here too would double-push. Local toast only.
     }
   }, [pushToast, checkStockReminder, t]);
 
