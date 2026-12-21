@@ -166,12 +166,15 @@ export function Header() {
           </Link>
         </div>
       </div>
-      <form className="sm:hidden px-3 pb-3" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
-        <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
-          <button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
-        </div>
-      </form>
+      <div className="sm:hidden px-3 pb-3 flex items-center gap-2">
+        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
+          <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
+            <button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
+          </div>
+        </form>
+        <LangToggle />
+      </div>
       <nav className="hidden md:block border-t">
         <div className="max-w-7xl mx-auto px-4 flex gap-5 lg:gap-8 py-3 text-[15px] lg:text-base font-semibold overflow-x-auto no-scrollbar">
           {nav.map(([label, href]) => <Link key={label} href={href} className="hover:text-purple-700 whitespace-nowrap">{label}</Link>)}
@@ -193,16 +196,18 @@ export function Header() {
       )}
 
     </header>
-      {/* Mobile bottom navbar (King): profile/signup always visible on phone */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-5 text-slate-700 pb-[env(safe-area-inset-bottom)]" aria-label="Mobile">
+      {/* Mobile bottom navbar (King): Home Shop Cart Wishlist only; profile only when logged in, signup stays on top */}
+      <nav className={`md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid ${user ? "grid-cols-5" : "grid-cols-4"} text-slate-700 pb-[env(safe-area-inset-bottom)]`} aria-label="Mobile">
         <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
         <Link href="/shop" className="flex flex-col items-center gap-0.5 py-2"><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
         <Link href="/cart" className="relative flex flex-col items-center gap-0.5 py-2"><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
         <Link href="/wishlist" className="relative flex flex-col items-center gap-0.5 py-2 text-pink-600"><Heart size={22} /><span className="text-[11px] leading-none font-bold">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute top-1 right-1/2 translate-x-5 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
-        <Link href={user ? "/profile" : "/register"} className="flex flex-col items-center gap-0.5 py-2 font-black text-purple-700">
+        {user && (
+          <Link href="/profile" className="flex flex-col items-center gap-0.5 py-2 font-black text-purple-700">
             {user?.avatar ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />}
-            <span className="text-[11px] leading-none">{user ? "প্রোফাইল" : "✨ সাইন আপ"}</span>
+            <span className="text-[11px] leading-none">{t("profile")}</span>
           </Link>
+        )}
       </nav>
     </>
   );

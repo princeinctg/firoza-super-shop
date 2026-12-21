@@ -176,12 +176,13 @@ export function useLang() {
 
 export function LangToggle() {
   const { lang } = useLang();
+  // King: Bangla + English both visible, tap to switch
   return (
-    <button type="button" onClick={() => setLang(lang === "bn" ? "en" : "bn")}
-      aria-label={lang === "bn" ? "Switch to English" : "বাংলায় পরিবর্তন করুন"}
-      title={lang === "bn" ? "English" : "বাংলা"}
-      className="shrink-0 border-2 border-purple-200 rounded-full px-2 py-1 text-xs font-black whitespace-nowrap hover:border-purple-500">
-      {lang === "bn" ? "EN" : "বাংলা"}
-    </button>
+    <div className="shrink-0 flex items-center border-2 border-purple-300 rounded-full overflow-hidden bg-white text-xs font-black whitespace-nowrap" role="group" aria-label="ভাষা / Language">
+      <button type="button" onClick={() => setLang("bn")} aria-pressed={lang === "bn"}
+        className={lang === "bn" ? "grad text-white px-2.5 py-1.5" : "px-2.5 py-1.5 text-purple-700 hover:bg-purple-50"}>বাংলা</button>
+      <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"}
+        className={lang === "en" ? "grad text-white px-2.5 py-1.5" : "px-2.5 py-1.5 text-purple-700 hover:bg-purple-50"}>EN</button>
+    </div>
   );
 }

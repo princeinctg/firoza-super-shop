@@ -12,7 +12,7 @@ const dict = {
     home: "হোম", shop: "দোকান", chocolates: "চকলেট", cosmetics: "প্রসাধনী", skincare: "ত্বকের যত্ন",
     grocery: "মুদি পণ্য", babyCare: "শিশু যত্ন", imported: "আমদানি করা পণ্য", flashSale: "ফ্ল্যাশ সেল",
     searchPlaceholder: "চকলেট, প্রসাধনী, ত্বকের যত্ন খুঁজুন…", searchProducts: "পণ্য খুঁজুন…", search: "খুঁজুন",
-    login: "লগইন", signup: "সাইন আপ", wishlist: "পছন্দের তালিকা", cart: "কার্ট", trackOrder: "অর্ডার ট্র্যাক", alerts: "বিজ্ঞপ্তি",
+    login: "লগইন", signup: "সাইন আপ", profile: "প্রোফাইল", wishlist: "পছন্দের তালিকা", cart: "কার্ট", trackOrder: "অর্ডার ট্র্যাক", alerts: "বিজ্ঞপ্তি",
     dark: "ডার্ক", light: "লাইট", menu: "মেনু", myOrders: "আমার অর্ডার",
     freeDelivery: "🚚 ৳১,৫০০+ অর্ডারে ফ্রি ডেলিভারি", authentic: "১০০% আসল আমদানি করা পণ্য",
     guestNoLogin: "Guest — লগইন লাগবে না",
@@ -89,7 +89,7 @@ const dict = {
     home: "Home", shop: "Shop", chocolates: "Chocolates", cosmetics: "Cosmetics", skincare: "Skincare",
     grocery: "Grocery", babyCare: "Baby Care", imported: "Imported", flashSale: "Flash Sale",
     searchPlaceholder: "Search chocolates, cosmetics, skincare…", searchProducts: "Search products…", search: "Search",
-    login: "Login", signup: "Sign Up", wishlist: "Wishlist", cart: "Cart", trackOrder: "Track Order", alerts: "Alerts",
+    login: "Login", signup: "Sign Up", profile: "Profile", wishlist: "Wishlist", cart: "Cart", trackOrder: "Track Order", alerts: "Alerts",
     dark: "Dark", light: "Light", menu: "Menu", myOrders: "My Orders",
     freeDelivery: "🚚 Free delivery on ৳1,500+ orders", authentic: "100% Authentic Imported Products",
     guestNoLogin: "Guest — no login needed",
@@ -188,12 +188,13 @@ export function useLang() {
 
 export function LangToggle() {
   const { lang } = useLang();
+  // King: Bangla + English both visible, tap to switch
   return (
-    <button type="button" onClick={() => setLang(lang === "bn" ? "en" : "bn")}
-      aria-label={lang === "bn" ? "Switch to English" : "বাংলায় পরিবর্তন করুন"}
-      title={lang === "bn" ? "English" : "বাংলা"}
-      className="shrink-0 border-2 border-purple-200 rounded-full px-2 py-1 text-xs font-black whitespace-nowrap hover:border-purple-500">
-      {lang === "bn" ? "EN" : "বাংলা"}
-    </button>
+    <div className="shrink-0 flex items-center border-2 border-purple-300 rounded-full overflow-hidden bg-white text-xs font-black whitespace-nowrap" role="group" aria-label="ভাষা / Language">
+      <button type="button" onClick={() => setLang("bn")} aria-pressed={lang === "bn"}
+        className={lang === "bn" ? "grad text-white px-2.5 py-1.5" : "px-2.5 py-1.5 text-purple-700 hover:bg-purple-50"}>বাংলা</button>
+      <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"}
+        className={lang === "en" ? "grad text-white px-2.5 py-1.5" : "px-2.5 py-1.5 text-purple-700 hover:bg-purple-50"}>EN</button>
+    </div>
   );
 }
