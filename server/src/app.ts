@@ -122,20 +122,46 @@ const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("he
 
 async function sendEmailOtp(email: string, code: string): Promise<boolean> {
   const key = process.env.BREVO_API_KEY, from = process.env.EMAIL_FROM;
-  if (!key || !from) return false;
+  const logOtp = (status: string, error?: string) =>
+    EmailLog.create({ to: email, subject: "Firoza Super Shop verification code", type: "otp-email", status, error }).catch(() => {});
+  if (!key || !from) { await logOtp("not-configured", "BREVO_API_KEY + EMAIL_FROM not set"); return false; }
   const m = from.match(/<([^>]+)>/);
-  const senderEmail = m ? m[1] : from;
-  const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
-    body: JSON.stringify({
-      sender: { name: "Firoza Super Shop", email: senderEmail },
-      to: [{ email }],
-      subject: `Firoza Super Shop কোড: ${code}`,
-      textContent: `আপনার যাচাই কোড: ${code}\nকোডটি ৫ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।`,
-    }),
-  });
-  return r.ok;
+  const senderEmail = (m ? m[1] : from).trim();
+  // King: OTP email was not arriving. Brevo accepted it, so improve inbox
+  // placement: full HTML + plain text, reply-to, tags; log every attempt
+  // (without the code) so failures are visible in Admin email logs.
+  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px 24px;border:1px solid #ede9fe;border-radius:18px">
+    <h2 style="margin:0 0 6px;color:#6d28d9">Firoza Super Shop</h2>
+    <p style="margin:0 0 18px;color:#334155">আসসালামু আলাইকুম! আপনার যাচাই কোড / Your verification code:</p>
+    <div style="font-size:38px;font-weight:900;letter-spacing:10px;text-align:center;background:#f5f3ff;color:#4c1d95;border-radius:14px;padding:18px 8px">${code}</div>
+    <p style="color:#475569">কোডটি <b>৫ মিনিটের</b> মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।<br>Use this code within <b>5 minutes</b>. Do not share it with anyone.</p>
+    <p style="color:#94a3b8;font-size:13px">আপনি এই কোড না চাইলে এই ইমেইল উপেক্ষা করুন। / If you did not request this code, ignore this email.</p>
+    <p style="color:#94a3b8;font-size:13px">Firoza Super Shop — https://firoza-super-shop.onrender.com</p></div>`;
+  try {
+    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST", signal: AbortSignal.timeout(10_000),
+      headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: { name: "Firoza Super Shop", email: senderEmail },
+        replyTo: { name: "Firoza Super Shop", email: senderEmail },
+        to: [{ email }],
+        subject: `Firoza Super Shop যাচাই কোড: ${code}`,
+        htmlContent: html,
+        textContent: `Firoza Super Shop\nআপনার যাচাই কোড / Your verification code: ${code}\nকোডটি ৫ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 5 minutes. Do not share.`,
+        tags: ["otp", "firoza"],
+      }),
+    });
+    if (!r.ok) {
+      const body = await r.text().catch(() => "");
+      await logOtp("failed", `Brevo ${r.status}: ${body.slice(0, 200)}`);
+      return false;
+    }
+    await logOtp("sent");
+    return true;
+  } catch (e: any) {
+    await logOtp("failed", e?.message || "OTP email send error");
+    return false;
+  }
 }
 
 async function issueOtp(target: string, channel: "email" | "sms", purpose: "verify" | "reset" = "verify") {

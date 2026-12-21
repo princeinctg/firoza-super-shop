@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
 import { api, localizeMessage } from "@/lib/api";
@@ -14,13 +14,23 @@ export default function Register() {
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState(1);
   const [msg, setMsg] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
+  async function resend() {
+    if (cooldown) return;
+    try {
+      const d = await api("/api/auth/resend-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone }) });
+      setCooldown(60);
+      setMsg(d.otpDelivered ? L("নতুন ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.") : L("ওটিপি পাঠানো যায়নি, আবার চেষ্টা করুন।", "OTP could not be sent, please try again."));
+    } catch (err: any) { setMsg(err.message); }
+  }
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   async function register(e: any) {
     e.preventDefault();
     try {
       const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent }) });
-      setStep(2);
-      setMsg(d.otpDelivered ? L("আপনার ইমেইলে ওটিপি পাঠানো হয়েছে।", "OTP sent to your email.") : d.devOtp ? L(`ডেভ ওটিপি (ইমেইল মাধ্যম চালু নেই): ${d.devOtp}`, `Dev OTP (email provider not configured): ${d.devOtp}`) : (d.otpWarning ? localizeMessage(d.otpWarning) : L("সাইন আপ হয়েছে। ওটিপি দিন।", "Signed up. Enter the OTP.")));
+      setStep(2); setCooldown(60);
+      setMsg(d.otpDelivered ? L("আপনার ইমেইলে ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "OTP sent to your email. Check Spam/Promotions if it is not in your inbox.") : d.devOtp ? L(`ডেভ ওটিপি (ইমেইল মাধ্যম চালু নেই): ${d.devOtp}`, `Dev OTP (email provider not configured): ${d.devOtp}`) : (d.otpWarning ? localizeMessage(d.otpWarning) : L("সাইন আপ হয়েছে। ওটিপি দিন।", "Signed up. Enter the OTP.")));
     } catch (err: any) { setMsg(err.message); }
   }
   async function verify(e: any) {
@@ -34,7 +44,7 @@ export default function Register() {
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
   return (
-    <div className="pt-10 max-w-md mx-auto">
+    <div className="pt-8 pb-24 md:pb-10 px-1 max-w-md mx-auto">
       <Reveal>
         {step === 1 ? (
           <form onSubmit={register} className="bg-white rounded-3xl shadow p-7 space-y-3">
@@ -58,9 +68,13 @@ export default function Register() {
             <h1 className="text-2xl font-black">{L("ওটিপি যাচাই করুন", "Verify OTP")}</h1>
             <p className="text-sm text-slate-500">{L("৬ সংখ্যার কোড, ৫ মিনিটের মধ্যে ব্যবহার করুন।", "6-digit code, use within 5 minutes.")}</p>
             {msg && <p className="bg-purple-50 text-purple-800 text-sm rounded-xl p-3">{msg}</p>}
-            <input required value={otp} onChange={e => setOtp(e.target.value)} placeholder="------" maxLength={6} autoComplete="one-time-code"
-              className="w-full border-2 rounded-xl px-4 py-3 text-center text-2xl tracking-[0.5em] outline-none focus:border-purple-500" />
+            <input required inputMode="numeric" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="------" maxLength={6} autoComplete="one-time-code"
+              className="w-full min-w-0 border-2 rounded-xl px-2 py-3 text-center text-2xl tracking-[0.35em] indent-[0.35em] outline-none focus:border-purple-500" />
             <button className="grad text-white font-black w-full py-3 rounded-full">{L("যাচাই করে এগিয়ে যান", "Verify & Continue")}</button>
+            <p className="text-sm text-slate-500">{L("কোড পাননি?", "Didn't get the code?")}{" "}
+              <button type="button" disabled={cooldown > 0} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
+                {cooldown > 0 ? L(`${cooldown} সেকেন্ড পর আবার পাঠান`, `Resend in ${cooldown}s`) : L("আবার ওটিপি পাঠান", "Resend OTP")}
+              </button></p>
           </form>
         )}
       </Reveal>

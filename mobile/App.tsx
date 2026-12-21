@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 
 // Same centralized backend as website + admin. Change for production.
-const API = "http://10.0.2.2:4000"; // Android emulator -> host machine
+const API = "https://firoza-super-shop-server.onrender.com"; // live production backend (same DB as website)
 const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 
 async function api(path: string, opts: any = {}) {
@@ -24,7 +24,7 @@ export default function App() {
   const [cats, setCats] = useState<any[]>([]);
   const [cart, setCart] = useState<any[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
-  const [email, setEmail] = useState("customer@firoza.shop");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [search, setSearch] = useState("");
   const [msg, setMsg] = useState("");

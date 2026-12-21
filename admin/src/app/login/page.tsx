@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -15,6 +15,15 @@ export default function AdminLogin() {
   const [msg, setMsg] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
+  async function resend() {
+    if (cooldown || busy) return;
+    setBusy(true); setMsg("");
+    try { await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }); setCooldown(60);
+      setOk(L("নতুন OTP পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
+    catch (err: any) { setMsg(err.message); } finally { setBusy(false); }
+  }
   async function submit(e: any) {
     e.preventDefault(); setMsg(""); setOk(""); setBusy(true);
     try {
@@ -27,7 +36,7 @@ export default function AdminLogin() {
       } else if (mode === "forgot") {
         await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
         setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে (অ্যাকাউন্ট থাকলে)।", "A 6-digit OTP was sent to your email (if the account exists)."));
-        setMode("reset");
+        setMode("reset"); setCooldown(60);
       } else {
         await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email, code, newPassword }) });
         setOk(L("✅ পাসওয়ার্ড বদল হয়েছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন।", "✅ Password changed — login with your new password."));
@@ -40,7 +49,7 @@ export default function AdminLogin() {
   return (
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
-        <h1 className="text-3xl font-black text-center grad-text">FIROZA</h1>
+        <img src="/logo.svg" alt="Firoza Super Shop Admin" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : L("পাসওয়ার্ড ফিরে পান 🔑 ইমেইলে OTP যাবে", "Recover password 🔑 OTP will go to your email")}</p>
         <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} autoComplete="email" />
         {mode === "login" && <>
@@ -54,6 +63,10 @@ export default function AdminLogin() {
           <input required type="password" minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)}
             placeholder={L("নতুন পাসওয়ার্ড", "New password")} className={input} autoComplete="new-password" />
         </>}
+        {mode === "reset" && <p className="text-center text-sm text-slate-500">{L("কোড পাননি? Spam/Promotions ফোল্ডার দেখুন।", "Didn't get the code? Check Spam/Promotions.")}{" "}
+          <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
+            {cooldown > 0 ? L(`${cooldown} সেকেন্ড পর আবার পাঠান`, `Resend in ${cooldown}s`) : L("আবার OTP পাঠান", "Resend OTP")}
+          </button></p>}
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
         <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">

@@ -1,1 +1,30 @@
-{"expo": {"name": "Firoza Super Shop", "slug": "firoza-super-shop", "version": "1.0.0", "orientation": "portrait", "scheme": "firoza", "userInterfaceStyle": "light", "ios": {"supportsTablet": true, "bundleIdentifier": "com.firoza.supershop"}, "android": {"package": "com.firoza.supershop"}, "extra": {"apiUrl": "http://10.0.2.2:4000"}}}
+{
+  "expo": {
+    "name": "Firoza Super Shop",
+    "slug": "firoza-super-shop",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "firoza",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.firoza.supershop"
+    },
+    "android": {
+      "package": "com.firoza.supershop",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#6d28d9"
+      }
+    },
+    "extra": {
+      "apiUrl": "https://firoza-super-shop-server.onrender.com"
+    },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    }
+  }
+}

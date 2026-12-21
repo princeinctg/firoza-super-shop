@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -17,6 +17,15 @@ export default function Login() {
   const [msg, setMsg] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
+  async function resend() {
+    if (cooldown || busy) return;
+    setBusy(true); setMsg("");
+    try { await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }); setCooldown(60);
+      setOk(L("নতুন ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
+    catch (err: any) { setMsg(err.message); } finally { setBusy(false); }
+  }
   async function submit(e: any) {
     e.preventDefault(); setMsg(""); setOk(""); setBusy(true);
     try {
@@ -27,7 +36,7 @@ export default function Login() {
         router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
         await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
-        setOk(t("otpSent")); setMode("reset");
+        setOk(t("otpSent")); setMode("reset"); setCooldown(60);
       } else {
         await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email, code, newPassword }) });
         setOk(t("passwordResetDone")); setMode("login"); setPassword(""); setCode(""); setNewPassword("");
@@ -37,7 +46,7 @@ export default function Login() {
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
   return (
-    <div className="pt-10 max-w-md mx-auto px-3">
+    <div className="pt-8 pb-24 md:pb-10 max-w-md mx-auto px-1">
       <Reveal><form onSubmit={submit} className="bg-white rounded-3xl shadow p-7 space-y-3">
         <h1 className="text-2xl font-black text-center">{mode === "login" ? t("welcomeBack") : t("forgotTitle")}</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("loginTo") : t("forgotSub")}</p>
@@ -54,6 +63,10 @@ export default function Login() {
             placeholder={t("newPassword")} className={input} autoComplete="new-password" />
         </>}
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
+        {mode === "reset" && <p className="text-center text-sm text-slate-500">{L("কোড পাননি? Spam/Promotions ফোল্ডার দেখুন।", "Didn't get the code? Check Spam/Promotions.")}{" "}
+          <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
+            {cooldown > 0 ? L(`${cooldown} সেকেন্ড পর আবার পাঠান`, `Resend in ${cooldown}s`) : L("আবার ওটিপি পাঠান", "Resend OTP")}
+          </button></p>}
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
         <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">
           {mode === "login" ? t("login") : mode === "forgot" ? t("sendOtp") : t("resetPassword")}
