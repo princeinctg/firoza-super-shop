@@ -207,11 +207,11 @@ export default function AdminSettings() {
           <p className="text-sm text-slate-500">{L("ডেলিভারি / বাতিল / Paid-Due বদল হলেই অ্যাডমিন ইমেইলে অটো মেইল যাবে (কর্মচারী চুরি ঠেকাতে)। মাস শেষে মাসিক ও বছরে বার্ষিক স্টেটমেন্টও এই ইমেইলে যাবে। কাস্টমার অর্ডার/ডেলিভারি/Paid-Due-তে স্লিপ ইমেইল পাবে।",
             "Delivered / cancelled / Paid-Due changes auto-email the admin (anti-theft). Monthly and yearly statements go to this email. Customers get slip emails on order, delivery and Paid/Due change.")}</p>
           <div className="flex flex-wrap gap-2">
-            <input type="email" value={notifEmail} onChange={e => setNotifEmail(e.target.value)} className={input + " flex-1 min-w-[220px]"}
-              placeholder={L("মালিক/অ্যাডমিনের ইমেইল — যেমন owner@gmail.com", "Owner/admin email — e.g. owner@gmail.com")} />
+            <input type="text" inputMode="email" autoComplete="email" value={notifEmail} onChange={e => setNotifEmail(e.target.value)} className={input + " flex-1 min-w-[220px]"}
+              placeholder={L("নিজের ইচ্ছামতো ইমেইল — যেমন owner@gmail.com (একাধিক হলে কমা দিন)", "Your own email — e.g. owner@gmail.com (comma-separate multiple)")} />
             <button type="button" className="grad text-white font-black px-6 py-2.5 rounded-full"
               onClick={async () => { try { const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: notifEmail }) }); setNotif((n: any) => ({ ...n, ...d.data })); setNotifMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
-              {L("সেভ করুন", "Save")}</button>
+              {L("ইমেইল সেভ করুন", "Save email")}</button>
           </div>
           {notif && (
             <div className="text-sm space-y-1.5 bg-slate-50 rounded-2xl p-3">

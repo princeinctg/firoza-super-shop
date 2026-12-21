@@ -124,6 +124,10 @@ describe("King: admin search + email slips/alerts + statements", () => {
       .set("Authorization", `Bearer ${adminToken}`).send({ notificationEmail: "owner@example.com" });
     expect(save.status).toBe(200);
     expect(save.body.data.effectiveAdminEmails).toContain("owner@example.com");
+    const multi = await request(app).post("/api/admin/settings/notifications")
+      .set("Authorization", `Bearer ${adminToken}`).send({ notificationEmail: "Owner@Example.com, second@example.com" });
+    expect(multi.status).toBe(200);
+    expect(multi.body.data.effectiveAdminEmails).toEqual(["owner@example.com", "second@example.com"]);
     const status = await request(app).get("/api/admin/settings/notifications").set("Authorization", `Bearer ${adminToken}`);
     expect(status.body.data.emailConfigured).toBe(false);
     expect(status.body.data.whatsappConfigured).toBe(false);

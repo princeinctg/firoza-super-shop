@@ -1571,9 +1571,10 @@ export function createApp() {
     } });
   });
   app.post("/api/admin/settings/notifications", auth, managerOnly, async (req, res) => {
-    const email = String(req.body?.notificationEmail || "").trim().toLowerCase();
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
-      return res.status(400).json({ success: false, message: "Valid email required" });
+    const emails = [...new Set(String(req.body?.notificationEmail || "").split(/[,;\s]+/).map(e => e.trim().toLowerCase()).filter(Boolean))];
+    if (emails.some(e => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)))
+      return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
+    const email = emails.join(", ");
     const s: any = await Setting.findOneAndUpdate({ key: "notificationEmail" },
       { $set: { notificationEmail: email, updatedBy: req.user._id } }, { new: true, upsert: true });
     res.json({ success: true, data: { notificationEmail: s.notificationEmail, effectiveAdminEmails: await adminEmails() } });

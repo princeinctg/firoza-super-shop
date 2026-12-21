@@ -61,7 +61,7 @@ export async function adminEmails(): Promise<string[]> {
   const s: any = await Setting.findOne({ key: "notificationEmail" }).catch(() => null);
   // King: admin/statement/audit emails go to the email admin sets in Settings.
   // When set, it is the only recipient (no env/admin-account copies).
-  if (s?.notificationEmail) return [String(s.notificationEmail).trim().toLowerCase()];
+  if (s?.notificationEmail) return [...new Set(String(s.notificationEmail).split(/[,;\s]+/).map(e=>e.trim().toLowerCase()).filter(Boolean))];
   for (const v of [process.env.ADMIN_EMAIL, process.env.OWNER_EMAIL])
     if (v) v.split(",").forEach(e => e.trim() && out.add(e.trim().toLowerCase()));
   if (!out.size) {

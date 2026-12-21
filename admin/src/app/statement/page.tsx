@@ -26,6 +26,9 @@ export default function StatementPage() {
   const [stockQ, setStockQ] = useState("");
   const [showAllStock, setShowAllStock] = useState(false);
   const [slip, setSlip] = useState<any>(null);
+  const [adminEmail, setAdminEmail] = useState("");
+  const [savedEmail, setSavedEmail] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
 
   const refDate = period === "monthly" ? `${month}-15` : `${year}-06-15`;
   useEffect(() => {
@@ -36,6 +39,10 @@ export default function StatementPage() {
     api("/api/admin/orders").then(d => setOrders(d.data)).catch(e => setMsg(e.message));
     api("/api/admin/products").then(d => setProducts(d.data)).catch(() => {});
     api("/api/admin/ledger").then(d => setLedger(d.data)).catch(() => {});
+    api("/api/admin/settings/notifications").then(d => {
+      setAdminEmail(d.data.notificationEmail || "");
+      setSavedEmail((d.data.effectiveAdminEmails || []).join(", "));
+    }).catch(() => {});
   }, []);
 
   const paidOf = (o: any) => o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0);
@@ -85,6 +92,27 @@ export default function StatementPage() {
         </div>
       </div>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
+      <div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 print:hidden">
+        <h2 className="font-black text-base sm:text-lg">📧 {L("নিজের ইচ্ছামতো অ্যাডমিন ইমেইল যোগ করুন", "Add your own admin email")}</h2>
+        <p className="text-sm text-slate-500 mt-1">{L("স্টেটমেন্ট, অর্ডার, ডেলিভারি ও বাতিলের সব মেইল এই ইমেইলে যাবে। একাধিক ইমেইল দিতে কমা দিয়ে আলাদা করুন।", "Statements, orders, delivery and cancellation mail will go to this email. Separate multiple emails with commas.")}</p>
+        <div className="flex flex-col sm:flex-row gap-2 mt-3">
+          <input type="text" inputMode="email" autoComplete="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)}
+            placeholder={L("আপনার ইমেইল — যেমন owner@gmail.com", "Your email — e.g. owner@gmail.com")}
+            className="flex-1 min-w-0 border-2 border-purple-200 rounded-full px-4 py-2.5 outline-none focus:border-purple-500" />
+          <button disabled={emailBusy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40"
+            onClick={async () => {
+              setEmailBusy(true);
+              try {
+                const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: adminEmail }) });
+                setAdminEmail(d.data.notificationEmail || "");
+                setSavedEmail((d.data.effectiveAdminEmails || []).join(", "));
+                setMsg("✅ " + L("ইমেইল সেভ হয়েছে — এখন থেকে সব মেইল এখানেই যাবে", "Email saved — all mail will now go here"));
+              } catch (e: any) { setMsg("❌ " + e.message); }
+              setEmailBusy(false);
+            }}>{emailBusy ? L("সেভ হচ্ছে…", "Saving…") : `💾 ${L("ইমেইল সেভ করুন", "Save email")}`}</button>
+        </div>
+        <p className="text-sm mt-2 break-words">📬 {L("এখন মেইল যাচ্ছে", "Mail currently goes to")}: <b>{savedEmail || "—"}</b></p>
+      </div>
 
       {!st ? <div className="bg-white rounded-3xl h-40 animate-pulse mb-5" /> : (
         <>
