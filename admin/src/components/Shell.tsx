@@ -10,7 +10,7 @@ import {
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, stopOrderAlarm, playReminderBeep, playBeep, unlockAudio,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, unlockAudio,
   requestNotificationPermission, notifyBrowser, type ToastPayload,
 } from "@/lib/alerts";
 import {
@@ -142,6 +142,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [bellShake, setBellShake] = useState(0);
   const [alarmRinging, setAlarmRinging] = useState(false);
   const [alarmInfo, setAlarmInfo] = useState("");
+  const [pendingOrders, setPendingOrders] = useState<any[]>([]);
+  const [accepting, setAccepting] = useState(false);
 
   const seenIds = useRef<Set<string>>(new Set());
   const firstPoll = useRef(true);
@@ -250,6 +252,20 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     notifsRef.current = list;
     setNotifs(list);
     checkStockReminder();
+    // King: ring keeps ringing until order is accepted/confirmed.
+    // Any Pending order -> alarm on; none pending -> alarm off.
+    try {
+      const od = await api("/api/admin/orders?status=Pending");
+      const pending = Array.isArray(od?.data) ? od.data : [];
+      setPendingOrders(pending);
+      if (pending.length > 0) {
+        setAlarmInfo(pending.map((o: any) =>
+          `${o.orderNumber} • ${o.guestName || o.address?.fullName || ""} • ${taka(o.total)}`).join("  |  "));
+        if (!isOrderAlarmRinging()) startOrderAlarm();
+      } else {
+        stopOrderAlarm();
+      }
+    } catch {}
     if (firstPoll.current) { firstPoll.current = false; return; } // no alarm storm on load
     const freshUnread = fresh.filter(n => !n.isRead);
     if (freshUnread.length === 0) return;
@@ -343,6 +359,21 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const unread = notifs.filter(n => !n.isRead).length;
 
+  const acceptPendingOrders = async () => {
+    setAccepting(true);
+    try {
+      for (const o of pendingOrders)
+        await api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Confirmed" }) });
+      stopOrderAlarm();
+      setPendingOrders([]);
+      markAllRead();
+      pushToast({ kind: "info", title: "✅ অর্ডার Accept/Confirm হয়েছে — অ্যালার্ম বন্ধ", href: "/orders" });
+      router.push("/orders");
+    } catch (e: any) {
+      pushToast({ kind: "info", title: "❌ " + e.message });
+    } finally { setAccepting(false); }
+  };
+
   const themeBtn = (withLabel: boolean) => (
     <button onClick={toggleTheme} aria-label={t("shell.toggleTheme")} title={dark ? t("shell.lightMode") : t("shell.darkMode")}
       className={`flex items-center gap-3 rounded-xl font-medium hover:bg-purple-50 shrink-0 ${withLabel ? "w-full px-3 py-2.5" : "px-2 py-2"}`}>
@@ -415,13 +446,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <p className="font-black text-lg leading-snug">🔔🔔 {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
             <div className="flex flex-wrap gap-2 mt-3">
-              <button onClick={() => { stopOrderAlarm(); markAllRead(); router.push("/orders"); }}
-                className="bg-white text-red-700 font-black px-5 py-2.5 rounded-full">
-                🛍️ {t("shell.view")} + {t("shell.dismiss")}
+              <button disabled={accepting} onClick={acceptPendingOrders}
+                className="bg-white text-red-700 font-black px-5 py-2.5 rounded-full disabled:opacity-50">
+                ✅ {accepting ? "Accept হচ্ছে…" : `অর্ডার Accept/Confirm করুন (${pendingOrders.length}) — অ্যালার্ম বন্ধ হবে`}
               </button>
-              <button onClick={() => { stopOrderAlarm(); markAllRead(); }}
+              <button onClick={() => router.push("/orders")}
                 className="bg-red-800 text-white font-black px-5 py-2.5 rounded-full border-2 border-white/60">
-                🔕 বন্ধ করুন / Stop alarm
+                🛍️ {t("shell.view")} (অ্যালার্ম বাজতেই থাকবে)
               </button>
             </div>
           </div>

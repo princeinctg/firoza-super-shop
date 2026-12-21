@@ -72,9 +72,8 @@ function orderAlarmBurst() {
 }
 
 /**
- * King rule: new-order alarm is LONG and REPEATING until admin acknowledges.
- * startOrderAlarm() loops the burst every ~3s; stopOrderAlarm() is the
- * acknowledge/stop button. Safety cap: auto-stops after 10 minutes.
+ * King rule: new-order alarm keeps ringing LONG/REPEATING until the admin
+ * ACCEPTS/CONFIRMS the order — it stops on accept, not on dismiss.
  */
 let orderAlarmTimer: ReturnType<typeof setInterval> | null = null;
 let orderAlarmStartedAt = 0;
@@ -83,10 +82,7 @@ export function startOrderAlarm() {
   orderAlarmBurst();
   if (orderAlarmTimer) return; // already ringing — keep going
   orderAlarmStartedAt = Date.now();
-  orderAlarmTimer = setInterval(() => {
-    if (Date.now() - orderAlarmStartedAt > 10 * 60_000) { stopOrderAlarm(); return; }
-    orderAlarmBurst();
-  }, 3000);
+  orderAlarmTimer = setInterval(() => { orderAlarmBurst(); }, 3000);
   window.dispatchEvent(new CustomEvent("firoza-order-alarm", { detail: { ringing: true } }));
 }
 export function stopOrderAlarm() {
