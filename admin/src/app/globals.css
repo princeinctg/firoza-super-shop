@@ -86,25 +86,28 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
   main.operator-sensitive { display: none !important; }
 }
 
-/* Operator watermark (King): ONLY two badges, opposite corners, moving.
-   Top badge travels left -> right while bottom badge travels right -> left,
-   so they always stay in opposite corners. Transform/left animation only. */
+/* Operator watermark (King): ONLY two badges, roaming ALL OVER the screen.
+   Each badge visits every corner, both side middles and the centre.
+   The second badge runs the same route in reverse, so the two stay on
+   opposite sides of the screen. Pointer-events are off (see Shell), so
+   roaming never blocks taps. */
 .firoza-wm-corner {
   width: min(220px, 46vw);
-  will-change: left, opacity;
+  will-change: left, top, opacity;
 }
-@keyframes firoza-wm-top {
-  0%, 100% { left: 0.5rem; opacity: .92; }
-  50% { left: calc(100% - min(220px, 46vw) - 0.5rem); opacity: .82; }
+@keyframes firoza-wm-roam {
+  0%, 100% { left: 0.5rem; top: 0.5rem; opacity: .92; }
+  14% { left: calc(100% - min(220px, 46vw) - 0.5rem); top: 0.5rem; opacity: .85; }
+  28% { left: calc(100% - min(220px, 46vw) - 0.5rem); top: calc(50% - 28px); opacity: .92; }
+  42% { left: calc(100% - min(220px, 46vw) - 0.5rem); top: calc(100% - 64px); opacity: .85; }
+  56% { left: calc(50% - min(110px, 23vw)); top: calc(50% - 28px); opacity: .92; }
+  70% { left: 0.5rem; top: calc(100% - 64px); opacity: .85; }
+  84% { left: 0.5rem; top: calc(50% - 28px); opacity: .92; }
 }
-@keyframes firoza-wm-bottom {
-  0%, 100% { left: calc(100% - min(220px, 46vw) - 0.5rem); opacity: .92; }
-  50% { left: 0.5rem; opacity: .82; }
-}
-.firoza-wm-top { animation: firoza-wm-top 16s ease-in-out infinite; }
-.firoza-wm-bottom { animation: firoza-wm-bottom 16s ease-in-out infinite; }
+.firoza-wm-top { animation: firoza-wm-roam 28s ease-in-out infinite; }
+.firoza-wm-bottom { animation: firoza-wm-roam 28s ease-in-out infinite reverse; }
 @media (prefers-reduced-motion: reduce) {
   .firoza-wm-top, .firoza-wm-bottom { animation: none; }
-  .firoza-wm-top { left: 0.5rem; }
-  .firoza-wm-bottom { left: calc(100% - min(220px, 46vw) - 0.5rem); }
+  .firoza-wm-top { left: 0.5rem; top: 0.5rem; }
+  .firoza-wm-bottom { left: calc(100% - min(220px, 46vw) - 0.5rem); top: calc(100% - 64px); }
 }

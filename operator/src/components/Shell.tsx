@@ -676,12 +676,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       {operatorSensitive && (
         <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
-          {/* King: ONLY two watermarks, in opposite corners and moving.
-              Top travels left -> right; bottom travels right -> left. */}
-          <span className="firoza-wm-corner firoza-wm-top absolute top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-left">
+          {/* King: ONLY two watermarks, roaming all over the screen
+              (corners, side middles, centre) in opposite directions. */}
+          <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-left">
             🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
           </span>
-          <span className="firoza-wm-corner firoza-wm-bottom absolute bottom-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-right">
+          <span className="firoza-wm-corner firoza-wm-bottom absolute left-2 top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-right">
             🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (
