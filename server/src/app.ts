@@ -494,12 +494,12 @@ export function createApp() {
     const merged = new Map<string, number>();
     for (const l of opts.lines || []) {
       const qty = Number(l?.quantity);
-      if (!mongoose.isValidObjectId(l?.productId) || !Number.isInteger(qty) || qty < 1 || qty > 99) throw fail("Invalid item or quantity");
+      if (!mongoose.isValidObjectId(l?.productId) || !Number.isInteger(qty) || qty < 1 || qty > 999) throw fail("Invalid item or quantity");
       merged.set(String(l.productId), (merged.get(String(l.productId)) || 0) + qty);
     }
     const lines = [...merged.entries()].map(([productId, quantity]) => ({ productId, quantity }));
     if (!lines.length) throw fail("Cart is empty");
-    if (lines.some(l => l.quantity > 99)) throw fail("Quantity too large for an item");
+    if (lines.some(l => l.quantity > 999)) throw fail("Quantity too large for an item");
 
     const reserved: { p: any; quantity: number }[] = [];
     const rollback = async () => { for (const r of reserved) await Product.findByIdAndUpdate(r.p._id, { $inc: { reservedStock: -r.quantity } }); };
@@ -509,7 +509,7 @@ export function createApp() {
       const p: any = await Product.findOneAndUpdate(
         { _id: line.productId, isActive: true, $expr: { $gte: [{ $subtract: ["$physicalStock", "$reservedStock"] }, line.quantity] } },
         { $inc: { reservedStock: line.quantity } }, { new: true });
-      if (!p) { await rollback(); throw fail("Insufficient stock for an item"); }
+      if (!p) { await rollback(); const cur: any = await Product.findById(line.productId); const avail = cur ? Math.max(0, (cur.physicalStock||0) - (cur.reservedStock||0)) : 0; throw fail(cur ? `দুঃখিত, "${cur.name}" মজুদে মাত্র ${avail}টি আছে — পরিমাণ কমিয়ে আবার অর্ডার করুন / Only ${avail} in stock` : "Insufficient stock for an item"); }
       reserved.push({ p, quantity: line.quantity });
       const price = effectivePrice(p);
       subtotal += price * line.quantity;
@@ -607,7 +607,7 @@ export function createApp() {
   // so the admin panel sees and manages them exactly like logged-in orders.
   const guestOrderLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
   const guestTrackLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
-  const guestItemSchema = z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(99) });
+  const guestItemSchema = z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(999) });
   const guestOrderSchema = z.object({
     address: z.object({
       fullName: z.string().trim().min(2, "Please enter your full name").max(80),
