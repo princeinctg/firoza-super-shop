@@ -116,6 +116,18 @@ describe("Guest customer panel (no login / no password)", () => {
     expect(tracked.body.data.status).toBe("Confirmed");
   });
 
+  it("guest cancel: wrong phone 404, correct phone cancels + stock released, re-cancel 400", async () => {
+    const before: any = await Product.findById(product._id);
+    const wrong = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01612345678" });
+    expect(wrong.status).toBe(404);
+    const ok = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678" });
+    expect(ok.status).toBe(200); expect(ok.body.data.status).toBe("Cancelled");
+    const after: any = await Product.findById(product._id);
+    expect(after.reservedStock).toBe(before.reservedStock - 2); // reservation released
+    const again = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678" });
+    expect(again.status).toBe(400);
+  });
+
   it("authenticated order flow still works unchanged", async () => {
     const login = await request(app).post("/api/auth/login").send({ email: "customer@firoza.shop", password: "Customer123" });
     const r = await request(app).post("/api/orders").set("Authorization", `Bearer ${login.body.token}`)

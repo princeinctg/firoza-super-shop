@@ -28,7 +28,7 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
         )}
         <div className="flex flex-wrap gap-2 mt-3">
           {onCancel && ["Pending", "Confirmed"].includes(o.status) && (
-            <button onClick={onCancel} className="text-red-600 border border-red-200 font-bold text-sm px-4 py-1.5 rounded-full">{t("cancelOrder")}</button>
+            <button onClick={onCancel} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full">❌ {t("cancelOrder")}</button>
           )}
           <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">🧾 স্লিপ / {t("invoicePrint")}</button>
         </div>
@@ -59,6 +59,18 @@ export default function Orders() {
     } catch {}
   }
 
+  const [cancelMsg, setCancelMsg] = useState("");
+  async function cancelOrder(o: any) {
+    if (!window.confirm(`অর্ডার ${o.orderNumber} বাতিল করবেন? / Cancel this order?`)) return;
+    try {
+      if (token() && o._id && !o.isGuest) await api(`/api/orders/${o._id}/cancel`, { method: "POST" });
+      else await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone: o.guestPhone || o.address?.phone || trackForm.phone }) });
+      setCancelMsg(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে / Order cancelled`);
+      if (tracked?.orderNumber === o.orderNumber) setTracked({ ...tracked, status: "Cancelled" });
+      if (token()) load();
+      else if (trackForm.phone) track(o.orderNumber, trackForm.phone);
+    } catch (e: any) { setCancelMsg("❌ " + e.message); }
+  }
   const dedupe = (list: any[]) => Array.from(new Map(list.map((o: any) => [o.orderNumber || o._id, o])).values());
   const load = () => api("/api/orders/history").then(d => { setOrders(dedupe(d.data.orders)); setSummary(d.data.summary); }).catch(() => {});
   async function track(orderNumber: string, phone: string) {
@@ -113,7 +125,8 @@ export default function Orders() {
         </div>
       </Reveal>
 
-      {tracked && !orders.some((o: any) => o.orderNumber === tracked.orderNumber) && <div className="mb-5"><OrderCard o={tracked} i={0} onSlip={openSlip} /></div>}
+      {cancelMsg && <p className="bg-purple-50 text-purple-800 font-bold rounded-xl p-3 mb-3 text-sm">{cancelMsg}</p>}
+      {tracked && !orders.some((o: any) => o.orderNumber === tracked.orderNumber) && <div className="mb-5"><OrderCard o={tracked} i={0} onSlip={openSlip} onCancel={() => cancelOrder(tracked)} /></div>}
 
       {!loggedIn && (
         <Reveal>
@@ -128,7 +141,7 @@ export default function Orders() {
       <div className="space-y-3">
         {orders.map((o, i) => (
           <OrderCard key={o._id} o={o} i={i} onSlip={openSlip}
-            onCancel={loggedIn ? () => api(`/api/orders/${o._id}/cancel`, { method: "POST" }).then(load) : undefined} />
+            onCancel={() => cancelOrder(o)} />
         ))}
       </div>
       {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}

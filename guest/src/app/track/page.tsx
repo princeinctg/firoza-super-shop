@@ -99,7 +99,20 @@ export default function TrackOrder() {
             {(order.statusHistory?.length > 1) && (
               <p className="text-xs text-slate-400 mt-2">{order.statusHistory.map((h: any) => h.status).join(" → ")}</p>
             )}
-            <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-3">🧾 স্লিপ / {t("invoicePrint")}</button>
+            <div className="flex flex-wrap gap-2 mt-3">
+              <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">🧾 স্লিপ / {t("invoicePrint")}</button>
+              {["Pending", "Confirmed"].includes(order.status) && (
+                <button disabled={busy} onClick={async () => {
+                  if (!window.confirm(`অর্ডার ${order.orderNumber} বাতিল করবেন? / Cancel this order?`)) return;
+                  setBusy(true);
+                  try {
+                    const d = await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: order.orderNumber, phone: form.phone || order.guestPhone || order.address?.phone }) });
+                    setOrder(d.data); setMsg(`✅ অর্ডার ${order.orderNumber} বাতিল হয়েছে / Order cancelled`);
+                  } catch (e: any) { setMsg("❌ " + e.message); }
+                  setBusy(false);
+                }} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full disabled:opacity-40">❌ {t("cancelOrder")}</button>
+              )}
+            </div>
           </div>
         </Reveal>
       )}

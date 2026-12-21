@@ -659,6 +659,23 @@ export function createApp() {
     if (!o || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     res.json({ success: true, data: slipData(o) });
   });
+  // Guest cancel: order number + checkout phone, Pending/Confirmed only.
+  // Releases reserved stock, emails admin + customer slip (King).
+  app.post("/api/guest/orders/cancel", guestTrackLimiter, async (req, res) => {
+    const orderNumber = String(req.body?.orderNumber || "").trim().toUpperCase();
+    const phone = normalizeBdPhone(req.body?.phone);
+    if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
+    const o: any = await Order.findOne({ orderNumber });
+    const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
+    if (!o || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
+    if (!["Pending", "Confirmed"].includes(o.status))
+      return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
+    await releaseOrderStock(o);
+    o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled", note: "Cancelled by customer (guest)" }); await o.save();
+    await Notification.create({ audience: "admin", title: "Order cancelled by customer", message: `${o.orderNumber} বাতিল হয়েছে`, type: "order" });
+    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled")]);
+    res.json({ success: true, data: publicOrder(o) });
+  });
   app.post("/api/guest/orders/history", guestTrackLimiter, async (req, res) => {
     const phone = normalizeBdPhone(req.body?.phone);
     if (!phone) return res.status(400).json({ success: false, message: "Enter your mobile number" });

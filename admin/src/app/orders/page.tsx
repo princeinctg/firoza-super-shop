@@ -71,6 +71,14 @@ export default function AdminOrders() {
                   className="border rounded-full px-3 py-1.5 text-sm w-24" />
                 <span className="text-xs font-bold">Paid {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • <span className="text-red-600">Due {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))}</span></span>
                 <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">🧾 স্লিপ</button>
+                {!["Cancelled", "Delivered", "Returned", "Refunded"].includes(o.status) && (
+                  <button onClick={() => {
+                    if (!window.confirm(`অর্ডার ${o.orderNumber} বাতিল করবেন? স্টক ফেরত যাবে, কাস্টমার ইমেইল পাবে।`)) return;
+                    api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled" }) })
+                      .then(() => { setMsg(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে — স্টক ফেরত, ইমেইল পাঠানো হয়েছে`); load(); })
+                      .catch(err => setMsg(err.message));
+                  }} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">❌ অর্ডার বাতিল</button>
+                )}
               </div>
             </div>
           </Reveal>
