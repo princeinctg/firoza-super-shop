@@ -20,12 +20,14 @@ export default function Home() {
   const [best, setBest] = useState<any[]>([]);
   const [imported, setImported] = useState<any[]>([]);
   const [brands, setBrands] = useState<any[]>([]);
+  const [all, setAll] = useState<any[]>([]);
   const [left, setLeft] = useState("");
   useEffect(() => {
     api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {});
     api("/api/products?flash=1&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([]));
     api("/api/products?best=1&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([]));
     api("/api/products?imported=1&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([]));
+    api("/api/products?limit=50").then(d => setAll(d.data || [])).catch(() => setAll([]));
     api("/api/brands").then(d => setBrands(d.data || [])).catch(() => {});
     const tick = () => {
       const end = new Date(); end.setHours(23, 59, 59, 999);
@@ -38,7 +40,7 @@ export default function Home() {
 
   const grid = (items: any[]) => (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">
-      {items.slice(0, 10).map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 5) * 0.06} />)}
+      {items.slice(0, 20).map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 5) * 0.06} />)}
     </div>
   );
 
@@ -57,6 +59,7 @@ export default function Home() {
         </div>
       </Reveal>
 
+      <section className="mt-10"><SectionTitle title={L("🛍️ সব প্রোডাক্ট","🛍️ All Products")} sub={L("সব প্রোডাক্টের ছবি, দাম ও তথ্য — পছন্দ করে কিনুন","Every product with photo, price and details — pick and buy")} href="/shop" />{grid(all)}</section>
       <section className="mt-10">
         <SectionTitle title={t("shopByCategory")} sub={t("shopByCategorySub")} href="/shop" />
         <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 lg:grid lg:grid-cols-8 lg:overflow-visible">

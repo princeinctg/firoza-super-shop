@@ -112,6 +112,7 @@ export default function Checkout() {
       </div></Reveal>
     </div>
   );
+  if (!cart.length) return (<div className="pt-10 max-w-xl mx-auto text-center"><div className="bg-white rounded-3xl shadow p-8"><p className="text-6xl">🛍️</p><h1 className="text-2xl font-black mt-3">{L("আগে প্রোডাক্ট পছন্দ করুন","Choose a product first")}</h1><p className="text-slate-500 mt-2">{L("প্রোডাক্ট কিনলেই চেকআউট আসবে।","Checkout appears after you choose a product to buy.")}</p><Link href="/" className="grad text-white font-bold px-6 py-3 rounded-full inline-block mt-5">{L("সব প্রোডাক্ট দেখুন","View all products")}</Link></div></div>);
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
   return (
     <div className="pt-6 max-w-5xl mx-auto">
