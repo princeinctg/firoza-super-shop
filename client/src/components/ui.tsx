@@ -60,8 +60,9 @@ export function Header() {
   useEffect(() => {
     const sync = () => setCount(cartCount());
     sync(); window.addEventListener("firoza-cart", sync);
-    try { setUser(JSON.parse(localStorage.getItem("firoza-user") || "null")); } catch {}
-    return () => window.removeEventListener("firoza-cart", sync);
+    const syncUser = () => { try { setUser(JSON.parse(localStorage.getItem("firoza-user") || "null")); } catch {} };
+    syncUser(); window.addEventListener("firoza-user", syncUser);
+    return () => { window.removeEventListener("firoza-cart", sync); window.removeEventListener("firoza-user", syncUser); };
   }, []);
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
@@ -91,8 +92,11 @@ export function Header() {
           <LangToggle />
           <ThemeToggle />
           <NotificationBell />
-          <Link href={user ? "/orders" : "/login"} className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
-            <User size={20} /><span className="hidden md:inline text-xs">{user ? user.name.split(" ")[0] : t("login")}</span>
+          <Link href={user ? "/profile" : "/login"} className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+            {user?.avatar
+              ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
+              : <User size={20} />}
+            <span className="hidden md:inline text-xs">{user ? user.name.split(" ")[0] : t("login")}</span>
           </Link>
           <Link href="/shop" className="hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("wishlist")}</span></Link>
           <Link href="/cart" className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
@@ -118,6 +122,7 @@ export function Header() {
           {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
           <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold">⚡ {t("flashSale")}</Link>
           <Link href="/orders" className="py-2">{t("myOrders")}</Link>
+          <Link href="/profile" className="py-2">প্রোফাইল</Link>
         </nav>
       )}
     </header>

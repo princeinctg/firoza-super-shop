@@ -3,15 +3,18 @@ import { useEffect, useState } from "react";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
+import { SlipModal } from "@/components/Slip";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
 export default function AdminOrders() {
   const { t } = useLang();
   // Status/payment values sent to the server stay English; only labels translate.
   const statusLabel = (s: string) => (STATUSES.includes(s) ? t(`status.${s}` as TKey) : s);
-  const payLabel = (s: string) => (["Paid", "Pending", "Failed", "Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
+  const payLabel = (s: string) => (["Paid", "Due", "Unpaid", "Pending", "Failed", "Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
   const [orders, setOrders] = useState<any[]>([]);
   const [filter, setFilter] = useState("");
   const [msg, setMsg] = useState("");
+  const [slip, setSlip] = useState<any>(null);
+  const [paidInputs, setPaidInputs] = useState<any>({});
   const load = () => api("/api/admin/orders" + (filter ? "?status=" + filter : "")).then(d => setOrders(d.data)).catch(e => setMsg(e.message));
   useEffect(() => { load(); }, [filter]);
   return (
@@ -42,16 +45,28 @@ export default function AdminOrders() {
                   className="border-2 border-purple-200 rounded-full px-3 py-1.5 font-bold text-sm bg-white max-w-full min-w-0">
                   {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
                 </select>
-                {o.paymentStatus !== "Paid" && (
-                  <button onClick={() => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: "Paid" }) }).then(load)}
-                    className="bg-green-100 text-green-700 font-bold text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">{t("orders.markPaid")}</button>
-                )}
+                <span className="text-sm font-medium">পেমেন্ট:</span>
+                <select value={o.paymentStatus}
+                  onChange={e => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: e.target.value, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined }) })
+                    .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))}
+                  className={`border-2 rounded-full px-3 py-1.5 font-black text-sm bg-white ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
+                  <option value="Due">🔴 বাকি / Due</option>
+                  <option value="Paid">✅ পরিশোধিত / Paid</option>
+                  <option value="Unpaid">Unpaid</option>
+                  <option value="Pending">Pending</option>
+                </select>
+                <input type="number" min="0" placeholder="Paid ৳" value={paidInputs[o._id] ?? (o.paidAmount ?? "")}
+                  onChange={e => setPaidInputs({ ...paidInputs, [o._id]: e.target.value })}
+                  className="border rounded-full px-3 py-1.5 text-sm w-24" />
+                <span className="text-xs font-bold">Paid {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • <span className="text-red-600">Due {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))}</span></span>
+                <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">🧾 স্লিপ</button>
               </div>
             </div>
           </Reveal>
         ))}
         {orders.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{t("orders.empty")}</p>}
       </div>
+      {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
     </div>
   );
 }

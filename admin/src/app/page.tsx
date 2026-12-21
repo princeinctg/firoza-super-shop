@@ -46,6 +46,26 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {s.paymentSummary && (
+        <Reveal className="mt-5"><div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5">
+          <div className="flex flex-wrap gap-2 items-center">
+            <h2 className="font-black text-lg">পরিশোধিত বনাম বাকি (Paid vs Due)</h2>
+            <a href="/ledger" className="ml-auto text-purple-700 font-bold text-sm">কাস্টমার হিসাব দেখুন →</a>
+          </div>
+          <div className="grid grid-cols-3 gap-3 mt-4 text-center">
+            <div><p className="text-xs text-slate-500 font-bold">Paid {s.paymentSummary.paidPercent}%</p><p className="text-lg sm:text-2xl font-black text-green-700">{taka(s.paymentSummary.paid)}</p></div>
+            <div><p className="text-xs text-slate-500 font-bold">Due {s.paymentSummary.duePercent}%</p><p className="text-lg sm:text-2xl font-black text-red-600">{taka(s.paymentSummary.due)}</p></div>
+            <div><p className="text-xs text-slate-500 font-bold">Unpaid {s.paymentSummary.unpaidPercent}%</p><p className="text-lg sm:text-2xl font-black text-amber-600">{taka(s.paymentSummary.unpaid)}</p></div>
+          </div>
+          <div className="flex h-4 rounded-full overflow-hidden bg-slate-100 mt-4">
+            <div className="bg-green-600" style={{ width: `${s.paymentSummary.paidPercent}%` }} />
+            <div className="bg-red-600" style={{ width: `${s.paymentSummary.duePercent}%` }} />
+            <div className="bg-amber-500" style={{ width: `${s.paymentSummary.unpaidPercent}%` }} />
+          </div>
+          <p className="text-xs text-slate-400 mt-2">Paid অর্ডার {s.paymentSummary.paidOrders} • Due {s.paymentSummary.dueOrders} • Unpaid {s.paymentSummary.unpaidOrders}</p>
+        </div></Reveal>
+      )}
+
       <Reveal className="mt-5">
         <div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5">
           <div className="flex flex-wrap gap-2 items-center mb-3">
@@ -84,6 +104,46 @@ export default function Dashboard() {
             ) : <p className="text-slate-400 text-sm">{t("dash.noPayments")}</p>}
           </div>
         </Reveal>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-4 mt-4">
+        <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
+          <h2 className="font-black text-lg mb-1">ইনভেন্টরি / স্টক গ্রাফ 📦</h2>
+          <p className="text-xs text-slate-400 mb-3">সবচেয়ে কম স্টক আগে • কম স্টক {s.lowStock} • শেষ {s.outOfStock}</p>
+          {s.inventoryChart?.length ? (
+            <div className="h-80"><ResponsiveContainer width="100%" height="100%">
+              <BarChart data={s.inventoryChart} layout="vertical">
+                <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={130} fontSize={10} />
+                <Tooltip formatter={(v: any, name: any) => [v, name]} />
+                <Bar dataKey="available" stackId="a" fill="#10b981" name="Available (বিক্রির জন্য)" />
+                <Bar dataKey="reserved" stackId="a" fill="#f59e0b" name="Reserved (অর্ডারে)" radius={[0, 6, 6, 0]} />
+              </BarChart>
+            </ResponsiveContainer></div>
+          ) : <p className="text-slate-400 text-sm">স্টক ডেটা নেই</p>}
+          <div className="mt-3 space-y-1.5">
+            {(s.inventoryChart || []).filter((p: any) => p.low).slice(0, 5).map((p: any) => (
+              <p key={p.name} className="text-xs flex justify-between gap-2">
+                <span className="truncate">⚠️ {p.name}</span>
+                <b className={p.available === 0 ? "text-red-600" : "text-amber-600"}>{p.available} বাকি ({p.stockPercent}%)</b>
+              </p>
+            ))}
+          </div>
+        </div></Reveal>
+        <Reveal delay={0.08}><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
+          <h2 className="font-black text-lg mb-1">স্টক ইন / আউট গ্রাফ</h2>
+          <p className="text-xs text-slate-400 mb-3">দিন অনুযায়ী স্টক ঢুকেছে / বের হয়েছে / বিক্রি</p>
+          {s.stockFlowChart?.length ? (
+            <div className="h-80"><ResponsiveContainer width="100%" height="100%">
+              <BarChart data={s.stockFlowChart}>
+                <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} /><YAxis fontSize={11} />
+                <Tooltip />
+                <Bar dataKey="stockIn" fill="#10b981" name="Stock In" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="stockOut" fill="#dc2626" name="Stock Out" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="sold" fill="#6d28d9" name="Sold" radius={[6, 6, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer></div>
+          ) : <p className="text-slate-400 text-sm">এই সময়ে স্টক ইন/আউট নেই</p>}
+        </div></Reveal>
       </div>
 
       <Reveal className="mt-4">

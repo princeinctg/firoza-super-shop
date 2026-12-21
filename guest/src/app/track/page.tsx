@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { SlipModal, CostSummary } from "@/components/Slip";
 
 const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
 
@@ -13,6 +14,8 @@ export default function TrackOrder() {
   const [order, setOrder] = useState<any>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState<any>(null);
+  const [slip, setSlip] = useState<any>(null);
 
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setMsg(""); setOrder(null);
@@ -22,6 +25,7 @@ export default function TrackOrder() {
         body: JSON.stringify({ orderNumber, phone }),
       });
       setOrder(d.data);
+      api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone }) }).then(h => setHistory(h.data)).catch(() => {});
     } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   }
@@ -82,15 +86,32 @@ export default function TrackOrder() {
               {order.deliveryCharge != null && <p className="flex justify-between"><span>{t("delivery")}</span><b>{order.deliveryCharge === 0 ? t("free") : taka(order.deliveryCharge)}</b></p>}
               <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(order.total)}</b></p>
             </div>
-            <p className="text-sm text-slate-500 mt-2">{order.paymentMethod} • {order.paymentStatus}{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
+            <p className="text-sm mt-2"><b className={order.paymentStatus === "Paid" ? "text-green-700" : "text-red-600"}>{order.paymentMethod} • {order.paymentStatus} • Paid {taka(order.paidAmount ?? 0)} • Due {taka(order.dueAmount ?? order.total)}</b>{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
             {(order.statusHistory?.length > 1) && (
               <p className="text-xs text-slate-400 mt-2">{order.statusHistory.map((h: any) => h.status).join(" → ")}</p>
             )}
-            <button onClick={() => window.print()} className="text-purple-700 border border-purple-200 font-bold text-sm px-4 py-1.5 rounded-full mt-3">{t("invoicePrint")}</button>
+            <button onClick={() => setSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-3">🧾 স্লিপ / {t("invoicePrint")}</button>
           </div>
         </Reveal>
       )}
 
+      {history && (
+        <div className="mb-5">
+          <h2 className="font-black text-lg mb-3">খরচের হিসাব (Cost History)</h2>
+          <CostSummary summary={history.summary} />
+          <div className="space-y-2">
+            {history.orders.map((o: any) => (
+              <div key={o._id} className="bg-white rounded-2xl shadow-sm p-4 flex flex-wrap gap-2 items-center text-sm">
+                <b>{o.orderNumber}</b>
+                <span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{o.paymentStatus}</span>
+                <span>মোট {taka(o.total)} • Paid {taka(o.paidAmount ?? 0)} • Due {taka(o.dueAmount ?? o.total)}</span>
+                <button onClick={() => setSlip(o)} className="ml-auto grad text-white font-bold px-4 py-1.5 rounded-full">🧾 স্লিপ</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
       <p className="text-center text-sm text-slate-500">
         <Link href="/shop" className="text-purple-700 font-bold">{t("continueShopping")} →</Link>
       </p>

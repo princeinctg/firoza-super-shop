@@ -77,7 +77,7 @@ async function verifyOtp(target: string, channel: string, code: string, purpose 
   return null;
 }
 
-const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
+const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, avatar: u.avatar || "", role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
 
 export function createApp() {
   const app = express();
@@ -343,11 +343,41 @@ export function createApp() {
     else if (d.startsWith("1") && d.length === 10) d = "0" + d;
     return /^01[3-9]\d{8}$/.test(d) ? d : "";
   };
+  const paymentAmounts = (o: any) => {
+    const total = Number(o.total || 0);
+    let paid = Number(o.paidAmount || 0);
+    if (o.paymentStatus === "Paid") paid = total;
+    if (["Unpaid", "Pending", "Failed"].includes(o.paymentStatus) && !o.paidAmount) paid = 0;
+    paid = Math.max(0, Math.min(total, paid));
+    return { paidAmount: paid, dueAmount: Math.max(0, total - paid) };
+  };
   const publicOrder = (o: any) => {
     const obj = o.toObject ? o.toObject() : { ...o };
     delete obj.user;
     obj.items = (obj.items || []).map((i: any) => { const { purchasePrice, ...rest } = i; return rest; });
+    Object.assign(obj, paymentAmounts(obj));
     return obj;
+  };
+  const slipData = (o: any) => {
+    const obj = publicOrder(o);
+    return { shop: "Firoza Super Shop", owner: "Zakaria Islam Farhan", slipType: obj.paymentStatus === "Paid" ? "PAID" : obj.paymentStatus === "Due" ? "DUE" : obj.paymentStatus.toUpperCase(), ...obj };
+  };
+  const costSummary = (orders: any[]) => {
+    const rows = orders.map(publicOrder);
+    const sum = (f: (o: any) => boolean, k: string) => rows.filter(f).reduce((a, o) => a + Number(o[k] || 0), 0);
+    return {
+      orders: rows,
+      summary: {
+        totalOrders: rows.length,
+        totalCost: sum(() => true, "total"),
+        paidAmount: sum(() => true, "paidAmount"),
+        dueAmount: sum(o => ["Due", "Unpaid", "Pending"].includes(o.paymentStatus), "dueAmount"),
+        unpaidAmount: sum(o => ["Unpaid", "Pending"].includes(o.paymentStatus), "dueAmount"),
+        paidOrders: rows.filter(o => o.paymentStatus === "Paid").length,
+        dueOrders: rows.filter(o => o.paymentStatus === "Due").length,
+        unpaidOrders: rows.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)).length,
+      },
+    };
   };
   async function couponDiscount(code: string, subtotal: number, userId: any, guestPhone?: string) {
     const c: any = await Coupon.findOne({ code: code.toUpperCase(), isActive: true });
@@ -417,6 +447,8 @@ export function createApp() {
       total: subtotal - discount + deliveryCharge, couponCode: coupon?.code, address: opts.addr,
       // COD is active (Unpaid until delivery); online methods stay Pending — never fake success.
       paymentMethod: opts.paymentMethod, paymentStatus: opts.paymentMethod === "COD" ? "Unpaid" : "Pending",
+      paidAmount: 0, dueAmount: subtotal - discount + deliveryCharge,
+      paymentHistory: [{ status: opts.paymentMethod === "COD" ? "Unpaid" : "Pending", paidAmount: 0, dueAmount: subtotal - discount + deliveryCharge }],
       status: "Pending", statusHistory: [{ status: "Pending" }], stockReserved: true,
     });
     for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
@@ -510,14 +542,40 @@ export function createApp() {
     res.json({ success: true, data: publicOrder(o) });
   });
 
+  // Guest slip + cost history: phone-verified like tracking, same DB.
+  app.post("/api/guest/orders/slip", guestTrackLimiter, async (req, res) => {
+    const orderNumber = String(req.body?.orderNumber || "").trim().toUpperCase();
+    const phone = normalizeBdPhone(req.body?.phone);
+    if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
+    const o: any = await Order.findOne({ orderNumber });
+    const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
+    if (!o || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
+    res.json({ success: true, data: slipData(o) });
+  });
+  app.post("/api/guest/orders/history", guestTrackLimiter, async (req, res) => {
+    const phone = normalizeBdPhone(req.body?.phone);
+    if (!phone) return res.status(400).json({ success: false, message: "Enter your mobile number" });
+    const orders = await Order.find({ $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] }).sort({ createdAt: -1 }).limit(100);
+    res.json({ success: true, data: costSummary(orders) });
+  });
+
+  app.get("/api/orders/history", auth, async (req, res) => {
+    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100);
+    res.json({ success: true, data: costSummary(orders) });
+  });
   app.get("/api/orders", auth, async (req, res) => {
     const data = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
-    res.json({ success: true, data });
+    res.json({ success: true, data: data.map(publicOrder) });
   });
   app.get("/api/orders/:id", auth, async (req, res) => {
     const o = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    res.json({ success: true, data: o });
+    res.json({ success: true, data: publicOrder(o) });
+  });
+  app.get("/api/orders/:id/slip", auth, async (req, res) => {
+    const o = await Order.findOne({ _id: req.params.id, user: req.user._id });
+    if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    res.json({ success: true, data: slipData(o) });
   });
   async function releaseOrderStock(order: any) {
     if (!order.stockReserved) return;
@@ -586,17 +644,17 @@ export function createApp() {
     gif: b => b.length > 6 && b.toString("ascii", 0, 4) === "GIF8",
     webp: b => b.length > 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP",
   };
-  app.post("/api/admin/upload/image", ...A, async (req, res) => {
-    const dataUrl = req.body?.dataUrl;
+  async function uploadImage(dataUrl: any): Promise<{ status: number; body: any }> {
+    const reply = (status: number, body: any) => ({ status, body });
     const m = typeof dataUrl === "string"
       ? dataUrl.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/) : null;
-    if (!m) return res.status(400).json({ success: false, message: "dataUrl must be a base64 png/jpg/webp/gif image" });
+    if (!m) return reply(400, { success: false, message: "dataUrl must be a base64 png/jpg/webp/gif image" });
     const kind = m[1] === "jpg" ? "jpeg" : m[1];
     const decoded = Buffer.from(m[2], "base64");
     if (decoded.length > 4 * 1024 * 1024)
-      return res.status(413).json({ success: false, message: "Image too large (max ~4MB)" });
+      return reply(413, { success: false, message: "Image too large (max ~4MB)" });
     if (!IMAGE_MAGIC[kind](decoded))
-      return res.status(400).json({ success: false, message: "Image data does not match its declared type" });
+      return reply(400, { success: false, message: "Image data does not match its declared type" });
     const cloud = process.env.CLOUDINARY_CLOUD_NAME || "vaaejjvb";
     const preset = process.env.CLOUDINARY_UPLOAD_PRESET || "EcoCollect";
     try {
@@ -608,12 +666,26 @@ export function createApp() {
       });
       const j: any = await r.json().catch(() => null);
       const url = j?.secure_url || j?.url;
-      if (r.ok && url) return res.json({ success: true, url, provider: "cloudinary" });
+      if (r.ok && url) return reply(200, { success: true, url, provider: "cloudinary" });
       console.error("Cloudinary upload failed, falling back to base64:", r.status, j?.error?.message || "");
     } catch (e: any) {
       console.error("Cloudinary upload error, falling back to base64:", e?.message);
     }
-    return res.json({ success: true, url: dataUrl, provider: "base64" });
+    return reply(200, { success: true, url: dataUrl, provider: "base64" });
+  }
+  app.post("/api/admin/upload/image", ...A, async (req, res) => {
+    const r = await uploadImage(req.body?.dataUrl); res.status(r.status).json(r.body);
+  });
+  // Customer profile picture: Cloudinary upload, saved on user, shown in header/profile.
+  app.post("/api/auth/profile/picture", auth, rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
+    const r = await uploadImage(req.body?.dataUrl);
+    if (r.status !== 200) return res.status(r.status).json(r.body);
+    req.user.avatar = r.body.url; await req.user.save();
+    res.json({ success: true, avatar: r.body.url, provider: r.body.provider, user: publicUser(req.user) });
+  });
+  app.delete("/api/auth/profile/picture", auth, async (req, res) => {
+    req.user.avatar = ""; await req.user.save();
+    res.json({ success: true, user: publicUser(req.user) });
   });
 
   // ---------- ADMIN REMINDERS ----------
@@ -707,6 +779,36 @@ export function createApp() {
         categorySales: categorySales.map((c: any) => ({ name: c._id, sales: c.sales, qty: c.qty })),
         paymentDist: paymentDist.map((p: any) => ({ name: p._id, value: p.value, count: p.count })),
         topProducts: [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 10).map(p => ({ name: p.name, sold: p.soldCount, stock: availableStock(p) })),
+        inventoryChart: [...products].sort((a, b) => availableStock(a) - availableStock(b)).slice(0, 12).map(p => ({
+          name: p.name.length > 22 ? p.name.slice(0, 22) + "…" : p.name,
+          available: availableStock(p), reserved: p.reservedStock || 0, physical: p.physicalStock || 0,
+          sold: p.soldCount || 0,
+          stockPercent: p.physicalStock ? Math.round(availableStock(p) / p.physicalStock * 1000) / 10 : 0,
+          low: availableStock(p) <= (p.lowStockThreshold || 5),
+        })),
+        stockFlowChart: await (async () => {
+          const txs: any[] = await InventoryTx.find({ createdAt: { $gte: since } }).sort({ createdAt: 1 });
+          const byDay: Record<string, any> = {};
+          for (const tx of txs) {
+            const d = tx.createdAt.toISOString().slice(0, 10);
+            byDay[d] = byDay[d] || { date: d, stockIn: 0, stockOut: 0, sold: 0 };
+            if (["StockIn", "Return"].includes(tx.type)) byDay[d].stockIn += tx.quantity || 0;
+            else if (tx.type === "Sale") byDay[d].sold += tx.quantity || 0;
+            else if (["StockOut", "Damaged"].includes(tx.type)) byDay[d].stockOut += tx.quantity || 0;
+          }
+          return Object.values(byDay);
+        })(),
+        paymentSummary: (() => {
+          const paid = orders.reduce((a, o) => a + paymentAmounts(o).paidAmount, 0);
+          const due = orders.filter(o => o.paymentStatus === "Due").reduce((a, o) => a + paymentAmounts(o).dueAmount, 0);
+          const unpaid = orders.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)).reduce((a, o) => a + paymentAmounts(o).dueAmount, 0);
+          const total = paid + due + unpaid;
+          const pct = (v: number) => total ? Math.round(v / total * 1000) / 10 : 0;
+          return { total, paid, due, unpaid, paidPercent: pct(paid), duePercent: pct(due), unpaidPercent: pct(unpaid),
+            paidOrders: orders.filter(o => o.paymentStatus === "Paid").length,
+            dueOrders: orders.filter(o => o.paymentStatus === "Due").length,
+            unpaidOrders: orders.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)).length };
+        })(),
       },
     });
   });
@@ -813,7 +915,7 @@ export function createApp() {
         await InventoryTx.create({ product: i.product, type: "Sale", quantity: i.quantity, orderNumber: o.orderNumber, by: req.user._id });
       }
       o.stockReserved = false;
-      if (o.paymentMethod === "COD") o.paymentStatus = "Paid";
+      if (o.paymentMethod === "COD" && o.paymentStatus !== "Due") { o.paymentStatus = "Paid"; o.paidAmount = o.total; o.dueAmount = 0; o.paymentHistory.push({ status: "Paid", paidAmount: o.total, dueAmount: 0, note: "COD delivered" }); }
       for (const i of o.items) await notifyStockLevel(i.product);
     }
     if (status === "Refunded") o.paymentStatus = "Refunded";
@@ -822,9 +924,55 @@ export function createApp() {
     res.json({ success: true, data: o });
   });
   app.patch("/api/admin/orders/:id/payment", ...A, async (req, res) => {
-    const o: any = await Order.findByIdAndUpdate(req.params.id, { paymentStatus: req.body.paymentStatus, transactionId: req.body.transactionId }, { new: true });
+    const status = String(req.body?.paymentStatus || "");
+    if (!["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"].includes(status))
+      return res.status(400).json({ success: false, message: "Select Due or Paid" });
+    const o: any = await Order.findById(req.params.id);
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    res.json({ success: true, data: o });
+    const total = Number(o.total || 0);
+    let paid = status === "Paid" ? total : Number(req.body?.paidAmount ?? o.paidAmount ?? 0);
+    if (!Number.isFinite(paid) || paid < 0 || paid > total) return res.status(400).json({ success: false, message: "Paid amount must be between 0 and order total" });
+    if (status === "Unpaid" || status === "Pending") paid = 0;
+    o.paymentStatus = status; o.paidAmount = paid; o.dueAmount = total - paid;
+    if (req.body?.transactionId) o.transactionId = req.body.transactionId;
+    o.paymentHistory.push({ status, paidAmount: paid, dueAmount: total - paid, note: req.body?.note });
+    await o.save();
+    if (o.user) await Notification.create({ user: o.user, audience: "customer", title: status === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : status === "Due" ? "বাকি আছে / Due" : "Payment update", message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`, type: "payment" });
+    res.json({ success: true, data: publicOrder(o), slip: slipData(o) });
+  });
+  app.get("/api/admin/orders/:id/slip", ...A, async (req, res) => {
+    const o = await Order.findById(req.params.id);
+    if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    res.json({ success: true, data: slipData(o) });
+  });
+
+  // Customer ledger: per-customer paid/due/unpaid breakdown + overall totals + %.
+  app.get("/api/admin/ledger", ...A, async (_req, res) => {
+    const orders: any[] = await Order.find({ status: { $ne: "Cancelled" } }).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(1000);
+    const map = new Map<string, any>();
+    for (const o of orders) {
+      const phone = normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone) || normalizeBdPhone(o.user?.phone) || "";
+      const key = o.user ? String(o.user._id) : (phone || o.orderNumber);
+      if (!map.has(key)) map.set(key, {
+        key, name: o.user?.name || o.guestName || o.address?.fullName || "Customer",
+        phone: phone || o.user?.phone || "", email: o.user?.email || "", avatar: o.user?.avatar || "",
+        isGuest: !o.user, orders: 0, total: 0, paid: 0, due: 0, unpaid: 0,
+        paidOrders: 0, dueOrders: 0, unpaidOrders: 0, lastOrderAt: o.createdAt,
+      });
+      const c = map.get(key); const amt = paymentAmounts(o);
+      c.orders++; c.total += o.total; c.paid += amt.paidAmount;
+      if (o.paymentStatus === "Due") { c.due += amt.dueAmount; c.dueOrders++; }
+      else if (["Unpaid", "Pending"].includes(o.paymentStatus)) { c.unpaid += amt.dueAmount; c.unpaidOrders++; }
+      if (o.paymentStatus === "Paid") c.paidOrders++;
+    }
+    const customers = [...map.values()].map(c => ({
+      ...c,
+      paidPercent: c.total ? Math.round(c.paid / c.total * 1000) / 10 : 0,
+      duePercent: c.total ? Math.round((c.due + c.unpaid) / c.total * 1000) / 10 : 0,
+    })).sort((a, b) => (b.due + b.unpaid) - (a.due + a.unpaid));
+    const totals = customers.reduce((a, c) => ({ total: a.total + c.total, paid: a.paid + c.paid, due: a.due + c.due, unpaid: a.unpaid + c.unpaid, orders: a.orders + c.orders }), { total: 0, paid: 0, due: 0, unpaid: 0, orders: 0 });
+    const pct = (v: number) => totals.total ? Math.round(v / totals.total * 1000) / 10 : 0;
+    res.json({ success: true, data: { customers, totals: { ...totals, customers: customers.length, paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } } });
   });
 
   app.get("/api/admin/customers", ...A, async (_req, res) => {

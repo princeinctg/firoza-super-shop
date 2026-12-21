@@ -3,7 +3,7 @@ import mongoose, { Schema, Document } from "mongoose";
 export interface IUser extends Document {
   name: string; email?: string; phone?: string; passwordHash?: string;
   role: "customer" | "admin" | "manager" | "inventory" | "order" | "support";
-  emailVerified: boolean; phoneVerified: boolean; googleId?: string;
+  emailVerified: boolean; phoneVerified: boolean; googleId?: string; avatar?: string;
   addresses: any[]; wishlist: mongoose.Types.ObjectId[]; isBlocked: boolean;
 }
 const AddressSchema = new Schema({
@@ -22,6 +22,7 @@ export const User = mongoose.model<IUser>("User", new Schema({
   emailVerified: { type: Boolean, default: false },
   phoneVerified: { type: Boolean, default: false },
   googleId: String,
+  avatar: String,
   addresses: [AddressSchema],
   wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
   isBlocked: { type: Boolean, default: false },
@@ -106,7 +107,9 @@ export const Order = mongoose.model("Order", new Schema({
   total: Number, couponCode: String,
   address: { type: Object, required: true },
   paymentMethod: { type: String, enum: ["COD", "bKash", "Nagad", "Rocket", "Upay", "Bank"], default: "COD" },
-  paymentStatus: { type: String, enum: ["Unpaid", "Pending", "Paid", "Failed", "Refunded"], default: "Unpaid" },
+  paymentStatus: { type: String, enum: ["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"], default: "Unpaid" },
+  paidAmount: { type: Number, default: 0 }, dueAmount: { type: Number, default: 0 },
+  paymentHistory: [{ status: String, paidAmount: Number, dueAmount: Number, at: { type: Date, default: Date.now }, note: String }],
   transactionId: String,
   status: { type: String, enum: ORDER_STATUSES, default: "Pending" },
   statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],

@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { api, taka, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { SlipModal, CostSummary } from "@/components/Slip";
 
 const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
 
-function OrderCard({ o, i, onCancel }: { o: any; i: number; onCancel?: () => void }) {
+function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: () => void; onSlip?: (o: any) => void }) {
   const { t } = useLang();
   return (
     <Reveal delay={i * 0.05}>
@@ -20,7 +21,8 @@ function OrderCard({ o, i, onCancel }: { o: any; i: number; onCancel?: () => voi
           <b className="ml-auto text-purple-700">{taka(o.total)}</b>
         </div>
         <p className="text-sm text-slate-600 mt-2 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-        <p className="text-sm text-slate-500 mt-1">{o.paymentMethod} • {o.paymentStatus} • {o.address?.district}</p>
+        <p className="text-sm mt-1"><span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{o.paymentMethod} • {o.paymentStatus}</span>
+          <span className="text-slate-500"> • Paid {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • Due {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))} • {o.address?.district}</span></p>
         {(o.statusHistory?.length > 1) && (
           <p className="text-xs text-slate-400 mt-2">{o.statusHistory.map((h: any) => h.status).join(" → ")}</p>
         )}
@@ -28,7 +30,7 @@ function OrderCard({ o, i, onCancel }: { o: any; i: number; onCancel?: () => voi
           {onCancel && ["Pending", "Confirmed"].includes(o.status) && (
             <button onClick={onCancel} className="text-red-600 border border-red-200 font-bold text-sm px-4 py-1.5 rounded-full">{t("cancelOrder")}</button>
           )}
-          <button onClick={() => window.print()} className="text-purple-700 border border-purple-200 font-bold text-sm px-4 py-1.5 rounded-full">{t("invoicePrint")}</button>
+          <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">🧾 স্লিপ / {t("invoicePrint")}</button>
         </div>
       </div>
     </Reveal>
@@ -43,13 +45,17 @@ export default function Orders() {
   const [tracked, setTracked] = useState<any>(null);
   const [trackMsg, setTrackMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState<any>(null);
+  const [slip, setSlip] = useState<any>(null);
 
-  const load = () => api("/api/orders").then(d => setOrders(d.data)).catch(() => {});
+  const load = () => api("/api/orders/history").then(d => { setOrders(d.data.orders); setSummary(d.data.summary); }).catch(() => {});
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setTrackMsg(""); setTracked(null);
     try {
       const d = await api("/api/guest/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
       setTracked(d.data);
+      api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone }) })
+        .then(h => { setSummary(h.data.summary); if (!token()) setOrders(h.data.orders); }).catch(() => {});
     } catch (e: any) { setTrackMsg(e.message); }
     setBusy(false);
   }
@@ -71,6 +77,8 @@ export default function Orders() {
   return (
     <div className="pt-6 max-w-4xl mx-auto">
       <h1 className="text-3xl font-black mb-5">{t("myOrders")} 📦</h1>
+      <h2 className="font-black text-lg mb-3">খরচের হিসাব (Cost History)</h2>
+      <CostSummary summary={summary} />
 
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
@@ -90,7 +98,7 @@ export default function Orders() {
         </div>
       </Reveal>
 
-      {tracked && <div className="mb-5"><OrderCard o={tracked} i={0} /></div>}
+      {tracked && <div className="mb-5"><OrderCard o={tracked} i={0} onSlip={setSlip} /></div>}
 
       {!loggedIn && (
         <Reveal>
@@ -104,10 +112,11 @@ export default function Orders() {
 
       <div className="space-y-3">
         {orders.map((o, i) => (
-          <OrderCard key={o._id} o={o} i={i}
-            onCancel={() => api(`/api/orders/${o._id}/cancel`, { method: "POST" }).then(load)} />
+          <OrderCard key={o._id} o={o} i={i} onSlip={setSlip}
+            onCancel={loggedIn ? () => api(`/api/orders/${o._id}/cancel`, { method: "POST" }).then(load) : undefined} />
         ))}
       </div>
+      {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
     </div>
   );
 }

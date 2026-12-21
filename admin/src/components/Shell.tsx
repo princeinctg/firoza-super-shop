@@ -27,6 +27,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.dashboard", "/", LayoutDashboard],
   ["nav.products", "/products", Package],
   ["nav.orders", "/orders", ShoppingBag],
+  ["nav.ledger", "/ledger", ShoppingBag],
   ["nav.categories", "/categories", Layers],
   ["nav.reminders", "/reminders", AlarmClock],
 ];
