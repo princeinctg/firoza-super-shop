@@ -67,7 +67,13 @@ describe("King: admin search + email slips/alerts + statements", () => {
 
   it("slip HTML has margin, customer, unit price, date, total, discount row logic", () => {
     const html = slipHtml({ ...order, discount: 50, couponCode: "FIROZA5" }, "অর্ডার স্লিপ");
-    expect(html).toContain("padding:28px 36px"); // margin
+    // Mobile-responsive (King 2026-12-21: amounts were cut off on phone):
+    expect(html).toContain('content="width=device-width,initial-scale=1"');
+    expect(html).toContain("max-width:640px");
+    expect(html).toContain("padding:18px 14px"); // small mobile margin, not 36px sides
+    expect(html).toContain("table-layout:fixed");
+    expect(html).toContain("white-space:nowrap"); // amounts stay whole
+    expect(html).not.toContain("width:150px"); // no fixed label column squeezing values
     expect(html).toContain("Email Rahim");
     expect(html).toContain("একক দাম");
     expect(html).toContain("সর্বমোট");

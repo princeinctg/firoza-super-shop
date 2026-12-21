@@ -91,48 +91,77 @@ const amounts = (o: any) => {
 const customerName = (o: any) => o.user?.name || o.guestName || o.address?.fullName || "Customer";
 const customerPhone = (o: any) => o.user?.phone || o.guestPhone || o.address?.phone || "";
 
+
+/** Mobile-first responsive email shell. Gmail strips some CSS, so the inline
+ *  base styles already fit a 320px phone; the media query only *adds* room
+ *  on wider screens. Amounts must never be cut off on mobile (King, 2026-12-21). */
+const emailHead = `<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<style>
+  *{box-sizing:border-box;}
+  body{margin:0!important;padding:10px!important;}
+  .fss-wrap{width:100%!important;max-width:640px!important;}
+  .fss-pad{padding:18px 14px!important;}
+  .fss-head{padding:20px 16px!important;}
+  .fss-title{font-size:22px!important;}
+  .fss-foot{padding:14px 16px!important;}
+  table{width:100%!important;max-width:100%!important;}
+  td,th{word-break:break-word;overflow-wrap:anywhere;}
+  .fss-amt{white-space:nowrap!important;}
+  @media only screen and (min-width:601px){
+    body{padding:24px!important;}
+    .fss-pad{padding:28px 36px!important;}
+    .fss-head{padding:28px 36px!important;}
+    .fss-title{font-size:26px!important;}
+    .fss-foot{padding:16px 36px!important;}
+    .fss-info,.fss-items{font-size:14px!important;}
+  }
+</style></head>`;
+
 /** Nicely formatted slip email HTML — proper margin, table, totals. */
 export function slipHtml(order: any, heading: string, note = ""): string {
   const o = order.toObject ? order.toObject() : order;
   const { paid, due } = amounts(o);
   const rows = (o.items || []).map((i: any) => `
     <tr>
-      <td style="padding:10px 12px;border-bottom:1px solid #eee;">${esc(i.name)}${i.packageSize ? ` <span style="color:#888;">(${esc(i.packageSize)})</span>` : ""}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:center;">${esc(i.quantity)}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:right;">${taka(i.price)}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:right;font-weight:bold;">${taka(Number(i.price || 0) * Number(i.quantity || 0))}</td>
+      <td style="padding:8px 6px;border-bottom:1px solid #eee;">${esc(i.name)}${i.packageSize ? ` <span style="color:#888;">(${esc(i.packageSize)})</span>` : ""}</td>
+      <td style="padding:8px 4px;border-bottom:1px solid #eee;text-align:center;">${esc(i.quantity)}</td>
+      <td class="fss-amt" style="padding:8px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;">${taka(i.price)}</td>
+      <td class="fss-amt" style="padding:8px 6px;border-bottom:1px solid #eee;text-align:right;font-weight:bold;white-space:nowrap;">${taka(Number(i.price || 0) * Number(i.quantity || 0))}</td>
     </tr>`).join("");
   const badge = o.paymentStatus === "Paid"
-    ? `<span style="background:#dcfce7;color:#15803d;padding:4px 14px;border-radius:999px;font-weight:bold;">✅ PAID / পরিশোধিত</span>`
+    ? `<span style="background:#dcfce7;color:#15803d;display:inline-block;max-width:100%;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;line-height:1.5;">✅ PAID / পরিশোধিত</span>`
     : o.paymentStatus === "Due"
-      ? `<span style="background:#fee2e2;color:#b91c1c;padding:4px 14px;border-radius:999px;font-weight:bold;">🔴 DUE / বাকি ${taka(due)}</span>`
-      : `<span style="background:#fef3c7;color:#b45309;padding:4px 14px;border-radius:999px;font-weight:bold;">${esc(o.paymentStatus)} / বাকি ${taka(due)}</span>`;
+      ? `<span style="background:#fee2e2;color:#b91c1c;display:inline-block;max-width:100%;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;line-height:1.5;">🔴 DUE / বাকি ${taka(due)}</span>`
+      : `<span style="background:#fef3c7;color:#b45309;display:inline-block;max-width:100%;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;line-height:1.5;">${esc(o.paymentStatus)} / বাকি ${taka(due)}</span>`;
   const totalRow = (label: string, value: string, bold = false, color = "#111") => `
-    <tr><td colspan="3" style="padding:6px 12px;text-align:right;color:#555;">${label}</td>
-    <td style="padding:6px 12px;text-align:right;${bold ? "font-weight:bold;font-size:17px;" : ""}color:${color};">${value}</td></tr>`;
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f0fa;font-family:Arial,'Hind Siliguri',sans-serif;color:#111;">
-  <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
-    <div style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:28px 36px;">
-      <div style="font-size:26px;font-weight:900;letter-spacing:.5px;">FIROZA <span style="font-weight:400;">SUPER SHOP</span></div>
+    <tr><td colspan="3" style="padding:6px;text-align:right;color:#555;">${label}</td>
+    <td class="fss-amt" style="padding:6px;text-align:right;white-space:nowrap;${bold ? "font-weight:bold;font-size:16px;" : ""}color:${color};">${value}</td></tr>`;
+  return `<!doctype html><html>${emailHead}<body style="margin:0;padding:10px;background:#f4f0fa;font-family:Arial,'Hind Siliguri',sans-serif;color:#111;">
+  <div class="fss-wrap" style="width:100%;max-width:640px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
+    <div class="fss-head" style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:20px 16px;">
+      <div class="fss-title" style="font-size:22px;font-weight:900;letter-spacing:.5px;">FIROZA <span style="font-weight:400;">SUPER SHOP</span></div>
       <div style="opacity:.9;margin-top:4px;">${esc(heading)}</div>
     </div>
-    <div style="padding:28px 36px;">
+    <div class="fss-pad" style="padding:18px 14px;">
       ${note ? `<p style="margin:0 0 16px;line-height:1.6;">${esc(note)}</p>` : ""}
-      <table style="width:100%;border-collapse:collapse;font-size:14px;line-height:1.7;">
-        <tr><td style="color:#777;width:150px;">কাস্টমার / Customer</td><td><b>${esc(customerName(o))}</b></td></tr>
+      <table class="fss-info" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;line-height:1.7;">
+        <colgroup><col style="width:38%"><col style="width:62%"></colgroup>
+        <tr><td style="color:#777;padding-right:8px;">কাস্টমার / Customer</td><td><b>${esc(customerName(o))}</b></td></tr>
         <tr><td style="color:#777;">মোবাইল / Mobile</td><td>${esc(customerPhone(o))}</td></tr>
-        <tr><td style="color:#777;">অর্ডার নম্বর / Order</td><td><b>${esc(o.orderNumber)}</b></td></tr>
+        <tr><td style="color:#777;">অর্ডার নম্বর / Order</td><td style="word-break:break-all;"><b>${esc(o.orderNumber)}</b></td></tr>
         <tr><td style="color:#777;">তারিখ / Date</td><td>${esc(dhakaDate(o.createdAt))}</td></tr>
         <tr><td style="color:#777;">ঠিকানা / Address</td><td>${esc([o.address?.area, o.address?.details].filter(Boolean).join(", "))}</td></tr>
         <tr><td style="color:#777;">অবস্থা / Status</td><td>${esc(o.status)} &nbsp; ${badge}</td></tr>
         <tr><td style="color:#777;">পেমেন্ট / Payment</td><td>${esc(o.paymentMethod)}</td></tr>
       </table>
-      <table style="width:100%;border-collapse:collapse;margin-top:20px;font-size:14px;">
+      <table class="fss-items" style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin-top:20px;font-size:13px;">
+        <colgroup><col style="width:34%"><col style="width:12%"><col style="width:26%"><col style="width:28%"></colgroup>
         <thead><tr style="background:#f5f0ff;text-align:left;">
-          <th style="padding:10px 12px;">পণ্য / Product</th>
-          <th style="padding:10px 12px;text-align:center;">পরিমাণ</th>
-          <th style="padding:10px 12px;text-align:right;">একক দাম / Unit price</th>
-          <th style="padding:10px 12px;text-align:right;">মোট / Total</th>
+          <th style="padding:8px 6px;">পণ্য / Product</th>
+          <th style="padding:8px 4px;text-align:center;">পরিমাণ</th>
+          <th style="padding:8px 6px;text-align:right;">একক দাম</th>
+          <th style="padding:8px 6px;text-align:right;">মোট</th>
         </tr></thead>
         <tbody>${rows}
           ${totalRow("সাবটোটাল / Subtotal", taka(o.subtotal))}
@@ -148,7 +177,7 @@ export function slipHtml(order: any, heading: string, note = ""): string {
         কোনো প্রশ্ন থাকলে WhatsApp / কল করুন। এই স্লিপটি আপনার অর্ডারের প্রমাণ হিসেবে রাখুন।
       </p>
     </div>
-    <div style="background:#1e1033;color:#cbb8f5;padding:16px 36px;font-size:12px;">
+    <div class="fss-foot" style="background:#1e1033;color:#cbb8f5;padding:14px 16px;font-size:12px;">
       Firoza Super Shop • Owner: Zakaria Islam Farhan
     </div>
   </div></body></html>`;
@@ -327,16 +356,17 @@ export async function buildStatement(period: "monthly" | "yearly", ref = new Dat
 
 export function statementHtml(s: Statement): string {
   const row = (k: string, v: string, bold = false) =>
-    `<tr><td style="padding:8px 12px;border-bottom:1px solid #eee;color:#555;">${k}</td>
-     <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:right;${bold ? "font-weight:bold;" : ""}">${v}</td></tr>`;
-  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f0fa;font-family:Arial,'Hind Siliguri',sans-serif;color:#111;">
-  <div style="max-width:640px;margin:0 auto;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
-    <div style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:28px 36px;">
-      <div style="font-size:26px;font-weight:900;">FIROZA <span style="font-weight:400;">SUPER SHOP</span></div>
+    `<tr><td style="padding:8px 6px;border-bottom:1px solid #eee;color:#555;">${k}</td>
+     <td class="fss-amt" style="padding:8px 6px;border-bottom:1px solid #eee;text-align:right;white-space:nowrap;${bold ? "font-weight:bold;" : ""}">${v}</td></tr>`;
+  return `<!doctype html><html>${emailHead}<body style="margin:0;padding:10px;background:#f4f0fa;font-family:Arial,'Hind Siliguri',sans-serif;color:#111;">
+  <div class="fss-wrap" style="width:100%;max-width:640px;margin:0 auto;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
+    <div class="fss-head" style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:20px 16px;">
+      <div class="fss-title" style="font-size:22px;font-weight:900;">FIROZA <span style="font-weight:400;">SUPER SHOP</span></div>
       <div style="opacity:.9;margin-top:4px;">${s.period === "monthly" ? "মাসিক স্টেটমেন্ট / Monthly statement" : "বার্ষিক স্টেটমেন্ট / Yearly statement"} — ${esc(s.label)}</div>
     </div>
-    <div style="padding:28px 36px;">
-      <table style="width:100%;border-collapse:collapse;font-size:15px;">
+    <div class="fss-pad" style="padding:18px 14px;">
+      <table style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;">
+        <colgroup><col style="width:68%"><col style="width:32%"></colgroup>
         ${row("মোট অর্ডার / Total orders", String(s.orders))}
         ${row("ডেলিভারি সম্পন্ন / Delivered", String(s.delivered))}
         ${row("বাতিল / Cancelled", String(s.cancelled))}
@@ -352,11 +382,11 @@ export function statementHtml(s: Statement): string {
         ${row("প্রোডাক্ট / Products (low / out of stock)", `${s.totalProducts} (${s.lowStock} / ${s.outOfStock})`)}
       </table>
       <h3 style="margin:24px 0 8px;">পেমেন্ট মাধ্যম / By payment method</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:14px;">
+      <table style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;"><colgroup><col style="width:68%"><col style="width:32%"></colgroup>
         ${s.byPayment.map(p => row(`${esc(p.method)} (${p.orders} orders)`, taka(p.total))).join("") || row("—", "—")}
       </table>
       <h3 style="margin:24px 0 8px;">সেরা পণ্য / Top products</h3>
-      <table style="width:100%;border-collapse:collapse;font-size:14px;">
+      <table style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;"><colgroup><col style="width:68%"><col style="width:32%"></colgroup>
         ${s.topProducts.map(p => row(`${esc(p.name)} ×${p.qty}`, taka(p.sales))).join("") || row("—", "—")}
       </table>
       <p style="color:#666;font-size:13px;margin-top:24px;">এই স্টেটমেন্টটি স্বয়ংক্রিয়ভাবে তৈরি — ${esc(dhakaDate(new Date()))} (Asia/Dhaka)।</p>
