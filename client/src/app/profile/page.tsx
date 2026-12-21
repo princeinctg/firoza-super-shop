@@ -10,6 +10,12 @@ export default function Profile() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("firoza-user") || "null");
+      if (u && (u.email === "customer@firoza.shop" || u.name === "Demo Customer")) {
+        localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); location.reload(); return;
+      }
+    } catch {}
     if (!token()) return;
     api("/api/auth/me").then(d => { setUser(d.user); localStorage.setItem("firoza-user", JSON.stringify(d.user)); }).catch(() => {});
   }, []);
@@ -60,6 +66,8 @@ export default function Profile() {
         {msg && <p className="text-sm mt-3">{msg}</p>}
         <div className="flex justify-center gap-3 mt-5 text-sm font-bold">
           <Link href="/orders" className="text-purple-700">আমার অর্ডার / খরচের হিসাব</Link>
+          <Link href="/wishlist" className="text-pink-600">❤️ পছন্দের তালিকা</Link>
+          <button className="text-red-600" onClick={() => { localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); window.dispatchEvent(new Event("firoza-user")); location.href = "/login"; }}>লগআউট</button>
         </div>
       </div>
     </div>

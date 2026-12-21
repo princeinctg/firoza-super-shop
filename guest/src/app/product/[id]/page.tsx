@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ProductCard, Reveal, addToLocalCart, buyNow } from "@/components/ui";
+import { ProductCard, Reveal, WishlistButton, addToLocalCart, buyNow } from "@/components/ui";
 import { api, taka, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
@@ -52,6 +52,7 @@ export default function ProductPage() {
             </div>
             <button disabled={out} onClick={() => addToLocalCart(p, qty)} className="grad text-white font-bold px-7 py-3 rounded-full disabled:opacity-40">{t("addToCart")}</button>
             <button disabled={out} onClick={() => buyNow(p, qty)} className="bg-slate-900 text-white font-bold px-7 py-3 rounded-full disabled:opacity-40">{t("buyNow")}</button>
+            <WishlistButton p={p} big />
           </div>
           <div className="mt-6 grid grid-cols-3 gap-2 text-center text-xs sm:text-sm">
             {[t("fastDelivery"), t("hundredOriginal"), t("sevenDayReturn")].map(x => <div key={x} className="bg-white rounded-2xl py-3 px-1 shadow-sm font-medium break-words">{x}</div>)}

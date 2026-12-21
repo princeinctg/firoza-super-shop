@@ -27,6 +27,44 @@ export function addToLocalCart(p: any, qty = 1) {
   // used to double quantities on retry / order stale items.)
 }
 
+
+// Wishlist (King): heart add/remove, persisted in localStorage; synced to
+// server account when logged in (client). Guest keeps it on the device.
+export function getWishlist(): any[] {
+  try { return JSON.parse(localStorage.getItem("firoza-wishlist") || "[]"); } catch { return []; }
+}
+export function inWishlist(id: string) { return getWishlist().some((i: any) => i._id === id); }
+export function toggleWishlist(p: any) {
+  const list = getWishlist();
+  const has = list.some((i: any) => i._id === p._id);
+  const next = has ? list.filter((i: any) => i._id !== p._id)
+    : [...list, { _id: p._id, name: p.name, price: p.price, discountPrice: p.discountPrice, effectivePrice: p.effectivePrice ?? p.price, discountPercent: p.discountPercent, image: p.images?.[0] || p.image, images: p.images || (p.image ? [p.image] : []), availableStock: p.availableStock, packageSize: p.packageSize, brand: p.brand, rating: p.rating, reviewCount: p.reviewCount }];
+  try { localStorage.setItem("firoza-wishlist", JSON.stringify(next)); } catch {}
+  window.dispatchEvent(new Event("firoza-wishlist"));
+  try { if (localStorage.getItem("firoza-token")) api(`/api/wishlist/${p._id}`, { method: "POST" }).catch(() => {}); } catch {}
+  return !has;
+}
+export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
+  const { t } = useLang();
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    const sync = () => setActive(inWishlist(p._id));
+    sync(); window.addEventListener("firoza-wishlist", sync);
+    return () => window.removeEventListener("firoza-wishlist", sync);
+  }, [p._id]);
+  return (
+    <button type="button" aria-label={t("wishlist")} aria-pressed={active}
+      title={active ? "পছন্দের তালিকা থেকে সরান" : "পছন্দের তালিকায় যোগ করুন"}
+      onClick={() => setActive(toggleWishlist(p))}
+      className={big
+        ? `flex items-center gap-2 border-2 rounded-full px-5 py-3 font-bold ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-300 text-pink-600 hover:bg-pink-50"}`
+        : `shrink-0 grid place-items-center w-10 h-10 rounded-full border-2 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
+      <Heart size={big ? 20 : 18} fill={active ? "currentColor" : "none"} />
+      {big && <span>{active ? "পছন্দে আছে ❤️" : t("wishlist")}</span>}
+    </button>
+  );
+}
+
 export function ThemeToggle() {
   const { t } = useLang();
   const [dark, setDark] = useState(false);
@@ -57,15 +95,24 @@ export function buyNow(p: any, qty = 1) {
 export function Header() {
   const { t } = useLang();
   const [count, setCount] = useState(0);
+  const [wishCount, setWishCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [user, setUser] = useState<any>(null);
   useEffect(() => {
     const sync = () => setCount(cartCount());
     sync(); window.addEventListener("firoza-cart", sync);
-    const syncUser = () => { try { setUser(JSON.parse(localStorage.getItem("firoza-user") || "null")); } catch {} };
+    const syncWish = () => setWishCount(getWishlist().length);
+    syncWish(); window.addEventListener("firoza-wishlist", syncWish);
+    const syncUser = () => { try {
+        const u = JSON.parse(localStorage.getItem("firoza-user") || "null");
+        if (u && (u.email === "customer@firoza.shop" || u.name === "Demo Customer")) {
+          localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); setUser(null); return;
+        }
+        setUser(u);
+      } catch {} };
     syncUser(); window.addEventListener("firoza-user", syncUser);
-    return () => { window.removeEventListener("firoza-cart", sync); window.removeEventListener("firoza-user", syncUser); };
+    return () => { window.removeEventListener("firoza-cart", sync); window.removeEventListener("firoza-wishlist", syncWish); window.removeEventListener("firoza-user", syncUser); };
   }, []);
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
@@ -112,7 +159,7 @@ export function Header() {
               </Link>
             </>
           )}
-          <Link href="/shop" className="hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("shop")}</span></Link>
+          <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
           <Link href="/cart" className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <ShoppingCart size={20} /><span className="hidden md:inline text-xs">{t("cart")}</span>
             {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}
@@ -139,14 +186,17 @@ export function Header() {
           {!user && <Link href="/login" className="py-2 font-black text-purple-700">👤 {t("login")}</Link>}
           {!user && <Link href="/register" className="py-2 font-black text-pink-600">✨ {t("signup")} — {t("createAccount")}</Link>}
           <Link href="/profile" className="py-2">প্রোফাইল</Link>
+          <Link href="/wishlist" className="py-2">❤️ {t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
+          {user && <button className="py-2 text-left font-bold text-red-600" onClick={() => { localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); window.dispatchEvent(new Event("firoza-user")); setOpen(false); location.href = "/login"; }}>লগআউট</button>}
         </nav>
       )}
 
       {/* Mobile bottom navbar (King): profile/signup always visible on phone */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-4 text-slate-700" aria-label="Mobile">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-5 text-slate-700" aria-label="Mobile">
         <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
         <Link href="/shop" className="flex flex-col items-center gap-0.5 py-2"><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
         <Link href="/cart" className="relative flex flex-col items-center gap-0.5 py-2"><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
+        <Link href="/wishlist" className="relative flex flex-col items-center gap-0.5 py-2 text-pink-600"><Heart size={22} /><span className="text-[11px] leading-none font-bold">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute top-1 right-1/2 translate-x-5 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
         <Link href={user ? "/profile" : "/register"} className="flex flex-col items-center gap-0.5 py-2 font-black text-purple-700">
             {user?.avatar ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />}
             <span className="text-[11px] leading-none">{user ? "প্রোফাইল" : "✨ সাইন আপ"}</span>
@@ -166,7 +216,7 @@ export function Footer() {
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
           <p className="mt-3">{t("weAccept")}</p>
         </div>
-        <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"]].map(([x, href]) => <Link key={x} href={href} className="block py-1 hover:text-white">{x}</Link>)}</div>
+        <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-1 hover:text-white">{x}</Link>)}</div>
         <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><p className="py-1">{t("trackOrder")}</p><p className="py-1">{t("returns")}</p><p className="py-1">{t("deliveryInfo")}</p><p className="py-1">{t("privacy")}</p></div>
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
@@ -217,10 +267,13 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
               {added ? t("added") : t("addToCart")}
             </button>
           </div>
-          <button disabled={out} onClick={() => buyNow(p, qty)}
-            className="w-full whitespace-nowrap bg-slate-900 text-white rounded-full px-2 py-2 mt-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
-            ⚡ {t("buyNow")}
-          </button>
+          <div className="flex gap-2 mt-2">
+            <button disabled={out} onClick={() => buyNow(p, qty)}
+              className="flex-1 whitespace-nowrap bg-slate-900 text-white rounded-full px-2 py-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
+              ⚡ {t("buyNow")}
+            </button>
+            <WishlistButton p={p} />
+          </div>
         </div>
       </motion.div>
     </Reveal>
