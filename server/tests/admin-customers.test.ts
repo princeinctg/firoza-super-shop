@@ -69,6 +69,25 @@ describe("Admin customer directory + detail", () => {
     expect(r.body.data.summary.total).toBeGreaterThan(0);
     expect(r.body.data.summary.due + r.body.data.summary.unpaid).toBeGreaterThan(0);
   });
+  it("downloads customer info sheet CSV per customer and all customers, no secrets", async () => {
+    expect((await request(app).get("/api/admin/customers/export.csv")).status).toBe(401);
+    const all = await request(app).get("/api/admin/customers/export.csv").set("Authorization", `Bearer ${adminToken}`);
+    expect(all.status).toBe(200);
+    expect(all.headers["content-type"]).toContain("text/csv");
+    expect(all.headers["content-disposition"]).toContain("firoza-customers-info-sheet.csv");
+    expect(all.text).toContain("customer@firoza.shop");
+    expect(all.text).toContain("Guest Karim");
+    expect(all.text).not.toContain("passwordHash"); expect(all.text).not.toContain("Customer123");
+    const one = await request(app).get(`/api/admin/customers/${custId}/export.csv`).set("Authorization", `Bearer ${adminToken}`);
+    expect(one.status).toBe(200);
+    expect(one.text).toContain("Customer Info Sheet");
+    expect(one.text).toContain("customer@firoza.shop");
+    expect(one.text).toContain("Dhanmondi");
+    expect(one.text).toContain("Order Number");
+    const guest = await request(app).get("/api/admin/customers/guest-01812345678/export.csv").set("Authorization", `Bearer ${adminToken}`);
+    expect(guest.status).toBe(200); expect(guest.text).toContain("Guest Karim");
+    expect((await request(app).get("/api/admin/customers/nope/export.csv").set("Authorization", `Bearer ${adminToken}`)).status).toBe(404);
+  });
   it("guest detail by phone key; unknown customer 404", async () => {
     const r = await request(app).get("/api/admin/customers/guest-01812345678").set("Authorization", `Bearer ${adminToken}`);
     expect(r.status).toBe(200); noSecrets(r.body);

@@ -1451,8 +1451,8 @@ export function createApp() {
     };
   };
 
-  app.get("/api/admin/customers", auth, managerOnly, async (req, res) => {
-    const search = String(req.query.search || "").trim().toLowerCase();
+  const buildAdminCustomers = async (searchRaw = "") => {
+    const search = String(searchRaw || "").trim().toLowerCase();
     const [users, orders]: any[] = await Promise.all([
       User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(500),
       Order.find({}).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
@@ -1500,15 +1500,15 @@ export function createApp() {
       +new Date(b.lastOrderAt || b.registeredAt || 0) - +new Date(a.lastOrderAt || a.registeredAt || 0));
     if (search) data = data.filter(c =>
       [c.name, c.email, c.phone, c.area].join(" ").toLowerCase().includes(search));
-    res.json({ success: true, data });
-  });
+    return data;
+  };
 
-  app.get("/api/admin/customers/:key", auth, managerOnly, async (req, res) => {
-    const key = String(req.params.key);
+  const buildAdminCustomerDetail = async (keyRaw: string) => {
+    const key = String(keyRaw);
     let profile: any = null, orders: any[] = [], returns: any[] = [];
     if (mongoose.isValidObjectId(key)) {
       const u: any = await User.findOne({ _id: key, role: "customer" }).populate("wishlist", "name price discountPrice images");
-      if (!u) return res.status(404).json({ success: false, message: "Customer not found" });
+      if (!u) return null;
       profile = { ...adminCustomerProfile(u), wishlist: (u.wishlist || []).map((w: any) => ({
         id: String(w._id), name: w.name, price: w.discountPrice && w.discountPrice < w.price ? w.discountPrice : w.price,
         image: w.images?.[0] || "",
@@ -1522,7 +1522,7 @@ export function createApp() {
       const all: any[] = await Order.find({ user: null }).sort({ createdAt: -1 }).limit(2000);
       orders = phone ? all.filter(o => orderPhoneOf(o) === phone)
         : all.filter(o => o.orderNumber === key.slice(6));
-      if (!orders.length) return res.status(404).json({ success: false, message: "Customer not found" });
+      if (!orders.length) return null;
       const latest = orders[0];
       profile = {
         id: key, key, isGuest: true,
@@ -1533,7 +1533,7 @@ export function createApp() {
         registeredAt: orders[orders.length - 1]?.createdAt, updatedAt: latest.createdAt,
       };
     } else {
-      return res.status(404).json({ success: false, message: "Customer not found" });
+      return null;
     }
     // Every delivery address they ever gave (profile + orders), de-duplicated.
     const seenAddr = new Set<string>(), addresses: any[] = [];
@@ -1544,7 +1544,7 @@ export function createApp() {
       seenAddr.add(sig); addresses.push(a);
     }
     const { orders: orderRows, summary } = costSummary(orders);
-    res.json({ success: true, data: {
+    return {
       customer: { ...profile, addresses, area: addresses[0]?.area || "" },
       summary: {
         orders: summary.totalOrders, total: summary.totalCost, paid: summary.paidAmount,
@@ -1560,7 +1560,63 @@ export function createApp() {
         quantity: r.quantity, reason: r.reason, status: r.status, condition: r.condition,
         refundAmount: r.refundAmount, createdAt: r.createdAt,
       })),
-    } });
+    };
+  };
+
+  // Customer info sheet download (King): CSV per customer + all customers.
+  // PDF is generated in admin via print/save-as-PDF so Bangla renders correctly.
+  const csvCell = (v: any) => {
+    let text = v === null || v === undefined ? "" : String(v);
+    if (/^[=+\-@]/.test(text)) text = "'" + text; // spreadsheet formula guard
+    return '"' + text.replace(/"/g, '""') + '"';
+  };
+  const csvLine = (vals: any[]) => vals.map(csvCell).join(",");
+  const sheetAddress = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode].filter(Boolean).join(", ");
+  const sendCsv = (res: any, filename: string, lines: string[]) => {
+    res.set("Content-Type", "text/csv; charset=utf-8");
+    res.set("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send("\uFEFF" + lines.join("\r\n") + "\r\n");
+  };
+
+  app.get("/api/admin/customers", auth, managerOnly, async (req, res) => {
+    res.json({ success: true, data: await buildAdminCustomers(String(req.query.search || "")) });
+  });
+  app.get("/api/admin/customers/export.csv", auth, managerOnly, async (req, res) => {
+    const rows = await buildAdminCustomers(String(req.query.search || ""));
+    const lines = [csvLine(["Name","Type","Email","Phone","Area","Address","Email Verified","Phone Verified","Registered At","Orders","Total (BDT)","Paid (BDT)","Due (BDT)","Unpaid (BDT)","Last Order At"])];
+    for (const c of rows) lines.push(csvLine([c.name, c.isGuest ? "Guest" : "Registered", c.email, c.phone, c.area, c.address,
+      c.emailVerified ? "Yes" : "No", c.phoneVerified ? "Yes" : "No", c.registeredAt ? new Date(c.registeredAt).toISOString() : "",
+      c.orders, c.total, c.paid, c.due, c.unpaid, c.lastOrderAt ? new Date(c.lastOrderAt).toISOString() : ""]));
+    sendCsv(res, "firoza-customers-info-sheet.csv", lines);
+  });
+  app.get("/api/admin/customers/:key", auth, managerOnly, async (req, res) => {
+    const data = await buildAdminCustomerDetail(String(req.params.key));
+    if (!data) return res.status(404).json({ success: false, message: "Customer not found" });
+    res.json({ success: true, data });
+  });
+  app.get("/api/admin/customers/:key/export.csv", auth, managerOnly, async (req, res) => {
+    const data: any = await buildAdminCustomerDetail(String(req.params.key));
+    if (!data) return res.status(404).json({ success: false, message: "Customer not found" });
+    const c = data.customer, s = data.summary;
+    const lines = [
+      csvLine(["Firoza Super Shop - Customer Info Sheet"]),
+      csvLine(["Generated At", new Date().toISOString()]),
+      csvLine(["Name", c.name]), csvLine(["Type", c.isGuest ? "Guest" : "Registered"]),
+      csvLine(["Email", c.email]), csvLine(["Phone", c.phone]), csvLine(["Area", c.area]),
+      csvLine(["Email Verified", c.emailVerified ? "Yes" : "No"]),
+      csvLine(["Phone Verified", c.phoneVerified ? "Yes" : "No"]),
+      csvLine(["Registered At", c.registeredAt ? new Date(c.registeredAt).toISOString() : ""]),
+      csvLine(["Orders", s.orders]), csvLine(["Total (BDT)", s.total]),
+      csvLine(["Paid (BDT)", s.paid]), csvLine(["Due (BDT)", s.due]), csvLine(["Unpaid (BDT)", s.unpaid]),
+      "", csvLine(["Addresses"]),
+      ...(c.addresses || []).map((a: any) => csvLine([a.label || "Address", a.fullName || c.name, a.phone || c.phone, sheetAddress(a), a.instructions || ""])),
+      "", csvLine(["Order Number","Date","Status","Payment Method","Payment Status","Items","Total (BDT)","Paid (BDT)","Due (BDT)","Delivery Address"]),
+      ...data.orders.map((o: any) => csvLine([o.orderNumber, o.createdAt ? new Date(o.createdAt).toISOString() : "", o.status,
+        o.paymentMethod, o.paymentStatus, (o.items || []).map((x: any) => `${x.name} x${x.quantity}`).join("; "),
+        o.total, o.paidAmount, o.dueAmount, sheetAddress(o.address)])),
+    ];
+    const safe = String(c.name || "customer").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "customer";
+    sendCsv(res, `firoza-customer-${safe}-info-sheet.csv`, lines);
   });
   app.get("/api/admin/returns", ...A, async (_req, res) =>
     res.json({ success: true, data: await ReturnRequest.find().populate("order user product", "orderNumber name email").sort({ createdAt: -1 }) }));

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
+import { downloadCustomerCsv, printAllCustomersPdf, printCustomerPdf } from "@/lib/customerSheet";
 
 export default function Customers() {
   const [rows, setRows] = useState<any[] | null>(null);
@@ -18,7 +19,14 @@ export default function Customers() {
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1">কাস্টমারসমূহ / Customers 👥</h1>
-      <p className="text-sm text-slate-500 mb-5">রেজিস্ট্রেশনে যা যা দিয়েছে সব দেখুন — নাম, ইমেইল, মোবাইল, এলাকা, ঠিকানা, অর্ডার ও বাকি। কাস্টমারকে সাহায্য করতে নামে চাপুন।</p>
+      <p className="text-sm text-slate-500 mb-4">রেজিস্ট্রেশনে যা যা দিয়েছে সব দেখুন — নাম, ইমেইল, মোবাইল, এলাকা, ঠিকানা, অর্ডার ও বাকি। কাস্টমারকে সাহায্য করতে নামে চাপুন।</p>
+      <div className="flex flex-wrap gap-2 mb-5">
+        <button onClick={() => downloadCustomerCsv("/api/admin/customers/export.csv" + (q ? "?search=" + encodeURIComponent(q) : ""), "firoza-customers-info-sheet.csv").catch(e => setMsg(e.message))}
+          className="grad text-white font-bold px-4 py-2 rounded-full text-sm">⬇️ সব কাস্টমার CSV</button>
+        <button onClick={() => printAllCustomersPdf(q).catch(e => setMsg(e.message))}
+          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 সব কাস্টমার PDF</button>
+        <span className="text-xs text-slate-400 self-center">PDF চাপলে print window খুলবে — সেখান থেকে Save as PDF করুন</span>
+      </div>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder="নাম / ইমেইল / মোবাইল / এলাকা খুঁজুন"
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
@@ -26,8 +34,8 @@ export default function Customers() {
       <div className="grid md:grid-cols-2 gap-3">
         {(rows || []).map((c, i) => (
           <Reveal key={c.key} delay={(i % 5) * 0.04}>
-            <Link href={`/customers/${encodeURIComponent(c.key)}`}
-              className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition h-full">
+            <div className="bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition h-full">
+              <Link href={`/customers/${encodeURIComponent(c.key)}`} className="block">
               <div className="flex gap-3 items-start">
                 {c.avatar
                   ? <img src={c.avatar} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
@@ -49,7 +57,14 @@ export default function Customers() {
                 <span className="text-red-600 font-bold">Due {taka(c.due + c.unpaid)}</span>
                 <span className="ml-auto text-purple-700 font-black">বিস্তারিত →</span>
               </div>
-            </Link>
+              </Link>
+              <div className="flex gap-2 mt-3">
+                <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(c.key)}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
+                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs">⬇️ তথ্য শিট CSV</button>
+                <button onClick={() => printCustomerPdf(c.key).catch(e => setMsg(e.message))}
+                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs">📄 তথ্য শিট PDF</button>
+              </div>
+            </div>
           </Reveal>
         ))}
       </div>

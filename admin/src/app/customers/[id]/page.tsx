@@ -6,6 +6,7 @@ import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
+import { downloadCustomerCsv, printCustomerPdf } from "@/lib/customerSheet";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -50,6 +51,10 @@ export default function CustomerDetail() {
             {c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 কল করুন</a>}
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-2 rounded-full text-sm">💬 WhatsApp</a>}
             {c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ ইমেইল</a>}
+            <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
+              className="grad text-white font-bold px-4 py-2 rounded-full text-sm">⬇️ তথ্য শিট CSV</button>
+            <button onClick={() => printCustomerPdf(String(id), d).catch(e => setMsg(e.message))}
+              className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 তথ্য শিট PDF</button>
           </div>
         </div>
       </div></Reveal>
