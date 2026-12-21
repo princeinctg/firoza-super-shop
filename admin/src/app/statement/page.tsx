@@ -1,0 +1,225 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Reveal } from "@/components/Shell";
+import { SlipModal } from "@/components/Slip";
+import { PaymentLogo } from "@/components/PaymentLogo";
+import { api, taka } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+
+// King (2026-12-21): admin statement page — monthly/yearly statement,
+// customer order all-history, stock overview and due/paid overview in one place.
+export default function StatementPage() {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const now = new Date();
+  const [period, setPeriod] = useState<"monthly" | "yearly">("monthly");
+  const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+  const [year, setYear] = useState(String(now.getFullYear()));
+  const [st, setSt] = useState<any>(null);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [products, setProducts] = useState<any[]>([]);
+  const [ledger, setLedger] = useState<any>(null);
+  const [msg, setMsg] = useState("");
+  const [orderQ, setOrderQ] = useState("");
+  const [payFilter, setPayFilter] = useState("");
+  const [stockQ, setStockQ] = useState("");
+  const [showAllStock, setShowAllStock] = useState(false);
+  const [slip, setSlip] = useState<any>(null);
+
+  const refDate = period === "monthly" ? `${month}-15` : `${year}-06-15`;
+  useEffect(() => {
+    api(`/api/admin/statements/preview?period=${period}&date=${refDate}`)
+      .then(d => setSt(d.data)).catch(e => setMsg(e.message));
+  }, [period, refDate]);
+  useEffect(() => {
+    api("/api/admin/orders").then(d => setOrders(d.data)).catch(e => setMsg(e.message));
+    api("/api/admin/products").then(d => setProducts(d.data)).catch(() => {});
+    api("/api/admin/ledger").then(d => setLedger(d.data)).catch(() => {});
+  }, []);
+
+  const paidOf = (o: any) => o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0);
+  const dueOf = (o: any) => o.dueAmount ?? Math.max(0, o.total - paidOf(o));
+  const shownOrders = useMemo(() => orders.filter(o => {
+    const hay = `${o.orderNumber} ${o.user?.name || o.guestName || o.address?.fullName || ""} ${o.user?.phone || o.guestPhone || o.address?.phone || ""}`.toLowerCase();
+    return (!orderQ || hay.includes(orderQ.toLowerCase())) &&
+      (!payFilter || o.paymentStatus === payFilter || o.status === payFilter);
+  }), [orders, orderQ, payFilter]);
+  const stockRows = useMemo(() => [...products]
+    .sort((a, b) => (a.availableStock ?? 0) - (b.availableStock ?? 0))
+    .filter(p => !stockQ || p.name.toLowerCase().includes(stockQ.toLowerCase())), [products, stockQ]);
+  const lowCount = products.filter(p => (p.availableStock ?? 0) > 0 && (p.availableStock ?? 0) <= (p.lowStockThreshold ?? 5)).length;
+  const outCount = products.filter(p => (p.availableStock ?? 0) === 0).length;
+  const lt = ledger?.totals;
+  const pct = (v: number, total: number) => total ? Math.round(v / total * 1000) / 10 : 0;
+
+  const card = (label: string, val: string, cls = "text-slate-800") => (
+    <div key={label} className="bg-white rounded-3xl shadow-sm p-4 min-w-0">
+      <p className="text-xs text-slate-500 font-bold break-words">{label}</p>
+      <p className={`text-lg sm:text-2xl font-black mt-1 whitespace-nowrap ${cls}`}>{val}</p>
+    </div>
+  );
+
+  return (
+    <div>
+      <div className="flex flex-wrap gap-3 items-center mb-4">
+        <h1 className="text-2xl sm:text-3xl font-black">{L("স্টেটমেন্ট", "Statement")} 📊</h1>
+        <div className="flex gap-2 ml-auto flex-wrap">
+          {(["monthly", "yearly"] as const).map(p => (
+            <button key={p} onClick={() => setPeriod(p)}
+              className={`px-4 py-2 rounded-full font-bold text-sm ${period === p ? "grad text-white" : "bg-white border"}`}>
+              {p === "monthly" ? L("মাসিক", "Monthly") : L("বার্ষিক", "Yearly")}
+            </button>
+          ))}
+          {period === "monthly"
+            ? <input type="month" value={month} onChange={e => setMonth(e.target.value)} className="border rounded-full px-3 py-2 bg-white text-sm min-w-0" />
+            : <input type="number" value={year} min="2020" max="2100" onChange={e => setYear(e.target.value)} className="border rounded-full px-3 py-2 bg-white text-sm w-24" />}
+          <button onClick={() => window.print()} className="bg-white border px-4 py-2 rounded-full font-bold text-sm print:hidden">🖨️ {L("প্রিন্ট", "Print")}</button>
+          <button className="grad text-white px-4 py-2 rounded-full font-bold text-sm print:hidden"
+            onClick={async () => {
+              try {
+                const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period, date: refDate }) });
+                setMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status}`).join(", "));
+              } catch (e: any) { setMsg("❌ " + e.message); }
+            }}>📧 {L("ইমেইলে পাঠান", "Email statement")}</button>
+        </div>
+      </div>
+      {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
+
+      {!st ? <div className="bg-white rounded-3xl h-40 animate-pulse mb-5" /> : (
+        <>
+          <p className="text-sm text-slate-500 mb-3"><b>{st.label}</b> • {L("অর্ডার", "Orders")} {st.orders} • {L("ডেলিভারি", "Delivered")} {st.delivered} • {L("বাতিল", "Cancelled")} {st.cancelled}</p>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+            {card(L("মোট বিক্রি", "Total sales"), taka(st.sales), "text-purple-700")}
+            {card(L("মোট লাভ", "Gross profit"), taka(st.grossProfit), "text-green-700")}
+            {card(L("পরিশোধিত Paid", "Paid"), taka(st.paid), "text-green-700")}
+            {card(L("বাকি Due", "Due"), taka(st.due), "text-red-600")}
+            {card(L("অপরিশোধিত Unpaid", "Unpaid"), taka(st.unpaid), "text-amber-600")}
+            {card(L("ছাড়", "Discount"), taka(st.discount))}
+            {card(L("ডেলিভারি চার্জ", "Delivery"), taka(st.delivery))}
+            {card(L("ফেরত Refunds", "Refunds"), taka(st.refunds), "text-red-600")}
+          </div>
+          <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
+            <h2 className="font-black text-lg mb-3">{L("Paid / Due / Unpaid অনুপাত", "Paid / Due / Unpaid share")}</h2>
+            <div className="flex h-5 rounded-full overflow-hidden bg-slate-100">
+              <div className="bg-green-600" style={{ width: `${pct(st.paid, st.paid + st.due + st.unpaid)}%` }} />
+              <div className="bg-red-600" style={{ width: `${pct(st.due, st.paid + st.due + st.unpaid)}%` }} />
+              <div className="bg-amber-500" style={{ width: `${pct(st.unpaid, st.paid + st.due + st.unpaid)}%` }} />
+            </div>
+            <p className="text-sm mt-2 flex flex-wrap gap-x-4">
+              <span className="text-green-700 font-bold">Paid {taka(st.paid)} ({pct(st.paid, st.paid + st.due + st.unpaid)}%)</span>
+              <span className="text-red-600 font-bold">Due {taka(st.due)} ({pct(st.due, st.paid + st.due + st.unpaid)}%)</span>
+              <span className="text-amber-600 font-bold">Unpaid {taka(st.unpaid)} ({pct(st.unpaid, st.paid + st.due + st.unpaid)}%)</span>
+            </p>
+            <div className="grid sm:grid-cols-2 gap-5 mt-5">
+              <div>
+                <h3 className="font-black mb-2">{L("পেমেন্ট মাধ্যম", "By payment method")}</h3>
+                {(st.byPayment || []).map((p: any) => (
+                  <p key={p.method} className="flex items-center gap-2 py-1.5 border-b text-sm">
+                    <PaymentLogo method={p.method} height={24} /><span>{p.method} ({p.orders})</span>
+                    <b className="ml-auto whitespace-nowrap">{taka(p.total)}</b>
+                  </p>
+                )) || null}
+                {!(st.byPayment || []).length && <p className="text-slate-400 text-sm">{L("ডেটা নেই", "No data")}</p>}
+              </div>
+              <div>
+                <h3 className="font-black mb-2">{L("সেরা পণ্য", "Top products")}</h3>
+                {(st.topProducts || []).map((p: any) => (
+                  <p key={p.name} className="flex gap-2 py-1.5 border-b text-sm">
+                    <span className="min-w-0 break-words">{p.name} ×{p.qty}</span>
+                    <b className="ml-auto whitespace-nowrap">{taka(p.sales)}</b>
+                  </p>
+                ))}
+                {!(st.topProducts || []).length && <p className="text-slate-400 text-sm">{L("ডেটা নেই", "No data")}</p>}
+              </div>
+            </div>
+          </div></Reveal>
+        </>
+      )}
+
+      {lt && (
+        <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
+          <div className="flex flex-wrap gap-2 items-center mb-3">
+            <h2 className="font-black text-lg">{L("সবসময়ের Due / Paid হিসাব", "All-time Due / Paid overview")} 🧾</h2>
+            <Link href="/ledger" className="ml-auto text-purple-700 font-bold text-sm">{L("কাস্টমার হিসাব দেখুন", "Customer ledger")} →</Link>
+          </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {card(L("মোট বিক্রি", "Total"), taka(lt.total), "text-purple-700")}
+            {card(`Paid (${lt.paidPercent}%)`, taka(lt.paid), "text-green-700")}
+            {card(`Due (${lt.duePercent}%)`, taka(lt.due), "text-red-600")}
+            {card(`Unpaid (${lt.unpaidPercent}%)`, taka(lt.unpaid), "text-amber-600")}
+          </div>
+        </div></Reveal>
+      )}
+
+      <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
+        <div className="flex flex-wrap gap-2 items-center mb-3">
+          <h2 className="font-black text-lg">{L("মজুদ / স্টক", "Stock overview")} 📦</h2>
+          <span className="text-sm text-slate-500">{L("মোট পণ্য", "Products")} {products.length} • <span className="text-amber-600 font-bold">{L("কম", "Low")} {lowCount}</span> • <span className="text-red-600 font-bold">{L("শেষ", "Out")} {outCount}</span></span>
+          <input value={stockQ} onChange={e => setStockQ(e.target.value)} placeholder={L("পণ্য খুঁজুন…", "Search product…")}
+            className="ml-auto border-2 border-purple-200 rounded-full px-4 py-2 text-sm min-w-0 flex-1 sm:flex-none sm:w-52" />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm min-w-[520px]">
+            <thead><tr className="text-left text-slate-500 border-b">
+              <th className="py-2 pr-2">{L("পণ্য", "Product")}</th><th className="py-2 px-2 text-right">{L("আছে", "Available")}</th>
+              <th className="py-2 px-2 text-right">{L("সংরক্ষিত", "Reserved")}</th><th className="py-2 px-2 text-right">{L("মোট মজুদ", "Physical")}</th>
+              <th className="py-2 pl-2 text-right">{L("বিক্রি হয়েছে", "Sold")}</th>
+            </tr></thead>
+            <tbody>
+              {(showAllStock ? stockRows : stockRows.slice(0, 15)).map((p: any) => (
+                <tr key={p._id} className="border-b">
+                  <td className="py-2 pr-2 break-words">{p.name}</td>
+                  <td className={`py-2 px-2 text-right font-black whitespace-nowrap ${(p.availableStock ?? 0) === 0 ? "text-red-600" : (p.availableStock ?? 0) <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : "text-green-700"}`}>{p.availableStock ?? 0}</td>
+                  <td className="py-2 px-2 text-right">{p.reservedStock ?? 0}</td>
+                  <td className="py-2 px-2 text-right">{p.physicalStock ?? 0}</td>
+                  <td className="py-2 pl-2 text-right">{p.soldCount ?? 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {stockRows.length > 15 && (
+          <button onClick={() => setShowAllStock(!showAllStock)} className="mt-3 text-purple-700 font-bold text-sm">
+            {showAllStock ? L("কম দেখান", "Show less") : `${L("সব দেখান", "Show all")} (${stockRows.length})`}
+          </button>
+        )}
+      </div></Reveal>
+
+      <div className="flex flex-wrap gap-3 items-center mb-3">
+        <h2 className="text-xl sm:text-2xl font-black">{L("কাস্টমারের সব অর্ডারের ইতিহাস", "Customer order history")} 🛒</h2>
+        <span className="text-sm text-slate-500">{shownOrders.length} / {orders.length} {L("অর্ডার", "orders")}</span>
+        <input value={orderQ} onChange={e => setOrderQ(e.target.value)} placeholder={L("নাম / মোবাইল / অর্ডার নম্বর…", "Name / mobile / order no…")}
+          className="border-2 border-purple-200 rounded-full px-4 py-2 bg-white text-sm min-w-0 flex-1 sm:flex-none sm:w-60" />
+        <select value={payFilter} onChange={e => setPayFilter(e.target.value)} className="border rounded-full px-3 py-2 bg-white text-sm max-w-full">
+          <option value="">{L("সব অবস্থা", "All")}</option>
+          {["Pending", "Confirmed", "Delivered", "Cancelled", "Paid", "Due", "Unpaid"].map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <Link href="/orders" className="text-purple-700 font-bold text-sm">{L("অর্ডার পরিচালনা", "Manage orders")} →</Link>
+      </div>
+      <div className="space-y-3">
+        {shownOrders.map((o, i) => (
+          <Reveal key={o._id} delay={(i % 5) * 0.03}>
+            <div className="bg-white rounded-3xl shadow-sm p-4">
+              <div className="flex flex-wrap gap-2 items-center">
+                <b className="break-all">{o.orderNumber}</b>
+                <span className="text-sm text-slate-600 break-words">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.guestPhone || o.address?.phone}</span>
+                <span className="inline-flex items-center gap-2 bg-purple-50 rounded-full pl-1 pr-2 py-0.5">
+                  <PaymentLogo method={o.paymentMethod} height={24} />
+                  <span className="text-xs text-purple-700 font-black">{o.paymentMethod} • {o.paymentStatus}</span>
+                </span>
+                <span className="text-xs bg-slate-100 font-bold px-2 py-1 rounded-full">{o.status}</span>
+                <b className="ml-auto text-purple-700 whitespace-nowrap">{taka(o.total)}</b>
+              </div>
+              <p className="text-sm text-slate-600 mt-1 break-words">{(o.items || []).map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
+              <p className="text-xs text-slate-400 mt-1">{new Date(o.createdAt).toLocaleString()} • <span className="text-green-700 font-bold">Paid {taka(paidOf(o))}</span> • <span className="text-red-600 font-bold">Due {taka(dueOf(o))}</span></p>
+              <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-2">🧾 {L("স্লিপ", "Slip")}</button>
+            </div>
+          </Reveal>
+        ))}
+        {shownOrders.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{L("অর্ডার পাওয়া যায়নি", "No orders found")}</p>}
+      </div>
+      {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
+    </div>
+  );
+}

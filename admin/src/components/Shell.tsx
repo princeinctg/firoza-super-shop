@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users, Settings, Search,
+  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users, Settings, Search, BarChart3,
 } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -29,6 +29,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.orders", "/orders", ShoppingBag],
   ["nav.customers", "/customers", Users],
   ["nav.ledger", "/ledger", ShoppingBag],
+  ["nav.statement", "/statement", BarChart3],
   ["nav.categories", "/categories", Layers],
   ["nav.coupons", "/coupons", ShoppingBag],
   ["nav.reminders", "/reminders", AlarmClock],

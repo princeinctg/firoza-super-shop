@@ -131,6 +131,10 @@ describe("King: admin search + email slips/alerts + statements", () => {
   it("monthly + yearly statement preview/send with real totals", async () => {
     const st = await buildStatement("monthly");
     expect(st.orders).toBeGreaterThanOrEqual(2);
+    // Email backup record: full order history + stock list in statement
+    expect(st.orderHistory.length).toBe(st.orders);
+    expect(st.orderHistory[0]).toHaveProperty("orderNumber");
+    expect(st.stockList.length).toBeGreaterThan(0);
     expect(st.sales).toBeGreaterThan(0);
     expect(st.delivered).toBeGreaterThanOrEqual(1);
     expect(st.cancelled).toBeGreaterThanOrEqual(1);

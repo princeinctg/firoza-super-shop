@@ -59,7 +59,9 @@ export async function sendMail(to: string, subject: string, html: string, text: 
 export async function adminEmails(): Promise<string[]> {
   const out = new Set<string>();
   const s: any = await Setting.findOne({ key: "notificationEmail" }).catch(() => null);
-  if (s?.notificationEmail) out.add(String(s.notificationEmail).trim().toLowerCase());
+  // King: admin/statement/audit emails go to the email admin sets in Settings.
+  // When set, it is the only recipient (no env/admin-account copies).
+  if (s?.notificationEmail) return [String(s.notificationEmail).trim().toLowerCase()];
   for (const v of [process.env.ADMIN_EMAIL, process.env.OWNER_EMAIL])
     if (v) v.split(",").forEach(e => e.trim() && out.add(e.trim().toLowerCase()));
   if (!out.size) {
@@ -302,6 +304,12 @@ export interface Statement {
   byPayment: { method: string; orders: number; total: number }[];
   topProducts: { name: string; qty: number; sales: number }[];
   lowStock: number; outOfStock: number; totalProducts: number;
+  // Full order history for the period — emailed as a backup record so the
+  // history survives even if the website/database is ever deleted (King).
+  orderHistory: { orderNumber: string; date: string; customer: string; phone: string;
+    items: string; total: number; paid: number; due: number;
+    status: string; paymentMethod: string; paymentStatus: string }[];
+  stockList: { name: string; available: number; reserved: number; physical: number }[];
 }
 
 export async function buildStatement(period: "monthly" | "yearly", ref = new Date()): Promise<Statement> {
@@ -332,7 +340,7 @@ export async function buildStatement(period: "monthly" | "yearly", ref = new Dat
       t.qty += i.quantity; t.sales += Number(i.price || 0) * i.quantity; byProduct.set(i.name, t);
     }
   }
-  const products: any[] = await Product.find({ isActive: true }).select("physicalStock reservedStock lowStockThreshold");
+  const products: any[] = await Product.find({ isActive: true }).select("name physicalStock reservedStock lowStockThreshold");
   const avail = (p: any) => Math.max(0, (p.physicalStock || 0) - (p.reservedStock || 0));
   return {
     period, label, from, to,
@@ -351,6 +359,16 @@ export async function buildStatement(period: "monthly" | "yearly", ref = new Dat
     lowStock: products.filter(p => avail(p) > 0 && avail(p) <= (p.lowStockThreshold ?? 5)).length,
     outOfStock: products.filter(p => avail(p) === 0).length,
     totalProducts: products.length,
+    orderHistory: orders.map(o => ({
+      orderNumber: o.orderNumber, date: dhakaDate(o.createdAt),
+      customer: customerName(o), phone: customerPhone(o),
+      items: (o.items || []).map((i: any) => `${i.name} x${i.quantity}`).join(", "),
+      total: Number(o.total || 0), paid: amounts(o).paid, due: amounts(o).due,
+      status: o.status, paymentMethod: o.paymentMethod, paymentStatus: o.paymentStatus,
+    })),
+    stockList: products.map(p => ({ name: p.name, available: avail(p),
+      reserved: p.reservedStock || 0, physical: p.physicalStock || 0 }))
+      .sort((a, b) => a.available - b.available),
   };
 }
 
@@ -389,6 +407,18 @@ export function statementHtml(s: Statement): string {
       <table style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;"><colgroup><col style="width:68%"><col style="width:32%"></colgroup>
         ${s.topProducts.map(p => row(`${esc(p.name)} ×${p.qty}`, taka(p.sales))).join("") || row("—", "—")}
       </table>
+      <h3 style="margin:24px 0 8px;">সব অর্ডারের ইতিহাস / Order history (${s.orderHistory.length})</h3>
+      <table style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;">
+        <colgroup><col style="width:72%"><col style="width:28%"></colgroup>
+        ${s.orderHistory.map(o => row(
+          `<b>${esc(o.orderNumber)}</b> • ${esc(o.date)}<br>${esc(o.customer)} ${esc(o.phone)}<br>${esc(o.items)}<br>${esc(o.status)} • ${esc(o.paymentMethod)}/${esc(o.paymentStatus)} • Paid ${taka(o.paid)} • Due ${taka(o.due)}`,
+          taka(o.total))).join("") || row("—", "—")}
+      </table>
+      <h3 style="margin:24px 0 8px;">মজুদ / Stock (${s.stockList.length})</h3>
+      <table style="width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;">
+        <colgroup><col style="width:72%"><col style="width:28%"></colgroup>
+        ${s.stockList.map(p => row(esc(p.name), `${p.available} / ${p.physical}`)).join("") || row("—", "—")}
+      </table>
       <p style="color:#666;font-size:13px;margin-top:24px;">এই স্টেটমেন্টটি স্বয়ংক্রিয়ভাবে তৈরি — ${esc(dhakaDate(new Date()))} (Asia/Dhaka)।</p>
     </div>
   </div></body></html>`;
@@ -403,6 +433,10 @@ export function statementText(s: Statement): string {
     `Paid: ${taka(s.paid)}  Due: ${taka(s.due)}  Unpaid: ${taka(s.unpaid)}  Refunds: ${taka(s.refunds)}`,
     ...s.byPayment.map(p => `${p.method}: ${p.orders} orders, ${taka(p.total)}`),
     ...s.topProducts.map(p => `Top: ${p.name} x${p.qty} ${taka(p.sales)}`),
+    `--- Order history (${s.orderHistory.length}) ---`,
+    ...s.orderHistory.map(o => `${o.orderNumber} ${o.date} ${o.customer} ${o.phone} [${o.items}] Total ${taka(o.total)} Paid ${taka(o.paid)} Due ${taka(o.due)} ${o.status} ${o.paymentMethod}/${o.paymentStatus}`),
+    `--- Stock (${s.stockList.length}) ---`,
+    ...s.stockList.map(p => `${p.name}: available ${p.available}, reserved ${p.reserved}, physical ${p.physical}`),
   ].join("\n");
 }
 
