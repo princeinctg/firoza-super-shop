@@ -122,27 +122,27 @@ export function Header() {
           <span className="text-lg min-[400px]:text-xl sm:text-3xl font-black grad-text">FIROZA</span>
           <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span>
         </Link>
-        <form className="flex-1 hidden sm:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
+        <form className="flex-1 hidden lg:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
           <div className="flex w-full border-2 border-purple-200 rounded-full overflow-hidden focus-within:border-purple-500">
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchPlaceholder")} className="flex-1 px-4 py-2 outline-none min-w-0" />
             <button className="grad text-white px-5" aria-label={t("search")}><Search size={18} /></button>
           </div>
         </form>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-3 text-sm shrink-0">
-          <span className="hidden sm:flex items-center gap-1"><LangToggle /></span><ThemeToggle />
+          <span className="hidden lg:flex items-center gap-1"><LangToggle /></span><ThemeToggle />
           <NotificationBell />
           <span className="hidden xl:inline text-xs font-bold bg-green-100 text-green-700 rounded-full px-3 py-1.5">{t("guestNoLogin")}</span>
           <Link href="/track" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
-            <span className="text-lg leading-none" aria-hidden="true">📦</span><span className="hidden md:inline text-xs mt-0.5">{t("trackOrder")}</span>
+            <span className="text-lg leading-none" aria-hidden="true">📦</span><span className="hidden lg:inline text-xs mt-0.5">{t("trackOrder")}</span>
           </Link>
-          <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
+          <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden lg:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
           <Link href="/cart" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
-            <ShoppingCart size={20} /><span className="hidden md:inline text-xs">{t("cart")}</span>
+            <ShoppingCart size={20} /><span className="hidden lg:inline text-xs">{t("cart")}</span>
             {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}
           </Link>
         </div>
       </div>
-      <div className="sm:hidden px-3 pb-3 flex items-center gap-2">
+      <div className="lg:hidden px-3 pb-3 flex items-center gap-2">
         <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
           <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
