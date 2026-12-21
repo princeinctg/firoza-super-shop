@@ -23,9 +23,13 @@ export default function Ledger() {
     { name: `${L("অপরিশোধিত", "Unpaid")} ${t.unpaidPercent}%`, value: t.unpaid },
   ].filter(x => x.value > 0);
   // King: ledger shows ALL customers — email (registered) + guest.
+  // King: customer NAME must always show in the ledger — never blank/truncated.
+  const displayName = (c: any) =>
+    String(c?.name || "").trim() || String(c?.email || "").split("@")[0] || c?.phone
+    || (c?.isGuest ? L("অতিথি কাস্টমার", "Guest Customer") : L("কাস্টমার", "Customer"));
   const customers = d.customers.filter((c: any) =>
     (tab === "all" || (tab === "guest" ? c.isGuest : !c.isGuest)) &&
-    (!q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone || "").includes(q)
+    (!q || displayName(c).toLowerCase().includes(q.toLowerCase()) || (c.phone || "").includes(q)
       || (c.email || "").toLowerCase().includes(q.toLowerCase())));
   return (
     <div>
@@ -56,8 +60,8 @@ export default function Ledger() {
         <Reveal delay={0.08}><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বাকি যাদের", "Highest due customers")}</h2>
           <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-            <BarChart data={d.customers.slice(0, 8)} layout="vertical">
-              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={110} fontSize={11} />
+            <BarChart data={d.customers.slice(0, 8).map((c: any) => ({ ...c, name: displayName(c) }))} layout="vertical" margin={{ left: 4, right: 12 }}>
+              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={130} fontSize={12} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} />
               <Tooltip formatter={(v: any) => taka(v)} />
               <Bar dataKey="paid" stackId="a" fill="#16a34a" name={L("পরিশোধিত", "Paid")} />
               <Bar dataKey="due" stackId="a" fill="#dc2626" name={L("বাকি", "Due")} />
@@ -80,15 +84,15 @@ export default function Ledger() {
         {customers.map((c: any, i: number) => (
           <Reveal key={c.key} delay={(i % 5) * 0.04}>
             <Link href={`/customers/${encodeURIComponent(c.isGuest ? `guest-${c.phone || c.key}` : c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
-              <div className="flex flex-wrap gap-2 items-center">
+              <div className="flex gap-3 items-start">
                 {c.avatar
-                  ? <img src={c.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
-                  : <span className="w-10 h-10 rounded-full grad text-white font-black flex items-center justify-center">{c.name[0]}</span>}
-                <div className="min-w-0">
-                  <b className="block truncate">{c.name}</b>
-                  <span className="text-xs text-slate-500 break-all">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
+                  ? <img src={c.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
+                  : <span className="w-11 h-11 shrink-0 rounded-full grad text-white text-lg font-black flex items-center justify-center">{displayName(c)[0]?.toUpperCase()}</span>}
+                <div className="flex-1 min-w-0">
+                  <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug">👤 {displayName(c)}</b>
+                  <span className="block text-xs text-slate-500 break-all mt-0.5">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
                 </div>
-                <b className="ml-auto text-purple-700">{taka(c.total)}</b>
+                <b className="shrink-0 text-purple-700">{taka(c.total)}</b>
               </div>
               <div className="flex h-3 rounded-full overflow-hidden bg-slate-100 mt-3">
                 <div className="bg-green-600" style={{ width: `${c.paidPercent}%` }} />
