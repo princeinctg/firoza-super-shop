@@ -201,6 +201,25 @@ export function paymentMethodLabel(method: string, lang: Lang): string {
   return method === "COD" ? "ক্যাশ অন ডেলিভারি" : method === "Bank" ? "ব্যাংক পেমেন্ট" : method;
 }
 
+const CATEGORY_BN: Record<string, string> = {
+  "chocolate confectionery": "চকলেট ও মিষ্টান্ন", "chocolates": "চকলেট",
+  "biscuits cookies": "বিস্কুট ও কুকিজ", "imported snacks": "আমদানি করা স্ন্যাকস",
+  "chips crisps": "চিপস ও ক্রিস্পস", "beverages": "পানীয়",
+  "grocery essentials": "মুদি পণ্য", "grocery": "মুদি পণ্য",
+  "cosmetics beauty": "প্রসাধনী ও সৌন্দর্য", "cosmetics": "প্রসাধনী",
+  "skin care": "ত্বকের যত্ন", "skincare": "ত্বকের যত্ন", "baby care": "শিশু যত্ন",
+  "imported products": "আমদানি করা পণ্য", "imported": "আমদানি করা পণ্য",
+  "perfumes fragrances": "পারফিউম ও সুগন্ধি", "fragrance": "সুগন্ধি",
+  "personal care": "ব্যক্তিগত যত্ন", "household": "গৃহস্থালি পণ্য",
+  "dairy": "দুগ্ধজাত পণ্য", "breakfast": "সকালের নাস্তা",
+};
+export function categoryLabel(v: any, lang: Lang) {
+  const s = String(v ?? "");
+  if (lang === "en") return s.replace(/-/g, " ");
+  const key = s.toLowerCase().replace(/[-_&/]+/g, " ").replace(/\s+/g, " ").trim();
+  return CATEGORY_BN[key] || s;
+}
+
 export function LangToggle() {
   const { lang } = useLang();
   // King: Bangla + English both visible, tap to switch

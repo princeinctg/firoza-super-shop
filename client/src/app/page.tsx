@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import HeroCarousel from "@/components/HeroCarousel";
 import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
-import { useLang } from "@/lib/i18n";
+import { useLang, categoryLabel } from "@/lib/i18n";
 
 const BRAND_LOGOS: Record<string, string> = {
   cadbury: "/brands/cadbury.svg", cerave: "/brands/cerave.svg", ferrero: "/brands/ferrero.svg",
@@ -64,7 +64,7 @@ export default function Home() {
             <Reveal key={c._id} delay={(i % 8) * 0.05} className="shrink-0 w-24 lg:w-auto">
               <Link href={`/shop?category=${c.slug}`} className="block text-center group">
                 <span className="mx-auto grid place-items-center w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50 text-4xl group-hover:scale-110 transition shadow-sm">{c.icon || "🛍️"}</span>
-                <span className="mt-2 block text-xs sm:text-sm font-semibold leading-tight">{c.name}</span>
+                <span className="mt-2 block text-xs sm:text-sm font-semibold leading-tight">{categoryLabel(c.name, lang)}</span>
               </Link>
             </Reveal>
           ))}

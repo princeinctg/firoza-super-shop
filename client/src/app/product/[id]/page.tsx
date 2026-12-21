@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ProductCard, Reveal, WishlistButton, addToLocalCart, buyNow } from "@/components/ui";
 import { api, taka, FALLBACK_PRODUCTS } from "@/lib/api";
-import { useLang } from "@/lib/i18n";
+import { useLang, categoryLabel } from "@/lib/i18n";
 
 export default function ProductPage() {
   const { lang, t } = useLang();
@@ -37,7 +37,7 @@ export default function ProductPage() {
           ))}</div>}
         </Reveal>
         <Reveal delay={0.1}>
-          <span className="text-purple-600 font-bold uppercase text-sm">{p.brand?.name} • {p.category?.name}</span>
+          <span className="text-purple-600 font-bold uppercase text-sm">{p.brand?.name} • {categoryLabel(p.category?.name, lang)}</span>
           <h1 className="text-2xl sm:text-4xl font-black mt-1 break-words">{p.name}</h1>
           <p className="text-slate-500 mt-1">{L("পণ্য কোড", "SKU")}: {p.sku || "-"} • {p.packageSize} • ⭐ {Number(p.rating || 0).toFixed(1)} ({p.reviewCount || 0} {t("reviews")})</p>
           <div className="mt-4 flex flex-wrap items-end gap-x-3 gap-y-1">

@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
   Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3,
 } from "lucide-react";
-import { api, taka } from "@/lib/api";
+import { api, taka, pickServerMessage } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
@@ -60,8 +60,8 @@ function normalizeNotif(n: any, t: TFunc): Notif {
     id: String(n._id || n.id),
     type,
     title: isStock ? (isStockOutType(type) ? t("notif.stockOutTitle") : t("notif.stockWarning"))
-      : n.title || (isOrder ? t("notif.newOrder") : t("notif.title")),
-    message: n.message || n.body || n.description || "",
+      : pickServerMessage(n.title || "") || (isOrder ? t("notif.newOrder") : t("notif.title")),
+    message: pickServerMessage(n.message || n.body || n.description || ""),
     isRead: n.isRead ?? n.read ?? !!n.readAt,
     createdAt: n.createdAt,
     productName,

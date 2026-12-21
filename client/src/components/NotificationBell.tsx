@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { API } from "@/lib/api";
+import { API, localizeMessage } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // Customer notifications: polls GET /api/notifications/public every 60s.
@@ -17,8 +17,8 @@ function normalize(d: any): Notif[] {
   if (!Array.isArray(list)) return [];
   return list.map((n: any, i: number) => ({
     id: String(n._id || n.id || `${n.createdAt || ""}-${n.title || i}`),
-    title: n.title || n.name || n.message || (() => { try { return localStorage.getItem("firoza-lang") === "en" ? "New update" : "নতুন খবর"; } catch { return "নতুন খবর"; } })(),
-    message: n.title ? (n.message || n.body || n.description) : undefined,
+    title: localizeMessage(n.title || n.name || n.message || "") || (() => { try { return localStorage.getItem("firoza-lang") === "en" ? "New update" : "নতুন খবর"; } catch { return "নতুন খবর"; } })(),
+    message: n.title ? localizeMessage(n.message || n.body || n.description || "") || undefined : undefined,
     type: n.type || n.kind || "",
     link: n.link || n.url || undefined,
     createdAt: n.createdAt || n.date || n.timestamp || undefined,

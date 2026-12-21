@@ -135,7 +135,7 @@ describe("Stock notifications", () => {
     expect(alerts.length).toBe(1);
     expect(alerts[0].type).toBe("stock-out");
     expect(alerts[0].isRead).toBe(false);
-    const newOrder = await Notification.find({ audience: "admin", title: "New order" });
+    const newOrder = await Notification.find({ audience: "admin", title: "নতুন অর্ডার / New order" });
     expect(newOrder.length).toBeGreaterThanOrEqual(1);
   });
 
@@ -236,7 +236,7 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
     expect(created.status).toBe(201);
 
     const all = await publicTitles();
-    const n = all.find((x: any) => x.title === "🆕 নতুন প্রোডাক্ট: Broadcast Test Honey");
+    const n = all.find((x: any) => x.title === "🆕 নতুন প্রোডাক্ট: Broadcast Test Honey / 🆕 New product: Broadcast Test Honey");
     expect(n).toBeTruthy();
     expect(n.audience).toBe("customer");
     expect(n.type).toBe("new-product");
@@ -259,7 +259,7 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
 
     expect((await patch({ discountPrice: 399 })).status).toBe(200);
     let titles = (await publicTitles()).map((x: any) => x.title);
-    expect(titles).toContain("🔥 অফার: Broadcast Test Honey এখন ৳399 (আগে ৳500)");
+    expect(titles).toContain("🔥 অফার: Broadcast Test Honey এখন ৳399 (আগে ৳500) / 🔥 Offer: Broadcast Test Honey now ৳399 (was ৳500)");
 
     expect((await patch({ discountPrice: 450 })).status).toBe(200); // raised: no new offer
     titles = (await publicTitles()).map((x: any) => x.title);
@@ -267,7 +267,7 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
 
     expect((await patch({ discountPrice: 350 })).status).toBe(200); // lowered again
     titles = (await publicTitles()).map((x: any) => x.title);
-    expect(titles).toContain("🔥 অফার: Broadcast Test Honey এখন ৳350 (আগে ৳500)");
+    expect(titles).toContain("🔥 অফার: Broadcast Test Honey এখন ৳350 (আগে ৳500) / 🔥 Offer: Broadcast Test Honey now ৳350 (was ৳500)");
   });
 
   it("PATCH price lowered (no discount) broadcasts offer; price raised does not", async () => {
@@ -285,7 +285,7 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
 
     expect((await patch({ price: 650 })).status).toBe(200);
     titles = (await publicTitles()).map((x: any) => x.title);
-    expect(titles).toContain("🔥 অফার: Price Drop Test Dates এখন ৳650 (আগে ৳900)");
+    expect(titles).toContain("🔥 অফার: Price Drop Test Dates এখন ৳650 (আগে ৳900) / 🔥 Offer: Price Drop Test Dates now ৳650 (was ৳900)");
   });
 
   it("public feed never leaks user-specific or admin notifications; limit 30", async () => {

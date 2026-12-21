@@ -12,6 +12,7 @@ export default function Ledger() {
   const [d, setD] = useState<any>(null);
   const [msg, setMsg] = useState("");
   const [q, setQ] = useState("");
+  const [tab, setTab] = useState<"all" | "email" | "guest">("all");
   useEffect(() => { api("/api/admin/ledger").then(r => setD(r.data)).catch(e => setMsg(e.message)); }, []);
   if (msg) return <div className="bg-white rounded-3xl p-8 text-center text-red-600">{msg}</div>;
   if (!d) return <div className="bg-white rounded-3xl h-40 animate-pulse" />;
@@ -21,12 +22,15 @@ export default function Ledger() {
     { name: `${L("বাকি", "Due")} ${t.duePercent}%`, value: t.due },
     { name: `${L("অপরিশোধিত", "Unpaid")} ${t.unpaidPercent}%`, value: t.unpaid },
   ].filter(x => x.value > 0);
+  // King: ledger shows ALL customers — email (registered) + guest.
   const customers = d.customers.filter((c: any) =>
-    !q || c.name.toLowerCase().includes(q.toLowerCase()) || c.phone.includes(q));
+    (tab === "all" || (tab === "guest" ? c.isGuest : !c.isGuest)) &&
+    (!q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone || "").includes(q)
+      || (c.email || "").toLowerCase().includes(q.toLowerCase())));
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমার হিসাব", "Customer Ledger")} 🧾</h1>
-      <p className="text-sm text-slate-500 mb-5">{L("কার কত পরিশোধিত, কত বাকি — সব এক জায়গায়", "Who paid how much, who owes how much — all in one place")}</p>
+      <p className="text-sm text-slate-500 mb-5">{L(`সব কাস্টমার — ইমেইল ${t.registeredCustomers ?? ""} জন, অতিথি ${t.guestCustomers ?? ""} জন। কার কত পরিশোধিত, কত বাকি — সব এক জায়গায়`, `All customers — ${t.registeredCustomers ?? ""} email, ${t.guestCustomers ?? ""} guest. Who paid how much, who owes how much — all in one place`)}</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {[
           [L("মোট বিক্রি", "Total sales"), taka(t.total), "text-purple-700"],
@@ -62,7 +66,15 @@ export default function Ledger() {
           </ResponsiveContainer></div>
         </div></Reveal>
       </div>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম / মোবাইল খুঁজুন", "Search customer name / mobile")}
+      <div className="flex flex-wrap gap-2 mb-3">
+        {([["all", L(`সবাই (${t.customers})`, `All (${t.customers})`)],
+           ["email", L(`📧 ইমেইল কাস্টমার (${t.registeredCustomers ?? 0})`, `📧 Email customers (${t.registeredCustomers ?? 0})`)],
+           ["guest", L(`👤 অতিথি কাস্টমার (${t.guestCustomers ?? 0})`, `👤 Guest customers (${t.guestCustomers ?? 0})`)]] as const).map(([v, label]) => (
+          <button key={v} type="button" onClick={() => setTab(v)}
+            className={`px-4 py-2 rounded-full text-sm font-black ${tab === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}>{label}</button>
+        ))}
+      </div>
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম / মোবাইল / ইমেইল খুঁজুন", "Search customer name / mobile / email")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       <div className="space-y-3">
         {customers.map((c: any, i: number) => (
@@ -74,7 +86,7 @@ export default function Ledger() {
                   : <span className="w-10 h-10 rounded-full grad text-white font-black flex items-center justify-center">{c.name[0]}</span>}
                 <div className="min-w-0">
                   <b className="block truncate">{c.name}</b>
-                  <span className="text-xs text-slate-500">{c.phone || c.email} {c.isGuest ? `• ${L("অতিথি", "Guest")}` : ""} • {c.orders} {L("অর্ডার", "orders")}</span>
+                  <span className="text-xs text-slate-500 break-all">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
                 </div>
                 <b className="ml-auto text-purple-700">{taka(c.total)}</b>
               </div>

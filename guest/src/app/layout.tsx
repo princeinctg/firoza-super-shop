@@ -5,7 +5,7 @@ import ChatWidget from "@/components/ChatWidget";
 import ContactButtons from "@/components/ContactButtons";
 import Marketing from "@/components/Marketing";
 export const metadata: Metadata = {
-  title: "Firoza Super Shop (Guest) — লগইন লাগবে না",
+  title: "ফিরোজা সুপার শপ (অতিথি) — লগইন লাগবে না",
   description: "গেস্ট দোকান — লগইন বা পাসওয়ার্ড ছাড়াই অর্ডার করুন। ১০০% আসল আমদানি করা ও স্থানীয় পণ্য সারা বাংলাদেশে ডেলিভারি।",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };

@@ -648,8 +648,8 @@ export function createApp() {
       if (!opts.userId && opts.guestPhone && !(coupon.usedByPhones || []).includes(opts.guestPhone)) coupon.usedByPhones.push(opts.guestPhone);
       await coupon.save();
     }
-    const notifs: any[] = [{ audience: "admin", title: "New order", message: `Order ${orderNumber} ৳${order.total}${isGuest ? ` (Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`, type: "order" }];
-    if (opts.userId) notifs.push({ user: opts.userId, audience: "customer", title: "Order placed", message: `Order ${orderNumber} placed successfully`, type: "order" });
+    const notifs: any[] = [{ audience: "admin", title: "নতুন অর্ডার / New order", message: `অর্ডার ${orderNumber} ৳${order.total}${isGuest ? ` (অতিথি: ${opts.guestName} ${opts.guestPhone})` : ""} / Order ${orderNumber} ৳${order.total}${isGuest ? ` (Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`, type: "order" }];
+    if (opts.userId) notifs.push({ user: opts.userId, audience: "customer", title: "অর্ডার দেওয়া হয়েছে / Order placed", message: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, type: "order" });
     await Notification.create(notifs);
     for (const r of reserved) await notifyStockLevel(r.p._id);
     // King: customer slip email + admin email + owner WhatsApp/call alert.
@@ -815,7 +815,7 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
     await releaseOrderStock(o); await releaseCoupon(o);
     o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled", note: "Cancelled by customer (guest)" }); await o.save();
-    await Notification.create({ audience: "admin", title: "Order cancelled by customer", message: `${o.orderNumber} বাতিল হয়েছে`, type: "order" });
+    await Notification.create({ audience: "admin", title: "কাস্টমার অর্ডার বাতিল করেছেন / Order cancelled by customer", message: `${o.orderNumber} বাতিল হয়েছে / ${o.orderNumber} has been cancelled`, type: "order" });
     await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled"),
       alertAdminEverywhere("cancelled", "অর্ডার বাতিল / Order cancelled", `${o.orderNumber} কাস্টমার বাতিল করেছে`, "/orders")]);
     res.json({ success: true, data: publicOrder(o) });
@@ -885,7 +885,7 @@ export function createApp() {
     if (existingQty + qty > line.quantity) return res.status(400).json({ success: false, message: "Return quantity exceeds ordered quantity" });
     const r = await ReturnRequest.create({ order: o._id, user: req.user._id, product: line.product, quantity: qty, reason: String(req.body.reason || "").slice(0, 200), description: String(req.body.description || "").slice(0, 1000), images: Array.isArray(req.body.images) ? req.body.images.slice(0, 5) : [] });
     o.status = "ReturnRequested"; o.statusHistory.push({ status: "ReturnRequested" }); await o.save();
-    await Notification.create({ audience: "admin", title: "Return request", message: `Order ${o.orderNumber}`, type: "return" });
+    await Notification.create({ audience: "admin", title: "রিটার্নের অনুরোধ / Return request", message: `অর্ডার ${o.orderNumber} / Order ${o.orderNumber}`, type: "return" });
     res.status(201).json({ success: true, data: r });
   });
   // Public customer broadcast feed (new product / offer) for guest polling.
@@ -1263,8 +1263,8 @@ export function createApp() {
     if (b.physicalStock) await InventoryTx.create({ product: p._id, type: "StockIn", quantity: b.physicalStock, by: req.user._id });
     if (p.isActive !== false)
       await notifyCustomers(
-        `🆕 নতুন প্রোডাক্ট: ${p.name}`,
-        `${p.name} এখন Firoza Super Shop-এ পাওয়া যাচ্ছে মাত্র ৳${effectivePrice(p)} দামে!`,
+        `🆕 নতুন প্রোডাক্ট: ${p.name} / 🆕 New product: ${p.name}`,
+        `${p.name} এখন Firoza Super Shop-এ পাওয়া যাচ্ছে মাত্র ৳${effectivePrice(p)} দামে! / ${p.name} is now available at Firoza Super Shop for only ৳${effectivePrice(p)}!`,
         "new-product");
     res.status(201).json({ success: true, data: p });
   });
@@ -1285,8 +1285,8 @@ export function createApp() {
         const nowPrice = hasDiscount ? newDiscount : newPrice;
         const beforePrice = discountNewOrLowered ? newPrice : oldPrice;
         await notifyCustomers(
-          `🔥 অফার: ${p.name} এখন ৳${nowPrice} (আগে ৳${beforePrice})`,
-          `${p.name} এখন মাত্র ৳${nowPrice} (আগে ৳${beforePrice})। অফার শেষ হওয়ার আগেই অর্ডার করুন!`,
+          `🔥 অফার: ${p.name} এখন ৳${nowPrice} (আগে ৳${beforePrice}) / 🔥 Offer: ${p.name} now ৳${nowPrice} (was ৳${beforePrice})`,
+          `${p.name} এখন মাত্র ৳${nowPrice} (আগে ৳${beforePrice})। অফার শেষ হওয়ার আগেই অর্ডার করুন! / ${p.name} now only ৳${nowPrice} (was ৳${beforePrice}). Order before the offer ends!`,
           "offer");
       }
     }
@@ -1410,7 +1410,7 @@ export function createApp() {
     if (status === "Refunded") o.paymentStatus = "Refunded";
     const prevStatus = o.status;
     o.status = status; o.statusHistory.push({ status, note }); await o.save();
-    if (o.user) await Notification.create({ user: o.user, audience: "customer", title: "Order update", message: `${o.orderNumber}: ${status}`, type: "order" });
+    if (o.user) await Notification.create({ user: o.user, audience: "customer", title: "অর্ডারের খবর / Order update", message: `${o.orderNumber}: ${status}`, type: "order" });
     // King anti-theft: delivered/cancelled -> automatic admin email (+ customer slip).
     if (status !== prevStatus && ["Delivered", "Cancelled"].includes(status))
       await Promise.allSettled([
@@ -1444,20 +1444,42 @@ export function createApp() {
     res.json({ success: true, data: slipData(o) });
   });
 
-  // Customer ledger: per-customer paid/due/unpaid breakdown + overall totals + %.
+  // Customer ledger (King): ALL customers — registered email customers
+  // (even with no order yet) + guest customers — paid/due/unpaid + %.
+  // A guest order with the same phone/email as a registered customer
+  // merges into that customer instead of showing twice.
   app.get("/api/admin/ledger", auth, managerOnly, async (_req, res) => {
-    const orders: any[] = await Order.find({ status: { $ne: "Cancelled" } }).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(1000);
+    const [users, orders]: any[] = await Promise.all([
+      User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(1000),
+      Order.find({ status: { $ne: "Cancelled" } }).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
+    ]);
     const map = new Map<string, any>();
+    const byPhone = new Map<string, string>(), byEmail = new Map<string, string>();
+    const blank = (base: any) => ({ orders: 0, total: 0, paid: 0, due: 0, unpaid: 0,
+      paidOrders: 0, dueOrders: 0, unpaidOrders: 0, lastOrderAt: null, ...base });
+    for (const u of users) {
+      const phone = normalizeBdPhone(u.phone) || u.phone || "";
+      const key = String(u._id);
+      map.set(key, blank({ key, name: u.name || "Customer", phone, email: u.email || "",
+        avatar: u.avatar || "", isGuest: false, registeredAt: u.createdAt }));
+      if (phone) byPhone.set(phone, key);
+      if (u.email) byEmail.set(String(u.email).toLowerCase(), key);
+    }
     for (const o of orders) {
       const phone = normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone) || normalizeBdPhone(o.user?.phone) || "";
-      const key = o.user ? String(o.user._id) : (phone || o.orderNumber);
-      if (!map.has(key)) map.set(key, {
-        key, name: o.user?.name || o.guestName || o.address?.fullName || "Customer",
-        phone: phone || o.user?.phone || "", email: o.user?.email || "", avatar: o.user?.avatar || "",
-        isGuest: !o.user, orders: 0, total: 0, paid: 0, due: 0, unpaid: 0,
-        paidOrders: 0, dueOrders: 0, unpaidOrders: 0, lastOrderAt: o.createdAt,
-      });
+      const email = String(o.user?.email || o.address?.email || o.guestEmail || "").toLowerCase();
+      let key = o.user ? String(o.user._id)
+        : (phone && byPhone.get(phone)) || (email && byEmail.get(email)) || phone || email || o.orderNumber;
+      if (!map.has(key)) {
+        map.set(key, blank({ key, name: o.guestName || o.address?.fullName || "Guest Customer",
+          phone, email, avatar: "", isGuest: true, registeredAt: null }));
+        if (phone) byPhone.set(phone, key);
+        if (email) byEmail.set(email, key);
+      }
       const c = map.get(key); const amt = paymentAmounts(o);
+      if (!c.phone && phone) c.phone = phone;
+      if (!c.email && email) c.email = email;
+      if (!c.lastOrderAt) c.lastOrderAt = o.createdAt;
       c.orders++; c.total += o.total; c.paid += amt.paidAmount;
       if (o.paymentStatus === "Due") { c.due += amt.dueAmount; c.dueOrders++; }
       else if (["Unpaid", "Pending"].includes(o.paymentStatus)) { c.unpaid += amt.dueAmount; c.unpaidOrders++; }
@@ -1467,10 +1489,14 @@ export function createApp() {
       ...c,
       paidPercent: c.total ? Math.round(c.paid / c.total * 1000) / 10 : 0,
       duePercent: c.total ? Math.round((c.due + c.unpaid) / c.total * 1000) / 10 : 0,
-    })).sort((a, b) => (b.due + b.unpaid) - (a.due + a.unpaid));
+    })).sort((a, b) => (b.due + b.unpaid) - (a.due + a.unpaid) || b.total - a.total
+      || String(a.name).localeCompare(String(b.name)));
     const totals = customers.reduce((a, c) => ({ total: a.total + c.total, paid: a.paid + c.paid, due: a.due + c.due, unpaid: a.unpaid + c.unpaid, orders: a.orders + c.orders }), { total: 0, paid: 0, due: 0, unpaid: 0, orders: 0 });
     const pct = (v: number) => totals.total ? Math.round(v / totals.total * 1000) / 10 : 0;
-    res.json({ success: true, data: { customers, totals: { ...totals, customers: customers.length, paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } } });
+    res.json({ success: true, data: { customers, totals: { ...totals, customers: customers.length,
+      registeredCustomers: customers.filter(c => !c.isGuest).length,
+      guestCustomers: customers.filter(c => c.isGuest).length,
+      paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } } });
   });
 
   // Admin customer directory + detail: everything the customer gave at
