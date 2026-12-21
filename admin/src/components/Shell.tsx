@@ -13,6 +13,7 @@ import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
   requestNotificationPermission, notifyBrowser, type ToastPayload,
 } from "@/lib/alerts";
+import { enablePush, currentPushSubscription, pushSupported } from "@/lib/push";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
@@ -144,6 +145,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [dark, setDark] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [pushOn, setPushOn] = useState(false);
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bellShake, setBellShake] = useState(0);
@@ -184,6 +186,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setDark(document.documentElement.classList.contains("dark"));
     setSoundOn(localStorage.getItem("firoza-sound-enabled") === "1");
+    currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
   }, []);
   const toggleTheme = () => {
     const next = !dark;
@@ -456,6 +459,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <button onClick={enableSound}
           className={`flex items-center gap-2 px-3 py-2.5 rounded-xl font-bold w-full text-sm leading-snug text-left ${soundOn ? "bg-purple-50 text-purple-700" : "grad text-white shadow"}`}>
           <Volume2 size={18} /> {soundOn ? t("shell.soundOnTest") : t("shell.soundEnable")}
+        </button>
+        <button onClick={async () => {
+            const r = await enablePush();
+            setPushOn(r.ok);
+            pushToast({ kind: "info", title: r.ok ? "📲 Push চালু" : "📲 Push", body: r.message });
+            if (r.ok) api("/api/admin/push/test", { method: "POST" }).catch(() => {});
+          }}
+          className={`flex items-center gap-2 px-3 py-2.5 rounded-xl font-bold w-full text-sm leading-snug text-left ${pushOn ? "bg-green-50 text-green-700" : "bg-red-600 text-white shadow"}`}>
+          📲 {pushOn ? "Push চালু আছে — টেস্ট পাঠান" : "Push চালু করুন (ওয়েবসাইটের বাইরেও অ্যালার্ম)"}
         </button>
         {themeBtn(true)}
         <button onClick={() => { localStorage.removeItem("firoza-admin-token"); router.push("/login"); }}

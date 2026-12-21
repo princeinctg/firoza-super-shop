@@ -173,6 +173,8 @@ export const Setting = mongoose.model("Setting", new Schema({
   paymentMethods: { type: Object, default: undefined },
   deliveryAreas: { type: Array, default: undefined }, // {COD:true,bKash:true,...} admin toggles
   notificationEmail: { type: String, default: "" }, // admin alert/statement recipient
+  vapidPublicKey: { type: String, default: "" }, // Web Push (generated once, stored in DB)
+  vapidPrivateKey: { type: String, default: "" },
   sentStatements: [{ type: String }], // e.g. "monthly:2026-12", "yearly:2026"
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
@@ -199,3 +201,11 @@ export function publicProduct(p: any) {
   delete o.purchasePrice;
   return o;
 }
+
+// Admin Web Push subscriptions (phone/browser) — order alarm outside website.
+export const PushSubscription = mongoose.model("PushSubscription", new Schema({
+  endpoint: { type: String, required: true, unique: true },
+  keys: { p256dh: String, auth: String },
+  user: { type: Schema.Types.ObjectId, ref: "User" },
+  userAgent: String,
+}, { timestamps: true }));

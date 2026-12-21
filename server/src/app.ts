@@ -10,7 +10,8 @@ import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
 import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails } from "./email";
-import { EmailLog } from "./models";
+import { EmailLog, PushSubscription } from "./models";
+import { getVapid, sendAdminPush, alertAdminEverywhere } from "./push";
 
 const secret = () => new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
 export async function signToken(user: any) {
@@ -132,6 +133,10 @@ export function createApp() {
           ? `${p.name} এর stock শেষ হয়ে গেছে। নতুন stock আনুন।`
           : `${p.name} এর মাত্র ${available}টি বাকি আছে।`,
       });
+      // King: stock-out/low also on WhatsApp + push (outside website).
+      await alertAdminEverywhere(available === 0 ? "stock-out" : "low-stock", title,
+        available === 0 ? `${p.name} — প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।` : `${p.name} — মাত্র ${available}টি বাকি, প্রোডাক্ট যোগ করুন।`,
+        "/products");
     } catch (e: any) { console.error("Stock notification failed:", e?.message); }
   }
 
@@ -537,6 +542,7 @@ export function createApp() {
       emailCustomerSlip(order, "placed"),
       emailAdminOrder(order, "new order placed"),
       alertOwnerNewOrder(order),
+      sendAdminPush({ title: "🔔 নতুন অর্ডার / New order", body: `${orderNumber} • ৳${order.total}${isGuest ? ` • Guest ${opts.guestName}` : ""}`, url: "/orders", tag: "firoza-order" }),
     ]);
     return order;
   }
@@ -673,7 +679,8 @@ export function createApp() {
     await releaseOrderStock(o);
     o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled", note: "Cancelled by customer (guest)" }); await o.save();
     await Notification.create({ audience: "admin", title: "Order cancelled by customer", message: `${o.orderNumber} বাতিল হয়েছে`, type: "order" });
-    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled")]);
+    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled"),
+      alertAdminEverywhere("cancelled", "অর্ডার বাতিল / Order cancelled", `${o.orderNumber} কাস্টমার বাতিল করেছে`, "/orders")]);
     res.json({ success: true, data: publicOrder(o) });
   });
   app.post("/api/guest/orders/history", guestTrackLimiter, async (req, res) => {
@@ -924,6 +931,8 @@ export function createApp() {
     const notification = await Notification.create({
       audience: "admin", title: reminder.title, message: reminder.message, type: "reminder",
     });
+    // King: reminder also on WhatsApp + push.
+    await alertAdminEverywhere("reminder", `⏰ ${reminder.title}`, reminder.message || "রিমাইন্ডার", "/reminders");
     reminder.lastFiredAt = now;
     reminder.nextAt = new Date(now.getTime() + reminder.intervalMinutes * 60_000);
     await reminder.save();
@@ -1399,6 +1408,30 @@ export function createApp() {
     if (req.query.type) q.type = { $regex: String(req.query.type), $options: "i" };
     if (req.query.orderNumber) q.orderNumber = String(req.query.orderNumber).toUpperCase();
     res.json({ success: true, data: await EmailLog.find(q).sort({ createdAt: -1 }).limit(100) });
+  });
+
+  // ---------- WEB PUSH (admin alarm outside website) ----------
+  app.get("/api/admin/push/public-key", ...A, async (_req, res) => {
+    const v = await getVapid();
+    res.json({ success: true, data: { publicKey: v.publicKey, subscriptions: await PushSubscription.countDocuments({}) } });
+  });
+  app.post("/api/admin/push/subscribe", ...A, async (req, res) => {
+    const sub = req.body?.subscription || req.body;
+    if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth)
+      return res.status(400).json({ success: false, message: "Invalid push subscription" });
+    await PushSubscription.findOneAndUpdate({ endpoint: sub.endpoint },
+      { $set: { keys: sub.keys, user: req.user._id, userAgent: req.headers["user-agent"] || "" } },
+      { upsert: true, new: true });
+    res.json({ success: true, data: { subscriptions: await PushSubscription.countDocuments({}) } });
+  });
+  app.post("/api/admin/push/unsubscribe", ...A, async (req, res) => {
+    if (req.body?.endpoint) await PushSubscription.deleteOne({ endpoint: req.body.endpoint });
+    res.json({ success: true, data: { subscriptions: await PushSubscription.countDocuments({}) } });
+  });
+  app.post("/api/admin/push/test", ...A, async (_req, res) => {
+    const r = await alertAdminEverywhere("reminder", "🔔 টেস্ট নোটিফিকেশন", "Push + WhatsApp টেস্ট — Firoza Super Shop", "/");
+    res.json({ success: true, data: { ...r,
+      whatsappConfigured: !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) } });
   });
 
   // ---------- AI AGENT (website chat + WhatsApp) ----------

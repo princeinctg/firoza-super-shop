@@ -1,0 +1,90 @@
+// Web Push for admin: order / reminder / stock alerts OUTSIDE the website.
+// King: alarm only inside website, outside not heard. A browser tab cannot
+// ring when closed — Web Push is the real route: phone shows a notification
+// with system sound + vibration even when the admin site is closed.
+// VAPID keys are generated once and stored in the Setting doc (no env needed).
+import webpush from "web-push";
+import { Setting, PushSubscription } from "./models";
+import { sendWhatsApp } from "./whatsapp-agent";
+
+let vapid: { publicKey: string; privateKey: string } | null = null;
+
+export async function getVapid() {
+  if (vapid) return vapid;
+  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
+    vapid = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
+  } else {
+    let doc: any = await Setting.findOne({ key: "webpush" });
+    if (!doc?.vapidPublicKey || !doc?.vapidPrivateKey) {
+      const keys = webpush.generateVAPIDKeys();
+      doc = await Setting.findOneAndUpdate(
+        { key: "webpush" },
+        { $set: { vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey } },
+        { upsert: true, new: true },
+      );
+    }
+    vapid = { publicKey: doc.vapidPublicKey, privateKey: doc.vapidPrivateKey };
+  }
+  webpush.setVapidDetails("mailto:admin@firoza.shop", vapid.publicKey, vapid.privateKey);
+  return vapid;
+}
+
+export interface PushPayload { title: string; body: string; url?: string; tag?: string }
+
+/** Send to every subscribed admin device. Dead subscriptions are removed. */
+export async function sendAdminPush(payload: PushPayload): Promise<{ sent: number; failed: number; subscriptions: number }> {
+  try {
+    await getVapid();
+    const subs: any[] = await PushSubscription.find({});
+    let sent = 0, failed = 0;
+    await Promise.allSettled(subs.map(async (s) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: s.keys },
+          JSON.stringify({ ...payload, url: payload.url || "/orders" }),
+          { TTL: 3600, urgency: "high" },
+        );
+        sent++;
+      } catch (e: any) {
+        failed++;
+        if (e?.statusCode === 404 || e?.statusCode === 410)
+          await PushSubscription.deleteOne({ _id: s._id }).catch(() => {});
+      }
+    }));
+    return { sent, failed, subscriptions: subs.length };
+  } catch {
+    return { sent: 0, failed: 0, subscriptions: 0 };
+  }
+}
+
+export type WhatsAppAlertType = "order" | "reminder" | "stock-out" | "low-stock" | "cancelled";
+
+/**
+ * WhatsApp alert to owner for order / reminder / stock (King).
+ * Real auto-send ONLY via Meta WhatsApp Cloud API (WHATSAPP_TOKEN +
+ * WHATSAPP_PHONE_NUMBER_ID). wa.me links cannot auto-send — they only open
+ * WhatsApp with prefilled text for a human to press send. Honest status.
+ */
+export async function whatsappOwnerAlert(
+  type: WhatsAppAlertType, title: string, body: string,
+): Promise<{ whatsapp: "sent" | "not-configured" | "failed"; whatsappLink: string }> {
+  const owner = (process.env.OWNER_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
+  const icon = type === "order" ? "🔔" : type === "stock-out" ? "🔴" : type === "low-stock" ? "🟠" : type === "cancelled" ? "❌" : "⏰";
+  const msg = `${icon} Firoza Super Shop — ${title}\n${body}\nAdmin: https://firoza-super-shop-admin.onrender.com`;
+  let whatsapp: "sent" | "not-configured" | "failed" = "not-configured";
+  if (owner && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
+    whatsapp = (await sendWhatsApp(owner, msg).catch(() => false)) ? "sent" : "failed";
+  return { whatsapp, whatsappLink: owner ? `https://wa.me/${owner}?text=${encodeURIComponent(msg)}` : "" };
+}
+
+/** Push + WhatsApp together for admin alerts (order/reminder/stock/cancel). */
+export async function alertAdminEverywhere(type: WhatsAppAlertType, title: string, body: string, url = "/orders") {
+  const [push, wa] = await Promise.allSettled([
+    sendAdminPush({ title, body, url, tag: `firoza-${type}` }),
+    whatsappOwnerAlert(type, title, body),
+  ]);
+  return {
+    push: push.status === "fulfilled" ? push.value : { sent: 0, failed: 0, subscriptions: 0 },
+    whatsapp: wa.status === "fulfilled" ? wa.value.whatsapp : "failed" as const,
+  };
+}
