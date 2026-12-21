@@ -1,0 +1,425 @@
+import { EmailLog, Order, Product, Setting, User } from "./models";
+import { sendWhatsApp } from "./whatsapp-agent";
+
+/**
+ * Transactional email (Brevo) + owner alerts for Firoza Super Shop.
+ * King rules (2026-12-21):
+ * - Delivered / cancelled (and payment change) -> automatic email to admin,
+ *   so employees cannot hide orders (anti-theft audit trail, EmailLog kept).
+ * - Monthly statement at month end + yearly statement -> admin email.
+ * - Customer gets a nicely formatted slip email on order, delivery and
+ *   paid/unpaid change (margin, name, items, unit price, date, total, discount).
+ * - New order -> owner alert. WhatsApp via Meta Cloud API when configured;
+ *   auto phone call only via a calling API (Twilio) when its env is set.
+ *   Nothing is faked: unconfigured channels are logged as such.
+ */
+
+export const taka = (n: any) => "৳" + Number(n || 0).toLocaleString("en-IN");
+export const esc = (v: any) => String(v ?? "").replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+export const dhakaDate = (d: any) => new Date(d || Date.now()).toLocaleString("en-GB", {
+  timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric",
+  hour: "2-digit", minute: "2-digit", hour12: true,
+});
+
+export interface MailResult { to: string; status: "sent" | "failed" | "not-configured" | "no-recipient"; error?: string }
+
+export async function sendMail(to: string, subject: string, html: string, text: string,
+  meta: { type: string; orderNumber?: string } = { type: "general" }): Promise<MailResult> {
+  const recipient = String(to || "").trim().toLowerCase();
+  const log = async (status: MailResult["status"], error?: string) => {
+    await EmailLog.create({ to: recipient, subject, type: meta.type, orderNumber: meta.orderNumber, status, error }).catch(() => {});
+    return { to: recipient, status, error };
+  };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return log("no-recipient", "Invalid or missing email");
+  const key = process.env.BREVO_API_KEY, from = process.env.EMAIL_FROM;
+  if (!key || !from) return log("not-configured", "BREVO_API_KEY + EMAIL_FROM not set");
+  const m = from.match(/<([^>]+)>/);
+  const senderEmail = m ? m[1] : from;
+  try {
+    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST", signal: AbortSignal.timeout(10_000),
+      headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: { name: "Firoza Super Shop", email: senderEmail },
+        to: [{ email: recipient }], subject, htmlContent: html, textContent: text,
+      }),
+    });
+    if (!r.ok) {
+      const body = await r.text().catch(() => "");
+      return log("failed", `Brevo ${r.status}: ${body.slice(0, 200)}`);
+    }
+    return log("sent");
+  } catch (e: any) {
+    return log("failed", e?.message || "Email send error");
+  }
+}
+
+/** Admin notification recipients: Settings email first, then env, then admin users. */
+export async function adminEmails(): Promise<string[]> {
+  const out = new Set<string>();
+  const s: any = await Setting.findOne({ key: "notificationEmail" }).catch(() => null);
+  if (s?.notificationEmail) out.add(String(s.notificationEmail).trim().toLowerCase());
+  for (const v of [process.env.ADMIN_EMAIL, process.env.OWNER_EMAIL])
+    if (v) v.split(",").forEach(e => e.trim() && out.add(e.trim().toLowerCase()));
+  if (!out.size) {
+    const admins: any[] = await User.find({ role: "admin", email: { $exists: true, $ne: "" } }).select("email").limit(5).catch(() => []);
+    admins.forEach(a => a.email && out.add(String(a.email).toLowerCase()));
+  }
+  return [...out];
+}
+
+export async function customerEmailOf(order: any): Promise<string> {
+  if (order?.address?.email) return String(order.address.email).trim().toLowerCase();
+  if (order?.user) {
+    const id = order.user._id || order.user;
+    if (order.user.email) return String(order.user.email).toLowerCase();
+    const u: any = await User.findById(id).select("email").catch(() => null);
+    if (u?.email) return String(u.email).toLowerCase();
+  }
+  return "";
+}
+
+const amounts = (o: any) => {
+  const total = Number(o.total || 0);
+  let paid = Number(o.paidAmount || 0);
+  if (o.paymentStatus === "Paid") paid = total;
+  if (["Unpaid", "Pending", "Failed"].includes(o.paymentStatus) && !o.paidAmount) paid = 0;
+  paid = Math.max(0, Math.min(total, paid));
+  return { paid, due: Math.max(0, total - paid) };
+};
+const customerName = (o: any) => o.user?.name || o.guestName || o.address?.fullName || "Customer";
+const customerPhone = (o: any) => o.user?.phone || o.guestPhone || o.address?.phone || "";
+
+/** Nicely formatted slip email HTML — proper margin, table, totals. */
+export function slipHtml(order: any, heading: string, note = ""): string {
+  const o = order.toObject ? order.toObject() : order;
+  const { paid, due } = amounts(o);
+  const rows = (o.items || []).map((i: any) => `
+    <tr>
+      <td style="padding:10px 12px;border-bottom:1px solid #eee;">${esc(i.name)}${i.packageSize ? ` <span style="color:#888;">(${esc(i.packageSize)})</span>` : ""}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:center;">${esc(i.quantity)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:right;">${taka(i.price)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #eee;text-align:right;font-weight:bold;">${taka(Number(i.price || 0) * Number(i.quantity || 0))}</td>
+    </tr>`).join("");
+  const badge = o.paymentStatus === "Paid"
+    ? `<span style="background:#dcfce7;color:#15803d;padding:4px 14px;border-radius:999px;font-weight:bold;">✅ PAID / পরিশোধিত</span>`
+    : o.paymentStatus === "Due"
+      ? `<span style="background:#fee2e2;color:#b91c1c;padding:4px 14px;border-radius:999px;font-weight:bold;">🔴 DUE / বাকি ${taka(due)}</span>`
+      : `<span style="background:#fef3c7;color:#b45309;padding:4px 14px;border-radius:999px;font-weight:bold;">${esc(o.paymentStatus)} / বাকি ${taka(due)}</span>`;
+  const totalRow = (label: string, value: string, bold = false, color = "#111") => `
+    <tr><td colspan="3" style="padding:6px 12px;text-align:right;color:#555;">${label}</td>
+    <td style="padding:6px 12px;text-align:right;${bold ? "font-weight:bold;font-size:17px;" : ""}color:${color};">${value}</td></tr>`;
+  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f0fa;font-family:Arial,'Hind Siliguri',sans-serif;color:#111;">
+  <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
+    <div style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:28px 36px;">
+      <div style="font-size:26px;font-weight:900;letter-spacing:.5px;">FIROZA <span style="font-weight:400;">SUPER SHOP</span></div>
+      <div style="opacity:.9;margin-top:4px;">${esc(heading)}</div>
+    </div>
+    <div style="padding:28px 36px;">
+      ${note ? `<p style="margin:0 0 16px;line-height:1.6;">${esc(note)}</p>` : ""}
+      <table style="width:100%;border-collapse:collapse;font-size:14px;line-height:1.7;">
+        <tr><td style="color:#777;width:150px;">কাস্টমার / Customer</td><td><b>${esc(customerName(o))}</b></td></tr>
+        <tr><td style="color:#777;">মোবাইল / Mobile</td><td>${esc(customerPhone(o))}</td></tr>
+        <tr><td style="color:#777;">অর্ডার নম্বর / Order</td><td><b>${esc(o.orderNumber)}</b></td></tr>
+        <tr><td style="color:#777;">তারিখ / Date</td><td>${esc(dhakaDate(o.createdAt))}</td></tr>
+        <tr><td style="color:#777;">ঠিকানা / Address</td><td>${esc([o.address?.area, o.address?.details].filter(Boolean).join(", "))}</td></tr>
+        <tr><td style="color:#777;">অবস্থা / Status</td><td>${esc(o.status)} &nbsp; ${badge}</td></tr>
+        <tr><td style="color:#777;">পেমেন্ট / Payment</td><td>${esc(o.paymentMethod)}</td></tr>
+      </table>
+      <table style="width:100%;border-collapse:collapse;margin-top:20px;font-size:14px;">
+        <thead><tr style="background:#f5f0ff;text-align:left;">
+          <th style="padding:10px 12px;">পণ্য / Product</th>
+          <th style="padding:10px 12px;text-align:center;">পরিমাণ</th>
+          <th style="padding:10px 12px;text-align:right;">একক দাম / Unit price</th>
+          <th style="padding:10px 12px;text-align:right;">মোট / Total</th>
+        </tr></thead>
+        <tbody>${rows}
+          ${totalRow("সাবটোটাল / Subtotal", taka(o.subtotal))}
+          ${Number(o.discount || 0) > 0 ? totalRow(`ছাড় / Discount${o.couponCode ? ` (${esc(o.couponCode)})` : ""}`, "-" + taka(o.discount), false, "#15803d") : ""}
+          ${totalRow("ডেলিভারি চার্জ / Delivery", Number(o.deliveryCharge || 0) === 0 ? "ফ্রি / FREE" : taka(o.deliveryCharge))}
+          ${totalRow("সর্বমোট / Grand total", taka(o.total), true, "#7c3aed")}
+          ${totalRow("পরিশোধিত / Paid", taka(paid), false, "#15803d")}
+          ${totalRow("বাকি / Due", taka(due), true, due > 0 ? "#b91c1c" : "#15803d")}
+        </tbody>
+      </table>
+      <p style="margin:24px 0 0;color:#666;font-size:13px;line-height:1.7;">
+        ধন্যবাদ Firoza Super Shop থেকে কেনাকাটা করার জন্য 🛍️<br>
+        কোনো প্রশ্ন থাকলে WhatsApp / কল করুন। এই স্লিপটি আপনার অর্ডারের প্রমাণ হিসেবে রাখুন।
+      </p>
+    </div>
+    <div style="background:#1e1033;color:#cbb8f5;padding:16px 36px;font-size:12px;">
+      Firoza Super Shop • Owner: Zakaria Islam Farhan
+    </div>
+  </div></body></html>`;
+}
+
+export function slipText(order: any, heading: string): string {
+  const o = order.toObject ? order.toObject() : order;
+  const { paid, due } = amounts(o);
+  const lines = (o.items || []).map((i: any) =>
+    `- ${i.name} x${i.quantity} @ ${taka(i.price)} = ${taka(Number(i.price || 0) * Number(i.quantity || 0))}`);
+  return [
+    `FIROZA SUPER SHOP — ${heading}`,
+    `Customer: ${customerName(o)} (${customerPhone(o)})`,
+    `Order: ${o.orderNumber}  Date: ${dhakaDate(o.createdAt)}`,
+    `Status: ${o.status}  Payment: ${o.paymentMethod} / ${o.paymentStatus}`,
+    ...lines,
+    `Subtotal: ${taka(o.subtotal)}`,
+    ...(Number(o.discount || 0) > 0 ? [`Discount${o.couponCode ? ` (${o.couponCode})` : ""}: -${taka(o.discount)}`] : []),
+    `Delivery: ${Number(o.deliveryCharge || 0) === 0 ? "FREE" : taka(o.deliveryCharge)}`,
+    `Total: ${taka(o.total)}  Paid: ${taka(paid)}  Due: ${taka(due)}`,
+  ].join("\n");
+}
+
+/** Customer slip email (order placed / delivered / paid-unpaid change). */
+export async function emailCustomerSlip(order: any, event: "placed" | "delivered" | "cancelled" | "payment"): Promise<MailResult> {
+  const to = await customerEmailOf(order);
+  const headings = {
+    placed: "অর্ডার স্লিপ / Order slip",
+    delivered: "ডেলিভারি সম্পন্ন — স্লিপ / Delivered slip",
+    cancelled: "অর্ডার বাতিল — স্লিপ / Cancelled slip",
+    payment: order.paymentStatus === "Paid" ? "পেমেন্ট সম্পন্ন — স্লিপ / Paid slip" : "বাকি আপডেট — স্লিপ / Due slip",
+  } as const;
+  const notes = {
+    placed: `আসসালামু আলাইকুম ${customerName(order)}, আপনার অর্ডারটি পেয়েছি। নিচে আপনার স্লিপ দেওয়া হলো।`,
+    delivered: `আসসালামু আলাইকুম ${customerName(order)}, আপনার অর্ডারটি ডেলিভারি সম্পন্ন হয়েছে। নিচে চূড়ান্ত স্লিপ দেওয়া হলো।`,
+    cancelled: `আসসালামু আলাইকুম ${customerName(order)}, আপনার অর্ডারটি বাতিল করা হয়েছে।`,
+    payment: `আসসালামু আলাইকুম ${customerName(order)}, আপনার পেমেন্টের অবস্থা আপডেট হয়েছে। নিচে হালনাগাদ স্লিপ দেওয়া হলো।`,
+  } as const;
+  return sendMail(to,
+    `Firoza Super Shop — ${headings[event]} ${order.orderNumber} (${taka(order.total)})`,
+    slipHtml(order, headings[event], notes[event]), slipText(order, headings[event]),
+    { type: `customer-slip-${event}`, orderNumber: order.orderNumber });
+}
+
+/** Admin audit email — delivered/cancelled/payment/new order. Anti-theft trail. */
+export async function emailAdminOrder(order: any, event: string, actor?: any): Promise<MailResult[]> {
+  const recipients = await adminEmails();
+  const { paid, due } = amounts(order);
+  const actorLine = actor ? `${actor.name || ""}${actor.email ? ` (${actor.email})` : ""}${actor.role ? ` [${actor.role}]` : ""}` : "Customer / system";
+  const heading = `Admin alert — ${event}`;
+  const note = `Order ${order.orderNumber} ${event}. Changed by: ${actorLine}. Time: ${dhakaDate(new Date())}. ` +
+    `Customer: ${customerName(order)} ${customerPhone(order)}. Total ${taka(order.total)}, Paid ${taka(paid)}, Due ${taka(due)}, ` +
+    `Payment ${order.paymentMethod}/${order.paymentStatus}, Status ${order.status}.`;
+  const html = slipHtml(order, heading, note);
+  const text = `${note}\n\n${slipText(order, heading)}`;
+  if (!recipients.length)
+    return [await sendMail("", `Firoza Admin — ${event} ${order.orderNumber}`, html, text,
+      { type: `admin-order-${event}`, orderNumber: order.orderNumber })];
+  return Promise.all(recipients.map(to => sendMail(to,
+    `Firoza Admin — ${event}: ${order.orderNumber} ${taka(order.total)} (${order.paymentStatus})`,
+    html, text, { type: `admin-order-${event}`, orderNumber: order.orderNumber })));
+}
+
+/**
+ * Owner alert on new order: WhatsApp message (Meta) + optional auto voice
+ * call via Twilio when configured. Honest status — never fakes a call.
+ */
+export async function alertOwnerNewOrder(order: any): Promise<{
+  whatsapp: "sent" | "not-configured" | "failed";
+  call: "placed" | "not-configured" | "failed";
+  ownerNumberSet: boolean;
+  whatsappLink: string; telLink: string;
+}> {
+  const owner = (process.env.OWNER_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
+  const { due } = amounts(order);
+  const msg = `🔔 Firoza Super Shop — নতুন অর্ডার!\n` +
+    `Order: ${order.orderNumber}\nCustomer: ${customerName(order)} ${customerPhone(order)}\n` +
+    `Items: ${(order.items || []).map((i: any) => `${i.name} x${i.quantity}`).join(", ")}\n` +
+    `Total: ${taka(order.total)} (Due ${taka(due)}) • ${order.paymentMethod}\n` +
+    `Address: ${[order.address?.area, order.address?.details].filter(Boolean).join(", ")}\n` +
+    `Admin panel check korun: https://firoza-super-shop-admin.onrender.com/orders`;
+  let whatsapp: "sent" | "not-configured" | "failed" = "not-configured";
+  if (owner && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
+    whatsapp = (await sendWhatsApp(owner, msg).catch(() => false)) ? "sent" : "failed";
+
+  let call: "placed" | "not-configured" | "failed" = "not-configured";
+  const sid = process.env.TWILIO_ACCOUNT_SID, token = process.env.TWILIO_AUTH_TOKEN, from = process.env.TWILIO_FROM_NUMBER;
+  if (sid && token && from && owner) {
+    try {
+      const twiml = `<Response><Say language="en-US">Firoza Super Shop. New order ${esc(order.orderNumber)}. ` +
+        `Total ${Number(order.total || 0)} taka. Customer ${esc(customerName(order))}. Please check the admin panel.</Say></Response>`;
+      const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Calls.json`, {
+        method: "POST", signal: AbortSignal.timeout(10_000),
+        headers: {
+          Authorization: "Basic " + Buffer.from(`${sid}:${token}`).toString("base64"),
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({ To: "+" + owner, From: from, Twiml: twiml }),
+      });
+      call = r.ok ? "placed" : "failed";
+    } catch { call = "failed"; }
+  }
+  await EmailLog.create({
+    to: owner ? `whatsapp:+${owner}` : "", subject: `Owner alert ${order.orderNumber}`,
+    type: "owner-alert", orderNumber: order.orderNumber,
+    status: whatsapp === "sent" || call === "placed" ? "sent" : whatsapp === "failed" || call === "failed" ? "failed" : "not-configured",
+    error: `whatsapp=${whatsapp} call=${call}`,
+  }).catch(() => {});
+  return {
+    whatsapp, call, ownerNumberSet: !!owner,
+    whatsappLink: owner ? `https://wa.me/${owner}?text=${encodeURIComponent(msg)}` : "",
+    telLink: owner ? `tel:+${owner}` : "",
+  };
+}
+
+// ---------- Statements (monthly / yearly) ----------
+export interface Statement {
+  period: "monthly" | "yearly"; label: string; from: Date; to: Date;
+  orders: number; delivered: number; cancelled: number;
+  sales: number; discount: number; delivery: number; cogs: number; grossProfit: number;
+  paid: number; due: number; unpaid: number; refunds: number;
+  byPayment: { method: string; orders: number; total: number }[];
+  topProducts: { name: string; qty: number; sales: number }[];
+  lowStock: number; outOfStock: number; totalProducts: number;
+}
+
+export async function buildStatement(period: "monthly" | "yearly", ref = new Date()): Promise<Statement> {
+  // Asia/Dhaka is UTC+6 year-round: shift, take calendar bounds, shift back.
+  const dhaka = new Date(ref.getTime() + 6 * 3600_000);
+  let from: Date, to: Date, label: string;
+  if (period === "monthly") {
+    from = new Date(Date.UTC(dhaka.getUTCFullYear(), dhaka.getUTCMonth(), 1) - 6 * 3600_000);
+    to = new Date(Date.UTC(dhaka.getUTCFullYear(), dhaka.getUTCMonth() + 1, 1) - 6 * 3600_000);
+    label = dhaka.toLocaleString("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
+  } else {
+    from = new Date(Date.UTC(dhaka.getUTCFullYear(), 0, 1) - 6 * 3600_000);
+    to = new Date(Date.UTC(dhaka.getUTCFullYear() + 1, 0, 1) - 6 * 3600_000);
+    label = String(dhaka.getUTCFullYear());
+  }
+  const orders: any[] = await Order.find({ createdAt: { $gte: from, $lt: to } }).sort({ createdAt: 1 });
+  const live = orders.filter(o => o.status !== "Cancelled");
+  const sum = (list: any[], f: (o: any) => number) => list.reduce((a, o) => a + f(o), 0);
+  const cogs = sum(live, o => (o.items || []).reduce((x: number, i: any) => x + (i.purchasePrice || 0) * i.quantity, 0));
+  const sales = sum(live, o => Number(o.total || 0));
+  const byPay = new Map<string, { method: string; orders: number; total: number }>();
+  const byProduct = new Map<string, { name: string; qty: number; sales: number }>();
+  for (const o of live) {
+    const p = byPay.get(o.paymentMethod) || { method: o.paymentMethod, orders: 0, total: 0 };
+    p.orders++; p.total += Number(o.total || 0); byPay.set(o.paymentMethod, p);
+    for (const i of o.items || []) {
+      const t = byProduct.get(i.name) || { name: i.name, qty: 0, sales: 0 };
+      t.qty += i.quantity; t.sales += Number(i.price || 0) * i.quantity; byProduct.set(i.name, t);
+    }
+  }
+  const products: any[] = await Product.find({ isActive: true }).select("physicalStock reservedStock lowStockThreshold");
+  const avail = (p: any) => Math.max(0, (p.physicalStock || 0) - (p.reservedStock || 0));
+  return {
+    period, label, from, to,
+    orders: orders.length,
+    delivered: orders.filter(o => o.status === "Delivered").length,
+    cancelled: orders.filter(o => o.status === "Cancelled").length,
+    sales, discount: sum(live, o => Number(o.discount || 0)),
+    delivery: sum(live, o => Number(o.deliveryCharge || 0)),
+    cogs, grossProfit: sales - cogs,
+    paid: sum(live, o => amounts(o).paid),
+    due: sum(live.filter(o => o.paymentStatus === "Due"), o => amounts(o).due),
+    unpaid: sum(live.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)), o => amounts(o).due),
+    refunds: sum(orders.filter(o => o.status === "Refunded" || o.paymentStatus === "Refunded"), o => Number(o.total || 0)),
+    byPayment: [...byPay.values()].sort((a, b) => b.total - a.total),
+    topProducts: [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 10),
+    lowStock: products.filter(p => avail(p) > 0 && avail(p) <= (p.lowStockThreshold ?? 5)).length,
+    outOfStock: products.filter(p => avail(p) === 0).length,
+    totalProducts: products.length,
+  };
+}
+
+export function statementHtml(s: Statement): string {
+  const row = (k: string, v: string, bold = false) =>
+    `<tr><td style="padding:8px 12px;border-bottom:1px solid #eee;color:#555;">${k}</td>
+     <td style="padding:8px 12px;border-bottom:1px solid #eee;text-align:right;${bold ? "font-weight:bold;" : ""}">${v}</td></tr>`;
+  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f0fa;font-family:Arial,'Hind Siliguri',sans-serif;color:#111;">
+  <div style="max-width:640px;margin:0 auto;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 4px 24px rgba(0,0,0,.08);">
+    <div style="background:linear-gradient(90deg,#7c3aed,#db2777);color:#fff;padding:28px 36px;">
+      <div style="font-size:26px;font-weight:900;">FIROZA <span style="font-weight:400;">SUPER SHOP</span></div>
+      <div style="opacity:.9;margin-top:4px;">${s.period === "monthly" ? "মাসিক স্টেটমেন্ট / Monthly statement" : "বার্ষিক স্টেটমেন্ট / Yearly statement"} — ${esc(s.label)}</div>
+    </div>
+    <div style="padding:28px 36px;">
+      <table style="width:100%;border-collapse:collapse;font-size:15px;">
+        ${row("মোট অর্ডার / Total orders", String(s.orders))}
+        ${row("ডেলিভারি সম্পন্ন / Delivered", String(s.delivered))}
+        ${row("বাতিল / Cancelled", String(s.cancelled))}
+        ${row("মোট বিক্রি / Total sales", taka(s.sales), true)}
+        ${row("ছাড় / Discount given", taka(s.discount))}
+        ${row("ডেলিভারি চার্জ / Delivery collected", taka(s.delivery))}
+        ${row("ক্রয়মূল্য / Cost of goods", taka(s.cogs))}
+        ${row("মোট লাভ / Gross profit", taka(s.grossProfit), true)}
+        ${row("পরিশোধিত / Paid", taka(s.paid))}
+        ${row("বাকি / Due", taka(s.due))}
+        ${row("অপরিশোধিত / Unpaid", taka(s.unpaid))}
+        ${row("ফেরত / Refunds", taka(s.refunds))}
+        ${row("প্রোডাক্ট / Products (low / out of stock)", `${s.totalProducts} (${s.lowStock} / ${s.outOfStock})`)}
+      </table>
+      <h3 style="margin:24px 0 8px;">পেমেন্ট মাধ্যম / By payment method</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        ${s.byPayment.map(p => row(`${esc(p.method)} (${p.orders} orders)`, taka(p.total))).join("") || row("—", "—")}
+      </table>
+      <h3 style="margin:24px 0 8px;">সেরা পণ্য / Top products</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        ${s.topProducts.map(p => row(`${esc(p.name)} ×${p.qty}`, taka(p.sales))).join("") || row("—", "—")}
+      </table>
+      <p style="color:#666;font-size:13px;margin-top:24px;">এই স্টেটমেন্টটি স্বয়ংক্রিয়ভাবে তৈরি — ${esc(dhakaDate(new Date()))} (Asia/Dhaka)।</p>
+    </div>
+  </div></body></html>`;
+}
+
+export function statementText(s: Statement): string {
+  return [
+    `FIROZA SUPER SHOP — ${s.period} statement ${s.label}`,
+    `Orders: ${s.orders} (Delivered ${s.delivered}, Cancelled ${s.cancelled})`,
+    `Sales: ${taka(s.sales)}  Discount: ${taka(s.discount)}  Delivery: ${taka(s.delivery)}`,
+    `COGS: ${taka(s.cogs)}  Gross profit: ${taka(s.grossProfit)}`,
+    `Paid: ${taka(s.paid)}  Due: ${taka(s.due)}  Unpaid: ${taka(s.unpaid)}  Refunds: ${taka(s.refunds)}`,
+    ...s.byPayment.map(p => `${p.method}: ${p.orders} orders, ${taka(p.total)}`),
+    ...s.topProducts.map(p => `Top: ${p.name} x${p.qty} ${taka(p.sales)}`),
+  ].join("\n");
+}
+
+export async function emailStatement(period: "monthly" | "yearly", ref = new Date()): Promise<{ statement: Statement; results: MailResult[] }> {
+  const statement = await buildStatement(period, ref);
+  const recipients = await adminEmails();
+  const subject = `Firoza Super Shop — ${period === "monthly" ? "মাসিক" : "বার্ষিক"} স্টেটমেন্ট ${statement.label} (বিক্রি ${taka(statement.sales)})`;
+  const results = recipients.length
+    ? await Promise.all(recipients.map(to => sendMail(to, subject, statementHtml(statement), statementText(statement),
+        { type: `statement-${period}` })))
+    : [await sendMail("", subject, statementHtml(statement), statementText(statement), { type: `statement-${period}` })];
+  return { statement, results };
+}
+
+/**
+ * Scheduler tick: on/after month end (first 7 days of a new month, Dhaka)
+ * email last month's statement once; in January also last year's.
+ * Catch-up window handles Render free-tier sleep. Idempotent via Setting.
+ */
+export async function runStatementScheduler(now = new Date()): Promise<string[]> {
+  const sent: string[] = [];
+  try {
+    const dhaka = new Date(now.getTime() + 6 * 3600_000);
+    const day = dhaka.getUTCDate(), month = dhaka.getUTCMonth(), year = dhaka.getUTCFullYear();
+    if (day > 7) return sent;
+    const jobs: { key: string; period: "monthly" | "yearly"; ref: Date }[] = [
+      { key: `monthly:${month === 0 ? year - 1 : year}-${String(month === 0 ? 12 : month).padStart(2, "0")}`,
+        period: "monthly", ref: new Date(Date.UTC(year, month - 1, 15)) },
+    ];
+    if (month === 0) jobs.push({ key: `yearly:${year - 1}`, period: "yearly", ref: new Date(Date.UTC(year - 1, 6, 15)) });
+    const s: any = await Setting.findOneAndUpdate({ key: "statementLog" }, { $setOnInsert: { key: "statementLog" } },
+      { new: true, upsert: true });
+    const done: string[] = s.sentStatements || [];
+    for (const job of jobs) {
+      if (done.includes(job.key)) continue;
+      const { results } = await emailStatement(job.period, job.ref);
+      if (results.some(r => r.status === "sent")) {
+        await Setting.updateOne({ key: "statementLog" }, { $addToSet: { sentStatements: job.key } });
+        sent.push(job.key);
+      }
+    }
+  } catch (e: any) { console.error("Statement scheduler failed:", e?.message); }
+  return sent;
+}
+
+export function startStatementScheduler() {
+  const tick = () => runStatementScheduler().catch(() => {});
+  setTimeout(tick, 30_000);
+  setInterval(tick, 60 * 60_000).unref?.();
+}

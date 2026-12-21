@@ -9,6 +9,8 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
+import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails } from "./email";
+import { EmailLog } from "./models";
 
 const secret = () => new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
 export async function signToken(user: any) {
@@ -525,6 +527,13 @@ export function createApp() {
     if (opts.userId) notifs.push({ user: opts.userId, audience: "customer", title: "Order placed", message: `Order ${orderNumber} placed successfully`, type: "order" });
     await Notification.create(notifs);
     for (const r of reserved) await notifyStockLevel(r.p._id);
+    // King: customer slip email + admin email + owner WhatsApp/call alert.
+    // Awaited (with timeouts inside) but never blocks/fails the order itself.
+    await Promise.allSettled([
+      emailCustomerSlip(order, "placed"),
+      emailAdminOrder(order, "new order placed"),
+      alertOwnerNewOrder(order),
+    ]);
     return order;
   }
 
@@ -586,6 +595,7 @@ export function createApp() {
       area: z.string().trim().max(80).optional(),
       details: z.string().trim().min(5, "Please enter your full address (house, road, flat)").max(300),
       instructions: z.string().trim().max(200).optional(),
+      email: z.string().trim().email("Please enter a valid email for your slip").max(120).optional().or(z.literal("")),
     }),
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
     paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
@@ -684,6 +694,7 @@ export function createApp() {
     if (!["Pending", "Confirmed"].includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
     await releaseOrderStock(o);
     o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled" }); await o.save();
+    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", req.user), emailCustomerSlip(o, "cancelled")]);
     res.json({ success: true, data: o });
   });
   app.post("/api/orders/:id/return", auth, async (req, res) => {
@@ -1077,8 +1088,15 @@ export function createApp() {
       for (const i of o.items) await notifyStockLevel(i.product);
     }
     if (status === "Refunded") o.paymentStatus = "Refunded";
+    const prevStatus = o.status;
     o.status = status; o.statusHistory.push({ status, note }); await o.save();
     if (o.user) await Notification.create({ user: o.user, audience: "customer", title: "Order update", message: `${o.orderNumber}: ${status}`, type: "order" });
+    // King anti-theft: delivered/cancelled -> automatic admin email (+ customer slip).
+    if (status !== prevStatus && ["Delivered", "Cancelled"].includes(status))
+      await Promise.allSettled([
+        emailAdminOrder(o, status.toLowerCase(), req.user),
+        emailCustomerSlip(o, status === "Delivered" ? "delivered" : "cancelled"),
+      ]);
     res.json({ success: true, data: o });
   });
   app.patch("/api/admin/orders/:id/payment", ...A, async (req, res) => {
@@ -1096,6 +1114,8 @@ export function createApp() {
     o.paymentHistory.push({ status, paidAmount: paid, dueAmount: total - paid, note: req.body?.note });
     await o.save();
     if (o.user) await Notification.create({ user: o.user, audience: "customer", title: status === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : status === "Due" ? "বাকি আছে / Due" : "Payment update", message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`, type: "payment" });
+    // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
+    await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user)]);
     res.json({ success: true, data: publicOrder(o), slip: slipData(o) });
   });
   app.get("/api/admin/orders/:id/slip", ...A, async (req, res) => {
@@ -1283,6 +1303,81 @@ export function createApp() {
     if (r.status === "Inspected" && r.condition === "damaged" && r.product)
       await Product.findByIdAndUpdate(r.product, { $inc: { damagedStock: r.quantity } });
     res.json({ success: true, data: r });
+  });
+
+
+  // ---------- ADMIN GLOBAL SEARCH (King: find product fast, fix price/details) ----------
+  app.get("/api/admin/search", ...A, async (req, res) => {
+    const q = String(req.query.q || "").trim().slice(0, 80);
+    if (q.length < 2) return res.json({ success: true, data: { products: [], orders: [], customers: [] } });
+    const rx = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    const [products, orders, customers] = await Promise.all([
+      Product.find({ $or: [{ name: rx }, { sku: rx }, { barcode: rx }, { tags: rx }] })
+        .populate("category brand", "name").sort({ createdAt: -1 }).limit(10),
+      Order.find({ $or: [{ orderNumber: rx }, { guestName: rx }, { guestPhone: rx }, { "address.fullName": rx }, { "address.phone": rx }] })
+        .sort({ createdAt: -1 }).limit(10),
+      User.find({ role: "customer", $or: [{ name: rx }, { email: rx }, { phone: rx }] })
+        .select("name email phone avatar").limit(10),
+    ]);
+    res.json({ success: true, data: {
+      products: products.map((p: any) => ({
+        id: String(p._id), name: p.name, sku: p.sku || "", price: p.price,
+        discountPrice: p.discountPrice || null, effectivePrice: effectivePrice(p),
+        availableStock: availableStock(p), image: p.images?.[0] || "",
+        category: p.category?.name || "", brand: p.brand?.name || "", isActive: p.isActive,
+      })),
+      orders: orders.map((o: any) => ({
+        id: String(o._id), orderNumber: o.orderNumber, total: o.total, status: o.status,
+        paymentStatus: o.paymentStatus, paymentMethod: o.paymentMethod,
+        customer: o.guestName || o.address?.fullName || "", phone: o.guestPhone || o.address?.phone || "",
+        createdAt: o.createdAt,
+      })),
+      customers: customers.map((u: any) => ({ id: String(u._id), name: u.name, email: u.email || "", phone: u.phone || "", avatar: u.avatar || "" })),
+    } });
+  });
+
+  // ---------- ADMIN NOTIFICATION EMAIL + STATEMENTS + EMAIL LOG ----------
+  app.get("/api/admin/settings/notifications", ...A, async (_req, res) => {
+    const s: any = await Setting.findOne({ key: "notificationEmail" });
+    const owner = (process.env.OWNER_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
+    res.json({ success: true, data: {
+      notificationEmail: s?.notificationEmail || "",
+      effectiveAdminEmails: await adminEmails(),
+      emailConfigured: !!(process.env.BREVO_API_KEY && process.env.EMAIL_FROM),
+      whatsappConfigured: !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
+      ownerNumberSet: !!owner,
+      whatsappLink: owner ? `https://wa.me/${owner}` : "",
+      telLink: owner ? `tel:+${owner}` : "",
+      // Auto phone call needs a calling API (Twilio); not faked when unset.
+      autoCallConfigured: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER),
+    } });
+  });
+  app.post("/api/admin/settings/notifications", ...A, async (req, res) => {
+    const email = String(req.body?.notificationEmail || "").trim().toLowerCase();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      return res.status(400).json({ success: false, message: "Valid email required" });
+    const s: any = await Setting.findOneAndUpdate({ key: "notificationEmail" },
+      { $set: { notificationEmail: email, updatedBy: req.user._id } }, { new: true, upsert: true });
+    res.json({ success: true, data: { notificationEmail: s.notificationEmail, effectiveAdminEmails: await adminEmails() } });
+  });
+  app.get("/api/admin/statements/preview", ...A, async (req, res) => {
+    const period = req.query.period === "yearly" ? "yearly" : "monthly";
+    const ref = req.query.date ? new Date(String(req.query.date)) : new Date();
+    if (isNaN(ref.getTime())) return res.status(400).json({ success: false, message: "Invalid date" });
+    res.json({ success: true, data: await buildStatement(period, ref) });
+  });
+  app.post("/api/admin/statements/send", ...A, async (req, res) => {
+    const period = req.body?.period === "yearly" ? "yearly" : "monthly";
+    const ref = req.body?.date ? new Date(String(req.body.date)) : new Date();
+    if (isNaN(ref.getTime())) return res.status(400).json({ success: false, message: "Invalid date" });
+    const { statement, results } = await emailStatement(period, ref);
+    res.json({ success: true, data: { statement, results } });
+  });
+  app.get("/api/admin/email-logs", ...A, async (req, res) => {
+    const q: any = {};
+    if (req.query.type) q.type = { $regex: String(req.query.type), $options: "i" };
+    if (req.query.orderNumber) q.orderNumber = String(req.query.orderNumber).toUpperCase();
+    res.json({ success: true, data: await EmailLog.find(q).sort({ createdAt: -1 }).limit(100) });
   });
 
   // ---------- AI AGENT (website chat + WhatsApp) ----------

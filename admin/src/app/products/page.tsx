@@ -96,6 +96,21 @@ export default function AdminProducts() {
     return () => clearTimeout(t);
   }, [load]);
 
+  // Deep link from global search: /products?edit=<id>&search=<name>
+  const deepLinkDone = useRef(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get("search");
+    if (q) setSearch(q);
+  }, []);
+  useEffect(() => {
+    if (deepLinkDone.current || !items.length) return;
+    const editId = new URLSearchParams(window.location.search).get("edit");
+    if (!editId) { deepLinkDone.current = true; return; }
+    const found = items.find((x: any) => String(x._id) === editId);
+    if (found) { deepLinkDone.current = true; startEdit(found); }
+  }, [items]);
+
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }));
 
   function startEdit(p: any) {

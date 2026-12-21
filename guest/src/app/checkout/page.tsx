@@ -12,7 +12,7 @@ const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["B
 export default function Checkout() {
   const { t } = useLang();
   const [cart, setCart] = useState<any[]>([]);
-  const [form, setForm] = useState({ fullName: "", phone: "", area: "", details: "", instructions: "" });
+  const [form, setForm] = useState({ fullName: "", phone: "", email: "", area: "", details: "", instructions: "" });
   const [payment, setPayment] = useState("COD");
   const [enabledPayments, setEnabledPayments] = useState<Record<string, boolean> | null>(null);
   useEffect(() => {
@@ -64,7 +64,7 @@ export default function Checkout() {
       const d = await api("/api/guest/orders", {
         method: "POST",
         body: JSON.stringify({
-          address: { fullName: form.fullName, phone: form.phone, area: form.area, details: form.details, instructions: form.instructions },
+          address: { fullName: form.fullName, phone: form.phone, email: form.email || undefined, area: form.area, details: form.details, instructions: form.instructions },
           items: items(),
           paymentMethod: payment,
           couponCode: discount ? coupon : undefined,
@@ -113,6 +113,7 @@ export default function Checkout() {
             <div className="grid sm:grid-cols-2 gap-3">
               <input required placeholder={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
               <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone} onChange={set("phone")} className={input} />
+              <input type="email" inputMode="email" placeholder="📧 ইমেইল (স্লিপ পেতে, ঐচ্ছিক) / Email for slip (optional)" value={form.email} onChange={set("email")} className={input} />
               <input placeholder={t("area")} value={form.area} onChange={set("area")} className={input} />
             </div>
             <textarea required placeholder={t("addressDetails")} value={form.details} onChange={set("details")} className={input} rows={2} />

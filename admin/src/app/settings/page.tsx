@@ -21,6 +21,11 @@ export default function AdminSettings() {
   const [methodMsg, setMethodMsg] = useState("");
   const [areas, setAreas] = useState<any[]>([]);
   const [areaMsg, setAreaMsg] = useState("");
+  const [notif, setNotif] = useState<any>(null);
+  const [notifEmail, setNotifEmail] = useState("");
+  const [notifMsg, setNotifMsg] = useState("");
+  const [statement, setStatement] = useState<any>(null);
+  const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function load() {
@@ -33,6 +38,8 @@ export default function AdminSettings() {
     load();
     api("/api/admin/settings/payment-methods").then(d => setMethods(d.data)).catch(() => {});
     api("/api/admin/settings/delivery-areas").then(d => setAreas(d.data)).catch(() => {});
+    api("/api/admin/settings/notifications").then(d => { setNotif(d.data); setNotifEmail(d.data.notificationEmail || ""); }).catch(() => {});
+    api("/api/admin/email-logs").then(d => setEmailLogs(d.data)).catch(() => {});
   }, []);
 
   async function toggleMethod(name: string) {
@@ -191,6 +198,66 @@ export default function AdminSettings() {
               className="grad text-white font-black px-6 py-2 rounded-full">{L("সেভ করুন", "Save")}</button>
           </div>
           {areaMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{areaMsg}</p>}
+        </div>
+      </Reveal>
+
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+          <h2 className="font-black text-lg">📧 {L("অর্ডার ইমেইল, স্টেটমেন্ট ও মালিক অ্যালার্ট", "Order Email, Statements & Owner Alert")}</h2>
+          <p className="text-sm text-slate-500">{L("ডেলিভারি / বাতিল / Paid-Due বদল হলেই অ্যাডমিন ইমেইলে অটো মেইল যাবে (কর্মচারী চুরি ঠেকাতে)। মাস শেষে মাসিক ও বছরে বার্ষিক স্টেটমেন্টও এই ইমেইলে যাবে। কাস্টমার অর্ডার/ডেলিভারি/Paid-Due-তে স্লিপ ইমেইল পাবে।",
+            "Delivered / cancelled / Paid-Due changes auto-email the admin (anti-theft). Monthly and yearly statements go to this email. Customers get slip emails on order, delivery and Paid/Due change.")}</p>
+          <div className="flex flex-wrap gap-2">
+            <input type="email" value={notifEmail} onChange={e => setNotifEmail(e.target.value)} className={input + " flex-1 min-w-[220px]"}
+              placeholder={L("মালিক/অ্যাডমিনের ইমেইল — যেমন owner@gmail.com", "Owner/admin email — e.g. owner@gmail.com")} />
+            <button type="button" className="grad text-white font-black px-6 py-2.5 rounded-full"
+              onClick={async () => { try { const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: notifEmail }) }); setNotif((n: any) => ({ ...n, ...d.data })); setNotifMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
+              {L("সেভ করুন", "Save")}</button>
+          </div>
+          {notif && (
+            <div className="text-sm space-y-1.5 bg-slate-50 rounded-2xl p-3">
+              <p>{notif.emailConfigured ? "✅" : "❌"} {L("ইমেইল পাঠানো (Brevo)", "Email sending (Brevo)")}</p>
+              <p>{notif.whatsappConfigured ? "✅" : "⏳"} {L("নতুন অর্ডারে WhatsApp মেসেজ (Meta সেটআপ লাগবে)", "WhatsApp message on new order (needs Meta setup)")}</p>
+              <p>{notif.autoCallConfigured ? "✅" : "⏳"} {L("নতুন অর্ডারে অটো ফোন কল (Twilio কলিং API লাগবে — ছাড়া অটো কল সম্ভব নয়)", "Auto phone call on new order (needs Twilio calling API — not possible without it)")}</p>
+              <p>📬 {L("মেইল যাবে", "Mail goes to")}: <b>{(notif.effectiveAdminEmails || []).join(", ") || "—"}</b></p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {notif.whatsappLink && <a href={notif.whatsappLink} target="_blank" rel="noreferrer" className="bg-green-500 text-white font-black px-4 py-2 rounded-full">💬 WhatsApp</a>}
+                {notif.telLink && <a href={notif.telLink} className="grad text-white font-black px-4 py-2 rounded-full">📞 {L("মালিককে কল", "Call owner")}</a>}
+              </div>
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {(["monthly", "yearly"] as const).map(period => (
+              <span key={period} className="flex gap-2">
+                <button type="button" className="border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full"
+                  onClick={async () => { try { const d = await api(`/api/admin/statements/preview?period=${period}`); setStatement(d.data); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
+                  📊 {period === "monthly" ? L("এই মাসের স্টেটমেন্ট", "This month statement") : L("এই বছরের স্টেটমেন্ট", "This year statement")}</button>
+                <button type="button" className="grad text-white font-black px-4 py-2 rounded-full"
+                  onClick={async () => { try { const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period }) }); setStatement(d.data.statement); setNotifMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status}`).join(", ")); api("/api/admin/email-logs").then(x => setEmailLogs(x.data)).catch(() => {}); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
+                  ✉️ {L("ইমেইলে পাঠাও", "Email it")}</button>
+              </span>
+            ))}
+          </div>
+          {statement && (
+            <div className="text-sm bg-purple-50 rounded-2xl p-4 space-y-1">
+              <b>{statement.label}</b>
+              <p>{L("অর্ডার", "Orders")}: {statement.orders} • {L("ডেলিভারি", "Delivered")}: {statement.delivered} • {L("বাতিল", "Cancelled")}: {statement.cancelled}</p>
+              <p>{L("বিক্রি", "Sales")}: <b>৳{Number(statement.sales).toLocaleString("en-IN")}</b> • {L("লাভ", "Gross profit")}: ৳{Number(statement.grossProfit).toLocaleString("en-IN")}</p>
+              <p>Paid: ৳{Number(statement.paid).toLocaleString("en-IN")} • Due: ৳{Number(statement.due).toLocaleString("en-IN")} • Unpaid: ৳{Number(statement.unpaid).toLocaleString("en-IN")}</p>
+            </div>
+          )}
+          {notifMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 break-words">{notifMsg}</p>}
+          {emailLogs.length > 0 && (
+            <div>
+              <h3 className="font-black text-sm mb-2">🧾 {L("সাম্প্রতিক ইমেইল রেকর্ড", "Recent email records")}</h3>
+              <div className="space-y-1 max-h-56 overflow-y-auto">
+                {emailLogs.slice(0, 20).map((l: any) => (
+                  <p key={l._id} className="text-xs bg-slate-50 rounded-lg px-3 py-2 break-words">
+                    {l.status === "sent" ? "✅" : l.status === "failed" ? "❌" : "⏳"} {l.type} → {l.to || "—"} • {l.subject} • {new Date(l.createdAt).toLocaleString()}
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </Reveal>
     </div>

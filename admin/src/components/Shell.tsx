@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users, Settings,
+  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users, Settings, Search,
 } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -65,6 +65,70 @@ function normalizeNotif(n: any, t: TFunc): Notif {
 const isStockType = (t: string) => t.includes("stock");
 
 interface Toast extends ToastPayload { id: number }
+
+
+// ---- global admin search: product / order / customer from any page --------
+function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
+  const { t } = useLang();
+  const bn = (t as any)("nav.products") !== "Products";
+  const [q, setQ] = useState("");
+  const [res, setRes] = useState<any>(null);
+  const [openDrop, setOpenDrop] = useState(false);
+  useEffect(() => {
+    if (q.trim().length < 2) { setRes(null); return; }
+    const id = setTimeout(() => {
+      api("/api/admin/search?q=" + encodeURIComponent(q.trim()))
+        .then(d => { setRes(d.data); setOpenDrop(true); }).catch(() => setRes(null));
+    }, 300);
+    return () => clearTimeout(id);
+  }, [q]);
+  const go = (href: string) => { setOpenDrop(false); setQ(""); onNavigate(href); };
+  const row = "w-full text-left px-3 py-2.5 hover:bg-purple-50 border-b last:border-0 block";
+  return (
+    <div className="relative mb-4">
+      <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+      <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => res && setOpenDrop(true)}
+        placeholder={bn ? "🔍 প্রোডাক্ট / অর্ডার / কাস্টমার খুঁজুন…" : "🔍 Search product / order / customer…"}
+        className="w-full border-2 border-purple-200 rounded-full pl-9 pr-3 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
+      {openDrop && res && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
+          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto min-w-[260px]">
+            {res.products?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400">📦 {bn ? "প্রোডাক্ট — চাপলেই এডিট" : "PRODUCTS — tap to edit"}</p>}
+            {res.products?.map((x: any) => (
+              <button key={x.id} className={row} onClick={() => go(`/products?edit=${x.id}&search=${encodeURIComponent(x.name)}`)}>
+                <span className="flex items-center gap-2 min-w-0">
+                  {x.image ? <img src={x.image} alt="" className="w-9 h-9 rounded-lg object-cover border shrink-0" /> : <span className="text-xl shrink-0">📦</span>}
+                  <span className="min-w-0 flex-1">
+                    <b className="block text-sm break-words">{x.name}</b>
+                    <span className="block text-xs text-slate-500">{taka(x.effectivePrice)}{x.discountPrice ? ` (আগে ${taka(x.price)})` : ""} • স্টক {x.availableStock}{x.sku ? ` • ${x.sku}` : ""}</span>
+                  </span>
+                  <span className="text-xs font-black text-purple-700 shrink-0">✏️ {bn ? "ঠিক করুন" : "Edit"}</span>
+                </span>
+              </button>
+            ))}
+            {res.orders?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400">🛍️ {bn ? "অর্ডার" : "ORDERS"}</p>}
+            {res.orders?.map((x: any) => (
+              <button key={x.id} className={row} onClick={() => go(`/orders?search=${encodeURIComponent(x.orderNumber)}`)}>
+                <b className="text-sm">{x.orderNumber}</b>
+                <span className="block text-xs text-slate-500">{x.customer} {x.phone} • {taka(x.total)} • {x.status} • {x.paymentStatus}</span>
+              </button>
+            ))}
+            {res.customers?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400">👥 {bn ? "কাস্টমার" : "CUSTOMERS"}</p>}
+            {res.customers?.map((x: any) => (
+              <button key={x.id} className={row} onClick={() => go(`/customers/${x.id}`)}>
+                <b className="text-sm">{x.name}</b>
+                <span className="block text-xs text-slate-500">{x.phone} {x.email}</span>
+              </button>
+            ))}
+            {!res.products?.length && !res.orders?.length && !res.customers?.length &&
+              <p className="p-4 text-center text-sm text-slate-400">{bn ? "কিছু পাওয়া যায়নি" : "Nothing found"}</p>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const { t } = useLang();
@@ -293,6 +357,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
         {bell("left")}
       </div>
+      <GlobalSearch onNavigate={(href) => { setOpen(false); router.push(href); }} />
       <nav className="space-y-1">
         {NAV.map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}

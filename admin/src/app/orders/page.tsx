@@ -14,15 +14,24 @@ export default function AdminOrders() {
   const payLabel = (s: string) => (["Paid", "Due", "Unpaid", "Pending", "Failed", "Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
   const [orders, setOrders] = useState<any[]>([]);
   const [filter, setFilter] = useState("");
+  const [search, setSearch] = useState("");
   const [msg, setMsg] = useState("");
   const [slip, setSlip] = useState<any>(null);
   const [paidInputs, setPaidInputs] = useState<any>({});
-  const load = () => api("/api/admin/orders" + (filter ? "?status=" + filter : "")).then(d => setOrders(d.data)).catch(e => setMsg(e.message));
-  useEffect(() => { load(); }, [filter]);
+  const load = () => {
+    const qs = new URLSearchParams();
+    if (filter) qs.set("status", filter);
+    if (search.trim()) qs.set("search", search.trim());
+    api("/api/admin/orders" + (qs.toString() ? "?" + qs.toString() : "")).then(d => setOrders(d.data)).catch(e => setMsg(e.message));
+  };
+  useEffect(() => { const q = new URLSearchParams(window.location.search).get("search"); if (q) setSearch(q); }, []);
+  useEffect(() => { const id = setTimeout(load, 250); return () => clearTimeout(id); }, [filter, search]);
   return (
     <div>
       <div className="flex flex-wrap gap-3 items-center mb-4">
         <h1 className="text-2xl sm:text-3xl font-black">{t("orders.title")}</h1>
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="🔍 অর্ডার নম্বর / Order no…"
+          className="border-2 border-purple-200 rounded-full px-3 py-2 bg-white text-sm min-w-0 flex-1 sm:flex-none sm:w-56" />
         <select value={filter} onChange={e => setFilter(e.target.value)} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
           <option value="">{t("orders.allStatuses")}</option>{STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </select>

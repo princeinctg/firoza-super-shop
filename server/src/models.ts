@@ -170,7 +170,20 @@ export const Setting = mongoose.model("Setting", new Schema({
   accountName: { type: String, default: "" },
   paymentMethods: { type: Object, default: undefined },
   deliveryAreas: { type: Array, default: undefined }, // {COD:true,bKash:true,...} admin toggles
+  notificationEmail: { type: String, default: "" }, // admin alert/statement recipient
+  sentStatements: [{ type: String }], // e.g. "monthly:2026-12", "yearly:2026"
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
+}, { timestamps: true }));
+
+// Audit trail for every transactional email / owner alert attempt.
+// Delivered/cancelled admin emails land here too (anti-theft record).
+export const EmailLog = mongoose.model("EmailLog", new Schema({
+  to: { type: String, default: "", index: true },
+  subject: String,
+  type: { type: String, index: true }, // customer-slip-*, admin-order-*, statement-*, owner-alert
+  orderNumber: { type: String, index: true },
+  status: { type: String, enum: ["sent", "failed", "not-configured", "no-recipient"], required: true },
+  error: String,
 }, { timestamps: true }));
 
 export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
