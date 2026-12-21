@@ -1,1 +1,32 @@
-{"background_color":"#ffffff","display":"standalone","icons":[],"name":"Firoza Super Shop Admin","short_name":"Firoza Admin","start_url":"/","theme_color":"#7c3aed"}
+{
+  "name": "Firoza Super Shop Admin",
+  "short_name": "Firoza Admin",
+  "description": "Firoza Super Shop Admin — Firoza Super Shop",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#6d28d9",
+  "theme_color": "#7c3aed",
+  "lang": "bn",
+  "icons": [
+    {
+      "src": "/pwa-icon/192",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-icon/512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-icon/512",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

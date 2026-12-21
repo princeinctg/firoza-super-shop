@@ -31,3 +31,9 @@ self.addEventListener("notificationclick", (e) => {
     return clients.openWindow(url);
   }));
 });
+
+// PWA installability: network-first fetch handler (push handlers above stay).
+self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET") return;
+  e.respondWith(fetch(e.request).catch(() => Response.error()));
+});

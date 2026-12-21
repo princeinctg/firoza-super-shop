@@ -171,6 +171,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const seenIds = useRef<Set<string>>(new Set());
   const firstPoll = useRef(true);
+  // King refresh-sound definitive fix: pending IDs seen in THIS page session.
+  // First successful pending fetch seeds the set silently; only an ID that
+  // appears later (genuinely new order while page open) may ring. No clock
+  // comparison (phone/server clock skew re-rang old orders) and no
+  // localStorage dependence (blocked storage re-rang on option tap).
+  const seenPendingIds = useRef<Set<string> | null>(null);
+  const ringingForFreshOrder = useRef(false);
   const pollInFlight = useRef(false);
   const reminderInFlight = useRef(false);
   // Definitive refresh rule: an order created before this page load can
@@ -332,7 +339,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (!isAudioUnlocked()) unlockAudio().then(ok => {
         if (ok) {
           try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
-          if (isOrderAlarmRinging()) { stopOrderAlarm(); startOrderAlarm(); }
+          if (isOrderAlarmRinging() && ringingForFreshOrder.current) { stopOrderAlarm(); startOrderAlarm(); }
         }
       }).catch(() => {});
       if (!pushAutoTried.current && pushSupported()
@@ -417,22 +424,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       const pendingIds = pending.map((o: any) => String(o._id));
       // prune IDs no longer pending (accepted/cancelled) so storage stays small
       alarmedIds = new Set(Array.from(alarmedIds).filter(id => pendingIds.includes(id)));
-      const freshPending = pending.filter((o: any) =>
-        !alarmedIds.has(String(o._id)) && +new Date(o.createdAt || 0) > pageLoadedAt.current);
+      const isFirstPendingFetch = seenPendingIds.current === null;
+      if (isFirstPendingFetch) seenPendingIds.current = new Set(pendingIds);
+      const freshPending = isFirstPendingFetch ? []
+        : pending.filter((o: any) => !seenPendingIds.current!.has(String(o._id)));
+      pendingIds.forEach((id: string) => seenPendingIds.current!.add(id));
       if (pending.length > 0) {
         setAlarmInfo(pending.map((o: any) =>
           `${o.orderNumber} • ${o.guestName || o.address?.fullName || ""} • ${taka(o.total)}`).join("  |  "));
       }
-      if (firstPoll.current) {
-        // Refresh/load: NEVER ring for orders already pending at load,
-        // regardless of localStorage (cleared storage, new browser, etc.).
-        // Seed them as seen; only orders arriving AFTER load will ring.
+      if (isFirstPendingFetch) {
+        // Refresh/load: NEVER ring for orders already pending at load.
         pending.forEach((o: any) => alarmedIds.add(String(o._id)));
+        ringingForFreshOrder.current = false;
         stopOrderAlarm();
       } else if (freshPending.length > 0) {
         freshPending.forEach((o: any) => alarmedIds.add(String(o._id)));
+        ringingForFreshOrder.current = true;
         if (!isOrderAlarmRinging()) startOrderAlarm();
       } else if (pending.length === 0) {
+        ringingForFreshOrder.current = false;
         stopOrderAlarm();
       }
       try { localStorage.setItem(KEY, JSON.stringify(Array.from(alarmedIds))); } catch {}
@@ -556,6 +567,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     try {
       for (const o of pendingOrders)
         await api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Confirmed" }) });
+      ringingForFreshOrder.current = false;
       stopOrderAlarm();
       try { localStorage.removeItem("firoza-alarmed-order-ids"); } catch {}
       setPendingOrders([]);
