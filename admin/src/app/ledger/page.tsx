@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis } from "recharts";
-import { Reveal } from "@/components/Shell";
 import Link from "next/link";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -49,15 +48,15 @@ export default function Ledger() {
         ))}
       </div>
       <div className="grid lg:grid-cols-2 gap-4 mb-5">
-        <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
+        <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("পরিশোধিত বনাম বাকি %", "Paid vs Due %")}</h2>
           {pie.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
             <PieChart><Pie data={pie} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} label>
               {pie.map((_, i) => <Cell key={i} fill={["#16a34a", "#dc2626", "#f59e0b"][i]} />)}
             </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
           </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
-        </div></Reveal>
-        <Reveal delay={0.08}><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
+        </div>
+        <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বাকি যাদের", "Highest due customers")}</h2>
           <div className="h-64"><ResponsiveContainer width="100%" height="100%">
             <BarChart data={d.customers.slice(0, 8).map((c: any) => ({ ...c, name: displayName(c) }))} layout="vertical" margin={{ left: 4, right: 12 }}>
@@ -68,7 +67,7 @@ export default function Ledger() {
               <Bar dataKey="unpaid" stackId="a" fill="#f59e0b" name={L("অপরিশোধিত", "Unpaid")} radius={[0, 6, 6, 0]} />
             </BarChart>
           </ResponsiveContainer></div>
-        </div></Reveal>
+        </div>
       </div>
       <div className="flex flex-wrap gap-2 mb-3">
         {([["all", L(`সবাই (${t.customers})`, `All (${t.customers})`)],
@@ -81,9 +80,8 @@ export default function Ledger() {
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম / মোবাইল / ইমেইল খুঁজুন", "Search customer name / mobile / email")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       <div className="space-y-3">
-        {customers.map((c: any, i: number) => (
-          <Reveal key={c.key} delay={(i % 5) * 0.04}>
-            <Link href={`/customers/${encodeURIComponent(c.isGuest ? `guest-${c.phone || c.key}` : c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
+        {customers.map((c: any) => (
+            <Link key={c.key} href={`/customers/${encodeURIComponent(c.isGuest ? `guest-${c.phone || c.key}` : c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
               <div className="flex gap-3 items-start">
                 {c.avatar
                   ? <img src={c.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
@@ -99,14 +97,25 @@ export default function Ledger() {
                 <div className="bg-red-600" style={{ width: `${c.total ? c.due / c.total * 100 : 0}%` }} />
                 <div className="bg-amber-500" style={{ width: `${c.total ? c.unpaid / c.total * 100 : 0}%` }} />
               </div>
-              <p className="text-sm mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(c.paid)} ({c.paidPercent}%)</span>
-                <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(c.due)}</span>
-                <span className="text-amber-600 font-bold">{L("অপরিশোধিত", "Unpaid")} {taka(c.unpaid)}</span>
-                <span className="text-slate-400 text-xs">{L("পরিশোধিত অর্ডার", "Paid orders")} {c.paidOrders} • {L("বাকি", "Due")} {c.dueOrders} • {L("অপরিশোধিত", "Unpaid")} {c.unpaidOrders}</span>
-              </p>
+              {/* King: Paid / Due / Unpaid always clearly visible per customer */}
+              <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+                <div className="rounded-2xl bg-green-50 border border-green-200 py-2 px-1">
+                  <p className="text-[11px] font-black text-green-700">{L("পরিশোধিত", "Paid")} ({c.paidPercent}%)</p>
+                  <p className="text-base sm:text-lg font-black text-green-700">{taka(c.paid)}</p>
+                  <p className="text-[11px] text-slate-500">{c.paidOrders} {L("অর্ডার", "orders")}</p>
+                </div>
+                <div className="rounded-2xl bg-red-50 border border-red-200 py-2 px-1">
+                  <p className="text-[11px] font-black text-red-600">{L("বাকি", "Due")}</p>
+                  <p className="text-base sm:text-lg font-black text-red-600">{taka(c.due)}</p>
+                  <p className="text-[11px] text-slate-500">{c.dueOrders} {L("অর্ডার", "orders")}</p>
+                </div>
+                <div className="rounded-2xl bg-amber-50 border border-amber-200 py-2 px-1">
+                  <p className="text-[11px] font-black text-amber-600">{L("অপরিশোধিত", "Unpaid")}</p>
+                  <p className="text-base sm:text-lg font-black text-amber-600">{taka(c.unpaid)}</p>
+                  <p className="text-[11px] text-slate-500">{c.unpaidOrders} {L("অর্ডার", "orders")}</p>
+                </div>
+              </div>
             </Link>
-          </Reveal>
         ))}
         {customers.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{L("কাস্টমার পাওয়া যায়নি", "No customers found")}</p>}
       </div>
