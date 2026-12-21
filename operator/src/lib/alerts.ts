@@ -65,14 +65,19 @@ function audioCtx(): AudioContext | null {
   }
 }
 
-/** Call from a user gesture (the "🔊 শব্দ চালু করুন" button) to unlock audio. */
-export async function unlockAudio(): Promise<boolean> {
+/**
+ * Call from a user gesture to unlock audio. King refresh-sound fix:
+ * automatic unlock (any tap / visibility return after refresh) must be
+ * SILENT — the confirmation blip made every refresh + first option tap
+ * sound like an alarm. Only explicit sound-test buttons pass silent=false.
+ */
+export async function unlockAudio(silent = false): Promise<boolean> {
   const c = audioCtx();
   if (!c) return false;
   try {
     await c.resume();
   } catch {}
-  if (c.state === "running") {
+  if (c.state === "running" && !silent) {
     // Audible confirmation blip at real volume so admin HEARS it worked.
     beep(c, 1175, 0.18, 0.9, 0);
     beep(c, 1568, 0.22, 0.9, 0.22);

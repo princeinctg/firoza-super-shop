@@ -342,7 +342,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const pushAutoTried = useRef(false);
   useEffect(() => {
     const autoEnable = () => {
-      if (!isAudioUnlocked()) unlockAudio().then(ok => {
+      if (!isAudioUnlocked()) unlockAudio(true).then(ok => { // silent: refresh/tap must not blip
         if (ok) {
           try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
           if (isOrderAlarmRinging() && ringingForFreshOrder.current) { stopOrderAlarm(); startOrderAlarm(); }
@@ -361,7 +361,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     window.addEventListener("pointerdown", autoEnable);
     window.addEventListener("touchend", autoEnable);
     window.addEventListener("keydown", autoEnable);
-    const onVis = () => { if (!document.hidden && !isAudioUnlocked()) unlockAudio().catch(() => {}); };
+    const onVis = () => { if (!document.hidden && !isAudioUnlocked()) unlockAudio(true).catch(() => {}); }; // silent
     document.addEventListener("visibilitychange", onVis);
     return () => {
       window.removeEventListener("pointerdown", autoEnable);
@@ -401,11 +401,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [pushToast, checkStockReminder, t]);
   const pollNotificationsInner = useCallback(async () => {
     let list: Notif[] = [];
+    let notifsOk = false;
     try {
       const d = await api("/api/notifications");
       const arr = Array.isArray(d?.data) ? d.data : Array.isArray(d) ? d : d?.data?.notifications || [];
       list = arr.map((n: any) => normalizeNotif(n, t)).map((n: Notif) =>
         localReadIds.current.has(n.id) ? { ...n, isRead: true } : n);
+      notifsOk = true;
     } catch {
       list = notifsRef.current; // notifications down: still check pending orders below so alarm rings
     }
@@ -454,7 +456,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       }
       try { localStorage.setItem(KEY, JSON.stringify(Array.from(alarmedIds))); } catch {}
     } catch {}
-    if (firstPoll.current) { firstPoll.current = false; return; } // no alarm storm on load
+    // King refresh-sound fix: baseline is consumed ONLY by a successful
+    // notifications fetch. If the first fetch failed (cold server), the old
+    // code consumed firstPoll anyway, so every old unread stock/order
+    // notification arrived "fresh" on the next poll / option tap and rang.
+    if (firstPoll.current) { if (notifsOk) firstPoll.current = false; return; } // no alarm storm on load
     const freshUnread = fresh.filter(n => !n.isRead);
     if (freshUnread.length === 0) return;
     setBellShake(s => s + 1);
@@ -531,6 +537,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       reminders.forEach(r => firedAt.current.set(r.id, now));
       return;
     }
+    // A reminder ID first seen later (server was cold on first check, so it
+    // only appears now) is also seeded silently — it was due before this
+    // page load, so refresh must not ring it. It rings after its interval.
+    let seededNew = false;
+    for (const r of reminders) if (!firedAt.current.has(r.id)) { firedAt.current.set(r.id, now); seededNew = true; }
+    if (seededNew && reminders.every(r => firedAt.current.get(r.id) === now)) return;
     for (const r of reminders) {
       if (!r.isActive) continue;
       const localFired = firedAt.current.get(r.id) || 0;
