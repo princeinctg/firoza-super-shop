@@ -73,7 +73,7 @@ export async function seedAll() {
   for (const c of [
     { code: "WELCOME10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false },
     { code: "FIROZA10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false },
-    { code: "FIROZA20", discountType: "percent", discountValue: 20, minOrder: 0, isActive: true, isVisible: false },
+    { code: "FIROZASTR", discountType: "percent", discountValue: 20, minOrder: 0, isActive: true, isVisible: false },
     { code: "FIROZA5", discountType: "percent", discountValue: 5, minOrder: 0, isActive: true, isVisible: true },
   ]) await Coupon.findOneAndUpdate({ code: c.code }, c, { upsert: true });
 

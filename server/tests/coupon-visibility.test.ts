@@ -16,13 +16,13 @@ describe("coupon visibility", () => {
     const p:any = await Product.findOne({ discountPrice: { $exists: false } }).lean() || await Product.findOne().lean();
     // use a fresh non-discounted product
     const prod:any = await Product.create({ name:"Vis Test", slug:"vis-test", category:p.category, price:1000, physicalStock:5 });
-    for (const [code,disc] of [["WELCOME10",100],["FIROZA20",200],["FIROZA5",50]] as const) {
+    for (const [code,disc] of [["WELCOME10",100],["FIROZASTR",200],["FIROZA5",50]] as const) {
       const r = await request(app).post("/api/guest/coupons/validate").send({ code, phone:"01711111111", items:[{productId:String(prod._id),quantity:1}] });
       expect(r.status).toBe(200); expect(r.body.discount).toBe(disc);
     }
-    const all:any[] = await Coupon.find({code:{$in:["FIROZA5","WELCOME10","FIROZA20"]}}).lean();
+    const all:any[] = await Coupon.find({code:{$in:["FIROZA5","WELCOME10","FIROZASTR"]}}).lean();
     expect(all.find(c=>c.code==="FIROZA5").isVisible).toBe(true);
     expect(all.find(c=>c.code==="WELCOME10").isVisible).toBe(false);
-    expect(all.find(c=>c.code==="FIROZA20").isVisible).toBe(false);
+    expect(all.find(c=>c.code==="FIROZASTR").isVisible).toBe(false);
   });
 });
