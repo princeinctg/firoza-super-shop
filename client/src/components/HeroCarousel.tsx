@@ -51,12 +51,16 @@ export default function HeroCarousel() {
       <AnimatePresence mode="wait">
         <motion.div key={i} initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }}
           transition={{ duration: 0.45, ease: "easeOut" }}
-          className={`relative bg-gradient-to-br ${s.bg} px-4 py-9 sm:px-10 sm:py-14 lg:py-16 min-h-[320px] sm:min-h-[380px] flex items-center`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={s.img} alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" />
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-white/92 via-white/72 to-white/10 sm:from-white/88 sm:via-white/55 sm:to-transparent" />
-          <div className="relative grid sm:grid-cols-[1.2fr_1fr] gap-6 items-center w-full min-w-0">
-            <div className="min-w-0">
+          className={`relative bg-gradient-to-br ${s.bg} overflow-hidden`}>
+          {/* King: banner image must be clearly visible — its own panel,
+              never hidden behind text/overlay. Mobile: image on top. */}
+          <div className="grid md:grid-cols-[1.05fr_1fr] w-full min-w-0">
+            <div className="relative order-1 md:order-2 h-56 sm:h-72 md:h-auto md:min-h-[400px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={s.img} alt={s.badge} className="absolute inset-0 w-full h-full object-cover object-[78%_center]" />
+              <span className="absolute top-3 right-3 text-3xl drop-shadow-lg" aria-hidden>{s.emoji}</span>
+            </div>
+            <div className="order-2 md:order-1 min-w-0 px-4 py-6 sm:px-10 sm:py-12 lg:py-16 flex flex-col justify-center">
               <span className="inline-block bg-white/80 text-purple-700 text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full max-w-full">{s.badge}</span>
               <h1 className="mt-3 text-[1.7rem] leading-tight sm:text-5xl lg:text-6xl font-black sm:leading-tight text-slate-900 break-words">{s.title}</h1>
               <p className="mt-3 text-slate-600 max-w-md">{s.sub}</p>
@@ -68,7 +72,6 @@ export default function HeroCarousel() {
                 <span>{t("hundredOriginal")}</span><span>{t("fastDelivery")}</span><span>{lang === "bn" ? "💰 সেরা দাম" : "💰 Best Price"}</span>
               </div>
             </div>
-
           </div>
         </motion.div>
       </AnimatePresence>
