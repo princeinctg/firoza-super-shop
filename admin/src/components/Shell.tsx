@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users,
+  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users, Settings,
 } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -31,6 +31,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.ledger", "/ledger", ShoppingBag],
   ["nav.categories", "/categories", Layers],
   ["nav.reminders", "/reminders", AlarmClock],
+  ["nav.settings", "/settings", Settings],
 ];
 
 // ---- notification shape (tolerant of server field naming) -------------------

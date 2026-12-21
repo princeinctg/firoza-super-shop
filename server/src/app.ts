@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import mongoose from "mongoose";
-import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
+import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
 
 const secret = () => new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
@@ -417,7 +417,7 @@ export function createApp() {
     } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
   });
 
-  const PAYMENT_METHODS = ["COD", "bKash", "Nagad", "Rocket", "Upay", "Bank"];
+  const PAYMENT_METHODS = ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank"];
   // Shared order core for logged-in AND guest checkout: same Order collection/DB,
   // prices + stock always from DB (client price never trusted), atomic stock reservation.
   async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string }) {
@@ -495,6 +495,22 @@ export function createApp() {
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
   });
 
+  // ---------- BANGLA QR PAYMENT (manual verify, never auto-Paid) ----------
+  // Admin uploads the shop Bangla QR image; checkout shows it for bKash/BanglaQR.
+  // Customer scans & pays outside the site; order stays Pending/Unpaid until
+  // admin checks the money arrived and marks Paid. No gateway, no fake success.
+  const qrView = (s: any) => ({
+    configured: !!(s?.imageUrl),
+    imageUrl: s?.imageUrl || "",
+    instructions: s?.instructions || "",
+    accountName: s?.accountName || "",
+    updatedAt: s?.updatedAt || null,
+  });
+  app.get("/api/settings/payment-qr", async (_req, res) => {
+    const s: any = await Setting.findOne({ key: "banglaQr" });
+    res.json({ success: true, data: qrView(s) });
+  });
+
   // ---------- GUEST CUSTOMER PANEL (no account / no password) ----------
   // Same website + same database: guest orders land in the same Order collection,
   // so the admin panel sees and manages them exactly like logged-in orders.
@@ -512,7 +528,7 @@ export function createApp() {
       instructions: z.string().trim().max(200).optional(),
     }),
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
-    paymentMethod: z.enum(["COD", "bKash", "Nagad", "Rocket", "Upay", "Bank"]).default("COD"),
+    paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
   });
 
@@ -702,6 +718,35 @@ export function createApp() {
   app.delete("/api/auth/profile/picture", auth, async (req, res) => {
     req.user.avatar = ""; await req.user.save();
     res.json({ success: true, user: publicUser(req.user) });
+  });
+  // Admin: Bangla QR setting — upload image (Cloudinary, base64 fallback),
+  // edit instructions/account name, or remove. Public checkout reads it above.
+  app.get("/api/admin/settings/payment-qr", ...A, async (_req, res) => {
+    const s: any = await Setting.findOne({ key: "banglaQr" });
+    res.json({ success: true, data: qrView(s) });
+  });
+  app.post("/api/admin/settings/payment-qr", ...A, async (req, res) => {
+    const instructions = String(req.body?.instructions ?? "").trim().slice(0, 500);
+    const accountName = String(req.body?.accountName ?? "").trim().slice(0, 120);
+    let imageUrl: string | undefined;
+    let provider: string | undefined;
+    if (req.body?.dataUrl) {
+      const r = await uploadImage(req.body.dataUrl);
+      if (r.status !== 200) return res.status(r.status).json(r.body);
+      imageUrl = r.body.url; provider = r.body.provider;
+    }
+    const s: any = await Setting.findOneAndUpdate(
+      { key: "banglaQr" },
+      { $set: { instructions, accountName, updatedBy: req.user._id, ...(imageUrl ? { imageUrl } : {}) } },
+      { new: true, upsert: true });
+    res.json({ success: true, data: qrView(s), provider });
+  });
+  app.delete("/api/admin/settings/payment-qr", ...A, async (req, res) => {
+    const s: any = await Setting.findOneAndUpdate(
+      { key: "banglaQr" },
+      { $set: { imageUrl: "", instructions: "", accountName: "", updatedBy: req.user._id } },
+      { new: true, upsert: true });
+    res.json({ success: true, data: qrView(s) });
   });
 
   // ---------- ADMIN REMINDERS ----------

@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { SlipModal } from "@/components/Slip";
+import { BanglaQrPanel } from "@/components/BanglaQr";
 import { useLang } from "@/lib/i18n";
 import { api, taka } from "@/lib/api";
 
-const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"]];
+const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"]];
 export default function Checkout() {
   const { t } = useLang();
   const [cart, setCart] = useState<any[]>([]);
@@ -70,6 +71,7 @@ export default function Checkout() {
         <p className="text-6xl">🎉</p><h1 className="text-2xl font-black mt-3">{t("orderPlaced")}</h1>
         <p className="text-slate-500 mt-2">{t("order")} <b>{done.orderNumber}</b> • {t("total")} <b>{taka(done.total)}</b> • {done.paymentMethod}</p>
         <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-4">{t("saveOrderNumber")} <b>{done.orderNumber}</b></p>
+        {(done.paymentMethod === "bKash" || done.paymentMethod === "BanglaQR") && <div className="mt-4 text-left"><BanglaQrPanel total={done.total} /></div>}
         <div className="flex flex-wrap justify-center gap-3 mt-5">
           <button onClick={() => setShowSlip(true)} className="grad text-white font-bold px-6 py-3 rounded-full">🧾 স্লিপ দেখুন / ডাউনলোড</button>
           <Link href={`/track?order=${done.orderNumber}`} className="border-2 border-purple-200 text-purple-700 font-bold px-6 py-3 rounded-full inline-block">{t("trackMyOrder")}</Link>
@@ -110,7 +112,8 @@ export default function Checkout() {
                   className={`border-2 rounded-2xl px-1 py-3 font-bold text-[13px] sm:text-sm whitespace-nowrap ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label}</button>
               ))}
             </div>
-            {payment !== "COD" && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("paymentPending")}</p>}
+            {(payment === "bKash" || payment === "BanglaQR") && <BanglaQrPanel total={total} />}
+            {payment !== "COD" && payment !== "bKash" && payment !== "BanglaQR" && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("paymentPending")}</p>}
           </div>
         </Reveal>
         <Reveal delay={0.1}>

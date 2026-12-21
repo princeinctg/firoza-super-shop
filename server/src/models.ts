@@ -106,7 +106,7 @@ export const Order = mongoose.model("Order", new Schema({
   subtotal: Number, discount: { type: Number, default: 0 }, deliveryCharge: { type: Number, default: 60 },
   total: Number, couponCode: String,
   address: { type: Object, required: true },
-  paymentMethod: { type: String, enum: ["COD", "bKash", "Nagad", "Rocket", "Upay", "Bank"], default: "COD" },
+  paymentMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank"], default: "COD" },
   paymentStatus: { type: String, enum: ["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"], default: "Unpaid" },
   paidAmount: { type: Number, default: 0 }, dueAmount: { type: Number, default: 0 },
   paymentHistory: [{ status: String, paidAmount: Number, dueAmount: Number, at: { type: Date, default: Date.now }, note: String }],
@@ -160,6 +160,15 @@ export const ReturnRequest = mongoose.model("ReturnRequest", new Schema({
   status: { type: String, enum: ["Requested", "Approved", "Rejected", "Inspected", "Refunded", "Replaced"], default: "Requested" },
   condition: { type: String, enum: ["unknown", "resalable", "damaged"], default: "unknown" },
   refundAmount: Number,
+}, { timestamps: true }));
+
+// Shop settings (singleton docs by key), e.g. Bangla QR payment image.
+export const Setting = mongoose.model("Setting", new Schema({
+  key: { type: String, required: true, unique: true },
+  imageUrl: { type: String, default: "" },
+  instructions: { type: String, default: "" },
+  accountName: { type: String, default: "" },
+  updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 
 export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
