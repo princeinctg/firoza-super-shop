@@ -244,7 +244,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // and reported to admin (web notification + push + email, server-side).
   const operatorSensitive = (me?.role === "operator"
     || (typeof window !== "undefined" && localStorage.getItem("firoza-admin-role") === "operator"))
-    && ["/customers", "/ledger", "/marketing"].some(h => path === h || path.startsWith(h + "/"));
+    && path !== "/login"; // King: MAX deterrent — every operator page
   const lastSecurityReport = useRef(0);
   useEffect(() => {
     if (!operatorSensitive) { setPrivacyBlur(false); return; }
@@ -258,20 +258,49 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         method: "POST", body: JSON.stringify({ event, path }),
       }).catch(() => {});
     };
-    const blurOn = () => setPrivacyBlur(true);
-    const blurOff = () => setTimeout(() => setPrivacyBlur(false), 600);
-    const onVis = () => { if (document.hidden) { setPrivacyBlur(true); report("blur"); } else blurOff(); };
+    let offTimer: any = null;
+    const blackOn = (event?: string, holdMs = 0) => {
+      if (offTimer) clearTimeout(offTimer);
+      setPrivacyBlur(true);
+      if (event) report(event);
+      if (holdMs) offTimer = setTimeout(() => { if (!document.hidden && document.hasFocus()) setPrivacyBlur(false); }, holdMs);
+    };
+    const blurOn = () => blackOn();
+    const blurOff = () => { if (offTimer) clearTimeout(offTimer); offTimer = setTimeout(() => setPrivacyBlur(false), 1200); };
+    const onVis = () => { if (document.hidden) blackOn("blur"); else blurOff(); };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "PrintScreen") { setPrivacyBlur(true); report("printscreen"); blurOff(); }
-      if ((e.ctrlKey || e.metaKey) && ["p", "s"].includes(e.key.toLowerCase())) {
-        e.preventDefault(); setPrivacyBlur(true); report(e.key.toLowerCase() === "p" ? "print" : "save"); blurOff();
+      const k = e.key.toLowerCase();
+      const shotKey = e.key === "PrintScreen"
+        || ((e.metaKey || e.ctrlKey) && e.shiftKey && ["s", "3", "4", "5"].includes(k))
+        || (e.altKey && e.key === "PrintScreen");
+      if (shotKey) { e.preventDefault(); blackOn("printscreen", 3000); return; }
+      if ((e.ctrlKey || e.metaKey) && ["p", "s", "u"].includes(k)) {
+        e.preventDefault(); blackOn(k === "p" ? "print" : "save", 3000); return;
+      }
+      if (e.key === "F12" || ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c"].includes(k))) {
+        e.preventDefault(); blackOn("devtools", 3000);
       }
     };
+    const onCopy = (e: Event) => {
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
+      e.preventDefault(); report("copy");
+    };
+    const onDrag = (e: Event) => e.preventDefault();
+    const onMouseLeave = () => blackOn();
+    const onMouseEnter = () => blurOff();
+    const onPageHide = () => blackOn("blur");
     const onBeforePrint = () => { setPrivacyBlur(true); report("print"); };
     const onAfterPrint = () => setPrivacyBlur(false);
     const onContext = (e: Event) => { e.preventDefault(); report("contextmenu"); };
     window.addEventListener("blur", blurOn);
     window.addEventListener("focus", blurOff);
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("mouseleave", onMouseLeave);
+    document.addEventListener("mouseenter", onMouseEnter);
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCopy);
+    document.addEventListener("dragstart", onDrag);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("keyup", onKey);
     window.addEventListener("keydown", onKey);
@@ -280,8 +309,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     document.addEventListener("contextmenu", onContext);
     return () => {
       clearInterval(clock);
+      if (offTimer) clearTimeout(offTimer);
       window.removeEventListener("blur", blurOn);
       window.removeEventListener("focus", blurOff);
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("mouseleave", onMouseLeave);
+      document.removeEventListener("mouseenter", onMouseEnter);
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCopy);
+      document.removeEventListener("dragstart", onDrag);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("keydown", onKey);
@@ -617,7 +653,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         {open && <div className="lg:hidden fixed inset-x-0 top-[57px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className={`p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-xl" : ""}`}>{children}</main>
+        <main className={`p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
       {operatorSensitive && (
@@ -650,7 +686,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             🔒 {me?.name || "Operator"} • {me?.email || ""}
           </span>
           {privacyBlur && (
-            <div className="absolute inset-0 bg-purple-950/70 grid place-items-center p-6">
+            <div className="fixed inset-0 z-[999] bg-black grid place-items-center p-6">
               <p className="text-white text-center font-black text-lg leading-relaxed">
                 🔒 {L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin")}
               </p>
