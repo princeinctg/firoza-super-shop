@@ -115,12 +115,26 @@ export default function Checkout() {
             <textarea required placeholder={t("addressDetails")} value={form.details} onChange={set("details")} className={input} rows={2} />
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {PAYMENTS.filter(([v]) => !enabledPayments || enabledPayments[v] !== false).map(([v, label]) => (
-                <button type="button" key={v} onClick={() => setPayment(v)}
-                  className={`border-2 rounded-2xl px-1 py-2 font-bold text-[12px] sm:text-[13px] flex flex-col items-center gap-1 ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}><PaymentLogo method={v} /><span>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label.replace(/^[^ ]+ /, "")}</span></button>
-              ))}
-            </div>
+            {[
+              { title: t("cashSection"), methods: ["COD"], tint: "from-green-50 to-emerald-50 border-green-100" },
+              { title: t("mobileBanking"), methods: ["bKash", "Nagad", "Rocket", "Upay", "OKWallet", "BanglaQR"], tint: "from-pink-50 to-purple-50 border-pink-100" },
+              { title: t("bankSection"), methods: ["Bank"], tint: "from-blue-50 to-sky-50 border-blue-100" },
+              { title: t("cardPayment"), methods: ["Visa", "Mastercard"], tint: "from-indigo-50 to-violet-50 border-indigo-100" },
+            ].map(group => {
+              const items = PAYMENTS.filter(([v]) => group.methods.includes(v) && (!enabledPayments || enabledPayments[v] !== false));
+              if (!items.length) return null;
+              return (
+                <div key={group.title} className={`rounded-3xl border bg-gradient-to-br ${group.tint} p-3 space-y-2`}>
+                  <h3 className="font-black text-sm">{group.title}</h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {items.map(([v, label]) => (
+                      <button type="button" key={v} onClick={() => setPayment(v)} aria-pressed={payment === v}
+                        className={`border-2 rounded-2xl px-1 py-2 font-bold text-[12px] sm:text-[13px] flex flex-col items-center gap-1 bg-white/80 transition hover:shadow ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700 ring-2 ring-purple-200" : "border-slate-200"}`}><PaymentLogo method={v} /><span>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label.replace(/^[^ ]+ /, "")}</span>{payment === v && <span className="text-purple-600 text-xs">✓</span>}</button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
             {(payment === "bKash" || payment === "BanglaQR") && <BanglaQrPanel total={total} />}
             {(payment === "Visa" || payment === "Mastercard") && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("cardNote")}</p>}
             {payment !== "COD" && payment !== "bKash" && payment !== "BanglaQR" && payment !== "Visa" && payment !== "Mastercard" && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("paymentPending")}</p>}

@@ -143,21 +143,31 @@ export default function AdminSettings() {
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg">💳 {L("পেমেন্ট মাধ্যম চালু / বন্ধ", "Payment Methods On / Off")}</h2>
           <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও guest checkout-এ দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
-          {[["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank"], ["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"], ["OKWallet", "👛 OK Wallet"]].map(([name, label]) => {
-            const on = methods[name] !== false;
-            return (
-              <div key={name} className="flex items-center justify-between border rounded-2xl px-4 py-3">
-                <span className="font-bold flex items-center gap-3"><PaymentLogo method={name} /><span>{label.replace(/^[^ ]+ /, "")}</span></span>
-                <button type="button" onClick={() => toggleMethod(name)} aria-pressed={on}
-                  className={`relative w-14 h-8 rounded-full transition-colors ${on ? "bg-green-500" : "bg-slate-300"}`}>
-                  <span className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-all ${on ? "left-7" : "left-1"}`} />
-                </button>
-                <span className={`text-sm font-black w-16 text-right ${on ? "text-green-600" : "text-slate-400"}`}>
-                  {on ? L("চালু", "Active") : L("বন্ধ", "Inactive")}
-                </span>
-              </div>
-            );
-          })}
+          {[
+            { title: L("💵 ক্যাশ", "💵 Cash"), items: [["COD", "💵 Cash on Delivery"]] },
+            { title: L("📱 মোবাইল ব্যাংকিং", "📱 Mobile Banking"), items: [["bKash", "📱 bKash"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["OKWallet", "👛 OK Wallet"], ["BanglaQR", "📷 Bangla QR"]] },
+            { title: L("🏦 ব্যাংক", "🏦 Bank"), items: [["Bank", "🏦 Bank"]] },
+            { title: L("💳 কার্ড পেমেন্ট", "💳 Card Payment"), items: [["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"]] },
+          ].map(group => (
+            <div key={group.title} className="space-y-2">
+              <h3 className="font-black text-sm pt-2">{group.title}</h3>
+              {group.items.map(([name, label]) => {
+                const on = methods[name] !== false;
+                return (
+                  <div key={name} className="flex items-center justify-between border rounded-2xl px-4 py-3">
+                    <span className="font-bold flex items-center gap-3"><PaymentLogo method={name} /><span>{label.replace(/^[^ ]+ /, "")}</span></span>
+                    <button type="button" onClick={() => toggleMethod(name)} aria-pressed={on}
+                      className={`relative w-14 h-8 rounded-full transition-colors ${on ? "bg-green-500" : "bg-slate-300"}`}>
+                      <span className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-all ${on ? "left-7" : "left-1"}`} />
+                    </button>
+                    <span className={`text-sm font-black w-16 text-right ${on ? "text-green-600" : "text-slate-400"}`}>
+                      {on ? L("চালু", "Active") : L("বন্ধ", "Inactive")}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
           {methodMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{methodMsg}</p>}
         </div>
       </Reveal>
