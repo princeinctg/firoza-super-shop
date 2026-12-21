@@ -103,7 +103,7 @@ export const Order = mongoose.model("Order", new Schema({
     name: String, image: String, unit: String, packageSize: String,
     price: Number, purchasePrice: Number, quantity: Number,
   }],
-  subtotal: Number, discount: { type: Number, default: 0 }, deliveryCharge: { type: Number, default: 60 },
+  subtotal: Number, discount: { type: Number, default: 0 }, couponEligibleSubtotal: Number, deliveryCharge: { type: Number, default: 60 },
   total: Number, couponCode: String,
   address: { type: Object, required: true },
   paymentMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"], default: "COD" },
@@ -168,7 +168,8 @@ export const Setting = mongoose.model("Setting", new Schema({
   imageUrl: { type: String, default: "" },
   instructions: { type: String, default: "" },
   accountName: { type: String, default: "" },
-  paymentMethods: { type: Object, default: undefined }, // {COD:true,bKash:true,...} admin toggles
+  paymentMethods: { type: Object, default: undefined },
+  deliveryAreas: { type: Array, default: undefined }, // {COD:true,bKash:true,...} admin toggles
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 

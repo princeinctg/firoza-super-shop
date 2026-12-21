@@ -8,16 +8,16 @@ import { useLang } from "@/lib/i18n";
 const SLIDES = [
   { bn: { badge: "✨ প্রতিদিনের প্রয়োজন | সর্বোচ্চ ৪০% ছাড়", title: <>আমদানি করা চকলেট<br /><span className="grad-text">ও প্রসাধনী</span></>, sub: "যুক্তরাজ্য, যুক্তরাষ্ট্র, কোরিয়া ও ইউরোপের আসল পণ্য — আপনার দরজায় পৌঁছে যাবে।", cta: "এখনই কিনুন" },
     en: { badge: "✨ DAILY ESSENTIALS | UP TO 40% OFF", title: <>Imported Chocolates<br /><span className="grad-text">& Cosmetics</span></>, sub: "Original products from UK, USA, Korea & Europe — delivered to your doorstep.", cta: "Shop Now" },
-    href: "/shop?imported=1", emoji: "🍫💄", bg: "from-purple-100 via-pink-50 to-cyan-50" },
+    href: "/shop?imported=1", img: "/hero/hero-chocolate.svg", emoji: "🍫💄", bg: "from-purple-100 via-pink-50 to-cyan-50" },
   { bn: { badge: "⚡ ফ্ল্যাশ সেল | সীমিত সময়", title: <>ফ্ল্যাশ সেল<br /><span className="grad-text">সর্বোচ্চ ৪৫% ছাড়</span></>, sub: "Ferrero, Lindt, L'Oréal, CeraVe ও আরও অনেক কিছু — মজুদ থাকা পর্যন্ত।", cta: "অফার লুফে নিন" },
     en: { badge: "⚡ FLASH SALE | LIMITED TIME", title: <>Flash Sale<br /><span className="grad-text">Up to 45% OFF</span></>, sub: "Ferrero, Lindt, L'Oréal, CeraVe and more — while stock lasts.", cta: "Grab Deals" },
-    href: "/shop?flash=1", emoji: "⚡🛍️", bg: "from-pink-100 via-purple-50 to-blue-50" },
+    href: "/shop?flash=1", img: "/hero/hero-flash.svg", emoji: "⚡🛍️", bg: "from-pink-100 via-purple-50 to-blue-50" },
   { bn: { badge: "🧴 ত্বকের যত্ন ও উজ্জ্বলতা", title: <>উজ্জ্বলতা ও<br /><span className="grad-text">নিজের যত্ন</span></>, sub: "K-Beauty, L'Oréal, CeraVe — ১০০% আসল ত্বকের যত্নের পণ্য।", cta: "সৌন্দর্য পণ্য কিনুন" },
     en: { badge: "🧴 SKINCARE & GLOW", title: <>Glow &<br /><span className="grad-text">Self Care</span></>, sub: "K-Beauty, L'Oréal, CeraVe — 100% authentic skincare essentials.", cta: "Shop Beauty" },
-    href: "/shop?category=skin-care", emoji: "🧴✨", bg: "from-cyan-50 via-pink-50 to-purple-100" },
+    href: "/shop?category=skin-care", img: "/hero/hero-beauty.svg", emoji: "🧴✨", bg: "from-cyan-50 via-pink-50 to-purple-100" },
   { bn: { badge: "🛒 মুদি পণ্য", title: <>প্রতিদিনের মুদি পণ্য<br /><span className="grad-text">ও সকালের নাস্তা</span></>, sub: "চাল, দুধের গুঁড়া, কফি, বিস্কুট ও প্রতিদিনের প্রয়োজনীয় পণ্য সেরা দামে।", cta: "মুদি পণ্য কিনুন" },
     en: { badge: "🛒 GROCERY ESSENTIALS", title: <>Everyday Grocery<br /><span className="grad-text">& Breakfast</span></>, sub: "Rice, milk powder, coffee, biscuits and daily essentials at best price.", cta: "Shop Grocery" },
-    href: "/shop?category=grocery-essentials", emoji: "🛒🥣", bg: "from-blue-50 via-purple-50 to-pink-100" },
+    href: "/shop?category=grocery-essentials", img: "/hero/hero-grocery.svg", emoji: "🛒🥣", bg: "from-blue-50 via-purple-50 to-pink-100" },
 ];
 
 export default function HeroCarousel() {
@@ -51,8 +51,11 @@ export default function HeroCarousel() {
       <AnimatePresence mode="wait">
         <motion.div key={i} initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }}
           transition={{ duration: 0.45, ease: "easeOut" }}
-          className={`bg-gradient-to-br ${s.bg} px-4 py-9 sm:px-10 sm:py-14 lg:py-16 min-h-[300px] sm:min-h-[360px] flex items-center`}>
-          <div className="grid sm:grid-cols-[1.2fr_1fr] gap-6 items-center w-full min-w-0">
+          className={`relative bg-gradient-to-br ${s.bg} px-4 py-9 sm:px-10 sm:py-14 lg:py-16 min-h-[320px] sm:min-h-[380px] flex items-center`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={s.img} alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" />
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-white/92 via-white/72 to-white/10 sm:from-white/88 sm:via-white/55 sm:to-transparent" />
+          <div className="relative grid sm:grid-cols-[1.2fr_1fr] gap-6 items-center w-full min-w-0">
             <div className="min-w-0">
               <span className="inline-block bg-white/80 text-purple-700 text-[11px] sm:text-xs font-bold px-3 py-1 rounded-full max-w-full">{s.badge}</span>
               <h1 className="mt-3 text-[1.7rem] leading-tight sm:text-5xl lg:text-6xl font-black sm:leading-tight text-slate-900 break-words">{s.title}</h1>
@@ -65,8 +68,7 @@ export default function HeroCarousel() {
                 <span>{t("hundredOriginal")}</span><span>{t("fastDelivery")}</span><span>{lang === "bn" ? "💰 সেরা দাম" : "💰 Best Price"}</span>
               </div>
             </div>
-            <motion.div animate={{ y: [0, -12, 0] }} transition={{ repeat: Infinity, duration: 3.5, ease: "easeInOut" }}
-              className="hidden sm:grid place-items-center text-[7rem] lg:text-[9rem] select-none" aria-hidden>{s.emoji}</motion.div>
+
           </div>
         </motion.div>
       </AnimatePresence>

@@ -37,7 +37,10 @@ export default function Checkout() {
     setCart(JSON.parse(localStorage.getItem("firoza-cart") || "[]"));
   }, []);
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const delivery = subtotal - discount >= 1500 ? 0 : 60;
+  const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ");
+  const isHalishaharL = (addrText.includes("halishahar") || addrText.includes("halisahar") || addrText.includes("হালিশহর")) &&
+    (/(^| )l block( |$)/.test(addrText) || addrText.includes("lblock") || addrText.includes("এল ব্লক") || addrText.includes("এলব্লক"));
+  const delivery = subtotal - discount >= 1500 || isHalishaharL ? 0 : 60;
   const total = subtotal - discount + delivery;
   const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
 
@@ -49,7 +52,7 @@ export default function Checkout() {
       const d = token()
         ? await api("/api/coupons/validate", { method: "POST", body: JSON.stringify({ code: coupon }) })
         : await api("/api/guest/coupons/validate", { method: "POST", body: JSON.stringify({ code: coupon, phone: form.phone, items: realItems() }) });
-      setDiscount(d.discount); setMsg(`Coupon applied: -${taka(d.discount)}`);
+      setDiscount(d.discount); setMsg(`🎟️ কুপন ছাড় -${taka(d.discount)} (শুধু ছাড়বিহীন পণ্য ${taka(d.eligibleSubtotal ?? 0)}-এর উপর${d.excludedSubtotal ? `; ইতিমধ্যে ছাড় পাওয়া পণ্য ${taka(d.excludedSubtotal)} বাদ` : ""})`);
     } catch (e: any) { setDiscount(0); setMsg(e.message); }
   }
   async function placeOrder(e: any) {
@@ -114,6 +117,14 @@ export default function Checkout() {
               <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             </div>
             <textarea required placeholder={t("addressDetails")} value={form.details} onChange={set("details")} className={input} rows={2} />
+            <div className="flex flex-wrap gap-1.5 items-center">
+              <span className="text-xs font-bold text-slate-500">এলাকা:</span>
+              {["Halishahar L Block", "Halishahar", "Other Area"].map(a => (
+                <button type="button" key={a} onClick={() => setForm({ ...form, area: a })}
+                  className={`text-xs font-black px-2.5 py-1 rounded-full border-2 ${form.area === a ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{a}{a === "Halishahar L Block" ? " • ডেলিভারি ফ্রি 🎉" : ""}</button>
+              ))}
+            </div>
+            {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3">🎉 হালিশহর এল ব্লক — আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!</p>}
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
             {[
               { title: t("cashSection"), methods: ["COD"], tint: "from-green-50 to-emerald-50 border-green-100" },
@@ -144,6 +155,15 @@ export default function Checkout() {
           <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36">
             <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
             {cart.map(i => <p key={i._id} className="flex justify-between text-sm py-1"><span className="truncate mr-2">{i.name} ×{i.quantity}</span><b>{taka(i.price * i.quantity)}</b></p>)}
+            <div className="mt-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
+              <p className="text-sm font-black text-purple-800">🎟️ কুপনে ছাড়! / Coupon discount!</p>
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {[["FIROZA5","৫% / 5%"],["WELCOME10","১০% / 10%"],["FIROZA20","২০% / 20%"]].map(([code,label]) => (
+                  <button type="button" key={code} onClick={() => setCoupon(code)}
+                    className="bg-white border-2 border-dashed border-purple-300 text-purple-700 text-xs font-black px-2.5 py-1 rounded-full hover:bg-purple-100">{code} • {label} ছাড়</button>
+                ))}
+              </div><p className="text-[11px] text-slate-500 mt-1.5">কুপন শুধু ছাড়বিহীন পণ্যে প্রযোজ্য, ইতিমধ্যে ছাড় পাওয়া পণ্যে নয়।</p>
+            </div>
             <div className="flex gap-2 mt-3">
               <input value={coupon} onChange={e => setCoupon(e.target.value)} placeholder={t("couponCode")} className="border rounded-full px-3 py-2 flex-1 min-w-0 outline-none" />
               <button type="button" onClick={applyCoupon} className="bg-purple-100 text-purple-700 font-bold px-4 rounded-full shrink-0">{t("apply")}</button>

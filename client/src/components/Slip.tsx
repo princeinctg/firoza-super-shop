@@ -35,7 +35,8 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
         </div>
         <div className="py-3 space-y-1 text-sm">
           <p className="flex justify-between"><span>সাবটোটাল</span><b>{taka(order.subtotal)}</b></p>
-          {order.discount > 0 && <p className="flex justify-between text-green-600"><span>ছাড়</span><b>-{taka(order.discount)}</b></p>}
+          {order.discount > 0 && <p className="flex justify-between text-green-600"><span>কুপন ছাড়{order.couponCode ? ` (${order.couponCode})` : ""}</span><b>-{taka(order.discount)}</b></p>}
+          {order.discount > 0 && order.couponEligibleSubtotal !== undefined && <p className="text-xs text-slate-400">কুপন শুধু ছাড়বিহীন পণ্য {taka(order.couponEligibleSubtotal)}-এর উপর প্রযোজ্য</p>}
           <p className="flex justify-between"><span>ডেলিভারি</span><b>{order.deliveryCharge === 0 ? "ফ্রি" : taka(order.deliveryCharge)}</b></p>
           <p className="flex justify-between text-lg border-t pt-2"><span>মোট খরচ</span><b className="text-purple-700">{taka(order.total)}</b></p>
           <p className="flex justify-between text-green-700 font-bold"><span>পরিশোধিত (Paid)</span><b>{taka(paid)}</b></p>

@@ -71,7 +71,7 @@ describe("Guest customer panel (no login / no password)", () => {
   });
 
   it("guest coupon validates from DB subtotal and applies once per phone", async () => {
-    const big: any = await Product.findOne({ isActive: true, price: { $gte: 1500 } }).sort({ price: -1 });
+    const big: any = await Product.create({ name: "Guest Coupon Full Price", slug: "guest-coupon-full-price", category: product.category, price: 2000, physicalStock: 10 }); // non-discounted: coupon eligible
     expect(big).toBeTruthy();
     const v = await request(app).post("/api/guest/coupons/validate").send({ code: "FIROZA200", phone: "01912345678", items: [{ productId: String(big._id), quantity: 1 }] });
     expect(v.status).toBe(200); expect(v.body.discount).toBe(200);

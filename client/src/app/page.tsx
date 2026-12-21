@@ -6,6 +6,12 @@ import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
+const BRAND_LOGOS: Record<string, string> = {
+  cadbury: "/brands/cadbury.svg", cerave: "/brands/cerave.svg", ferrero: "/brands/ferrero.svg",
+  kitkat: "/brands/kitkat.svg", "l-oreal": "/brands/loreal.svg", loreal: "/brands/loreal.svg", "l-or-al": "/brands/loreal.svg",
+  lindt: "/brands/lindt.svg", maybelline: "/brands/maybelline.svg", nestle: "/brands/nestle.svg", nestl: "/brands/nestle.svg",
+  nivea: "/brands/nivea.svg", pran: "/brands/pran.svg", square: "/brands/square.svg", unilever: "/brands/unilever.svg", "bombay-sweets": "/brands/bombay-sweets.svg",
+};
 export default function Home() {
   const { t } = useLang();
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
@@ -103,7 +109,9 @@ export default function Home() {
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
-                <Link href={`/shop?brand=${b.slug}`} className="block bg-white rounded-2xl shadow-sm py-5 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words">{b.name}</Link>
+                <Link href={`/shop?brand=${b.slug}`} className="flex flex-col items-center justify-center gap-1.5 bg-white rounded-2xl shadow-sm py-4 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words min-h-[92px]">
+                  {BRAND_LOGOS[b.slug] ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={BRAND_LOGOS[b.slug]} alt={`${b.name} logo`} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span></> : b.name}
+                </Link>
               </Reveal>
             ))}
           </div>

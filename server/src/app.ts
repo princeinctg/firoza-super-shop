@@ -395,7 +395,10 @@ export function createApp() {
       },
     };
   };
-  async function couponDiscount(code: string, subtotal: number, userId: any, guestPhone?: string) {
+  // King rule: coupon applies ONLY to products without an existing discount.
+  const isDiscounted = (p: any) => !!(p.discountPrice && p.discountPrice < p.price);
+  async function couponDiscount(code: string, subtotal: number, userId: any, guestPhone?: string, eligibleSubtotal?: number) {
+    const eligible = eligibleSubtotal ?? subtotal;
     const c: any = await Coupon.findOne({ code: code.toUpperCase(), isActive: true });
     if (!c) throw new Error("Invalid coupon");
     if (c.expiresAt && c.expiresAt < new Date()) throw new Error("Coupon expired");
@@ -405,19 +408,64 @@ export function createApp() {
     // Guests have no account: one use per phone number instead of per user.
     if (!userId && guestPhone && await Order.findOne({ couponCode: c.code, $or: [{ guestPhone }, { "address.phone": guestPhone }] }))
       throw new Error("Coupon already used with this phone number");
-    let d = c.discountType === "percent" ? Math.round(subtotal * c.discountValue / 100) : c.discountValue;
+    if (eligible <= 0) throw new Error("কুপন শুধু ছাড়বিহীন পণ্যে প্রযোজ্য — এই কার্টের সব পণ্যে ইতিমধ্যে ছাড় আছে / Coupon applies only to non-discounted products");
+    let d = c.discountType === "percent" ? Math.round(eligible * c.discountValue / 100) : c.discountValue;
     if (c.maxDiscount) d = Math.min(d, c.maxDiscount);
-    return { coupon: c, discount: Math.min(d, subtotal) };
+    return { coupon: c, discount: Math.min(d, eligible), eligibleSubtotal: eligible, excludedSubtotal: subtotal - eligible };
   }
   app.post("/api/coupons/validate", auth, async (req, res) => {
     try {
-      const { subtotal } = await cartView(req.user._id);
-      const { discount } = await couponDiscount(req.body.code || "", subtotal, req.user._id);
-      res.json({ success: true, discount, subtotal });
+      const { subtotal, items } = await cartView(req.user._id);
+      const eligibleSubtotal = items.filter((i: any) => !i.product.discountPercent).reduce((a: number, i: any) => a + i.lineTotal, 0);
+      const r = await couponDiscount(req.body.code || "", subtotal, req.user._id, undefined, eligibleSubtotal);
+      res.json({ success: true, discount: r.discount, subtotal, eligibleSubtotal: r.eligibleSubtotal, excludedSubtotal: r.excludedSubtotal });
     } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
   });
 
   const PAYMENT_METHODS = ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"];
+  // Delivery areas: Halishahar L Block free (King rule), admin-editable charges.
+  const DEFAULT_DELIVERY_AREAS = [
+    { name: "Halishahar L Block", charge: 0 },
+    { name: "Halishahar", charge: 40 },
+    { name: "Other Area", charge: 60 },
+  ];
+  const normText = (v: any) => String(v || "").toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
+  const isHalishaharLBlock = (text: string) => {
+    const t = normText(text);
+    const hal = t.includes("halishahar") || t.includes("halisahar") || t.includes("হালিশহর");
+    const lblock = /(^| )l block( |$)/.test(t) || t.includes("lblock") || t.includes("এল ব্লক") || t.includes("এলব্লক");
+    return hal && lblock;
+  };
+  async function deliveryAreas() {
+    const s: any = await Setting.findOne({ key: "deliveryAreas" });
+    return Array.isArray(s?.deliveryAreas) && s.deliveryAreas.length ? s.deliveryAreas : DEFAULT_DELIVERY_AREAS;
+  }
+  async function deliveryChargeFor(addr: any, netSubtotal: number) {
+    if (netSubtotal >= 1500) return 0;
+    const text = [addr?.area, addr?.details, addr?.district, addr?.instructions].filter(Boolean).join(" ");
+    const areas = await deliveryAreas();
+    if (isHalishaharLBlock(text)) {
+      const a = areas.find((x: any) => isHalishaharLBlock(x.name));
+      return Number(a?.charge ?? 0);
+    }
+    const t = normText(text);
+    const match = areas.filter((x: any) => x.name && normText(x.name) !== "other area" && t.includes(normText(x.name)))
+      .sort((a: any, b: any) => b.name.length - a.name.length)[0];
+    if (match) return Number(match.charge) || 0;
+    const other = areas.find((x: any) => normText(x.name) === "other area");
+    return Number(other?.charge ?? 60);
+  }
+  app.get("/api/settings/delivery-areas", async (_req, res) => res.json({ success: true, data: await deliveryAreas() }));
+  app.get("/api/admin/settings/delivery-areas", auth, adminOnly, async (_req, res) => res.json({ success: true, data: await deliveryAreas() }));
+  app.post("/api/admin/settings/delivery-areas", auth, adminOnly, async (req, res) => {
+    const areas = (Array.isArray(req.body?.areas) ? req.body.areas : [])
+      .map((a: any) => ({ name: String(a.name || "").trim().slice(0, 80), charge: Math.max(0, Number(a.charge) || 0) }))
+      .filter((a: any) => a.name).slice(0, 50);
+    if (!areas.length) return res.status(400).json({ success: false, message: "At least one area required" });
+    const s: any = await Setting.findOneAndUpdate({ key: "deliveryAreas" },
+      { $set: { deliveryAreas: areas, updatedBy: req.user._id } }, { new: true, upsert: true });
+    res.json({ success: true, data: s.deliveryAreas });
+  });
   // Shared order core for logged-in AND guest checkout: same Order collection/DB,
   // prices + stock always from DB (client price never trusted), atomic stock reservation.
   async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string }) {
@@ -449,20 +497,21 @@ export function createApp() {
       reserved.push({ p, quantity: line.quantity });
       const price = effectivePrice(p);
       subtotal += price * line.quantity;
-      orderItems.push({ product: p._id, name: p.name, image: p.images?.[0], unit: p.unit, packageSize: p.packageSize, price, purchasePrice: p.purchasePrice, quantity: line.quantity });
+      orderItems.push({ product: p._id, name: p.name, image: p.images?.[0], unit: p.unit, packageSize: p.packageSize, price, regularPrice: p.price, alreadyDiscounted: isDiscounted(p), purchasePrice: p.purchasePrice, quantity: line.quantity });
     }
     let discount = 0, coupon: any = null;
+    const couponEligibleSubtotal = orderItems.filter((i: any) => !i.alreadyDiscounted).reduce((a: number, i: any) => a + i.price * i.quantity, 0);
     if (opts.couponCode) {
-      try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, opts.guestPhone); discount = r.discount; coupon = r.coupon; }
+      try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, opts.guestPhone, couponEligibleSubtotal); discount = r.discount; coupon = r.coupon; }
       catch (e: any) { await rollback(); throw fail(e.message); }
     }
-    const deliveryCharge = subtotal - discount >= 1500 ? 0 : 60;
+    const deliveryCharge = await deliveryChargeFor(opts.addr, subtotal - discount);
     const orderNumber = "FSS-" + Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 999);
     const isGuest = !opts.userId;
     const order = await Order.create({
       orderNumber, user: opts.userId || null, isGuest,
       guestName: isGuest ? opts.guestName : undefined, guestPhone: isGuest ? opts.guestPhone : undefined,
-      items: orderItems, subtotal, discount, deliveryCharge,
+      items: orderItems, subtotal, discount, couponEligibleSubtotal, deliveryCharge,
       total: subtotal - discount + deliveryCharge, couponCode: coupon?.code, address: opts.addr,
       // COD is active (Unpaid until delivery); online methods stay Pending — never fake success.
       paymentMethod: opts.paymentMethod, paymentStatus: opts.paymentMethod === "COD" ? "Unpaid" : "Pending",
@@ -546,14 +595,15 @@ export function createApp() {
   app.post("/api/guest/coupons/validate", guestOrderLimiter, async (req, res) => {
     try {
       const items = z.array(guestItemSchema).min(1).max(50).parse(req.body?.items);
-      let subtotal = 0;
+      let subtotal = 0, eligibleSubtotal = 0;
       for (const i of items) {
         const p: any = mongoose.isValidObjectId(i.productId) ? await Product.findOne({ _id: i.productId, isActive: true }) : null;
         if (!p) return res.status(400).json({ success: false, message: "An item in your cart is unavailable" });
         subtotal += effectivePrice(p) * i.quantity;
+        if (!isDiscounted(p)) eligibleSubtotal += effectivePrice(p) * i.quantity;
       }
-      const { discount } = await couponDiscount(req.body.code || "", subtotal, null, normalizeBdPhone(req.body.phone) || undefined);
-      res.json({ success: true, discount, subtotal });
+      const r = await couponDiscount(req.body.code || "", subtotal, null, normalizeBdPhone(req.body.phone) || undefined, eligibleSubtotal);
+      res.json({ success: true, discount: r.discount, subtotal, eligibleSubtotal: r.eligibleSubtotal, excludedSubtotal: r.excludedSubtotal });
     } catch (e: any) { res.status(400).json({ success: false, message: e.issues?.[0]?.message || e.message }); }
   });
 

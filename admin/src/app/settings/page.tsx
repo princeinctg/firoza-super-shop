@@ -19,6 +19,8 @@ export default function AdminSettings() {
   const [busy, setBusy] = useState(false);
   const [methods, setMethods] = useState<Record<string, boolean>>({});
   const [methodMsg, setMethodMsg] = useState("");
+  const [areas, setAreas] = useState<any[]>([]);
+  const [areaMsg, setAreaMsg] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function load() {
@@ -30,6 +32,7 @@ export default function AdminSettings() {
   useEffect(() => {
     load();
     api("/api/admin/settings/payment-methods").then(d => setMethods(d.data)).catch(() => {});
+    api("/api/admin/settings/delivery-areas").then(d => setAreas(d.data)).catch(() => {});
   }, []);
 
   async function toggleMethod(name: string) {
@@ -169,6 +172,25 @@ export default function AdminSettings() {
             </div>
           ))}
           {methodMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{methodMsg}</p>}
+        </div>
+      </Reveal>
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+          <h2 className="font-black text-lg">🛵 {L("এলাকা অনুযায়ী ডেলিভারি চার্জ", "Delivery Charge by Area")}</h2>
+          <p className="text-sm text-slate-500">{L("কাস্টমার ঠিকানায় এলাকার নাম লিখলেই সেই চার্জ বসবে। Halishahar L Block = ৳0 (ফ্রি)।", "Charge applies when the customer writes the area in the address. Halishahar L Block = ৳0 (free).")}</p>
+          {areas.map((a, i) => (
+            <div key={i} className="flex gap-2 items-center">
+              <input value={a.name} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} className="border rounded-xl px-3 py-2 flex-1 min-w-0 font-bold" />
+              <input type="number" min="0" value={a.charge} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, charge: Number(e.target.value) } : x))} className="border rounded-xl px-3 py-2 w-24" />
+              <button type="button" onClick={() => setAreas(areas.filter((_, j) => j !== i))} className="text-red-600 font-black px-2">✕</button>
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setAreas([...areas, { name: "", charge: 60 }])} className="border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full">+ {L("এলাকা যোগ", "Add area")}</button>
+            <button type="button" onClick={async () => { try { const d = await api("/api/admin/settings/delivery-areas", { method: "POST", body: JSON.stringify({ areas }) }); setAreas(d.data); setAreaMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setAreaMsg("❌ " + e.message); } }}
+              className="grad text-white font-black px-6 py-2 rounded-full">{L("সেভ করুন", "Save")}</button>
+          </div>
+          {areaMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{areaMsg}</p>}
         </div>
       </Reveal>
     </div>
