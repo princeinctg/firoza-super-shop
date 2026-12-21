@@ -12,13 +12,19 @@ self.addEventListener("push", (e) => {
     tag: data.tag || "firoza-alert",
     renotify: true,
     requireInteraction: true,
-    vibrate: [400, 120, 400, 120, 600],
+    vibrate: [500, 150, 500, 150, 800, 150, 800],
+    silent: false,
+    actions: [
+      { action: "open", title: "অর্ডার দেখুন" },
+      { action: "dismiss", title: "পরে" },
+    ],
     data: { url: data.url || "/orders" },
   }));
 });
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  if (e.action === "dismiss") return;
   const url = (e.notification.data && e.notification.data.url) || "/orders";
   e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
     for (const c of list) { if ("focus" in c) { c.navigate(url); return c.focus(); } }

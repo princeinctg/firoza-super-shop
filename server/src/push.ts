@@ -42,7 +42,7 @@ export async function sendAdminPush(payload: PushPayload): Promise<{ sent: numbe
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: s.keys },
           JSON.stringify({ ...payload, url: payload.url || "/orders" }),
-          { TTL: 3600, urgency: "high" },
+          { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },
         );
         sent++;
       } catch (e: any) {

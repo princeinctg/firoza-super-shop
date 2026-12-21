@@ -47,3 +47,29 @@ export async function disablePush(): Promise<void> {
   }
   try { localStorage.removeItem("firoza-push-enabled"); } catch {}
 }
+
+/** On load: if permission already granted (or push was enabled before),
+ *  silently ensure SW + subscription exist and are synced to the server.
+ *  This is what keeps screen-off order notifications working. */
+export async function ensurePushSubscription(): Promise<boolean> {
+  if (!pushSupported()) return false;
+  const wasEnabled = (() => { try { return localStorage.getItem("firoza-push-enabled") === "1"; } catch { return false; } })();
+  if (Notification.permission !== "granted" && !wasEnabled) return false;
+  if (Notification.permission !== "granted") return false;
+  const reg = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const keyRes = await api("/api/admin/push/public-key");
+  const publicKey = keyRes?.data?.publicKey;
+  if (!publicKey) return false;
+  let sub = await reg.pushManager.getSubscription();
+  // Re-subscribe if the existing subscription uses a different VAPID key.
+  const existingKey = sub?.options?.applicationServerKey
+    ? btoa(Array.from(new Uint8Array(sub.options.applicationServerKey as ArrayBuffer), b => String.fromCharCode(b)).join(""))
+        .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+    : "";
+  if (sub && existingKey && existingKey !== publicKey) { await sub.unsubscribe().catch(() => {}); sub = null; }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+  await api("/api/admin/push/subscribe", { method: "POST", body: JSON.stringify({ subscription: sub.toJSON() }) });
+  try { localStorage.setItem("firoza-push-enabled", "1"); } catch {}
+  return true;
+}

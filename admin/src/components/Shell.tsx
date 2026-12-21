@@ -13,7 +13,7 @@ import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
   requestNotificationPermission, notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
-import { enablePush, currentPushSubscription, pushSupported } from "@/lib/push";
+import { enablePush, currentPushSubscription, ensurePushSubscription, pushSupported } from "@/lib/push";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
@@ -157,6 +157,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const seenIds = useRef<Set<string>>(new Set());
   const firstPoll = useRef(true);
+  const pollInFlight = useRef(false);
+  const reminderInFlight = useRef(false);
+  // Definitive refresh rule: an order created before this page load can
+  // NEVER ring on this load, no matter poll races / storage / language
+  // re-renders. Only orders placed after load ring until accepted.
+  const pageLoadedAt = useRef(Date.now());
   const firstReminderCheck = useRef(true);
   const localReadIds = useRef<Set<string>>(new Set());
   const notifsRef = useRef<Notif[]>([]);
@@ -189,7 +195,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     setDark(document.documentElement.classList.contains("dark"));
     setSoundOn(localStorage.getItem("firoza-sound-enabled") === "1");
     refreshAlarmSound().catch(() => {}); // custom alarm choice from server
-    currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
+    // Screen-off alerts: if permission was granted before, silently
+    // re-register/re-sync push on every load (expired subs stop push).
+    ensurePushSubscription().then(ok => setPushOn(ok)).catch(() => {
+      currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
+    });
   }, []);
   const toggleTheme = () => {
     const next = !dark;
@@ -277,6 +287,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // ---- notification polling (every 20s) -----------------------------------------
   const pollNotifications = useCallback(async () => {
     if (!localStorage.getItem("firoza-admin-token")) return;
+    if (pollInFlight.current) return; // concurrent polls caused refresh re-ring
+    pollInFlight.current = true;
+    try { await pollNotificationsInner(); } finally { pollInFlight.current = false; }
+  }, [pushToast, checkStockReminder, t]);
+  const pollNotificationsInner = useCallback(async () => {
     let list: Notif[] = [];
     try {
       const d = await api("/api/notifications");
@@ -307,7 +322,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       const pendingIds = pending.map((o: any) => String(o._id));
       // prune IDs no longer pending (accepted/cancelled) so storage stays small
       alarmedIds = new Set(Array.from(alarmedIds).filter(id => pendingIds.includes(id)));
-      const freshPending = pending.filter((o: any) => !alarmedIds.has(String(o._id)));
+      const freshPending = pending.filter((o: any) =>
+        !alarmedIds.has(String(o._id)) && +new Date(o.createdAt || 0) > pageLoadedAt.current);
       if (pending.length > 0) {
         setAlarmInfo(pending.map((o: any) =>
           `${o.orderNumber} • ${o.guestName || o.address?.fullName || ""} • ${taka(o.total)}`).join("  |  "));
@@ -389,6 +405,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // ---- reminders timer (check every 30s) -----------------------------------------
   const checkReminders = useCallback(async () => {
     if (!localStorage.getItem("firoza-admin-token")) return;
+    if (reminderInFlight.current) return;
+    reminderInFlight.current = true;
+    try { await checkRemindersInner(); } finally { reminderInFlight.current = false; }
+  }, [pushToast, checkStockReminder, t]);
+  const checkRemindersInner = useCallback(async () => {
     checkStockReminder();
     const { reminders } = await fetchReminders();
     const now = Date.now();
@@ -520,6 +541,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <button onClick={enableSound} aria-label="শব্দ চালু করুন"
                 className="bg-red-600 text-white font-black text-xs px-3 py-2 rounded-full shadow animate-pulse whitespace-nowrap">
                 🔊 শব্দ চালু করুন
+              </button>
+            )}
+            {!pushOn && (
+              <button onClick={async () => {
+                  const r = await enablePush(); setPushOn(r.ok);
+                  pushToast({ kind: "info", title: r.ok ? "📲 Push চালু" : "📲 Push", body: r.message });
+                  if (r.ok) api("/api/admin/push/test", { method: "POST" }).catch(() => {});
+                }} aria-label="Push চালু করুন"
+                className="bg-purple-700 text-white font-black text-xs px-3 py-2 rounded-full shadow whitespace-nowrap">
+                📲 Push চালু
               </button>
             )}
             <LangToggle />
