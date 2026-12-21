@@ -81,7 +81,7 @@ export async function agentReply(message: string, customerPhone?: string): Promi
 async function geminiAnswer(question: string, dbFacts: string): Promise<string | null> {
   const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
+    method: "POST", signal: AbortSignal.timeout(8000),
     headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: "You are Firoza Super Shop's helpful assistant. Answer ONLY using the product facts given. Never invent price/stock. Keep short, friendly, Bangla/English mix matching customer. Mention Cash on Delivery." }] },
