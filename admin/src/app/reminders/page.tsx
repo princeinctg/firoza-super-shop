@@ -4,7 +4,7 @@ import { AlarmClock, Trash2, Plus } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { fireToast } from "@/lib/alerts";
+import { fireToast, playProductAddAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled } from "@/lib/alerts";
 import {
   fetchReminders, normalizeReminder, dueAt, loadLocalReminders, saveLocalReminders,
   STOCK_INTERVAL_KEY, stockReminderMinutes, type Reminder,
@@ -24,6 +24,8 @@ export default function AdminReminders() {
   const [unit, setUnit] = useState<"minutes" | "hours">("minutes");
   const [stockMinutes, setStockMinutes] = useState("60");
   const [busy, setBusy] = useState(false);
+  const [alarmOn, setAlarmOn] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(true);
 
   const load = useCallback(async () => {
     const { reminders: list, serverOk: ok } = await fetchReminders();
@@ -34,6 +36,8 @@ export default function AdminReminders() {
   useEffect(() => {
     load();
     setStockMinutes(String(stockReminderMinutes()));
+    setAlarmOn(productAlarmEnabled());
+    setVoiceOn(productVoiceEnabled());
     const t = setInterval(load, 30_000); // keep "next due" fresh
     return () => clearInterval(t);
   }, [load]);
@@ -109,6 +113,13 @@ export default function AdminReminders() {
     setMsg(t("reminders.stockSetMsg", { minutes: v }));
   }
 
+  async function testProductAlarm() {
+    await unlockAudio();
+    try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
+    playProductAddAlarm(undefined, true);
+    fireToast({ kind: "stock", title: t("reminders.productAlarmTitle"), body: t("reminders.productAlarmTestBody"), href: "/products" });
+  }
+
   const input = "border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white w-full min-w-0";
   const label = "block text-xs font-bold text-slate-500 mb-1";
 
@@ -168,6 +179,24 @@ export default function AdminReminders() {
             </div>
             <button onClick={saveStockInterval}
               className="bg-purple-50 text-purple-700 font-black rounded-xl px-5 py-2.5 whitespace-nowrap shrink-0">{t("reminders.save")}</button>
+          </div>
+          <div className="border-t mt-4 pt-4">
+            <h3 className="font-black">{t("reminders.productAlarmTitle")}</h3>
+            <p className="text-sm text-slate-500 mt-1 mb-3">{t("reminders.productAlarmHint")}</p>
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => { const v = !alarmOn; setAlarmOn(v); setProductAlarmEnabled(v); }}
+                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap ${alarmOn ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                {alarmOn ? t("reminders.productAlarmOn") : t("reminders.productAlarmOff")}
+              </button>
+              <button onClick={() => { const v = !voiceOn; setVoiceOn(v); setProductVoiceEnabled(v); }}
+                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap ${voiceOn ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                {voiceOn ? t("reminders.productVoiceOn") : t("reminders.productVoiceOff")}
+              </button>
+              <button onClick={testProductAlarm}
+                className="grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                {t("reminders.productAlarmTest")}
+              </button>
+            </div>
           </div>
         </div>
       </Reveal>

@@ -45,11 +45,11 @@ export async function unlockAudio(): Promise<boolean> {
   return c.state === "running";
 }
 
-function beep(c: AudioContext, freq: number, dur: number, gainValue: number, delay: number) {
+function beep(c: AudioContext, freq: number, dur: number, gainValue: number, delay: number, type: OscillatorType = "square") {
   const t0 = c.currentTime + delay;
   const osc = c.createOscillator();
   const gain = c.createGain();
-  osc.type = "square";
+  osc.type = type;
   osc.frequency.setValueAtTime(freq, t0);
   // Short attack/decay envelope avoids clicks while staying loud.
   gain.gain.setValueAtTime(0.0001, t0);
@@ -104,7 +104,65 @@ export function playReminderBeep() {
   for (let i = 0; i < 3; i++) beep(c, 988, 0.3, 0.7, i * 0.38);
 }
 
-/** Single short beep (stock alerts / test). */
+// ---- Product-add alarm (King: different alarm, voice "প্রোডাক্ট যোগ করুন") ----
+export const PRODUCT_ALARM_KEY = "firoza-product-alarm-enabled";
+export const PRODUCT_VOICE_KEY = "firoza-product-voice-enabled";
+export function productAlarmEnabled(): boolean {
+  try { return localStorage.getItem(PRODUCT_ALARM_KEY) !== "0"; } catch { return true; }
+}
+export function productVoiceEnabled(): boolean {
+  try { return localStorage.getItem(PRODUCT_VOICE_KEY) !== "0"; } catch { return true; }
+}
+export function setProductAlarmEnabled(on: boolean) {
+  try { localStorage.setItem(PRODUCT_ALARM_KEY, on ? "1" : "0"); } catch {}
+}
+export function setProductVoiceEnabled(on: boolean) {
+  try { localStorage.setItem(PRODUCT_VOICE_KEY, on ? "1" : "0"); } catch {}
+}
+
+/** Speak in Bengali (bn-BD voice if the device has one). */
+export function speakBengali(text: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "bn-BD";
+    u.rate = 0.95;
+    u.volume = 1;
+    const voices = window.speechSynthesis.getVoices();
+    const bn = voices.find(v => v.lang?.toLowerCase().startsWith("bn"));
+    if (bn) u.voice = bn;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
+/**
+ * Distinct product-add alarm — a rising three-tone chime (different from the
+ * order alarm's alternating high beeps), then a Bengali voice:
+ * "প্রোডাক্ট যোগ করুন" (+ product names when known). Settings toggles in
+ * /reminders: alarm on/off, voice on/off.
+ */
+export function playProductAddAlarm(productNames?: string, force = false) {
+  if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
+  const c = audioCtx();
+  if (c) {
+    // Rising chime 523 -> 659 -> 784 -> 1047, triangle wave, twice.
+    const notes = [523, 659, 784, 1047];
+    for (let round = 0; round < 2; round++)
+      notes.forEach((f, i) => beep(c, f, 0.32, 0.9, round * 1.05 + i * 0.24, "triangle"));
+  }
+  try { navigator.vibrate?.([200, 100, 200, 100, 400]); } catch {}
+  if (force || productVoiceEnabled()) {
+    const names = (productNames || "").trim();
+    // Let the chime play first, then speak twice so it is not missed.
+    setTimeout(() => {
+      speakBengali(names
+        ? `প্রোডাক্ট যোগ করুন। ${names} — মজুদ কম বা শেষ। প্রোডাক্ট যোগ করুন।`
+        : "প্রোডাক্ট যোগ করুন। মজুদ কম বা শেষ। প্রোডাক্ট যোগ করুন।");
+    }, 1300);
+  }
+}
+
+/** Single short beep (test). */
 export function playBeep() {
   const c = audioCtx();
   if (!c) return;

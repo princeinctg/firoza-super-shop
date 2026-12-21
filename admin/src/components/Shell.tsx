@@ -10,7 +10,7 @@ import {
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, unlockAudio,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, unlockAudio,
   requestNotificationPermission, notifyBrowser, type ToastPayload,
 } from "@/lib/alerts";
 import {
@@ -230,7 +230,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       const body = names
         ? t("notif.stockLowList", { names }) + (unreadStock.length > 5 ? t("notif.andMore", { count: unreadStock.length - 5 }) : "")
         : t("notif.stockUnread", { count: unreadStock.length });
-      playReminderBeep();
+      playProductAddAlarm(names || undefined);
       pushToast({ kind: "stock", title: t("notif.stockReminder"), body, href: "/products" });
       notifyBrowser(t("notif.stockReminderBrowser"), body, "/products");
     }
@@ -272,6 +272,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (freshUnread.length === 0) return;
     setBellShake(s => s + 1);
     let alarmed = false;
+    let stockAlarmed = false;
     freshUnread.slice(0, 5).forEach(n => {
       if (n.type.includes("order")) {
         if (!alarmed) { playOrderAlarm(); alarmed = true; }
@@ -287,7 +288,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         const body = n.productName
           ? `${n.productName}${n.message ? " — " + n.message : ""}`
           : n.message || n.title;
-        playBeep();
+        if (!stockAlarmed) { playProductAddAlarm(n.productName || undefined); stockAlarmed = true; }
         pushToast({ kind: "stock", title: n.title, body, href: "/products" });
         notifyBrowser(n.title, body, "/products");
       } else {
@@ -330,7 +331,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       const due = Math.max(dueAt(r), localFired ? localFired + intervalMs(r) : 0);
       if (now < due) continue;
       firedAt.current.set(r.id, now);
-      playReminderBeep();
+      if (/product|stock|প্রোডাক্ট|পণ্য|মজুদ/i.test(`${r.title} ${r.message}`)) playProductAddAlarm();
+      else playReminderBeep();
       pushToast({ kind: "reminder", title: `⏰ ${r.title}`, body: r.message || undefined, href: "/reminders" });
       notifyBrowser(`⏰ ${r.title}`, r.message || t("notif.reminderFallback"), "/reminders");
       if (r.local) {
