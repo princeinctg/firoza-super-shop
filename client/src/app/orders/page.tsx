@@ -74,7 +74,11 @@ export default function Orders() {
     } catch (e: any) { setCancelMsg("❌ " + e.message); }
   }
   const dedupe = (list: any[]) => Array.from(new Map(list.map((o: any) => [o.orderNumber || o._id, o])).values());
-  const load = () => api("/api/orders/history").then(d => { setOrders(dedupe(d.data.orders)); setSummary(d.data.summary); }).catch(() => {});
+  const load = () => api("/api/orders/history").then(d => { const list = dedupe(d.data.orders); setOrders(list); setSummary(d.data.summary);
+    // Persist latest order ref on this device so buy history survives logout / app exit.
+    const latest = list[0]; const phone = latest?.guestPhone || latest?.address?.phone;
+    if (latest?.orderNumber && phone) { try { localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: latest.orderNumber, phone })); } catch {} }
+  }).catch(() => {});
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setTrackMsg(""); setTracked(null);
     try {
@@ -92,7 +96,7 @@ export default function Orders() {
     // Prefill from checkout success link (?order=...) + last order saved this session.
     const q = new URLSearchParams(window.location.search).get("order") || "";
     let saved: any = {};
-    try { saved = JSON.parse(sessionStorage.getItem("firoza-last-order") || "{}"); } catch {}
+    try { saved = JSON.parse(localStorage.getItem("firoza-last-order") || sessionStorage.getItem("firoza-last-order") || "{}"); } catch {}
     const orderNumber = q || saved.orderNumber || "";
     const phone = saved.phone || "";
     if (orderNumber || phone) setTrackForm({ orderNumber, phone });

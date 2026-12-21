@@ -83,7 +83,7 @@ export default function Checkout() {
       const d: any = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent }) });
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
-      sessionStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone }));
+      localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone }));
       setDone(d.data); setShowSlip(true); // slip immediately after order placed
     } catch (err: any) { setMsg(err.message); }
     setBusy(false);
