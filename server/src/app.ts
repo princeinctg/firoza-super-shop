@@ -83,16 +83,22 @@ const blockOperator = (label: string) => (req: Request, res: Response, next: Nex
 // every detected attempt is reported here: admin-only web notification +
 // push + email to the admin-set address. Throttled so it cannot spam.
 const securityAlertAt = new Map<string, number>();
-export async function notifyAdminSecurityAttempt(req: Request, action: string, detail = "") {
+export async function notifyAdminSecurityAttempt(req: Request, action: string, detail = "", eventAt?: number, queued = false) {
   try {
     const who = req.user;
     if (!who || who.role !== "operator") return false;
     logActivity(req, "security-attempt", `${action}${detail ? ` (${detail})` : ""}`);
     const key = `${who._id}:${action}`;
     const now = Date.now();
-    if (now - (securityAlertAt.get(key) || 0) < 120_000) return false;
+    // 30s anti-spam (was 120s — King retested within 2 minutes and saw no
+    // new alert, so it looked broken). Queued offline reports always pass:
+    // they may arrive together after reconnecting and must not be dropped.
+    if (!queued && now - (securityAlertAt.get(key) || 0) < 30_000) return false;
     securityAlertAt.set(key, now);
-    const when = new Date(now).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" });
+    // Offline queue: show when the attempt actually happened, not delivery.
+    const atMs = eventAt && Number.isFinite(eventAt) && eventAt > 0 && eventAt <= now + 60_000 ? eventAt : now;
+    const when = new Date(atMs).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })
+      + (queued && now - atMs > 60_000 ? " (offline queue থেকে এসেছে / delivered from offline queue)" : "");
     const title = "🚨 ক্রিমিনাল পাওয়া গেছে! অপারেটর নিরাপত্তা সতর্কতা / Criminal found — operator security alert";
     const phones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
     const message = `অপারেটর ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
@@ -1055,7 +1061,8 @@ export function createApp() {
       ? String(req.body.event) : "screenshot";
     const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
     const reported = await notifyAdminSecurityAttempt(req,
-      `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`, path);
+      `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`, path,
+      Number(req.body?.at) || undefined, req.body?.queued === true);
     res.json({ success: true, data: { reported } });
   });
 

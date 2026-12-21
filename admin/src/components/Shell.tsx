@@ -14,6 +14,7 @@ import {
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
+import { enqueueSecurityReport, startSecurityQueueFlusher, markPendingInterrupt, clearPendingInterrupt } from "@/lib/securityQueue";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
@@ -246,6 +247,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [path, router]);
 
+  // Offline security-alert queue flusher (King).
+  useEffect(() => startSecurityQueueFlusher(), []);
+
   // ---- operator privacy deterrent (King) -----------------------------------
   // A website cannot truly stop a phone screenshot or a photo taken with
   // another phone. Closest real protection on customer/ledger pages for
@@ -263,11 +267,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     tick(); const clock = setInterval(tick, 30_000);
     const report = (event: string) => {
       const now = Date.now();
-      if (now - lastSecurityReport.current < 60_000) return;
+      if (now - lastSecurityReport.current < 20_000) return;
       lastSecurityReport.current = now;
-      api("/api/admin/security/screenshot-attempt", {
-        method: "POST", body: JSON.stringify({ event, path }),
-      }).catch(() => {});
+      // Offline queue: persisted first, retried until server confirms.
+      enqueueSecurityReport(event, path, now);
     };
     let offTimer: any = null;
     const blackOn = (event?: string, holdMs = 0) => {
@@ -276,9 +279,23 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (event) report(event);
       if (holdMs) offTimer = setTimeout(() => { if (!document.hidden && document.hasFocus()) setPrivacyBlur(false); }, holdMs);
     };
-    const blurOn = () => blackOn();
-    const blurOff = () => { if (offTimer) clearTimeout(offTimer); offTimer = setTimeout(() => setPrivacyBlur(false), 1200); };
-    const onVis = () => { if (document.hidden) blackOn(); else blurOff(); }; // refresh/tab-switch is NOT a crime
+    // Phone screenshot fires no keyboard event: sudden blur/hidden + quick
+    // return (screenshot toolbar pattern) is reported via the offline
+    // queue; refresh/navigation fires pagehide first and cancels.
+    let interruptedAt = 0;
+    let leaving = false;
+    const interruptStart = () => { if (!interruptedAt) { interruptedAt = Date.now(); markPendingInterrupt(path); } };
+    const interruptEnd = () => {
+      if (!interruptedAt || leaving) { interruptedAt = 0; return; }
+      const awayMs = Date.now() - interruptedAt;
+      const startedAt = interruptedAt;
+      interruptedAt = 0;
+      clearPendingInterrupt();
+      if (awayMs >= 100 && awayMs <= 30_000) enqueueSecurityReport("blur", path, startedAt);
+    };
+    const blurOn = () => { interruptStart(); blackOn(); };
+    const blurOff = () => { interruptEnd(); if (offTimer) clearTimeout(offTimer); offTimer = setTimeout(() => setPrivacyBlur(false), 1200); };
+    const onVis = () => { if (document.hidden) { interruptStart(); blackOn(); } else blurOff(); };
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       const shotKey = e.key === "PrintScreen"
@@ -300,7 +317,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     const onDrag = (e: Event) => e.preventDefault();
     const onMouseLeave = () => blackOn();
     const onMouseEnter = () => blurOff();
-    const onPageHide = () => blackOn(); // refresh/navigation must not report a crime
+    const onPageHide = () => { leaving = true; interruptedAt = 0; clearPendingInterrupt(); blackOn(); }; // refresh/navigation must not report a crime
     const onBeforePrint = () => { setPrivacyBlur(true); report("print"); };
     const onAfterPrint = () => setPrivacyBlur(false);
     const onContext = (e: Event) => { e.preventDefault(); report("contextmenu"); };
