@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
@@ -13,6 +14,8 @@ export default function Dashboard() {
   const [days, setDays] = useState(30);
   const [chart, setChart] = useState("line");
   const [msg, setMsg] = useState("");
+  const [me, setMe] = useState<any>(null);
+  useEffect(() => { api("/api/auth/me").then(d => setMe(d.user)).catch(() => {}); }, []);
   useEffect(() => { api(`/api/admin/stats?days=${days}`).then(d => setS(d.data)).catch(e => setMsg(e.message)); }, [days]);
   if (msg) return <div className="bg-white rounded-3xl p-8 text-center text-red-600">{msg} {t("dash.backendError")}</div>;
   if (!s) return <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-3xl h-28 animate-pulse" />)}</div>;
@@ -33,6 +36,50 @@ export default function Dashboard() {
   );
   return (
     <div>
+      {/* King: beautiful welcome + option cards at the front of admin home */}
+      <Reveal><div className="relative overflow-hidden grad text-white rounded-[2rem] shadow-xl p-5 sm:p-8 mb-5">
+        <div aria-hidden className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/20" />
+        <div aria-hidden className="absolute right-24 -bottom-16 w-40 h-40 rounded-full bg-white/10" />
+        <div className="relative">
+          <p className="text-sm font-black opacity-90">🛍️ FIROZA SUPER SHOP • {L("অ্যাডমিন প্যানেল", "Admin Panel")}</p>
+          <h1 className="text-2xl sm:text-4xl font-black mt-2 leading-tight">
+            {(() => { const h = new Date().getHours(); return h < 12 ? L("শুভ সকাল", "Good morning") : h < 18 ? L("শুভ দুপুর", "Good afternoon") : L("শুভ সন্ধ্যা", "Good evening"); })()}
+            {me?.name ? `, ${me.name}` : ""} 👋
+          </h1>
+          <p className="mt-2 text-sm sm:text-base font-medium opacity-95 max-w-xl">
+            {L("আসসালামু আলাইকুম! আজকের দোকানের সব হিসাব, অর্ডার আর স্টক এক জায়গায়।", "Assalamu Alaikum! Today's sales, orders and stock — all in one place.")}
+          </p>
+          <div className="flex flex-wrap gap-2 mt-4">
+            <Link href="/orders" className="bg-white text-purple-800 font-black px-4 py-2 rounded-full text-sm shadow">🔔 {L(`অপেক্ষমাণ অর্ডার: ${s.pendingOrders}`, `Pending orders: ${s.pendingOrders}`)}</Link>
+            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm">💰 {L("আজকের বিক্রি", "Today's sales")}: {taka(s.todaySales)}</span>
+            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm">⚠️ {L("স্টক কম", "Low stock")}: {s.lowStock}</span>
+          </div>
+        </div>
+      </div></Reveal>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+        {([
+          ["🛍️", L("অর্ডার", "Orders"), L("অর্ডার গ্রহণ ও স্ট্যাটাস", "Accept & manage orders"), "/orders", "from-purple-600 to-pink-500"],
+          ["📦", L("প্রোডাক্ট", "Products"), L("দাম, ছবি ও স্টক", "Price, photo & stock"), "/products", "from-blue-600 to-cyan-500"],
+          ["👥", L("কাস্টমার", "Customers"), L("কাস্টমারের সব তথ্য", "All customer info"), "/customers", "from-pink-600 to-rose-500"],
+          ["🧾", L("কাস্টমার হিসাব", "Customer Ledger"), L("Paid / Due / Unpaid", "Paid / Due / Unpaid"), "/ledger", "from-emerald-600 to-teal-500"],
+          ["📊", L("স্টেটমেন্ট", "Statement"), L("মাসিক ও বার্ষিক হিসাব", "Monthly & yearly accounts"), "/statement", "from-indigo-600 to-purple-500"],
+          ["🗂️", L("ক্যাটাগরি", "Categories"), L("প্রোডাক্টের বিভাগ", "Product categories"), "/categories", "from-amber-500 to-orange-500"],
+          ["🎟️", L("কুপন", "Coupons"), L("ছাড়ের কুপন সাজান", "Manage discount coupons"), "/coupons", "from-fuchsia-600 to-pink-500"],
+          ["⏰", L("রিমাইন্ডার", "Reminders"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders", "from-red-500 to-orange-500"],
+          ["🎯", L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন", "Facebook & ads"), "/marketing", "from-sky-600 to-blue-500"],
+          ["🧑‍💼", L("অপারেটর কন্ট্রোল", "Operator Control"), L("অপারেটর যোগ ও ব্লক", "Add & block operators"), "/operators", "from-violet-600 to-indigo-500"],
+          ["⚙️", L("সেটিংস", "Settings"), L("পেমেন্ট, QR ও ইমেইল", "Payments, QR & email"), "/settings", "from-slate-600 to-slate-800"],
+        ] as [string, string, string, string, string][]).map(([icon, title, sub, href, grad], i) => (
+          <Reveal key={href} delay={(i % 4) * 0.05}>
+            <Link href={href} className="block bg-white rounded-3xl shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition p-4 sm:p-5 h-full">
+              <span className={`inline-grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br ${grad} text-2xl shadow`}>{icon}</span>
+              <b className="block mt-3 text-base sm:text-lg leading-snug">{title}</b>
+              <span className="block text-xs sm:text-sm text-slate-500 mt-0.5">{sub}</span>
+              <span className="block mt-2 text-sm font-black text-purple-700">{L("খুলুন", "Open")} →</span>
+            </Link>
+          </Reveal>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-3 items-center mb-5">
         <h1 className="text-2xl sm:text-3xl font-black">{t("dash.title")}</h1>
         <select value={days} onChange={e => setDays(Number(e.target.value))} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
