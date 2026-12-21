@@ -10,7 +10,7 @@ import {
 import { api, taka, pickServerMessage } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { enablePush, ensurePushSubscription, pushSupported } from "@/lib/push";
@@ -465,8 +465,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (freshUnread.length === 0) return;
     setBellShake(s => s + 1);
     let stockAlarmed = false;
+    let crimeAlarmed = false;
     freshUnread.slice(0, 5).forEach(n => {
-      if (n.type.includes("order")) {
+      if (n.type.includes("security")) {
+        // King: operator crime (screenshot/download attempt) — distinct
+        // siren + "ক্রিমিনাল পাওয়া গেছে" voice, sticky red toast.
+        if (!crimeAlarmed) { playCrimeAlarm(); crimeAlarmed = true; }
+        const title = L("🚨 ক্রিমিনাল পাওয়া গেছে!", "🚨 Criminal found!");
+        pushToast({ kind: "security", title, body: n.message || n.title, href: "/operators", ttl: 0 });
+        notifyBrowser(title, n.message || n.title, "/operators");
+      } else if (n.type.includes("order")) {
         // Sound is handled by the pending-order check above (only for orders
         // never alarmed on this device) — ringing here too would re-ring on
         // refresh/old orders. Toast + browser notification still fire.
@@ -767,7 +775,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {toasts.map(toast => (
           <div key={toast.id}
             className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3.5 flex gap-3 items-start ${
-              toast.kind === "order" ? "border-pink-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
+              toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
               {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words">{toast.body}</p>}
@@ -827,7 +835,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                   className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 ${n.isRead ? "opacity-60" : ""}`}>
                   <span className="flex items-start gap-2">
                     <span className="text-base leading-none mt-0.5">
-                      {n.type.includes("order") ? "🛎️" : isStockType(n.type) ? "⚠️" : "🔔"}
+                      {n.type.includes("security") ? "🚨" : n.type.includes("order") ? "🛎️" : isStockType(n.type) ? "⚠️" : "🔔"}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={`block text-sm leading-snug ${n.isRead ? "" : "font-black"}`}>{n.title}</span>

@@ -4,7 +4,7 @@ import { api } from "./api";
 // Toasts are rendered by Shell, which listens for the "firoza-toast" window event,
 // so any page can fire one without prop drilling.
 
-export type ToastKind = "order" | "stock" | "reminder" | "info";
+export type ToastKind = "order" | "stock" | "reminder" | "info" | "security";
 export interface ToastPayload {
   title: string;
   body?: string;
@@ -310,6 +310,41 @@ function playStockOutAlarmDefault() {
   const notes = [1047, 784, 659, 523];
   for (let round = 0; round < 2; round++)
     notes.forEach((f, i) => beep(c, f, 0.34, 0.95, round * 1.15 + i * 0.26, "triangle"));
+}
+
+/**
+ * King: operator CRIME alert — a distinct police-style siren (nothing like
+ * the order/product alarms), then a Bengali voice twice:
+ * "ক্রিমিনাল পাওয়া গেছে!" Always the built-in siren, never the custom
+ * alarm sound, so admin instantly knows it is a crime, not an order.
+ */
+export function playCrimeAlarm() {
+  if (typeof window === "undefined") return;
+  const c = audioCtx();
+  if (c) {
+    emitAudioState();
+    const t0 = c.currentTime;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.type = "sawtooth";
+    // Siren wail: sweep 650Hz <-> 1450Hz, three full cycles (~2.7s).
+    osc.frequency.setValueAtTime(650, t0);
+    for (let i = 0; i < 3; i++) {
+      osc.frequency.exponentialRampToValueAtTime(1450, t0 + i * 0.9 + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(650, t0 + i * 0.9 + 0.9);
+    }
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.95, t0 + 0.05);
+    gain.gain.setValueAtTime(0.95, t0 + 2.55);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.75);
+    osc.connect(gain).connect(master || c.destination);
+    osc.start(t0);
+    osc.stop(t0 + 2.8);
+  }
+  try { navigator.vibrate?.([500, 150, 500, 150, 500, 150, 800]); } catch {}
+  setTimeout(() => {
+    speakBengali("ক্রিমিনাল পাওয়া গেছে! অপারেটর গোপন তথ্য নেওয়ার চেষ্টা করেছে। ক্রিমিনাল পাওয়া গেছে!");
+  }, 2900);
 }
 
 /** Single short beep (test). */

@@ -70,15 +70,15 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     if (now - (securityAlertAt.get(key) || 0) < 120_000) return false;
     securityAlertAt.set(key, now);
     const when = new Date(now).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" });
-    const title = "🚨 অপারেটর নিরাপত্তা সতর্কতা / Operator security alert";
+    const title = "🚨 ক্রিমিনাল পাওয়া গেছে! অপারেটর নিরাপত্তা সতর্কতা / Criminal found — operator security alert";
     const phones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
     const message = `অপারেটর ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
     await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security" });
-    await sendAdminPush({ title, body: message, url: "/customers", tag: "firoza-security" }).catch(() => {});
+    await sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security" }).catch(() => {});
     const recipients = await adminEmails().catch(() => [] as string[]);
     await Promise.allSettled(recipients.map(to => sendMail(to,
-      "🚨 Firoza Super Shop — Operator security alert / অপারেটর নিরাপত্তা সতর্কতা",
-      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚨 Operator security alert</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
+      "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert",
+      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚨 ক্রিমিনাল পাওয়া গেছে! Operator security alert</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
       `${title}\n${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/customers`,
       { type: "security-alert" })));
     return true;

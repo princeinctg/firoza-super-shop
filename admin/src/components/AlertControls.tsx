@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Volume2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast } from "@/lib/alerts";
+import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast, playCrimeAlarm } from "@/lib/alerts";
 import { enablePush, currentPushSubscription } from "@/lib/push";
 
 export default function AlertControls() {
@@ -50,6 +50,10 @@ export default function AlertControls() {
         <button type="button" onClick={enableSound}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm ${soundOn ? "bg-purple-50 text-purple-700" : "grad text-white shadow"}`}>
           <Volume2 size={18} /> {soundOn ? L("🔊 শব্দ চালু আছে — পরীক্ষা করুন", "🔊 Sound on — test it") : L("🔔 শব্দ চালু করুন", "🔔 Enable sound")}
+        </button>
+        <button type="button" onClick={async () => { await unlockAudio(true); playCrimeAlarm(); }}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm bg-red-50 text-red-700 border-2 border-red-200">
+          🚨 {L("ক্রাইম অ্যালার্ম পরীক্ষা (ক্রিমিনাল পাওয়া গেছে)", "Test crime alarm (Criminal found)")}
         </button>
         <button type="button" onClick={onPush}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm ${pushOn ? "bg-green-50 text-green-700" : "bg-red-600 text-white shadow"}`}>
