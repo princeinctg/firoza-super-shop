@@ -44,14 +44,16 @@ const superAdmin = (req: Request, res: Response, next: NextFunction) =>
 // Sensitive money/PII/settings: admin+manager only, not every staff role.
 const managerOnly = (req: Request, res: Response, next: NextFunction) =>
   ["admin", "manager"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/manager access required" });
-// King (2026-12-21): operator power = everything EXCEPT Dashboard, Statement
-// and Settings. So Ledger, Customers, Marketing and order Paid/Due are open
+// King (2026-12-21): operator power = everything EXCEPT Dashboard, Statement,
+// Settings and Coupons. So Ledger, Customers, Marketing and order Paid/Due are open
 // to operators; statements/settings writes below stay managerOnly.
 const operatorAllowed = (req: Request, res: Response, next: NextFunction) =>
   ["admin", "manager", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/manager/operator access required" });
-// Deletes in Products/Categories/Coupons are part of operator power.
+// Deletes in Products/Categories are part of operator power (not Coupons).
 const adminOrOperator = (req: Request, res: Response, next: NextFunction) =>
   ["admin", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/operator access required" });
+const blockOperator = (label: string) => (req: Request, res: Response, next: NextFunction) =>
+  req.user?.role === "operator" ? res.status(403).json({ success: false, message: `${label} access required` }) : next();
 
 const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
@@ -1183,7 +1185,7 @@ export function createApp() {
     await reminder.save();
     res.json({ success: true, data: reminder, notification });
   });
-  app.get("/api/admin/stats", auth, adminOnly, (req, res, next) => req.user?.role === "operator" ? res.status(403).json({ success: false, message: "Dashboard access required" }) : next(), async (req, res) => {
+  app.get("/api/admin/stats", auth, adminOnly, blockOperator("Dashboard"), async (req, res) => {
     const days = Number(req.query.days) || 30;
     const since = new Date(Date.now() - days * 86400_000);
     const orders: any[] = await Order.find({ createdAt: { $gte: since }, status: { $ne: "Cancelled" } });
@@ -1356,18 +1358,18 @@ export function createApp() {
       throw Object.assign(new Error(`"${names.join(", ")}" — এই পণ্যে ইতিমধ্যে "${clash.code}" কুপন আছে। এক পণ্যে সর্বোচ্চ ১টি কুপন / Already has coupon "${clash.code}" — maximum 1 coupon per product`), { status: 400 });
     }
   }
-  app.get("/api/admin/coupons", ...A, async (_req, res) =>
+  app.get("/api/admin/coupons", ...A, blockOperator("Coupon"), async (_req, res) =>
     res.json({ success: true, data: await Coupon.find().populate("products", "name price discountPrice").sort({ createdAt: -1 }) }));
   for (const [path, Model] of [["categories", Category], ["brands", Brand], ["coupons", Coupon], ["suppliers", Supplier]] as const) {
     if (path !== "coupons")
       app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
-    app.post(`/api/admin/${path}`, ...A, async (req, res) => {
+    app.post(`/api/admin/${path}`, ...A, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       const b = { ...req.body }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones;
       if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b); }
       if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
       res.status(201).json({ success: true, data: await (Model as any).create(b) });
     });
-    app.patch(`/api/admin/${path}/:id`, ...A, async (req, res) => {
+    app.patch(`/api/admin/${path}/:id`, ...A, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
       const b = { ...(req.body || {}) }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones; delete b._id;
       if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b, req.params.id); }
@@ -1375,7 +1377,7 @@ export function createApp() {
       if (!d) return res.status(404).json({ success: false, message: "Not found" });
       res.json({ success: true, data: d });
     });
-    app.delete(`/api/admin/${path}/:id`, auth, adminOrOperator, async (req, res) => {
+    app.delete(`/api/admin/${path}/:id`, auth, adminOrOperator, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id))
         return res.status(404).json({ success: false, message: "Not found" });
       // King: coupon delete means permanently gone (dustbin), not just off.

@@ -227,7 +227,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // Operator typing a blocked URL goes back to Orders (server also blocks).
     try {
       if (localStorage.getItem("firoza-admin-role") === "operator"
-        && ["/", "/statement", "/settings"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
+        && ["/", "/statement", "/settings", "/coupons"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
         router.push("/orders");
     } catch {}
   }, [path, router]);
@@ -504,9 +504,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <GlobalSearch onNavigate={(href) => { setOpen(false); router.push(href); }} />
       <nav className="space-y-1">
         {NAV.filter(([, href]) => {
-          // King: operator power = everything except Dashboard/Statement/Settings.
+          // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
-          return role !== "operator" || !["/", "/statement", "/settings"].includes(href);
+          return role !== "operator" || !["/", "/statement", "/settings", "/coupons"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>

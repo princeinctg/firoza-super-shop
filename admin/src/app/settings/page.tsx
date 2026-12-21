@@ -147,8 +147,8 @@ export default function AdminSettings() {
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg">🧑‍💼 {L("অপারেটর অ্যাকাউন্ট", "Operator accounts")}</h2>
-          <p className="text-sm text-slate-500">{L("অপারেটর নিজের ইমেইল দিয়ে লগইন করে ড্যাশবোর্ড, স্টেটমেন্ট ও সেটিংস ছাড়া সব কাজ করতে পারবে — প্রোডাক্ট, অর্ডার, কাস্টমার, হিসাব (Ledger), ক্যাটাগরি, কুপন, রিমাইন্ডার ও মার্কেটিং।",
-            "An operator logs in with their own email and can do everything except Dashboard, Statement and Settings — Products, Orders, Customers, Ledger, Categories, Coupons, Reminders and Marketing.")}</p>
+          <p className="text-sm text-slate-500">{L("অপারেটর নিজের ইমেইল দিয়ে লগইন করে ড্যাশবোর্ড, স্টেটমেন্ট, সেটিংস ও কুপন ছাড়া সব কাজ করতে পারবে — প্রোডাক্ট, অর্ডার, কাস্টমার, হিসাব (Ledger), ক্যাটাগরি, রিমাইন্ডার ও মার্কেটিং।",
+            "An operator logs in with their own email and can do everything except Dashboard, Statement, Settings and Coupons — Products, Orders, Customers, Ledger, Categories, Reminders and Marketing.")}</p>
           <input value={opName} onChange={e => setOpName(e.target.value)} className={input} placeholder={L("অপারেটরের নাম", "Operator name")} />
           <input value={opEmail} onChange={e => setOpEmail(e.target.value)} type="email" className={input} placeholder={L("অপারেটরের ইমেইল", "Operator email")} />
           <input value={opPass} onChange={e => setOpPass(e.target.value)} type="password" className={input} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} />

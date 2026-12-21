@@ -23,11 +23,11 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 
-describe("Operator power = everything except Dashboard, Statement, Settings", () => {
-  it("can use Products/Orders/Customers/Ledger/Categories/Coupons/Reminders/Marketing", async () => {
+describe("Operator power = everything except Dashboard, Statement, Settings, Coupons", () => {
+  it("can use Products/Orders/Customers/Ledger/Categories/Reminders/Marketing", async () => {
     for (const url of ["/api/admin/products", "/api/admin/orders", "/api/admin/customers",
       "/api/admin/customers/export.csv", "/api/admin/ledger", "/api/admin/categories",
-      "/api/admin/coupons", "/api/admin/reminders", "/api/admin/settings/marketing",
+      "/api/admin/reminders", "/api/admin/settings/marketing",
       "/api/admin/marketing/audience", "/api/admin/marketing/export.csv", "/api/admin/search?q=a"]) {
       const r = await request(app).get(url).set(auth(opToken));
       expect(r.status, url).toBe(200);
@@ -36,7 +36,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings", ()
     expect(mkt.status).toBe(200);
   });
 
-  it("can change order Paid/Due and delete a coupon", async () => {
+  it("can change order Paid/Due", async () => {
     const p: any = await Product.findOne({ isActive: true, physicalStock: { $gt: 2 } });
     const order = await request(app).post("/api/guest/orders").send({
       address: { fullName: "Guest Op", phone: "01712345678", area: "Halishahar L Block", details: "House 1" },
@@ -50,14 +50,9 @@ describe("Operator power = everything except Dashboard, Statement, Settings", ()
     expect(pay.status).toBe(200);
     expect(pay.body.data.paymentStatus).toBe("Paid");
 
-    const coupon = await request(app).post("/api/admin/coupons").set(auth(opToken))
-      .send({ code: "OPTEST5", discountType: "percent", discountValue: 5 });
-    expect(coupon.status).toBe(201);
-    const del = await request(app).delete(`/api/admin/coupons/${coupon.body.data._id}`).set(auth(opToken));
-    expect(del.status).toBe(200);
   });
 
-  it("cannot use Dashboard, Statement or Settings", async () => {
+  it("cannot use Dashboard, Statement, Settings or Coupons", async () => {
     const blocked: [string, string, any?][] = [
       ["get", "/api/admin/stats"],
       ["get", "/api/admin/statements/preview?period=monthly"],
@@ -69,6 +64,10 @@ describe("Operator power = everything except Dashboard, Statement, Settings", ()
       ["get", "/api/admin/operators"],
       ["get", "/api/admin/backup"],
       ["get", "/api/admin/email-logs"],
+      ["get", "/api/admin/coupons"],
+      ["post", "/api/admin/coupons", { code: "OPNO5", discountType: "percent", discountValue: 5 }],
+      ["patch", "/api/admin/coupons/507f1f77bcf86cd799439011", { isActive: false }],
+      ["delete", "/api/admin/coupons/507f1f77bcf86cd799439011"],
     ];
     for (const [method, url, body] of blocked) {
       const r = await (request(app) as any)[method](url).set(auth(opToken)).send(body || {});
