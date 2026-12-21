@@ -286,8 +286,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (now - lastSecurityReport.current < 60_000) return;
       lastSecurityReport.current = now;
       api("/api/admin/security/screenshot-attempt", {
-        method: "POST", body: JSON.stringify({ event, path }),
+        method: "POST", body: JSON.stringify({ event, path }), keepalive: true,
       }).catch(() => {});
+    };
+    // King (2026-12-22): operator phone screenshot alert/email was NOT
+    // reaching admin. Root cause: Android screenshot fires no keyboard/
+    // print event in a web page, and blur/visibility were deliberately
+    // not reported (refresh used to email admin — King complained).
+    // Best-effort detection now: a sudden blur/hidden on a high-security
+    // page followed by a quick return (screenshot toolbar / capture
+    // overlay pattern) is reported; refresh/navigation fires pagehide
+    // first and cancels, so refresh never reports. Long absence (screen
+    // lock / app switch) is not reported — content is black meanwhile.
+    let interruptedAt = 0;
+    let leaving = false;
+    const interruptStart = () => { if (!interruptedAt) interruptedAt = Date.now(); };
+    const interruptEnd = () => {
+      if (!interruptedAt || leaving) { interruptedAt = 0; return; }
+      const awayMs = Date.now() - interruptedAt;
+      interruptedAt = 0;
+      if (awayMs >= 250 && awayMs <= 15_000) report("blur");
     };
     let offTimer: any = null;
     const blackOn = (event?: string, holdMs = 0) => {
@@ -296,9 +314,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (event) report(event);
       if (holdMs) offTimer = setTimeout(() => { if (!document.hidden && document.hasFocus()) setPrivacyBlur(false); }, holdMs);
     };
-    const blurOn = () => blackOn();
-    const blurOff = () => { if (offTimer) clearTimeout(offTimer); offTimer = setTimeout(() => setPrivacyBlur(false), 1200); };
-    const onVis = () => { if (document.hidden) blackOn(); else blurOff(); }; // refresh/tab-switch is NOT a crime
+    const blurOn = () => { interruptStart(); blackOn(); };
+    const blurOff = () => { interruptEnd(); if (offTimer) clearTimeout(offTimer); offTimer = setTimeout(() => setPrivacyBlur(false), 1200); };
+    const onVis = () => { if (document.hidden) { interruptStart(); blackOn(); } else blurOff(); };
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       const shotKey = e.key === "PrintScreen"
@@ -320,7 +338,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     const onDrag = (e: Event) => e.preventDefault();
     const onMouseLeave = () => blackOn();
     const onMouseEnter = () => blurOff();
-    const onPageHide = () => blackOn(); // refresh/navigation must not report a crime
+    const onPageHide = () => { leaving = true; interruptedAt = 0; blackOn(); }; // refresh/navigation must not report a crime
     const onBeforePrint = () => { setPrivacyBlur(true); report("print"); };
     const onAfterPrint = () => setPrivacyBlur(false);
     const onContext = (e: Event) => { e.preventDefault(); report("contextmenu"); };

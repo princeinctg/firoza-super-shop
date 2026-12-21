@@ -1051,7 +1051,7 @@ export function createApp() {
   // Operator screenshot/print attempt detected by admin UI (PrintScreen,
   // Ctrl+P/S, beforeprint, window blur on customer/ledger pages).
   app.post("/api/admin/security/screenshot-attempt", auth, operatorAllowed, async (req, res) => {
-    const event = ["printscreen", "print", "save", "blur", "contextmenu"].includes(String(req.body?.event))
+    const event = ["printscreen", "print", "save", "blur", "contextmenu", "copy", "devtools"].includes(String(req.body?.event))
       ? String(req.body.event) : "screenshot";
     const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
     const reported = await notifyAdminSecurityAttempt(req,
