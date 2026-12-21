@@ -86,11 +86,9 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
   main.operator-sensitive { display: none !important; }
 }
 
-/* Operator watermark (King): ONLY two badges, roaming ALL OVER the screen.
-   Each badge visits every corner, both side middles and the centre.
-   The second badge runs the same route in reverse, so the two stay on
-   opposite sides of the screen. Pointer-events are off (see Shell), so
-   roaming never blocks taps. */
+/* Operator watermark (King): ONLY one badge, roaming ALL OVER the screen.
+   It visits every corner, both side middles and the centre.
+   Pointer-events are off (see Shell), so roaming never blocks taps. */
 .firoza-wm-corner {
   width: min(220px, 46vw);
   will-change: left, top, opacity;
@@ -105,9 +103,6 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
   84% { left: 0.5rem; top: calc(50% - 28px); opacity: .92; }
 }
 .firoza-wm-top { animation: firoza-wm-roam 28s ease-in-out infinite; }
-.firoza-wm-bottom { animation: firoza-wm-roam 28s ease-in-out infinite reverse; }
 @media (prefers-reduced-motion: reduce) {
-  .firoza-wm-top, .firoza-wm-bottom { animation: none; }
-  .firoza-wm-top { left: 0.5rem; top: 0.5rem; }
-  .firoza-wm-bottom { left: calc(100% - min(220px, 46vw) - 0.5rem); top: calc(100% - 64px); }
+  .firoza-wm-top { animation: none; left: 0.5rem; top: 0.5rem; }
 }

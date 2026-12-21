@@ -13,7 +13,7 @@ import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
-import { enablePush, ensurePushSubscription, pushSupported } from "@/lib/push";
+import { ensurePushSubscription } from "@/lib/push";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
@@ -185,14 +185,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const ringingForFreshOrder = useRef(false);
   const pollInFlight = useRef(false);
   const reminderInFlight = useRef(false);
-  // Definitive refresh rule: an order created before this page load can
-  // NEVER ring on this load, no matter poll races / storage / language
-  // re-renders. Only orders placed after load ring until accepted.
-  const pageLoadedAt = useRef(Date.now());
+  // Definitive refresh rule: anything that already existed at page load
+  // can NEVER alert on this load — no sound, toast or browser notification —
+  // no matter poll races / storage / language re-renders / the 50-item
+  // notification window shifting. Baseline = newest server createdAt seen
+  // in the first successful fetch (server clock, so phone clock skew cannot
+  // re-ring old items); only items created after that baseline may alert.
+  const baselineNotifAt = useRef<number | null>(null);
+  const baselinePendingAt = useRef<number | null>(null);
   const firstReminderCheck = useRef(true);
   const localReadIds = useRef<Set<string>>(new Set());
   const notifsRef = useRef<Notif[]>([]);
-  const lastStockToastAt = useRef<number | null>(null);
+  const lastStockToastAt = useRef<number>(Date.now()); // refresh: earliest stock re-alert = load + interval
   const firedAt = useRef<Map<string, number>>(new Map());
   const toastSeq = useRef(0);
 
@@ -274,7 +278,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     };
     const blurOn = () => blackOn();
     const blurOff = () => { if (offTimer) clearTimeout(offTimer); offTimer = setTimeout(() => setPrivacyBlur(false), 1200); };
-    const onVis = () => { if (document.hidden) blackOn("blur"); else blurOff(); };
+    const onVis = () => { if (document.hidden) blackOn(); else blurOff(); }; // refresh/tab-switch is NOT a crime
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       const shotKey = e.key === "PrintScreen"
@@ -296,7 +300,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     const onDrag = (e: Event) => e.preventDefault();
     const onMouseLeave = () => blackOn();
     const onMouseEnter = () => blurOff();
-    const onPageHide = () => blackOn("blur");
+    const onPageHide = () => blackOn(); // refresh/navigation must not report a crime
     const onBeforePrint = () => { setPrivacyBlur(true); report("print"); };
     const onAfterPrint = () => setPrivacyBlur(false);
     const onContext = (e: Event) => { e.preventDefault(); report("contextmenu"); };
@@ -339,24 +343,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // Reminders only. Chrome keeps AudioContext suspended until a gesture, so
   // ANY tap/click/key auto-unlocks sound (restarting a silent alarm loud),
   // and the first tap also auto-asks push permission once per session.
-  const pushAutoTried = useRef(false);
   useEffect(() => {
     const autoEnable = () => {
+      // Silent audio unlock only. Push permission is asked ONLY from the
+      // explicit AlertControls button — auto-asking on the first tap after
+      // a refresh popped a permission alert on every option click (King).
       if (!isAudioUnlocked()) unlockAudio(true).then(ok => { // silent: refresh/tap must not blip
         if (ok) {
           try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
           if (isOrderAlarmRinging() && ringingForFreshOrder.current) { stopOrderAlarm(); startOrderAlarm(); }
         }
       }).catch(() => {});
-      if (!pushAutoTried.current && pushSupported()
-          && localStorage.getItem("firoza-admin-token")
-          && localStorage.getItem("firoza-push-enabled") !== "1"
-          && typeof Notification !== "undefined" && Notification.permission === "default") {
-        pushAutoTried.current = true;
-        enablePush().then(r => {
-          if (r.ok) pushToast({ kind: "info", title: L("📲 পুশ চালু", "📲 Push on"), body: r.message });
-        }).catch(() => {});
-      }
     };
     window.addEventListener("pointerdown", autoEnable);
     window.addEventListener("touchend", autoEnable);
@@ -374,9 +371,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // ---- stock-out auto re-toast -------------------------------------------------
   const checkStockReminder = useCallback(() => {
     const unreadStock = notifsRef.current.filter(n => isStockType(n.type) && !n.isRead);
-    if (unreadStock.length === 0) { lastStockToastAt.current = null; return; }
     const now = Date.now();
-    if (lastStockToastAt.current === null) { lastStockToastAt.current = now; return; }
+    if (unreadStock.length === 0) { lastStockToastAt.current = now; return; }
     if (now - lastStockToastAt.current >= stockReminderMinutes() * 60_000) {
       lastStockToastAt.current = now;
       const outNames = unreadStock.filter(n => isStockOutType(n.type)).map(n => n.productName).filter(Boolean).slice(0, 5).join(", ");
@@ -433,9 +429,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       // prune IDs no longer pending (accepted/cancelled) so storage stays small
       alarmedIds = new Set(Array.from(alarmedIds).filter(id => pendingIds.includes(id)));
       const isFirstPendingFetch = seenPendingIds.current === null;
-      if (isFirstPendingFetch) seenPendingIds.current = new Set(pendingIds);
+      if (isFirstPendingFetch) {
+        seenPendingIds.current = new Set(pendingIds);
+        baselinePendingAt.current = pending.reduce((m: number, o: any) =>
+          Math.max(m, Date.parse(o.createdAt || "") || 0), 0);
+      }
       const freshPending = isFirstPendingFetch ? []
-        : pending.filter((o: any) => !seenPendingIds.current!.has(String(o._id)));
+        : pending.filter((o: any) => !seenPendingIds.current!.has(String(o._id))
+            && (Date.parse(o.createdAt || "") || 0) > (baselinePendingAt.current ?? 0));
       pendingIds.forEach((id: string) => seenPendingIds.current!.add(id));
       if (pending.length > 0) {
         setAlarmInfo(pending.map((o: any) =>
@@ -460,8 +461,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // notifications fetch. If the first fetch failed (cold server), the old
     // code consumed firstPoll anyway, so every old unread stock/order
     // notification arrived "fresh" on the next poll / option tap and rang.
-    if (firstPoll.current) { if (notifsOk) firstPoll.current = false; return; } // no alarm storm on load
-    const freshUnread = fresh.filter(n => !n.isRead);
+    if (firstPoll.current) {
+      if (notifsOk) {
+        firstPoll.current = false;
+        baselineNotifAt.current = list.reduce((m, n) =>
+          Math.max(m, Date.parse(n.createdAt || "") || 0), 0);
+      }
+      return; // no alarm storm on load
+    }
+    // Refresh rule: an old notification surfacing later (50-item window
+    // shifting, cold-server race) must never toast/ring — only items
+    // created after the load baseline alert.
+    const freshUnread = fresh.filter(n => !n.isRead
+      && (Date.parse(n.createdAt || "") || 0) > (baselineNotifAt.current ?? 0));
     if (freshUnread.length === 0) return;
     setBellShake(s => s + 1);
     let stockAlarmed = false;
@@ -690,12 +702,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       {operatorSensitive && (
         <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
-          {/* King: ONLY two watermarks, roaming all over the screen
-              (corners, side middles, centre) in opposite directions. */}
+          {/* King: ONLY one watermark, roaming all over the screen
+              (corners, side middles, centre). */}
           <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-left">
-            🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
-          </span>
-          <span className="firoza-wm-corner firoza-wm-bottom absolute left-2 top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-right">
             🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (
