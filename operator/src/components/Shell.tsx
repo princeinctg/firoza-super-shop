@@ -646,9 +646,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const side = (
     <div className="p-4 flex flex-col min-h-full">
       <div className="flex items-start justify-between gap-2 mb-6">
-        <div className="leading-none">
-          <span className="text-2xl font-black grad-text">FIROZA</span>
-          <span className="block text-[10px] tracking-[0.2em] font-bold text-slate-500">{t("shell.tagline")}</span>
+        <div className="flex items-center gap-2.5 leading-none">
+          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-11 h-11 rounded-xl object-cover shadow-sm shrink-0" />
+          <span><span className="text-2xl font-black grad-text">FIROZA</span>
+          <span className="block text-[10px] tracking-[0.2em] font-bold text-slate-500">{t("shell.tagline")}</span></span>
         </div>
         {bell("left")}
       </div>
@@ -701,7 +702,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <div className="min-w-0">
         <header className="lg:hidden sticky top-0 z-50 bg-white/95 backdrop-blur shadow-md px-3 sm:px-4 py-3 flex items-center gap-1 sm:gap-2">
           <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
-          <b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অপারেটর", "FIROZA OPERATOR")}</b>
+          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 rounded-lg object-cover shadow-sm shrink-0" /><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অপারেটর", "FIROZA OPERATOR")}</b>
           <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
             <LangToggle />
             {bell("right")}
@@ -716,7 +717,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
           {/* King: ONLY one watermark, roaming all over the screen
               (corners, side middles, centre). */}
-          <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-lg bg-purple-950/55 text-white/95 px-2 py-1 text-[10px] sm:text-[11px] font-bold leading-tight break-all shadow-sm text-left">
+          <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-md bg-purple-950/40 text-white/90 px-1.5 py-0.5 text-[8px] sm:text-[9px] font-semibold leading-tight break-all shadow-sm text-left">
             🔒 {me?.name || "Operator"}<br />ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (

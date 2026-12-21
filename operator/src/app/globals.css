@@ -90,17 +90,17 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
    It visits every corner, both side middles and the centre.
    Pointer-events are off (see Shell), so roaming never blocks taps. */
 .firoza-wm-corner {
-  width: min(220px, 46vw);
+  width: min(168px, 42vw);
   will-change: left, top, opacity;
 }
 @keyframes firoza-wm-roam {
-  0%, 100% { left: 0.5rem; top: 0.5rem; opacity: .92; }
-  14% { left: calc(100% - min(220px, 46vw) - 0.5rem); top: 0.5rem; opacity: .85; }
-  28% { left: calc(100% - min(220px, 46vw) - 0.5rem); top: calc(50% - 28px); opacity: .92; }
-  42% { left: calc(100% - min(220px, 46vw) - 0.5rem); top: calc(100% - 64px); opacity: .85; }
-  56% { left: calc(50% - min(110px, 23vw)); top: calc(50% - 28px); opacity: .92; }
-  70% { left: 0.5rem; top: calc(100% - 64px); opacity: .85; }
-  84% { left: 0.5rem; top: calc(50% - 28px); opacity: .92; }
+  0%, 100% { left: 0.5rem; top: 0.5rem; opacity: .78; }
+  14% { left: calc(100% - min(168px, 42vw) - 0.5rem); top: 0.5rem; opacity: .68; }
+  28% { left: calc(100% - min(168px, 42vw) - 0.5rem); top: calc(50% - 20px); opacity: .78; }
+  42% { left: calc(100% - min(168px, 42vw) - 0.5rem); top: calc(100% - 48px); opacity: .68; }
+  56% { left: calc(50% - min(84px, 21vw)); top: calc(50% - 20px); opacity: .78; }
+  70% { left: 0.5rem; top: calc(100% - 48px); opacity: .68; }
+  84% { left: 0.5rem; top: calc(50% - 20px); opacity: .78; }
 }
 .firoza-wm-top { animation: firoza-wm-roam 28s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
