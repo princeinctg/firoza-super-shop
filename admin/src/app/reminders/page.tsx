@@ -4,7 +4,7 @@ import { AlarmClock, Trash2, Plus } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { fireToast, playProductAddAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled } from "@/lib/alerts";
+import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled } from "@/lib/alerts";
 import {
   fetchReminders, normalizeReminder, dueAt, loadLocalReminders, saveLocalReminders,
   STOCK_INTERVAL_KEY, stockReminderMinutes, type Reminder,
@@ -191,6 +191,10 @@ export default function AdminReminders() {
               <button onClick={() => { const v = !voiceOn; setVoiceOn(v); setProductVoiceEnabled(v); }}
                 className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap ${voiceOn ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
                 {voiceOn ? t("reminders.productVoiceOn") : t("reminders.productVoiceOff")}
+              </button>
+              <button onClick={async () => { await unlockAudio(); playStockOutAlarm(undefined, true); }}
+                className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                {t("reminders.stockOutTest")}
               </button>
               <button onClick={testProductAlarm}
                 className="grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">

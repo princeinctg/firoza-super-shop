@@ -162,6 +162,30 @@ export function playProductAddAlarm(productNames?: string, force = false) {
   }
 }
 
+/**
+ * Stock-OUT alarm (King): urgent descending tone, then Bengali voice
+ * "প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন" naming the product.
+ * Same settings toggles as the product-add alarm.
+ */
+export function playStockOutAlarm(productNames?: string, force = false) {
+  if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
+  const c = audioCtx();
+  if (c) {
+    const notes = [1047, 784, 659, 523];
+    for (let round = 0; round < 2; round++)
+      notes.forEach((f, i) => beep(c, f, 0.34, 0.95, round * 1.15 + i * 0.26, "triangle"));
+  }
+  try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
+  if (force || productVoiceEnabled()) {
+    const names = (productNames || "").trim();
+    setTimeout(() => {
+      speakBengali(names
+        ? `${names} — প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন। প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।`
+        : "প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন। প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।");
+    }, 1400);
+  }
+}
+
 /** Single short beep (test). */
 export function playBeep() {
   const c = audioCtx();

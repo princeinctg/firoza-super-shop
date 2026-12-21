@@ -238,13 +238,16 @@ const bn = {
   "reminders.stockSetBody": "মজুদ শেষের বিজ্ঞপ্তি পড়া না হলে প্রতি {minutes} মিনিট পরপর আবার মনে করিয়ে দেবে।",
   "reminders.stockSetMsg": "✅ মজুদের রিমাইন্ডার: প্রতি {minutes} মিনিট।",
   "reminders.productAlarmTitle": "📦 প্রোডাক্ট যোগ করার অ্যালার্ম",
-  "reminders.productAlarmHint": "মজুদ কম/শেষের রিমাইন্ডার এলে অর্ডারের অ্যালার্ম থেকে আলাদা সুর বাজবে, তারপর ভয়েসে বলবে “প্রোডাক্ট যোগ করুন”।",
+  "reminders.productAlarmHint": "মজুদ কমের রিমাইন্ডারে আলাদা সুর + ভয়েসে “প্রোডাক্ট যোগ করুন”; স্টক শেষ হলে ভয়েসে “প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন” বলবে, নোটিফিকেশনে প্রোডাক্টের নাম থাকবে।",
   "reminders.productAlarmOn": "🔔 আলাদা অ্যালার্ম চালু",
   "reminders.productAlarmOff": "🔕 আলাদা অ্যালার্ম বন্ধ",
   "reminders.productVoiceOn": "🗣️ ভয়েস চালু — “প্রোডাক্ট যোগ করুন”",
   "reminders.productVoiceOff": "🔇 ভয়েস বন্ধ",
   "reminders.productAlarmTest": "▶️ অ্যালার্ম পরীক্ষা করুন",
   "reminders.productAlarmTestBody": "আলাদা সুর + ভয়েস: প্রোডাক্ট যোগ করুন।",
+  "reminders.stockOutTest": "🔴 স্টক শেষ অ্যালার্ম পরীক্ষা",
+  "notif.stockOutTitle": "🔴 প্রোডাক্ট শেষ হয়ে গেছে",
+  "notif.stockOutBody": "{names} — প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।",
 } as const;
 
 export type TKey = keyof typeof bn;
@@ -473,13 +476,16 @@ const en: Record<TKey, string> = {
   "reminders.stockSetBody": "If a stock-out notification stays unread, it will remind you again every {minutes} minutes.",
   "reminders.stockSetMsg": "✅ Stock reminder: every {minutes} minutes.",
   "reminders.productAlarmTitle": "📦 Product-add alarm",
-  "reminders.productAlarmHint": "When a low/out-of-stock reminder fires, a different tune from the order alarm plays, then a voice says “প্রোডাক্ট যোগ করুন” (add product).",
+  "reminders.productAlarmHint": "Low stock: different tune + voice “প্রোডাক্ট যোগ করুন”. Stock out: voice “প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন” (product finished, bring new stock), notification names the product.",
   "reminders.productAlarmOn": "🔔 Different alarm on",
   "reminders.productAlarmOff": "🔕 Different alarm off",
   "reminders.productVoiceOn": "🗣️ Voice on — “প্রোডাক্ট যোগ করুন”",
   "reminders.productVoiceOff": "🔇 Voice off",
   "reminders.productAlarmTest": "▶️ Test the alarm",
   "reminders.productAlarmTestBody": "Different tune + voice: প্রোডাক্ট যোগ করুন (add product).",
+  "reminders.stockOutTest": "🔴 Test stock-out alarm",
+  "notif.stockOutTitle": "🔴 Product finished / out of stock",
+  "notif.stockOutBody": "{names} — প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।",
 };
 
 const DICT: Record<Lang, Record<TKey, string>> = { bn, en };

@@ -10,7 +10,7 @@ import {
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, unlockAudio,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio,
   requestNotificationPermission, notifyBrowser, type ToastPayload,
 } from "@/lib/alerts";
 import {
@@ -45,7 +45,11 @@ interface Notif {
 function normalizeNotif(n: any, t: TFunc): Notif {
   const type = String(n.type || n.kind || n.category || "").toLowerCase();
   const meta = n.meta || n.data || n.metadata || {};
-  const productName = n.productName || n.product?.name || meta.productName || meta.product?.name;
+  const productName = n.productName || n.product?.name || meta.productName || meta.product?.name ||
+    // Server stock titles: "🔴 Stock শেষ: {name}" / "🟠 Low stock: {name} ({n} বাকি)"
+    (type.includes("stock") && n.title?.includes(":")
+      ? n.title.split(":").slice(1).join(":").replace(/\s*\(\d+[^)]*\)\s*$/, "").trim() || undefined
+      : undefined);
   const orderNumber = n.orderNumber || n.order?.orderNumber || meta.orderNumber || meta.order?.orderNumber;
   const total = n.total ?? n.order?.total ?? meta.total ?? meta.order?.total;
   const isOrder = type.includes("order");
@@ -64,6 +68,7 @@ function normalizeNotif(n: any, t: TFunc): Notif {
   };
 }
 const isStockType = (t: string) => t.includes("stock");
+const isStockOutType = (t: string) => t.includes("stock-out") || t.includes("out-of-stock") || t.includes("out_of_stock");
 
 interface Toast extends ToastPayload { id: number }
 
@@ -226,13 +231,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (lastStockToastAt.current === null) { lastStockToastAt.current = now; return; }
     if (now - lastStockToastAt.current >= stockReminderMinutes() * 60_000) {
       lastStockToastAt.current = now;
+      const outNames = unreadStock.filter(n => isStockOutType(n.type)).map(n => n.productName).filter(Boolean).slice(0, 5).join(", ");
       const names = unreadStock.map(n => n.productName).filter(Boolean).slice(0, 5).join(", ");
-      const body = names
-        ? t("notif.stockLowList", { names }) + (unreadStock.length > 5 ? t("notif.andMore", { count: unreadStock.length - 5 }) : "")
-        : t("notif.stockUnread", { count: unreadStock.length });
-      playProductAddAlarm(names || undefined);
-      pushToast({ kind: "stock", title: t("notif.stockReminder"), body, href: "/products" });
-      notifyBrowser(t("notif.stockReminderBrowser"), body, "/products");
+      const body = outNames
+        ? t("notif.stockOutBody", { names: outNames })
+        : names
+          ? t("notif.stockLowList", { names }) + (unreadStock.length > 5 ? t("notif.andMore", { count: unreadStock.length - 5 }) : "")
+          : t("notif.stockUnread", { count: unreadStock.length });
+      if (outNames) playStockOutAlarm(outNames); else playProductAddAlarm(names || undefined);
+      pushToast({ kind: "stock", title: outNames ? t("notif.stockOutTitle") : t("notif.stockReminder"), body, href: "/products" });
+      notifyBrowser(outNames ? t("notif.stockOutTitle") : t("notif.stockReminderBrowser"), body, "/products");
     }
   }, [pushToast, t]);
 
@@ -288,9 +296,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         const body = n.productName
           ? `${n.productName}${n.message ? " — " + n.message : ""}`
           : n.message || n.title;
-        if (!stockAlarmed) { playProductAddAlarm(n.productName || undefined); stockAlarmed = true; }
-        pushToast({ kind: "stock", title: n.title, body, href: "/products" });
-        notifyBrowser(n.title, body, "/products");
+        const out = isStockOutType(n.type);
+        if (!stockAlarmed) {
+          if (out) playStockOutAlarm(n.productName || undefined);
+          else playProductAddAlarm(n.productName || undefined);
+          stockAlarmed = true;
+        }
+        const title = out ? t("notif.stockOutTitle") : n.title;
+        const outBody = out && n.productName ? t("notif.stockOutBody", { names: n.productName }) : body;
+        pushToast({ kind: "stock", title, body: outBody, href: "/products" });
+        notifyBrowser(title, outBody, "/products");
       } else {
         pushToast({ kind: "info", title: n.title, body: n.message, href: n.href });
         notifyBrowser(n.title, n.message, n.href);
