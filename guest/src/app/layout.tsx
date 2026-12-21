@@ -6,7 +6,7 @@ import ContactButtons from "@/components/ContactButtons";
 import Marketing from "@/components/Marketing";
 export const metadata: Metadata = {
   title: "Firoza Super Shop (Guest) — লগইন লাগবে না",
-  description: "Guest storefront — order without login or password. 100% authentic imported and local products delivered across Bangladesh.",
+  description: "গেস্ট দোকান — লগইন বা পাসওয়ার্ড ছাড়াই অর্ডার করুন। ১০০% আসল আমদানি করা ও স্থানীয় পণ্য সারা বাংলাদেশে ডেলিভারি।",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -137,4 +137,40 @@ describe("coupon visibility + product coupons (King)", () => {
     expect((await order("01766666666", "VIPFOREVER")).status).toBe(201);
     expect((await order("01766666666", "VIPFOREVER")).status).toBe(201);
   });
+
+  it("same product max 1 coupon; discounted product shows no coupon (King)", async () => {
+    const p: any = await Product.findOne().lean();
+    const plain: any = await Product.create({ name: "One Coupon Only", slug: "one-coupon-only", category: p.category, price: 1000, physicalStock: 5 });
+    const disc: any = await Product.create({ name: "Already Discounted", slug: "already-discounted", category: p.category, price: 1000, discountPrice: 800, physicalStock: 5 });
+    const post = (body: any) => request(app).post("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`).send(body);
+    // first coupon on the product: ok
+    expect((await post({ code: "ONLYONE", discountType: "percent", discountValue: 10, products: [String(plain._id)] })).status).toBe(201);
+    // second coupon on same product: rejected (max 1)
+    const second = await post({ code: "SECONDONE", discountType: "percent", discountValue: 20, products: [String(plain._id)] });
+    expect(second.status).toBe(400); expect(second.body.message).toMatch(/maximum 1 coupon per product/);
+    // coupon on already-discounted product: rejected
+    const onDisc = await post({ code: "DISCCOUPON", discountType: "percent", discountValue: 10, products: [String(disc._id)] });
+    expect(onDisc.status).toBe(400); expect(onDisc.body.message).toMatch(/Already discounted/);
+    // legacy duplicate + discounted assignment in DB: customer still sees max 1 / none
+    await Coupon.create({ code: "LEGACYDUP", discountType: "percent", discountValue: 5, isActive: true, isVisible: true, products: [plain._id] });
+    await Coupon.create({ code: "LEGACYDISC", discountType: "percent", discountValue: 5, isActive: true, isVisible: true, products: [disc._id] });
+    const v = await request(app).get("/api/coupons/visible");
+    const forPlain = v.body.data.filter((c: any) => (c.productIds || []).includes(String(plain._id)));
+    expect(forPlain).toHaveLength(1); // maximum 1 coupon shown for the product
+    expect(v.body.data.map((c: any) => c.code)).not.toContain("LEGACYDISC"); // discounted: coupon not shown
+    const detailPlain = await request(app).get(`/api/products/${plain._id}`);
+    expect(detailPlain.body.coupons).toHaveLength(1);
+    const detailDisc = await request(app).get(`/api/products/${disc._id}`);
+    expect(detailDisc.body.coupons).toEqual([]); // already discounted -> no coupon on product page
+    // typing the code on a discounted-only cart: no discount
+    const typed = await request(app).post("/api/guest/coupons/validate")
+      .send({ code: "LEGACYDISC", phone: "01777777777", items: [{ productId: String(disc._id), quantity: 1 }] });
+    expect(typed.status).toBe(400); expect(typed.body.message).toMatch(/already discounted/);
+    // product gains a discount later -> its coupon stops showing
+    await Product.findByIdAndUpdate(plain._id, { discountPrice: 900 });
+    const v2 = await request(app).get("/api/coupons/visible");
+    expect(v2.body.data.some((c: any) => (c.productIds || []).includes(String(plain._id)))).toBe(false);
+    const detail2 = await request(app).get(`/api/products/${plain._id}`);
+    expect(detail2.body.coupons).toEqual([]);
+  });
 });

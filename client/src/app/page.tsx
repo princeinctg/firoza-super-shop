@@ -13,7 +13,8 @@ const BRAND_LOGOS: Record<string, string> = {
   nivea: "/brands/nivea.svg", pran: "/brands/pran.svg", square: "/brands/square.svg", unilever: "/brands/unilever.svg", "bombay-sweets": "/brands/bombay-sweets.svg",
 };
 export default function Home() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
   const [flash, setFlash] = useState<any[]>([]);
   const [best, setBest] = useState<any[]>([]);
@@ -74,7 +75,7 @@ export default function Home() {
         <Reveal>
           <div className="grad text-white rounded-3xl px-5 py-4 flex flex-wrap items-center gap-3 mb-4">
             <div className="min-w-0"><h2 className="text-xl sm:text-2xl font-black">⚡ {t("flashSale")}</h2><p className="text-sm text-white/85">{t("flashSub")}</p></div>
-            <div className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg" aria-label="Time left">{left}</div>
+            <div className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg" aria-label={L("বাকি সময়", "Time left")}>{left}</div>
             <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 py-2 rounded-full text-sm">{t("viewAllDeals")}</Link>
           </div>
         </Reveal>
@@ -83,9 +84,9 @@ export default function Home() {
 
       <Reveal className="mt-10">
         <div className="grid sm:grid-cols-3 gap-3">
-          {[["🍫 WEEKEND DEAL", "Imported Chocolates Buy 2 Get 1 Free*", "/shop?category=chocolate-confectionery", "from-purple-600 to-blue-600"],
-            ["🌸 FRAGRANCE COLLECTION", "Luxury Scents from ৳1,200", "/shop?category=perfumes-fragrances", "from-slate-800 to-purple-800"],
-            ["✨ GLOW UP SALE", "Skincare Essentials Up to 30% OFF", "/shop?category=skin-care", "from-pink-400 to-rose-300"]].map(([title, s, href, bg]) => (
+          {[[L("🍫 সাপ্তাহিক ছুটির অফার", "🍫 WEEKEND DEAL"), L("আমদানি করা চকলেট — ২টি কিনলে ১টি ফ্রি*", "Imported Chocolates Buy 2 Get 1 Free*"), "/shop?category=chocolate-confectionery", "from-purple-600 to-blue-600"],
+            [L("🌸 সুগন্ধির সংগ্রহ", "🌸 FRAGRANCE COLLECTION"), L("বিলাসবহুল সুগন্ধি ৳১,২০০ থেকে", "Luxury Scents from ৳1,200"), "/shop?category=perfumes-fragrances", "from-slate-800 to-purple-800"],
+            [L("✨ উজ্জ্বলতার সেল", "✨ GLOW UP SALE"), L("ত্বকের যত্নের পণ্যে সর্বোচ্চ ৩০% ছাড়", "Skincare Essentials Up to 30% OFF"), "/shop?category=skin-care", "from-pink-400 to-rose-300"]].map(([title, s, href, bg]) => (
             <Link key={title} href={href} className={`bg-gradient-to-r ${bg} text-white rounded-3xl p-5 hover:scale-[1.02] transition`}>
               <b className="text-sm">{title}</b><p className="mt-1 font-bold">{s}</p><span className="inline-block mt-3 bg-white text-purple-700 text-sm font-bold px-4 py-1.5 rounded-full">{t("shopNow")}</span>
             </Link>
@@ -110,7 +111,7 @@ export default function Home() {
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
                 <Link href={`/shop?brand=${b.slug}`} className="flex flex-col items-center justify-center gap-1.5 bg-white rounded-2xl shadow-sm py-4 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words min-h-[92px]">
-                  {BRAND_LOGOS[b.slug] ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={BRAND_LOGOS[b.slug]} alt={`${b.name} logo`} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span></> : b.name}
+                  {BRAND_LOGOS[b.slug] ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={BRAND_LOGOS[b.slug]} alt={L(`${b.name} লোগো`, `${b.name} logo`)} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span></> : b.name}
                 </Link>
               </Reveal>
             ))}

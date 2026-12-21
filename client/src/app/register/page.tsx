@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, localizeMessage } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 export default function Register() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const router = useRouter();
   const [f, setF] = useState({ name: "", email: "", phone: "", password: "", confirmPassword: "" });
   const [marketingConsent, setMarketingConsent] = useState(false);
@@ -19,7 +20,7 @@ export default function Register() {
     try {
       const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent }) });
       setStep(2);
-      setMsg(d.otpDelivered ? "আপনার ইমেইলে OTP পাঠানো হয়েছে।" : d.devOtp ? `Dev OTP (email provider not configured): ${d.devOtp}` : (d.otpWarning || "সাইন আপ হয়েছে। OTP দিন।"));
+      setMsg(d.otpDelivered ? L("আপনার ইমেইলে ওটিপি পাঠানো হয়েছে।", "OTP sent to your email.") : d.devOtp ? L(`ডেভ ওটিপি (ইমেইল মাধ্যম চালু নেই): ${d.devOtp}`, `Dev OTP (email provider not configured): ${d.devOtp}`) : (d.otpWarning ? localizeMessage(d.otpWarning) : L("সাইন আপ হয়েছে। ওটিপি দিন।", "Signed up. Enter the OTP.")));
     } catch (err: any) { setMsg(err.message); }
   }
   async function verify(e: any) {
@@ -39,27 +40,27 @@ export default function Register() {
           <form onSubmit={register} className="bg-white rounded-3xl shadow p-7 space-y-3">
             <h1 className="text-2xl font-black text-center">{t("createAccount")}</h1>
             <input required value={f.name} onChange={set("name")} placeholder={t("fullName")} className={input} />
-            <input type="email" value={f.email} onChange={set("email")} placeholder="ইমেইল ঠিকানা" className={input} />
+            <input type="email" value={f.email} onChange={set("email")} placeholder={L("ইমেইল ঠিকানা", "Email address")} className={input} />
             <input value={f.phone} onChange={set("phone")} placeholder={t("mobileNumber")} className={input} />
-            <input required type="password" value={f.password} onChange={set("password")} placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" className={input} />
-            <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder="পাসওয়ার্ড আবার দিন" className={input} />
+            <input required type="password" value={f.password} onChange={set("password")} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} className={input} />
+            <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder={L("পাসওয়ার্ড আবার দিন", "Confirm password")} className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm cursor-pointer">
               <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
-              <span>অফার ও Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার পেতে রাজি আছি (ঐচ্ছিক)</span>
+              <span>{L("অফার ও Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার পেতে রাজি আছি (ঐচ্ছিক)", "I agree to receive relevant offers in Facebook ads (optional)")}</span>
             </label>
-            <button className="grad text-white font-black w-full py-3 rounded-full">সাইন আপ করুন ও OTP নিন</button>
+            <button className="grad text-white font-black w-full py-3 rounded-full">{L("সাইন আপ করুন ও ওটিপি নিন", "Sign Up & Get OTP")}</button>
             <p className="text-center text-sm">{t("alreadyAccount")} <Link href="/login" className="text-purple-700 font-bold">{t("login")}</Link></p>
           </form>
         ) : (
           <form onSubmit={verify} className="bg-white rounded-3xl shadow p-7 space-y-3 text-center">
             <p className="text-5xl">📩</p>
-            <h1 className="text-2xl font-black">OTP যাচাই করুন</h1>
-            <p className="text-sm text-slate-500">৬ সংখ্যার কোড, ৫ মিনিটের মধ্যে ব্যবহার করুন।</p>
+            <h1 className="text-2xl font-black">{L("ওটিপি যাচাই করুন", "Verify OTP")}</h1>
+            <p className="text-sm text-slate-500">{L("৬ সংখ্যার কোড, ৫ মিনিটের মধ্যে ব্যবহার করুন।", "6-digit code, use within 5 minutes.")}</p>
             {msg && <p className="bg-purple-50 text-purple-800 text-sm rounded-xl p-3">{msg}</p>}
             <input required value={otp} onChange={e => setOtp(e.target.value)} placeholder="------" maxLength={6} autoComplete="one-time-code"
               className="w-full border-2 rounded-xl px-4 py-3 text-center text-2xl tracking-[0.5em] outline-none focus:border-purple-500" />
-            <button className="grad text-white font-black w-full py-3 rounded-full">যাচাই করে এগিয়ে যান</button>
+            <button className="grad text-white font-black w-full py-3 rounded-full">{L("যাচাই করে এগিয়ে যান", "Verify & Continue")}</button>
           </form>
         )}
       </Reveal>

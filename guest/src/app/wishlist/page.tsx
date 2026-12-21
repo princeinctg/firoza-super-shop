@@ -6,7 +6,8 @@ import { api, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 export default function WishlistPage() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [items, setItems] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -31,12 +32,12 @@ export default function WishlistPage() {
   return (
     <div className="pt-6">
       <h1 className="text-2xl sm:text-3xl font-black mb-1">❤️ {t("wishlist")}</h1>
-      <p className="text-slate-500 text-sm mb-5">পছন্দের পণ্য এখানে থাকবে — হার্ট চাপলেই যোগ/বাদ হবে।</p>
+      <p className="text-slate-500 text-sm mb-5">{L("পছন্দের পণ্য এখানে থাকবে — হার্ট চাপলেই যোগ/বাদ হবে।", "Your favourite products live here — tap the heart to add or remove.")}</p>
       {loaded && items.length === 0 ? (
         <div className="text-center bg-white rounded-3xl p-10 shadow-sm max-w-md mx-auto">
           <p className="text-6xl mb-3">🤍</p>
-          <p className="font-bold mb-4">পছন্দের তালিকা খালি। পণ্যের হার্ট ❤️ চাপলেই এখানে আসবে।</p>
-          <Link href="/shop" className="grad text-white font-black px-7 py-3 rounded-full inline-block">কেনাকাটা করুন</Link>
+          <p className="font-bold mb-4">{L("পছন্দের তালিকা খালি। পণ্যের হার্ট ❤️ চাপলেই এখানে আসবে।", "Your wishlist is empty. Tap a product heart ❤️ and it will appear here.")}</p>
+          <Link href="/shop" className="grad text-white font-black px-7 py-3 rounded-full inline-block">{L("কেনাকাটা করুন", "Shop Now")}</Link>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">

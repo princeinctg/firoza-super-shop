@@ -4,8 +4,11 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis
 import { Reveal } from "@/components/Shell";
 import Link from "next/link";
 import { api, taka } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 
 export default function Ledger() {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [d, setD] = useState<any>(null);
   const [msg, setMsg] = useState("");
   const [q, setQ] = useState("");
@@ -14,22 +17,22 @@ export default function Ledger() {
   if (!d) return <div className="bg-white rounded-3xl h-40 animate-pulse" />;
   const t = d.totals;
   const pie = [
-    { name: `পরিশোধিত ${t.paidPercent}%`, value: t.paid },
-    { name: `বাকি ${t.duePercent}%`, value: t.due },
-    { name: `অপরিশোধিত ${t.unpaidPercent}%`, value: t.unpaid },
+    { name: `${L("পরিশোধিত", "Paid")} ${t.paidPercent}%`, value: t.paid },
+    { name: `${L("বাকি", "Due")} ${t.duePercent}%`, value: t.due },
+    { name: `${L("অপরিশোধিত", "Unpaid")} ${t.unpaidPercent}%`, value: t.unpaid },
   ].filter(x => x.value > 0);
   const customers = d.customers.filter((c: any) =>
     !q || c.name.toLowerCase().includes(q.toLowerCase()) || c.phone.includes(q));
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-1">কাস্টমার হিসাব / Customer Ledger 🧾</h1>
-      <p className="text-sm text-slate-500 mb-5">কার কত পরিশোধিত, কত বাকি — সব এক জায়গায়</p>
+      <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমার হিসাব", "Customer Ledger")} 🧾</h1>
+      <p className="text-sm text-slate-500 mb-5">{L("কার কত পরিশোধিত, কত বাকি — সব এক জায়গায়", "Who paid how much, who owes how much — all in one place")}</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {[
-          ["মোট বিক্রি", taka(t.total), "text-purple-700"],
-          [`পরিশোধিত (${t.paidPercent}%)`, taka(t.paid), "text-green-700"],
-          [`বাকি Due (${t.duePercent}%)`, taka(t.due), "text-red-600"],
-          [`অপরিশোধিত (${t.unpaidPercent}%)`, taka(t.unpaid), "text-amber-600"],
+          [L("মোট বিক্রি", "Total sales"), taka(t.total), "text-purple-700"],
+          [`${L("পরিশোধিত", "Paid")} (${t.paidPercent}%)`, taka(t.paid), "text-green-700"],
+          [`${L("বাকি", "Due")} (${t.duePercent}%)`, taka(t.due), "text-red-600"],
+          [`${L("অপরিশোধিত", "Unpaid")} (${t.unpaidPercent}%)`, taka(t.unpaid), "text-amber-600"],
         ].map(([label, val, cls]) => (
           <div key={label} className="bg-white rounded-3xl shadow-sm p-4">
             <p className="text-xs text-slate-500 font-bold">{label}</p>
@@ -39,27 +42,27 @@ export default function Ledger() {
       </div>
       <div className="grid lg:grid-cols-2 gap-4 mb-5">
         <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
-          <h2 className="font-black text-lg mb-2">Paid vs Due %</h2>
+          <h2 className="font-black text-lg mb-2">{L("পরিশোধিত বনাম বাকি %", "Paid vs Due %")}</h2>
           {pie.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
             <PieChart><Pie data={pie} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} label>
               {pie.map((_, i) => <Cell key={i} fill={["#16a34a", "#dc2626", "#f59e0b"][i]} />)}
             </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
-          </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">এখনো ডেটা নেই</p>}
+          </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
         </div></Reveal>
         <Reveal delay={0.08}><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
-          <h2 className="font-black text-lg mb-2">সবচেয়ে বেশি বাকি যাদের</h2>
+          <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বাকি যাদের", "Highest due customers")}</h2>
           <div className="h-64"><ResponsiveContainer width="100%" height="100%">
             <BarChart data={d.customers.slice(0, 8)} layout="vertical">
               <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={110} fontSize={11} />
               <Tooltip formatter={(v: any) => taka(v)} />
-              <Bar dataKey="paid" stackId="a" fill="#16a34a" name="Paid" />
-              <Bar dataKey="due" stackId="a" fill="#dc2626" name="Due" />
-              <Bar dataKey="unpaid" stackId="a" fill="#f59e0b" name="Unpaid" radius={[0, 6, 6, 0]} />
+              <Bar dataKey="paid" stackId="a" fill="#16a34a" name={L("পরিশোধিত", "Paid")} />
+              <Bar dataKey="due" stackId="a" fill="#dc2626" name={L("বাকি", "Due")} />
+              <Bar dataKey="unpaid" stackId="a" fill="#f59e0b" name={L("অপরিশোধিত", "Unpaid")} radius={[0, 6, 6, 0]} />
             </BarChart>
           </ResponsiveContainer></div>
         </div></Reveal>
       </div>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder="কাস্টমারের নাম / মোবাইল খুঁজুন"
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম / মোবাইল খুঁজুন", "Search customer name / mobile")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       <div className="space-y-3">
         {customers.map((c: any, i: number) => (
@@ -71,7 +74,7 @@ export default function Ledger() {
                   : <span className="w-10 h-10 rounded-full grad text-white font-black flex items-center justify-center">{c.name[0]}</span>}
                 <div className="min-w-0">
                   <b className="block truncate">{c.name}</b>
-                  <span className="text-xs text-slate-500">{c.phone || c.email} {c.isGuest ? "• Guest" : ""} • {c.orders} অর্ডার</span>
+                  <span className="text-xs text-slate-500">{c.phone || c.email} {c.isGuest ? `• ${L("অতিথি", "Guest")}` : ""} • {c.orders} {L("অর্ডার", "orders")}</span>
                 </div>
                 <b className="ml-auto text-purple-700">{taka(c.total)}</b>
               </div>
@@ -81,15 +84,15 @@ export default function Ledger() {
                 <div className="bg-amber-500" style={{ width: `${c.total ? c.unpaid / c.total * 100 : 0}%` }} />
               </div>
               <p className="text-sm mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                <span className="text-green-700 font-bold">Paid {taka(c.paid)} ({c.paidPercent}%)</span>
-                <span className="text-red-600 font-bold">Due {taka(c.due)}</span>
-                <span className="text-amber-600 font-bold">Unpaid {taka(c.unpaid)}</span>
-                <span className="text-slate-400 text-xs">Paid অর্ডার {c.paidOrders} • Due {c.dueOrders} • Unpaid {c.unpaidOrders}</span>
+                <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(c.paid)} ({c.paidPercent}%)</span>
+                <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(c.due)}</span>
+                <span className="text-amber-600 font-bold">{L("অপরিশোধিত", "Unpaid")} {taka(c.unpaid)}</span>
+                <span className="text-slate-400 text-xs">{L("পরিশোধিত অর্ডার", "Paid orders")} {c.paidOrders} • {L("বাকি", "Due")} {c.dueOrders} • {L("অপরিশোধিত", "Unpaid")} {c.unpaidOrders}</span>
               </p>
             </Link>
           </Reveal>
         ))}
-        {customers.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">কাস্টমার পাওয়া যায়নি</p>}
+        {customers.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{L("কাস্টমার পাওয়া যায়নি", "No customers found")}</p>}
       </div>
     </div>
   );

@@ -15,7 +15,7 @@ const dict = {
     login: "লগইন", signup: "সাইন আপ", profile: "প্রোফাইল", wishlist: "পছন্দের তালিকা", cart: "কার্ট", trackOrder: "অর্ডার ট্র্যাক", alerts: "বিজ্ঞপ্তি",
     dark: "ডার্ক", light: "লাইট", menu: "মেনু", myOrders: "আমার অর্ডার",
     freeDelivery: "🚚 হালিশহর এল ব্লকে ডেলিভারি সম্পূর্ণ ফ্রি • ৳১,৫০০+ অর্ডারেও ফ্রি", authentic: "১০০% আসল আমদানি করা পণ্য",
-    guestNoLogin: "Guest — লগইন লাগবে না",
+    guestNoLogin: "অতিথি — লগইন লাগবে না",
     addToCart: "কার্টে যোগ করুন", added: "✓ যোগ হয়েছে", outOfStock: "মজুদ শেষ", inStock: "মজুদে আছে",
     viewAll: "সব দেখুন →", decrease: "কমান", increase: "বাড়ান",
     shopByCategory: "বিভাগ অনুযায়ী কিনুন", shopByCategorySub: "যা দরকার, সহজেই খুঁজে নিন",
@@ -28,7 +28,7 @@ const dict = {
     trustPayment: "নিরাপদ পেমেন্ট", trustPaymentSub: "বিকাশ, নগদ, ক্যাশ অন ডেলিভারি",
     trustReturn: "৭ দিনের সহজ ফেরত", trustReturnSub: "ঝামেলাহীন নীতি",
     limitedOffer: "✨ সীমিত সময়ের অফার", getOff: "পণ্যে কুপন ছাড়",
-    offerSub: "নির্দিষ্ট পণ্যে কুপন থাকলে পণ্যের পেজ ও checkout-এ দেখাবে", orderNow: "এখনই অর্ডার করুন →",
+    offerSub: "নির্দিষ্ট পণ্যে কুপন থাকলে পণ্যের পেজ ও চেকআউটে দেখাবে", orderNow: "এখনই অর্ডার করুন →",
     categories: "বিভাগসমূহ", allProducts: "সব পণ্য", noProducts: "কোনো পণ্য পাওয়া যায়নি। অন্য বিভাগ দেখুন।",
     loading: "লোড হচ্ছে…", sortNewest: "সবচেয়ে নতুন", sortPopular: "জনপ্রিয়",
     sortPriceAsc: "দাম: কম থেকে বেশি", sortPriceDesc: "দাম: বেশি থেকে কম", sortRating: "সেরা রেটিং",
@@ -43,8 +43,8 @@ const dict = {
     addressDetails: "বাসা, রাস্তা, ফ্ল্যাট — পুরো ঠিকানা", instructions: "ডেলিভারির নির্দেশনা (ঐচ্ছিক)",
     paymentMethod: "পেমেন্টের মাধ্যম", mobileBanking: "📱 মোবাইল ব্যাংকিং", bankSection: "🏦 ব্যাংক", cardPayment: "💳 কার্ড পেমেন্ট", cashSection: "💵 ক্যাশ", cod: "💵 ক্যাশ অন ডেলিভারি", bankPayment: "🏦 ব্যাংক পেমেন্ট",
     paymentPending: "অনলাইন পেমেন্ট গেটওয়ে চালু হওয়া মার্চেন্ট তথ্যের অপেক্ষায় — অর্ডারটি পেমেন্ট বাকি হিসেবে নেওয়া হবে, আমাদের দল নিশ্চিত করবে। ক্যাশ অন ডেলিভারি পুরোপুরি চালু আছে।",
-    cardNote: "💳 কার্ডের নম্বর এই ওয়েবসাইটে নেওয়া হয় না। অর্ডার Pending থাকবে — আমাদের দল নিরাপদ পেমেন্টের ব্যবস্থা নিশ্চিত করে জানাবে, যাচাইয়ের পর Paid হবে।",
-    banglaQrTitle: "বাংলা QR দিয়ে পেমেন্ট করুন", banglaQrNotAdded: "অ্যাডমিন শীঘ্রই QR ছবি যোগ করবেন — ততক্ষণ অর্ডার করুন, দোকান থেকে যোগাযোগ করা হবে।", banglaQrPayAmount: "পরিশোধের পরিমাণ:", banglaQrStep1: "bKash / ব্যাংক অ্যাপে QR স্ক্যান করুন", banglaQrStep2: "মোট টাকার পরিমাণ পাঠান", banglaQrStep3: "অর্ডার করুন — টাকা পৌঁছেছে কিনা যাচাই করে দোকান Paid করে দেবে", banglaQrPending: "পেমেন্ট যাচাই না হওয়া পর্যন্ত অর্ডার Pending / Unpaid থাকবে। যাচাইয়ের পর অ্যাডমিন Paid করবেন।", banglaQrLoadFail: "QR লোড করা যায়নি — পেজ রিফ্রেশ করুন বা দোকানে কল করুন।",
+    cardNote: "💳 কার্ডের নম্বর এই ওয়েবসাইটে নেওয়া হয় না। অর্ডার অপেক্ষমাণ থাকবে — আমাদের দল নিরাপদ পেমেন্টের ব্যবস্থা নিশ্চিত করে জানাবে, যাচাইয়ের পর পরিশোধিত হবে।",
+    banglaQrTitle: "বাংলা QR দিয়ে পেমেন্ট করুন", banglaQrNotAdded: "অ্যাডমিন শীঘ্রই QR ছবি যোগ করবেন — ততক্ষণ অর্ডার করুন, দোকান থেকে যোগাযোগ করা হবে।", banglaQrPayAmount: "পরিশোধের পরিমাণ:", banglaQrStep1: "bKash / ব্যাংক অ্যাপে QR স্ক্যান করুন", banglaQrStep2: "মোট টাকার পরিমাণ পাঠান", banglaQrStep3: "অর্ডার করুন — টাকা পৌঁছেছে কিনা যাচাই করে দোকান পরিশোধিত করে দেবে", banglaQrPending: "পেমেন্ট যাচাই না হওয়া পর্যন্ত অর্ডার অপেক্ষমাণ ও অপরিশোধিত থাকবে। যাচাইয়ের পর অ্যাডমিন পরিশোধিত করবেন।", banglaQrLoadFail: "QR লোড করা যায়নি — পেজ রিফ্রেশ করুন বা দোকানে কল করুন।",
     summary: "সারসংক্ষেপ", items: "টি পণ্য", couponCode: "কুপন কোড", apply: "প্রয়োগ করুন", discount: "ছাড়",
     placeOrder: "অর্ডার করুন", placingOrder: "অর্ডার করা হচ্ছে…",
     guestCheckoutBanner: "✅ গেস্ট চেকআউট — লগইন লাগবে না। অ্যাকাউন্ট বা পাসওয়ার্ড ছাড়াই শুধু নাম, মোবাইল নম্বর ও ঠিকানা দিন।",
@@ -56,7 +56,7 @@ const dict = {
     orderNumber: "অর্ডার নম্বর (FSS-...)", track: "খুঁজুন", checking: "যাচাই করা হচ্ছে…",
     guestOrder: "গেস্ট অর্ডার", invoicePrint: "ইনভয়েস / প্রিন্ট", cancelOrder: "অর্ডার বাতিল করুন",
     footerDesc: "১০০% আসল আমদানি করা ও স্থানীয় পণ্য, সারা বাংলাদেশে ডেলিভারি।",
-    weAccept: "পেমেন্ট: ক্যাশ অন ডেলিভারি • Bangla QR (checkout-এ চালু থাকা মাধ্যমগুলো দেখাবে)",
+    weAccept: "পেমেন্ট: ক্যাশ অন ডেলিভারি • Bangla QR (চেকআউটে চালু থাকা মাধ্যমগুলো দেখাবে)",
     quickLinks: "দ্রুত লিংক", customerService: "গ্রাহক সেবা", returns: "ফেরত ও টাকা ফেরত",
     deliveryInfo: "ডেলিভারির তথ্য", privacy: "গোপনীয়তা নীতি", newsletter: "অফারের খবর",
     newsletterSub: "ফ্ল্যাশ সেল ও নতুন পণ্যের খবর সবার আগে পান।", yourEmail: "আপনার ইমেইল", join: "যোগ দিন",
@@ -79,10 +79,10 @@ const dict = {
     password: "পাসওয়ার্ড", googleContinue: "গুগল দিয়ে চালিয়ে যান", newCustomer: "নতুন গ্রাহক?",
     createAccount: "অ্যাকাউন্ট তৈরি করুন", alreadyAccount: "ইতিমধ্যে অ্যাকাউন্ট আছে?",
     forgotPassword: "পাসওয়ার্ড ভুলে গেছেন?", forgotTitle: "পাসওয়ার্ড ফিরে পান 🔑",
-    forgotSub: "ইমেইল দিন — ৬ সংখ্যার OTP কোড পাঠানো হবে", sendOtp: "OTP পাঠান",
-    otpCode: "৬ সংখ্যার OTP কোড", newPassword: "নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)",
+    forgotSub: "ইমেইল দিন — ৬ সংখ্যার ওটিপি কোড পাঠানো হবে", sendOtp: "ওটিপি পাঠান",
+    otpCode: "৬ সংখ্যার ওটিপি কোড", newPassword: "নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)",
     resetPassword: "নতুন পাসওয়ার্ড সেট করুন", backToLogin: "← লগইনে ফিরুন",
-    otpSent: "OTP পাঠানো হয়েছে — ইমেইল দেখুন (৫ মিনিটের মধ্যে ব্যবহার করুন)",
+    otpSent: "ওটিপি পাঠানো হয়েছে — ইমেইল দেখুন (৫ মিনিটের মধ্যে ব্যবহার করুন)",
     passwordResetDone: "✅ পাসওয়ার্ড বদলে গেছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন",
   },
   en: {
@@ -186,11 +186,26 @@ export function useLang() {
   return { lang, t, setLang };
 }
 
+// Display-only translation of server status / payment-method values.
+// Unknown values (brand names, product data) pass through unchanged.
+const STATUS_BN: Record<string, string> = {
+  Pending: "অপেক্ষমাণ", Confirmed: "নিশ্চিত", Shipped: "পাঠানো হয়েছে",
+  Delivered: "পৌঁছে গেছে", Cancelled: "বাতিল", Paid: "পরিশোধিত",
+  Unpaid: "অপরিশোধিত", Due: "বাকি", "Partially Paid": "আংশিক পরিশোধিত",
+};
+export function statusLabel(status: string, lang: Lang): string {
+  return lang === "en" ? status : STATUS_BN[status] || status;
+}
+export function paymentMethodLabel(method: string, lang: Lang): string {
+  if (lang === "en") return method === "COD" ? "Cash on Delivery" : method === "Bank" ? "Bank Payment" : method;
+  return method === "COD" ? "ক্যাশ অন ডেলিভারি" : method === "Bank" ? "ব্যাংক পেমেন্ট" : method;
+}
+
 export function LangToggle() {
   const { lang } = useLang();
   // King: Bangla + English both visible, tap to switch
   return (
-    <div className="shrink-0 flex items-center border-2 border-purple-300 rounded-full overflow-hidden bg-white text-xs font-black whitespace-nowrap" role="group" aria-label="ভাষা / Language">
+    <div className="shrink-0 flex items-center border-2 border-purple-300 rounded-full overflow-hidden bg-white text-xs font-black whitespace-nowrap" role="group" aria-label={lang === "en" ? "Language" : "ভাষা"}>
       <button type="button" onClick={() => setLang("bn")} aria-pressed={lang === "bn"}
         className={lang === "bn" ? "grad text-white px-2.5 py-1.5" : "px-2.5 py-1.5 text-purple-700 hover:bg-purple-50"}>বাংলা</button>
       <button type="button" onClick={() => setLang("en")} aria-pressed={lang === "en"}

@@ -3,34 +3,35 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { api, taka, token } from "@/lib/api";
-import { useLang } from "@/lib/i18n";
+import { paymentMethodLabel, statusLabel, useLang } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
 
 const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
 
 function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: () => void; onSlip?: (o: any) => void }) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   return (
     <Reveal delay={i * 0.05}>
       <div className="bg-white rounded-3xl shadow-sm p-5">
         <div className="flex flex-wrap gap-2 items-center">
           <b>{o.orderNumber}</b>
           {o.isGuest && <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>}
-          <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{o.status}</span>
-          <span className="text-xs text-slate-500">{new Date(o.createdAt).toLocaleString()}</span>
+          <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{statusLabel(o.status, lang)}</span>
+          <span className="text-xs text-slate-500">{new Date(o.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD")}</span>
           <b className="ml-auto text-purple-700">{taka(o.total)}</b>
         </div>
         <p className="text-sm text-slate-600 mt-2 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-        <p className="text-sm mt-1"><span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{o.paymentMethod} • {o.paymentStatus}</span>
-          <span className="text-slate-500"> • Paid {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • Due {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))} • {o.address?.district}</span></p>
+        <p className="text-sm mt-1"><span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{paymentMethodLabel(o.paymentMethod, lang)} • {statusLabel(o.paymentStatus, lang)}</span>
+          <span className="text-slate-500"> • {L("পরিশোধিত", "Paid")} {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • {L("বাকি", "Due")} {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))}{o.address?.district ? ` • ${o.address.district}` : ""}</span></p>
         {(o.statusHistory?.length > 1) && (
-          <p className="text-xs text-slate-400 mt-2">{o.statusHistory.map((h: any) => h.status).join(" → ")}</p>
+          <p className="text-xs text-slate-400 mt-2">{o.statusHistory.map((h: any) => statusLabel(h.status, lang)).join(" → ")}</p>
         )}
         <div className="flex flex-wrap gap-2 mt-3">
           {onCancel && ["Pending", "Confirmed"].includes(o.status) && (
             <button onClick={onCancel} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full">❌ {t("cancelOrder")}</button>
           )}
-          <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">🧾 স্লিপ / {t("invoicePrint")}</button>
+          <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">{L("🧾 স্লিপ", "🧾 Slip")} / {t("invoicePrint")}</button>
         </div>
       </div>
     </Reveal>
@@ -38,7 +39,8 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
 }
 
 export default function Orders() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [orders, setOrders] = useState<any[]>([]);
   const [loggedIn, setLoggedIn] = useState(false);
   const [trackForm, setTrackForm] = useState({ orderNumber: "", phone: "" });
@@ -61,11 +63,11 @@ export default function Orders() {
 
   const [cancelMsg, setCancelMsg] = useState("");
   async function cancelOrder(o: any) {
-    if (!window.confirm(`অর্ডার ${o.orderNumber} বাতিল করবেন? / Cancel this order?`)) return;
+    if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন?`, `Cancel order ${o.orderNumber}?`))) return;
     try {
       if (token() && o._id && !o.isGuest) await api(`/api/orders/${o._id}/cancel`, { method: "POST" });
       else await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone: o.guestPhone || o.address?.phone || trackForm.phone }) });
-      setCancelMsg(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে / Order cancelled`);
+      setCancelMsg(L(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে`, `✅ Order ${o.orderNumber} cancelled`));
       if (tracked?.orderNumber === o.orderNumber) setTracked({ ...tracked, status: "Cancelled" });
       if (token()) load();
       else if (trackForm.phone) track(o.orderNumber, trackForm.phone);
@@ -104,7 +106,7 @@ export default function Orders() {
   return (
     <div className="pt-6 max-w-4xl mx-auto">
       <h1 className="text-3xl font-black mb-5">{t("myOrders")} 📦</h1>
-      <h2 className="font-black text-lg mb-3">খরচের হিসাব (Cost History)</h2>
+      <h2 className="font-black text-lg mb-3">{L("খরচের হিসাব", "Cost History")}</h2>
       <CostSummary summary={summary} />
 
       <Reveal>
@@ -131,8 +133,8 @@ export default function Orders() {
       {!loggedIn && (
         <Reveal>
           <div className="bg-white rounded-3xl p-6 text-center">
-            <p className="text-slate-500 mb-3">Ordered as guest? Track above with order number + mobile — no login needed.<br />Have an account? Login to see all your orders together.</p>
-            <Link href="/login" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">Login (optional)</Link>
+            <p className="text-slate-500 mb-3">{L("অতিথি হিসেবে অর্ডার করেছেন? উপরে অর্ডার নম্বর ও মোবাইল নম্বর দিয়ে ট্র্যাক করুন — লগইন লাগবে না।", "Ordered as guest? Track above with order number + mobile — no login needed.")}<br />{L("অ্যাকাউন্ট আছে? সব অর্ডার একসাথে দেখতে লগইন করুন।", "Have an account? Login to see all your orders together.")}</p>
+            <Link href="/login" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">{L("লগইন (ঐচ্ছিক)", "Login (optional)")}</Link>
             <Link href="/shop" className="text-purple-700 font-bold px-6 py-3 inline-block">{t("continueShopping")}</Link>
           </div>
         </Reveal>

@@ -5,6 +5,7 @@ import { Reveal } from "@/components/Shell";
 import { api, API } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { PaymentLogo } from "@/components/PaymentLogo";
+import AlertControls from "@/components/AlertControls";
 
 export default function AdminSettings() {
   const { lang } = useLang();
@@ -52,7 +53,7 @@ export default function AdminSettings() {
     try {
       const d = await api("/api/admin/settings/payment-methods", { method: "POST", body: JSON.stringify({ methods: next }) });
       setMethods(d.data);
-      setMethodMsg("✅ " + L("সেভ হয়েছে — বন্ধ মাধ্যম checkout-এ দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
+      setMethodMsg("✅ " + L("সেভ হয়েছে — বন্ধ মাধ্যম চেকআউটে দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
     } catch (e: any) { setMethodMsg("❌ " + e.message); }
   }
 
@@ -74,7 +75,7 @@ export default function AdminSettings() {
         body: JSON.stringify({ dataUrl: dataUrl || undefined, instructions, accountName }),
       });
       setQr(d.data); setDataUrl(""); setPreview("");
-      setMsg("✅ " + L("Bangla QR সেভ হয়েছে — checkout-এ এখন দেখা যাবে", "Bangla QR saved — now shown in checkout") + (d.provider ? ` (${d.provider})` : ""));
+      setMsg("✅ " + L("Bangla QR সেভ হয়েছে — চেকআউটে এখন দেখা যাবে", "Bangla QR saved — now shown in checkout") + (d.provider ? ` (${d.provider})` : ""));
     } catch (e: any) { setMsg("❌ " + e.message); }
     setBusy(false);
   }
@@ -97,7 +98,7 @@ export default function AdminSettings() {
     try {
       const t = localStorage.getItem("firoza-admin-token");
       const r = await fetch(API + "/api/admin/backup", { cache: "no-store", headers: t ? { Authorization: `Bearer ${t}` } : {} });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "Backup failed");
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || L("ব্যাকআপ হয়নি", "Backup failed"));
       const blob = await r.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -115,17 +116,18 @@ export default function AdminSettings() {
       <Reveal>
         <h1 className="text-2xl font-black flex items-center gap-2"><QrCode /> {L("সেটিংস — Bangla QR পেমেন্ট", "Settings — Bangla QR Payment")}</h1>
         <p className="text-sm text-slate-500 mt-2">
-          {L("দোকানের Bangla QR ছবি আপলোড করুন। কাস্টমার checkout-এ bKash / Bangla QR বেছে নিলে এই QR দেখবে, স্ক্যান করে পে করবে। অর্ডার Pending/Unpaid থাকবে — টাকা পেয়েছেন কিনা যাচাই করে অর্ডার থেকে Paid করবেন। অটো Paid হবে না।",
+          {L("দোকানের Bangla QR ছবি আপলোড করুন। কাস্টমার চেকআউটে bKash / Bangla QR বেছে নিলে এই QR দেখবে, স্ক্যান করে পরিশোধ করবে। অর্ডার অপেক্ষমাণ/অপরিশোধিত থাকবে — টাকা পেয়েছেন কিনা যাচাই করে অর্ডার থেকে পরিশোধিত করবেন। অটোমেটিক পরিশোধিত হবে না।",
              "Upload the shop Bangla QR image. Customers choosing bKash / Bangla QR in checkout see this QR and pay by scanning. Orders stay Pending/Unpaid — verify the money arrived, then mark Paid from Orders. Never auto-Paid.")}
         </p>
       </Reveal>
+      <Reveal><AlertControls /></Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">
           {shown ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={shown} alt="Bangla QR" className="w-64 max-w-full mx-auto rounded-2xl border p-2" />
           ) : (
-            <p className="text-center text-slate-400 bg-slate-50 rounded-2xl py-10 px-4">📷 {L("এখনো QR যোগ করা হয়নি — checkout-এ কাস্টমার দেখবে অ্যাডমিন শীঘ্রই যোগ করবেন", "No QR added yet — checkout shows admin will add it soon")}</p>
+            <p className="text-center text-slate-400 bg-slate-50 rounded-2xl py-10 px-4">📷 {L("এখনো QR যোগ করা হয়নি — চেকআউটে কাস্টমার দেখবে অ্যাডমিন শীঘ্রই যোগ করবেন", "No QR added yet — checkout shows admin will add it soon")}</p>
           )}
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => onFile(e.target.files)} />
           <button type="button" onClick={() => fileRef.current?.click()}
@@ -152,12 +154,12 @@ export default function AdminSettings() {
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg">💳 {L("পেমেন্ট মাধ্যম চালু / বন্ধ", "Payment Methods On / Off")}</h2>
-          <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও guest checkout-এ দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
+          <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও অতিথি চেকআউটে দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
           {[
-            { title: L("💵 ক্যাশ", "💵 Cash"), items: [["COD", "💵 Cash on Delivery"]] },
+            { title: L("💵 ক্যাশ", "💵 Cash"), items: [["COD", L("💵 ক্যাশ অন ডেলিভারি", "💵 Cash on Delivery")]] },
             { title: L("📱 মোবাইল ব্যাংকিং", "📱 Mobile Banking"), items: [["bKash", "📱 bKash"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["OKWallet", "👛 OK Wallet"], ["BanglaQR", "📷 Bangla QR"]] },
-            { title: L("🏦 ব্যাংক", "🏦 Bank"), items: [["Bank", "🏦 Bank"]] },
-            { title: L("💳 কার্ড পেমেন্ট", "💳 Card Payment"), items: [["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"]] },
+            { title: L("🏦 ব্যাংক", "🏦 Bank"), items: [["Bank", L("🏦 ব্যাংক", "🏦 Bank")]] },
+            { title: L("💳 কার্ড পেমেন্ট", "💳 Card Payment"), items: [["Visa", L("💳 Visa কার্ড", "💳 Visa Card")], ["Mastercard", "💳 Mastercard"]] },
           ].map(group => (
             <div key={group.title} className="space-y-2">
               <h3 className="font-black text-sm pt-2">{group.title}</h3>
@@ -204,7 +206,7 @@ export default function AdminSettings() {
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg">📧 {L("অর্ডার ইমেইল, স্টেটমেন্ট ও মালিক অ্যালার্ট", "Order Email, Statements & Owner Alert")}</h2>
-          <p className="text-sm text-slate-500">{L("ডেলিভারি / বাতিল / Paid-Due বদল হলেই অ্যাডমিন ইমেইলে অটো মেইল যাবে (কর্মচারী চুরি ঠেকাতে)। মাস শেষে মাসিক ও বছরে বার্ষিক স্টেটমেন্টও এই ইমেইলে যাবে। কাস্টমার অর্ডার/ডেলিভারি/Paid-Due-তে স্লিপ ইমেইল পাবে।",
+          <p className="text-sm text-slate-500">{L("ডেলিভারি / বাতিল / পরিশোধিত-বাকি বদল হলেই অ্যাডমিন ইমেইলে অটোমেটিক মেইল যাবে (কর্মচারী চুরি ঠেকাতে)। মাস শেষে মাসিক ও বছরে বার্ষিক স্টেটমেন্টও এই ইমেইলে যাবে। কাস্টমার অর্ডার/ডেলিভারি/পরিশোধিত-বাকিতে স্লিপ ইমেইল পাবে।",
             "Delivered / cancelled / Paid-Due changes auto-email the admin (anti-theft). Monthly and yearly statements go to this email. Customers get slip emails on order, delivery and Paid/Due change.")}</p>
           <div className="flex flex-wrap gap-2">
             <input type="text" inputMode="email" autoComplete="email" value={notifEmail} onChange={e => setNotifEmail(e.target.value)} className={input + " flex-1 min-w-[220px]"}
@@ -241,7 +243,7 @@ export default function AdminSettings() {
                   onClick={async () => { try { const d = await api(`/api/admin/statements/preview?period=${period}`); setStatement(d.data); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
                   📊 {period === "monthly" ? L("এই মাসের স্টেটমেন্ট", "This month statement") : L("এই বছরের স্টেটমেন্ট", "This year statement")}</button>
                 <button type="button" className="grad text-white font-black px-4 py-2 rounded-full"
-                  onClick={async () => { try { const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period }) }); setStatement(d.data.statement); setNotifMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status}`).join(", ")); api("/api/admin/email-logs").then(x => setEmailLogs(x.data)).catch(() => {}); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
+                  onClick={async () => { try { const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period }) }); setStatement(d.data.statement); setNotifMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status === "sent" ? L("পাঠানো হয়েছে", "sent") : r.status === "failed" ? L("ব্যর্থ", "failed") : r.status}`).join(", ")); api("/api/admin/email-logs").then(x => setEmailLogs(x.data)).catch(() => {}); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
                   ✉️ {L("ইমেইলে পাঠাও", "Email it")}</button>
               </span>
             ))}
@@ -251,7 +253,7 @@ export default function AdminSettings() {
               <b>{statement.label}</b>
               <p>{L("অর্ডার", "Orders")}: {statement.orders} • {L("ডেলিভারি", "Delivered")}: {statement.delivered} • {L("বাতিল", "Cancelled")}: {statement.cancelled}</p>
               <p>{L("বিক্রি", "Sales")}: <b>৳{Number(statement.sales).toLocaleString("en-IN")}</b> • {L("লাভ", "Gross profit")}: ৳{Number(statement.grossProfit).toLocaleString("en-IN")}</p>
-              <p>Paid: ৳{Number(statement.paid).toLocaleString("en-IN")} • Due: ৳{Number(statement.due).toLocaleString("en-IN")} • Unpaid: ৳{Number(statement.unpaid).toLocaleString("en-IN")}</p>
+              <p>{L("পরিশোধিত", "Paid")}: ৳{Number(statement.paid).toLocaleString("en-IN")} • {L("বাকি", "Due")}: ৳{Number(statement.due).toLocaleString("en-IN")} • {L("অপরিশোধিত", "Unpaid")}: ৳{Number(statement.unpaid).toLocaleString("en-IN")}</p>
             </div>
           )}
           {notifMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 break-words">{notifMsg}</p>}

@@ -5,15 +5,15 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Volume2, Check, Users, Settings, Search, BarChart3,
+  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3,
 } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
-  requestNotificationPermission, notifyBrowser, refreshAlarmSound, type ToastPayload,
+  notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
-import { enablePush, currentPushSubscription, ensurePushSubscription, pushSupported } from "@/lib/push";
+import { enablePush, ensurePushSubscription, pushSupported } from "@/lib/push";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
@@ -59,7 +59,8 @@ function normalizeNotif(n: any, t: TFunc): Notif {
   return {
     id: String(n._id || n.id),
     type,
-    title: n.title || (isOrder ? t("notif.newOrder") : isStock ? t("notif.stockWarning") : t("notif.title")),
+    title: isStock ? (isStockOutType(type) ? t("notif.stockOutTitle") : t("notif.stockWarning"))
+      : n.title || (isOrder ? t("notif.newOrder") : t("notif.title")),
     message: n.message || n.body || n.description || "",
     isRead: n.isRead ?? n.read ?? !!n.readAt,
     createdAt: n.createdAt,
@@ -77,8 +78,9 @@ interface Toast extends ToastPayload { id: number }
 
 // ---- global admin search: product / order / customer from any page --------
 function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
-  const { t } = useLang();
-  const bn = (t as any)("nav.products") !== "Products";
+  const { t, lang } = useLang();
+  const bn = lang !== "en";
+  const L = (b: string, e: string) => (bn ? b : e);
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any>(null);
   const [openDrop, setOpenDrop] = useState(false);
@@ -109,7 +111,7 @@ function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
                   {x.image ? <img src={x.image} alt="" className="w-9 h-9 rounded-lg object-cover border shrink-0" /> : <span className="text-xl shrink-0">📦</span>}
                   <span className="min-w-0 flex-1">
                     <b className="block text-sm break-words">{x.name}</b>
-                    <span className="block text-xs text-slate-500">{taka(x.effectivePrice)}{x.discountPrice ? ` (আগে ${taka(x.price)})` : ""} • স্টক {x.availableStock}{x.sku ? ` • ${x.sku}` : ""}</span>
+                    <span className="block text-xs text-slate-500">{taka(x.effectivePrice)}{x.discountPrice ? ` (${L("আগে", "was")} ${taka(x.price)})` : ""} • {L("মজুদ", "Stock")} {x.availableStock}{x.sku ? ` • ${x.sku}` : ""}</span>
                   </span>
                   <span className="text-xs font-black text-purple-700 shrink-0">✏️ {bn ? "ঠিক করুন" : "Edit"}</span>
                 </span>
@@ -119,7 +121,7 @@ function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
             {res.orders?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/orders?search=${encodeURIComponent(x.orderNumber)}`)}>
                 <b className="text-sm">{x.orderNumber}</b>
-                <span className="block text-xs text-slate-500">{x.customer} {x.phone} • {taka(x.total)} • {x.status} • {x.paymentStatus}</span>
+                <span className="block text-xs text-slate-500">{x.customer} {x.phone} • {taka(x.total)} • {["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(x.status) ? t(`status.${x.status}` as TKey) : x.status} • {["Paid","Due","Unpaid","Pending","Failed","Refunded"].includes(x.paymentStatus) ? t(`pay.${x.paymentStatus}` as TKey) : x.paymentStatus}</span>
               </button>
             ))}
             {res.customers?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400">👥 {bn ? "কাস্টমার" : "CUSTOMERS"}</p>}
@@ -139,14 +141,12 @@ function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
 }
 
 export default function Shell({ children }: { children: React.ReactNode }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
-  const [soundOn, setSoundOn] = useState(false);
-  const [audioUnlocked, setAudioUnlocked] = useState(false);
-  const [pushOn, setPushOn] = useState(false);
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bellShake, setBellShake] = useState(0);
@@ -193,13 +193,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // ---- theme ---------------------------------------------------------------
   useEffect(() => {
     setDark(document.documentElement.classList.contains("dark"));
-    setSoundOn(localStorage.getItem("firoza-sound-enabled") === "1");
     refreshAlarmSound().catch(() => {}); // custom alarm choice from server
     // Screen-off alerts: if permission was granted before, silently
     // re-register/re-sync push on every load (expired subs stop push).
-    ensurePushSubscription().then(ok => setPushOn(ok)).catch(() => {
-      currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
-    });
+    ensurePushSubscription().catch(() => {});
   }, []);
   const toggleTheme = () => {
     const next = !dark;
@@ -213,55 +210,42 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (path !== "/login" && !localStorage.getItem("firoza-admin-token")) router.push("/login");
   }, [path, router]);
 
-  // ---- sound unlock ------------------------------------------------------------
-  // ROOT CAUSE of King's silent alarm: Chrome/Android keeps AudioContext
-  // "suspended" until a user gesture; beeps scheduled while suspended are
-  // dropped silently. The old unlock button hid in the (closed) mobile
-  // sidebar, and auto-unlock only ran if sound had been enabled before.
-  // Fix: track real audio state, unlock on ANY tap/click/key, and show a
-  // big "শব্দ চালু করুন" button in the alarm banner + mobile header while locked.
+  // ---- sound + push auto-enable on tap (King) ------------------------------
+  // Header/sidebar শব্দ/Push buttons removed — controls live in Settings +
+  // Reminders only. Chrome keeps AudioContext suspended until a gesture, so
+  // ANY tap/click/key auto-unlocks sound (restarting a silent alarm loud),
+  // and the first tap also auto-asks push permission once per session.
+  const pushAutoTried = useRef(false);
   useEffect(() => {
-    const onState = (e: Event) => setAudioUnlocked(!!(e as CustomEvent).detail?.unlocked);
-    window.addEventListener("firoza-audio-state", onState);
-    setAudioUnlocked(isAudioUnlocked());
-    return () => window.removeEventListener("firoza-audio-state", onState);
-  }, []);
-
-  const enableSound = async () => {
-    const ok = await unlockAudio();
-    const perm = await requestNotificationPermission();
-    setAudioUnlocked(ok);
-    if (ok) {
-      try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
-      setSoundOn(true);
-      // If an order alarm is already ringing silently, restart it LOUD now.
-      if (isOrderAlarmRinging()) { stopOrderAlarm(); startOrderAlarm(); }
-    }
-    pushToast({
-      kind: "info",
-      title: ok ? t("shell.soundOnTitle") : t("shell.soundTryTitle"),
-      body: perm === "granted"
-        ? t("shell.soundBodyGranted")
-        : perm === "denied"
-          ? t("shell.soundBodyDenied")
-          : t("shell.soundBodyDefault"),
-    });
-  };
-  // Any gesture anywhere unlocks audio (not only if enabled before, not once).
-  useEffect(() => {
-    const unlock = () => { if (!isAudioUnlocked()) unlockAudio().then(ok => { if (ok) setSoundOn(true); }); };
-    window.addEventListener("pointerdown", unlock);
-    window.addEventListener("touchend", unlock);
-    window.addEventListener("keydown", unlock);
-    const onVis = () => { if (!document.hidden) unlock(); };
+    const autoEnable = () => {
+      if (!isAudioUnlocked()) unlockAudio().then(ok => {
+        if (ok) {
+          try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {}
+          if (isOrderAlarmRinging()) { stopOrderAlarm(); startOrderAlarm(); }
+        }
+      }).catch(() => {});
+      if (!pushAutoTried.current && pushSupported()
+          && localStorage.getItem("firoza-admin-token")
+          && localStorage.getItem("firoza-push-enabled") !== "1"
+          && typeof Notification !== "undefined" && Notification.permission === "default") {
+        pushAutoTried.current = true;
+        enablePush().then(r => {
+          if (r.ok) pushToast({ kind: "info", title: L("📲 পুশ চালু", "📲 Push on"), body: r.message });
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener("pointerdown", autoEnable);
+    window.addEventListener("touchend", autoEnable);
+    window.addEventListener("keydown", autoEnable);
+    const onVis = () => { if (!document.hidden && !isAudioUnlocked()) unlockAudio().catch(() => {}); };
     document.addEventListener("visibilitychange", onVis);
     return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("touchend", unlock);
-      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("pointerdown", autoEnable);
+      window.removeEventListener("touchend", autoEnable);
+      window.removeEventListener("keydown", autoEnable);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, []);
+  }, [pushToast, lang]);
 
   // ---- stock-out auto re-toast -------------------------------------------------
   const checkStockReminder = useCallback(() => {
@@ -465,7 +449,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       try { localStorage.removeItem("firoza-alarmed-order-ids"); } catch {}
       setPendingOrders([]);
       markAllRead();
-      pushToast({ kind: "info", title: "✅ অর্ডার Accept/Confirm হয়েছে — অ্যালার্ম বন্ধ", href: "/orders" });
+      pushToast({ kind: "info", title: L("✅ অর্ডার গ্রহণ/নিশ্চিত হয়েছে — অ্যালার্ম বন্ধ", "✅ Order accepted/confirmed — alarm off"), href: "/orders" });
       router.push("/orders");
     } catch (e: any) {
       pushToast({ kind: "info", title: "❌ " + e.message });
@@ -509,19 +493,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </nav>
       <div className="mt-auto pt-6 space-y-2">
         <LangToggle full />
-        <button onClick={enableSound}
-          className={`flex items-center gap-2 px-3 py-2.5 rounded-xl font-bold w-full text-sm leading-snug text-left ${soundOn ? "bg-purple-50 text-purple-700" : "grad text-white shadow"}`}>
-          <Volume2 size={18} /> {soundOn ? t("shell.soundOnTest") : t("shell.soundEnable")}
-        </button>
-        <button onClick={async () => {
-            const r = await enablePush();
-            setPushOn(r.ok);
-            pushToast({ kind: "info", title: r.ok ? "📲 Push চালু" : "📲 Push", body: r.message });
-            if (r.ok) api("/api/admin/push/test", { method: "POST" }).catch(() => {});
-          }}
-          className={`flex items-center gap-2 px-3 py-2.5 rounded-xl font-bold w-full text-sm leading-snug text-left ${pushOn ? "bg-green-50 text-green-700" : "bg-red-600 text-white shadow"}`}>
-          📲 {pushOn ? "Push চালু আছে — টেস্ট পাঠান" : "Push চালু করুন (ওয়েবসাইটের বাইরেও অ্যালার্ম)"}
-        </button>
         {themeBtn(true)}
         <button onClick={() => { localStorage.removeItem("firoza-admin-token"); router.push("/login"); }}
           className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-red-600 hover:bg-red-50 w-full"><LogOut size={18} /> {t("nav.logout")}</button>
@@ -533,32 +504,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr] overflow-x-clip">
       <aside className="hidden lg:block bg-white shadow-sm sticky top-0 h-screen overflow-y-auto">{side}</aside>
       <div className="min-w-0">
-        <header className="lg:hidden sticky top-0 z-40 bg-white shadow-sm px-3 sm:px-4 py-3 flex items-center gap-1 sm:gap-2">
-          <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} className="shrink-0 p-1">{open ? <X /> : <Menu />}</button>
-          <b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">FIROZA ADMIN</b>
+        <header className="lg:hidden sticky top-0 z-50 bg-white/95 backdrop-blur shadow-md px-3 sm:px-4 py-3 flex items-center gap-1 sm:gap-2">
+          <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
+          <b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অ্যাডমিন", "FIROZA ADMIN")}</b>
           <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
-            {!audioUnlocked && (
-              <button onClick={enableSound} aria-label="শব্দ চালু করুন"
-                className="bg-red-600 text-white font-black text-xs px-3 py-2 rounded-full shadow animate-pulse whitespace-nowrap">
-                🔊 শব্দ চালু করুন
-              </button>
-            )}
-            {!pushOn && (
-              <button onClick={async () => {
-                  const r = await enablePush(); setPushOn(r.ok);
-                  pushToast({ kind: "info", title: r.ok ? "📲 Push চালু" : "📲 Push", body: r.message });
-                  if (r.ok) api("/api/admin/push/test", { method: "POST" }).catch(() => {});
-                }} aria-label="Push চালু করুন"
-                className="bg-purple-700 text-white font-black text-xs px-3 py-2 rounded-full shadow whitespace-nowrap">
-                📲 Push চালু
-              </button>
-            )}
             <LangToggle />
             {bell("right")}
             {themeBtn(false)}
           </div>
         </header>
-        {open && <div className="lg:hidden bg-white shadow">{side}</div>}
+        {open && <div className="lg:hidden fixed inset-x-0 top-[57px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
         <main className="p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0">{children}</main>
       </div>
 
@@ -569,20 +524,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className={`bg-red-600 text-white rounded-3xl shadow-2xl p-4 ${alarmRinging ? "animate-pulse" : ""}`}>
             <p className="font-black text-lg leading-snug">🔔🔔 {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
-            {alarmRinging && !audioUnlocked && (
-              <button onClick={enableSound}
-                className="mt-3 w-full bg-yellow-300 text-red-900 font-black text-lg px-5 py-3.5 rounded-full shadow-lg border-4 border-white animate-bounce">
-                🔊 শব্দ চালু করুন — জোরে অ্যালার্ম বাজবে
-              </button>
-            )}
             <div className="flex flex-wrap gap-2 mt-3">
               <button disabled={accepting} onClick={acceptPendingOrders}
                 className="bg-white text-red-700 font-black px-5 py-2.5 rounded-full disabled:opacity-50">
-                ✅ {accepting ? "Accept হচ্ছে…" : `অর্ডার Accept/Confirm করুন (${pendingOrders.length}) — অ্যালার্ম বন্ধ হবে`}
+                ✅ {accepting ? L("গ্রহণ হচ্ছে…", "Accepting…") : L(`অর্ডার গ্রহণ/নিশ্চিত করুন (${pendingOrders.length}) — অ্যালার্ম বন্ধ হবে`, `Accept/Confirm order (${pendingOrders.length}) — alarm will stop`)}
               </button>
               <button onClick={() => router.push("/orders")}
                 className="bg-red-800 text-white font-black px-5 py-2.5 rounded-full border-2 border-white/60">
-                🛍️ {t("shell.view")}{alarmRinging ? " (অ্যালার্ম বাজতেই থাকবে)" : ""}
+                🛍️ {t("shell.view")}{alarmRinging ? L(" (অ্যালার্ম বাজতেই থাকবে)", " (alarm keeps ringing)") : ""}
               </button>
             </div>
           </div>

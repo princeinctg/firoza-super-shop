@@ -1,14 +1,32 @@
 export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 export function token() { return typeof window !== "undefined" ? localStorage.getItem("firoza-token") : null; }
+// Server errors may be bilingual "বাংলা / English" — show only the side
+// matching the selected language (localStorage "firoza-lang", default Bangla).
+export function localizeMessage(msg: string) {
+  const lang = (() => { try { return localStorage.getItem("firoza-lang") === "en" ? "en" : "bn"; } catch { return "bn"; } })();
+  const s = String(msg || "");
+  if (/[\u0980-\u09FF]/.test(s) && s.includes(" / ")) {
+    const parts = s.split(" / ");
+    const bn = parts.filter(p => /[\u0980-\u09FF]/.test(p));
+    const en = parts.filter(p => !/[\u0980-\u09FF]/.test(p));
+    if (bn.length && en.length) return (lang === "en" ? en : bn).join(" / ");
+  }
+  return s;
+}
 export async function api(path: string, opts: RequestInit = {}) {
   const t = token();
-  const r = await fetch(API + path, { cache: "no-store",
-    ...opts,
-    headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
-  });
+  let r: Response;
+  try {
+    r = await fetch(API + path, { cache: "no-store",
+      ...opts,
+      headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
+    });
+  } catch {
+    throw new Error(localizeMessage("সংযোগ ব্যর্থ হয়েছে — আবার চেষ্টা করুন। / Connection failed — please try again."));
+  }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.message || "Request failed");
+  if (!r.ok) throw new Error(localizeMessage(data.message || "অনুরোধ ব্যর্থ হয়েছে / Request failed"));
   return data;
 }
 export type Product = any;

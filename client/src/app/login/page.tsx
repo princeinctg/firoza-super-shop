@@ -6,7 +6,8 @@ import { Reveal } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 export default function Login() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "forgot" | "reset">("login");
   const [email, setEmail] = useState("");
@@ -58,7 +59,7 @@ export default function Login() {
           {mode === "login" ? t("login") : mode === "forgot" ? t("sendOtp") : t("resetPassword")}
         </button>
         {mode === "login" ? <>
-          <button type="button" onClick={() => setMsg("Google লগইন এখনো চালু হয়নি — ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন, অ্যাকাউন্ট না থাকলে সাইন আপ করুন।")}
+          <button type="button" onClick={() => setMsg(L("Google লগইন এখনো চালু হয়নি — ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন, অ্যাকাউন্ট না থাকলে সাইন আপ করুন।", "Google login is not active yet — login with email and password, or sign up if you have no account."))}
             className="w-full border-2 font-bold py-3 rounded-full flex items-center justify-center gap-3 bg-white hover:bg-slate-50">
             <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
               <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>

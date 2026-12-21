@@ -6,7 +6,8 @@ import { taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 export default function CartPage() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [cart, setCart] = useState<any[]>([]);
   const load = () => setCart(JSON.parse(localStorage.getItem("firoza-cart") || "[]"));
   useEffect(load, []);
@@ -18,8 +19,8 @@ export default function CartPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <h1 className="text-3xl font-black">{t("shoppingCart")} <span className="text-base text-purple-700">({cart.reduce((s, i) => s + i.quantity, 0)})</span></h1>
         {cart.length > 0 && (
-          <button onClick={() => { if (confirm("কার্টের সব পণ্য মুছে ফেলবেন? / Clear all cart items?")) save([]); }}
-            className="bg-red-600 text-white font-black px-4 py-2 rounded-full text-sm shadow">🗑️ সব মুছুন / Clear All</button>
+          <button onClick={() => { if (confirm(L("কার্টের সব পণ্য মুছে ফেলবেন?", "Clear all cart items?"))) save([]); }}
+            className="bg-red-600 text-white font-black px-4 py-2 rounded-full text-sm shadow">{L("🗑️ সব মুছুন", "🗑️ Clear All")}</button>
         )}
       </div>
       {cart.length === 0 ? (
@@ -33,9 +34,9 @@ export default function CartPage() {
                   <div className="w-16 h-16 rounded-xl bg-purple-50 grid place-items-center text-3xl shrink-0 overflow-hidden">{i.image ? <img src={i.image} alt="" className="w-full h-full object-cover" /> : "🛍️"}</div>
                   <div className="flex-1 min-w-0"><b className="block truncate">{i.name}</b><span className="text-purple-700 font-bold">{taka(i.price)}</span></div>
                   <div className="flex items-center border rounded-full shrink-0">
-                    <button className="px-3 py-1" onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}>−</button>
+                    <button className="px-3 py-1" aria-label={t("decrease")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}>−</button>
                     <span className="w-6 text-center">{i.quantity}</span>
-                    <button className="px-3 py-1" onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock || 999, x.quantity + 1) } : x))}>+</button>
+                    <button className="px-3 py-1" aria-label={t("increase")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock || 999, x.quantity + 1) } : x))}>+</button>
                   </div>
                   <b className="w-20 text-right hidden sm:block">{taka(i.price * i.quantity)}</b>
                   <button className="text-red-500 font-bold shrink-0 px-1" onClick={() => save(cart.filter(x => x._id !== i._id))} aria-label={t("remove")}>✕</button>

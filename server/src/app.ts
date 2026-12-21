@@ -339,13 +339,28 @@ export function createApp() {
     res.json({ success: true, data: data.map(publicProduct), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   });
 
+  // King: hero section first slide = product with the BIGGEST discount.
+  // Admin changes discount/name/pic -> this returns the new winner automatically.
+  app.get("/api/products/biggest-discount", async (_req, res) => {
+    const rows: any[] = await Product.find({ isActive: true, discountPrice: { $gt: 0 } })
+      .populate("category brand", "name slug").lean();
+    const discounted = rows.filter(x => x.discountPrice < x.price && availableStock(x) > 0)
+      .map(x => ({ ...x, _pct: (1 - x.discountPrice / x.price) * 100, _save: x.price - x.discountPrice }))
+      .sort((a, b) => b._pct - a._pct || b._save - a._save
+        || new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
+    const top = discounted[0];
+    res.json({ success: true, data: top ? publicProduct(top) : null });
+  });
+
   app.get("/api/products/:id", async (req, res) => {
     const p = await Product.findOne(mongoose.isValidObjectId(req.params.id) ? { _id: req.params.id } : { slug: req.params.id }).populate("category brand", "name slug");
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
     const related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
     const reviews = await Review.find({ product: p._id }).populate("user", "name").sort({ createdAt: -1 }).limit(20);
-    const coupons = await Coupon.find({ isActive: true, isVisible: true, products: p._id })
-      .select("code discountType discountValue minOrder products").lean();
+    // King: already-discounted product shows NO coupon; max 1 coupon per product.
+    const coupons = (p.discountPrice && p.discountPrice < p.price) ? []
+      : await Coupon.find({ isActive: true, isVisible: true, products: p._id })
+          .select("code discountType discountValue minOrder products").sort({ createdAt: -1 }).limit(1).lean();
     res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews, coupons });
   });
 
@@ -469,8 +484,12 @@ export function createApp() {
       ? lines.filter(l => !l.alreadyDiscounted && (!productIds.length || productIds.includes(String(l.productId))))
           .reduce((a, l) => a + l.price * l.quantity, 0)
       : subtotal;
-    if (productIds.length && eligible <= 0)
+    if (productIds.length && eligible <= 0) {
+      // King: product already has a discount -> coupon does not apply/show.
+      if (lines?.some(l => productIds.includes(String(l.productId)) && l.alreadyDiscounted))
+        throw new Error("এই পণ্যে ইতিমধ্যে ছাড় আছে — কুপন আর প্রযোজ্য নয় / This product is already discounted — coupon does not apply");
       throw new Error("এই কুপনটি কার্টের নির্দিষ্ট পণ্যের জন্য — সেই পণ্যটি কার্টে যোগ করুন / This coupon is for a specific product — add that product to your cart");
+    }
     if (eligible <= 0) throw new Error("কুপন শুধু ছাড়বিহীন পণ্যে প্রযোজ্য — এই কার্টের সব পণ্যে ইতিমধ্যে ছাড় আছে / Coupon applies only to non-discounted products");
     let d = c.discountType === "percent" ? Math.round(eligible * c.discountValue / 100) : c.discountValue;
     if (c.maxDiscount) d = Math.min(d, c.maxDiscount);
@@ -483,9 +502,20 @@ export function createApp() {
     // Hidden coupons stay code-only for special customers.
     const rows: any[] = await Coupon.find({ isActive: true, isVisible: true })
       .select("code discountType discountValue minOrder products")
-      .populate("products", "name").lean();
-    const data = rows.map(c => ({ ...c, productIds: (c.products || []).map((p: any) => String(p._id || p)),
-      productNames: (c.products || []).map((p: any) => p.name).filter(Boolean) }));
+      .populate("products", "name price discountPrice").sort({ createdAt: -1 }).lean();
+    // King: (a) already-discounted product -> its coupon is not shown;
+    // (b) same product -> maximum 1 coupon shown (newest wins, legacy-safe).
+    const seenProduct = new Set<string>();
+    const data: any[] = [];
+    for (const c of rows) {
+      const prods = (c.products || []).filter((p: any) => p && p.name && !isDiscounted(p)
+        && !seenProduct.has(String(p._id)));
+      prods.forEach((p: any) => seenProduct.add(String(p._id)));
+      if ((c.products || []).length && !prods.length) continue; // product coupon, all discounted/taken
+      data.push({ ...c, products: prods.map((p: any) => String(p._id)),
+        productIds: prods.map((p: any) => String(p._id)),
+        productNames: prods.map((p: any) => p.name) });
+    }
     res.json({ success: true, data });
   });
   app.post("/api/coupons/validate", auth, async (req, res) => {
@@ -1299,6 +1329,20 @@ export function createApp() {
     } else delete b.products;
     return b;
   };
+  // King: same product maximum 1 coupon; already-discounted product gets no coupon.
+  async function validateCouponProducts(b: any, excludeId?: string) {
+    if (!Array.isArray(b.products) || !b.products.length) return;
+    const prods: any[] = await Product.find({ _id: { $in: b.products } }).select("name price discountPrice").lean();
+    const discounted = prods.filter(isDiscounted);
+    if (discounted.length)
+      throw Object.assign(new Error(`"${discounted.map(p => p.name).join(", ")}" — এই পণ্যে ইতিমধ্যে ছাড় আছে, কুপন দেওয়া যাবে না / Already discounted — coupon cannot be added`), { status: 400 });
+    const clash: any = await Coupon.findOne({ products: { $in: b.products },
+      ...(excludeId ? { _id: { $ne: excludeId } } : {}) }).select("code products").lean();
+    if (clash) {
+      const names = prods.filter(p => (clash.products || []).map(String).includes(String(p._id))).map(p => p.name);
+      throw Object.assign(new Error(`"${names.join(", ")}" — এই পণ্যে ইতিমধ্যে "${clash.code}" কুপন আছে। এক পণ্যে সর্বোচ্চ ১টি কুপন / Already has coupon "${clash.code}" — maximum 1 coupon per product`), { status: 400 });
+    }
+  }
   app.get("/api/admin/coupons", ...A, async (_req, res) =>
     res.json({ success: true, data: await Coupon.find().populate("products", "name price discountPrice").sort({ createdAt: -1 }) }));
   for (const [path, Model] of [["categories", Category], ["brands", Brand], ["coupons", Coupon], ["suppliers", Supplier]] as const) {
@@ -1306,14 +1350,14 @@ export function createApp() {
       app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
     app.post(`/api/admin/${path}`, ...A, async (req, res) => {
       const b = { ...req.body }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones;
-      if (path === "coupons") sanitizeCoupon(b);
+      if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b); }
       if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
       res.status(201).json({ success: true, data: await (Model as any).create(b) });
     });
     app.patch(`/api/admin/${path}/:id`, ...A, async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
       const b = { ...(req.body || {}) }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones; delete b._id;
-      if (path === "coupons") sanitizeCoupon(b);
+      if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b, req.params.id); }
       const d = await (Model as any).findByIdAndUpdate(req.params.id, b, { new: true, runValidators: true });
       if (!d) return res.status(404).json({ success: false, message: "Not found" });
       res.json({ success: true, data: d });
@@ -1828,6 +1872,7 @@ export function createApp() {
   app.use((_req, res) => res.status(404).json({ success: false, message: "Route not found" }));
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     console.error(err?.message);
+    if (err?.status) return res.status(err.status).json({ success: false, message: err.message });
     if (err?.type === "entity.too.large") return res.status(413).json({ success: false, message: "Payload too large" });
     if (err?.type === "entity.parse.failed") return res.status(400).json({ success: false, message: "Invalid JSON" });
     if (err?.name === "CastError" || err?.name === "ValidationError")

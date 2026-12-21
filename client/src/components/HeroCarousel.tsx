@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLang } from "@/lib/i18n";
+import { api } from "@/lib/api";
 
 const SLIDES = [
   { bn: { badge: "✨ প্রতিদিনের প্রয়োজন | সর্বোচ্চ ৪০% ছাড়", title: <>আমদানি করা চকলেট<br /><span className="grad-text">ও প্রসাধনী</span></>, sub: "যুক্তরাজ্য, যুক্তরাষ্ট্র, কোরিয়া ও ইউরোপের আসল পণ্য — আপনার দরজায় পৌঁছে যাবে।", cta: "এখনই কিনুন" },
@@ -24,8 +25,34 @@ export default function HeroCarousel() {
   const { lang, t } = useLang();
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [top, setTop] = useState<any>(null);
   const touchX = useRef<number | null>(null);
-  const go = useCallback((d: number) => setI(v => (v + d + SLIDES.length) % SLIDES.length), []);
+  // King: biggest-discount product is the FIRST hero slide; banner pic +
+  // name update automatically when admin changes discount/name/image.
+  useEffect(() => {
+    let alive = true;
+    const load = () => api("/api/products/biggest-discount")
+      .then(d => { if (alive) setTop(d.data || null); }).catch(() => {});
+    load();
+    const iv = setInterval(load, 60000);
+    window.addEventListener("focus", load);
+    return () => { alive = false; clearInterval(iv); window.removeEventListener("focus", load); };
+  }, []);
+  const topSlide = top ? {
+    bn: { badge: `🔥 সবচেয়ে বড় ছাড় | ${top.discountPercent}% ছাড়`,
+      title: <>{top.name}</>,
+      sub: `এখন মাত্র ৳${top.effectivePrice} — আগে ছিল ৳${top.price}, সাশ্রয় ৳${top.price - top.effectivePrice}! মজুদ থাকা পর্যন্ত।`,
+      cta: "এখনই কিনুন" },
+    en: { badge: `🔥 BIGGEST DISCOUNT | ${top.discountPercent}% OFF`,
+      title: <>{top.name}</>,
+      sub: `Now only ৳${top.effectivePrice} — was ৳${top.price}, you save ৳${top.price - top.effectivePrice}! While stock lasts.`,
+      cta: "Buy Now" },
+    href: `/product/${top._id}`,
+    img: top.images?.[0] || top.image || "/hero/hero-flash.svg",
+    emoji: "🔥", bg: "from-amber-100 via-pink-50 to-purple-100", product: true,
+  } : null;
+  const slides: any[] = topSlide ? [topSlide, ...SLIDES] : SLIDES;
+  const go = useCallback((d: number) => setI(v => (v + d + slides.length) % slides.length), [slides.length]);
 
   // Auto-scroll / auto-play, pauses on hover or touch
   useEffect(() => {
@@ -34,7 +61,7 @@ export default function HeroCarousel() {
     return () => clearInterval(t);
   }, [paused, go]);
 
-  const slide = SLIDES[i];
+  const slide = slides[Math.min(i, slides.length - 1)];
   const s = { ...slide, ...slide[lang] };
   return (
     <section
@@ -46,7 +73,7 @@ export default function HeroCarousel() {
         if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
         setTimeout(() => setPaused(false), 3000);
       }}
-      aria-roledescription="carousel" aria-label="Promotions"
+      aria-roledescription="carousel" aria-label={lang === "en" ? "Promotions" : "অফারসমূহ"}
     >
       <AnimatePresence mode="wait">
         <motion.div key={i} initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }}
@@ -57,7 +84,7 @@ export default function HeroCarousel() {
           <div className="grid md:grid-cols-[1.05fr_1fr] w-full min-w-0">
             <div className="relative order-1 md:order-2 h-56 sm:h-72 md:h-auto md:min-h-[400px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.img} alt={s.badge} className="absolute inset-0 w-full h-full object-cover object-[78%_center]" />
+              <img src={s.img} alt={s.badge} className={`absolute inset-0 w-full h-full ${s.product ? "object-contain p-4 sm:p-8" : "object-cover object-[78%_center]"}`} />
               <span className="absolute top-3 right-3 text-3xl drop-shadow-lg" aria-hidden>{s.emoji}</span>
             </div>
             <div className="order-2 md:order-1 min-w-0 px-4 py-6 sm:px-10 sm:py-12 lg:py-16 flex flex-col justify-center">
@@ -76,13 +103,13 @@ export default function HeroCarousel() {
         </motion.div>
       </AnimatePresence>
 
-      <button onClick={() => go(-1)} aria-label="Previous slide"
+      <button onClick={() => go(-1)} aria-label={lang === "en" ? "Previous slide" : "আগের স্লাইড"}
         className="hidden sm:block absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronLeft /></button>
-      <button onClick={() => go(1)} aria-label="Next slide"
+      <button onClick={() => go(1)} aria-label={lang === "en" ? "Next slide" : "পরের স্লাইড"}
         className="hidden sm:block absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronRight /></button>
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
-        {SLIDES.map((_, d) => (
-          <button key={d} onClick={() => setI(d)} aria-label={`Slide ${d + 1}`}
+        {slides.map((_, d) => (
+          <button key={d} onClick={() => setI(d)} aria-label={lang === "en" ? `Slide ${d + 1}` : `স্লাইড ${d + 1}`}
             className={`h-2.5 rounded-full transition-all ${d === i ? "w-8 grad" : "w-2.5 bg-white/80 shadow"}`} />
         ))}
       </div>

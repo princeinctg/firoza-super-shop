@@ -17,7 +17,7 @@ function normalize(d: any): Notif[] {
   if (!Array.isArray(list)) return [];
   return list.map((n: any, i: number) => ({
     id: String(n._id || n.id || `${n.createdAt || ""}-${n.title || i}`),
-    title: n.title || n.name || n.message || "New update",
+    title: n.title || n.name || n.message || (() => { try { return localStorage.getItem("firoza-lang") === "en" ? "New update" : "নতুন খবর"; } catch { return "নতুন খবর"; } })(),
     message: n.title ? (n.message || n.body || n.description) : undefined,
     type: n.type || n.kind || "",
     link: n.link || n.url || undefined,
@@ -28,7 +28,7 @@ const timeOf = (n: Notif) => (n.createdAt ? new Date(n.createdAt).getTime() || 0
 const iconOf = (n: Notif) => (/offer|sale|discount|deal|promo/i.test(n.type || "") ? "🔥" : "🆕");
 
 export default function NotificationBell() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const [items, setItems] = useState<Notif[]>([]);
   const [open, setOpen] = useState(false);
   const [lastSeen, setLastSeen] = useState(0);
@@ -133,7 +133,7 @@ export default function NotificationBell() {
                   <span className="min-w-0">
                     <b className="block text-sm leading-snug break-words">{n.title}</b>
                     {n.message && <span className="block text-xs text-slate-500 leading-snug break-words mt-0.5">{n.message}</span>}
-                    {n.createdAt && <span className="block text-[11px] text-slate-400 mt-1">{new Date(n.createdAt).toLocaleString()}</span>}
+                    {n.createdAt && <span className="block text-[11px] text-slate-400 mt-1">{new Date(n.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD")}</span>}
                   </span>
                 </>
               );

@@ -10,7 +10,8 @@ const WA = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "")
 const CALL = (process.env.NEXT_PUBLIC_CALL_NUMBER || "").replace(/[^\d+]/g, "");
 
 export default function ContactButtons() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const pathname = usePathname();
   if (pathname === "/login" || pathname === "/register") return null; // clean auth pages (King)
   if (!WA && !CALL) return null;
@@ -18,8 +19,8 @@ export default function ContactButtons() {
     <div className="fixed bottom-24 md:bottom-5 left-3 sm:left-5 z-[60] flex flex-col gap-3">
       {WA && (
         <motion.a
-          href={`https://wa.me/${WA}?text=${encodeURIComponent("Assalamu Alaikum! Firoza Super Shop theke product somporke jante chai.")}`}
-          target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp"
+          href={`https://wa.me/${WA}?text=${encodeURIComponent(L("আসসালামু আলাইকুম! Firoza Super Shop-এর পণ্য সম্পর্কে জানতে চাই।", "Assalamu Alaikum! I want to know about a product from Firoza Super Shop."))}`}
+          target="_blank" rel="noopener noreferrer" aria-label={L("WhatsApp-এ চ্যাট করুন", "Chat on WhatsApp")}
           initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 }}
           className="flex items-center gap-2 bg-[#25D366] text-white font-bold rounded-full pl-3.5 pr-4 py-3 shadow-2xl hover:scale-105 transition">
           <svg viewBox="0 0 32 32" className="w-6 h-6 fill-current" aria-hidden>
@@ -29,7 +30,7 @@ export default function ContactButtons() {
         </motion.a>
       )}
       {CALL && (
-        <motion.a href={`tel:${CALL}`} aria-label="Call the shop"
+        <motion.a href={`tel:${CALL}`} aria-label={L("দোকানে কল করুন", "Call the shop")}
           initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.55 }}
           className="flex items-center gap-2 grad text-white font-bold rounded-full pl-3.5 pr-4 py-3 shadow-2xl hover:scale-105 transition">
           <Phone size={22} />

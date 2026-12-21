@@ -5,12 +5,13 @@ import { Reveal } from "@/components/ui";
 import { SlipModal } from "@/components/Slip";
 import { BanglaQrPanel } from "@/components/BanglaQr";
 import { PaymentLogo } from "@/components/PaymentLogo";
-import { useLang } from "@/lib/i18n";
+import { useLang, paymentLabel } from "@/lib/i18n";
 import { api, taka } from "@/lib/api";
 
 const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"], ["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"], ["OKWallet", "👛 OK Wallet"]];
 export default function Checkout() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [cart, setCart] = useState<any[]>([]);
   const [form, setForm] = useState({ fullName: "", phone: "", email: "", area: "", details: "", instructions: "" });
   const [payment, setPayment] = useState("COD");
@@ -67,7 +68,9 @@ export default function Checkout() {
         method: "POST",
         body: JSON.stringify({ code, items: items(), phone: form.phone }),
       });
-      setDiscount(d.discount); setMsg(`🎟️ কুপন ছাড় -${taka(d.discount)} (শুধু ছাড়বিহীন পণ্য ${taka(d.eligibleSubtotal ?? 0)}-এর উপর${d.excludedSubtotal ? `; ইতিমধ্যে ছাড় পাওয়া পণ্য ${taka(d.excludedSubtotal)} বাদ` : ""})`);
+      setDiscount(d.discount); setMsg(lang === "en"
+        ? `🎟️ Coupon discount -${taka(d.discount)} (on non-discounted items ${taka(d.eligibleSubtotal ?? 0)}${d.excludedSubtotal ? `; already-discounted items ${taka(d.excludedSubtotal)} excluded` : ""})`
+        : `🎟️ কুপন ছাড় -${taka(d.discount)} (শুধু ছাড়বিহীন পণ্য ${taka(d.eligibleSubtotal ?? 0)}-এর উপর${d.excludedSubtotal ? `; ইতিমধ্যে ছাড় পাওয়া পণ্য ${taka(d.excludedSubtotal)} বাদ` : ""})`);
     } catch (e: any) { setDiscount(0); setMsg(e.message); }
   }
   useEffect(() => { if (pendingCoupon && cart.length) { const c = pendingCoupon; setPendingCoupon(""); applyCoupon(c); } // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -75,7 +78,7 @@ export default function Checkout() {
   async function placeOrder(e: any) {
     e.preventDefault();
     // Guest checkout: no account/password — just name + phone + address.
-    if (!items().length) { setMsg("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন। / Your cart is empty."); return; }
+    if (!items().length) { setMsg(L("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন।", "Your cart is empty — add a product first.")); return; }
     setBusy(true); setMsg("");
     try {
       const d = await api("/api/guest/orders", {
@@ -98,11 +101,11 @@ export default function Checkout() {
     <div className="pt-10 max-w-xl mx-auto text-center">
       <Reveal><div className="bg-white rounded-3xl shadow p-5 sm:p-8">
         <p className="text-6xl">🎉</p><h1 className="text-2xl font-black mt-3">{t("orderPlaced")}</h1>
-        <p className="text-slate-500 mt-2">{t("order")} <b>{done.orderNumber}</b> • {t("total")} <b>{taka(done.total)}</b> • {done.paymentMethod}</p>
+        <p className="text-slate-500 mt-2">{t("order")} <b>{done.orderNumber}</b> • {t("total")} <b>{taka(done.total)}</b> • {paymentLabel(done.paymentMethod, lang)}</p>
         <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-4">{t("saveOrderNumber")} <b>{done.orderNumber}</b></p>
         {(done.paymentMethod === "bKash" || done.paymentMethod === "BanglaQR") && <div className="mt-4 text-left"><BanglaQrPanel total={done.total} /></div>}
         <div className="flex flex-wrap justify-center gap-3 mt-5">
-          <button onClick={() => setShowSlip(true)} className="grad text-white font-bold px-6 py-3 rounded-full">🧾 স্লিপ দেখুন / ডাউনলোড</button>
+          <button onClick={() => setShowSlip(true)} className="grad text-white font-bold px-6 py-3 rounded-full">{L("🧾 স্লিপ দেখুন / ডাউনলোড", "🧾 View / Download Slip")}</button>
           <Link href={`/track?order=${done.orderNumber}`} className="border-2 border-purple-200 text-purple-700 font-bold px-6 py-3 rounded-full inline-block">{t("trackMyOrder")}</Link>
         </div>
         {showSlip && <SlipModal order={done} onClose={() => setShowSlip(false)} />}
@@ -130,18 +133,18 @@ export default function Checkout() {
             <div className="grid sm:grid-cols-2 gap-3">
               <input required placeholder={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
               <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone} onChange={set("phone")} className={input} />
-              <input type="email" inputMode="email" placeholder="📧 ইমেইল (স্লিপ পেতে, ঐচ্ছিক) / Email for slip (optional)" value={form.email} onChange={set("email")} className={input} />
+              <input type="email" inputMode="email" placeholder={L("📧 ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "📧 Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
               <input placeholder={t("area")} value={form.area} onChange={set("area")} className={input} />
             </div>
             <textarea required placeholder={t("addressDetails")} value={form.details} onChange={set("details")} className={input} rows={2} />
             <div className="flex flex-wrap gap-1.5 items-center">
-              <span className="text-xs font-bold text-slate-500">এলাকা:</span>
+              <span className="text-xs font-bold text-slate-500">{L("এলাকা:", "Area:")}</span>
               {["Halishahar L Block", "Halishahar", "Other Area"].map(a => (
                 <button type="button" key={a} onClick={() => setForm({ ...form, area: a })}
-                  className={`text-xs font-black px-2.5 py-1 rounded-full border-2 ${form.area === a ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{a}{a === "Halishahar L Block" ? " • ডেলিভারি ফ্রি 🎉" : a === "Halishahar" ? " • ডেলিভারি ৳40" : " • ডেলিভারি ৳60"}</button>
+                  className={`text-xs font-black px-2.5 py-1 rounded-full border-2 ${form.area === a ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{a === "Halishahar L Block" ? L("হালিশহর এল ব্লক", a) : a === "Halishahar" ? L("হালিশহর", a) : L("অন্য এলাকা", a)}{a === "Halishahar L Block" ? L(" • ডেলিভারি ফ্রি 🎉", " • Free delivery 🎉") : a === "Halishahar" ? L(" • ডেলিভারি ৳40", " • Delivery ৳40") : L(" • ডেলিভারি ৳60", " • Delivery ৳60")}</button>
               ))}
             </div>
-            {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3">🎉 হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!</p>}
+            {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3">{L("🎉 হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!", "🎉 Halishahar L Block — your delivery charge is completely free (৳0), for L Block only!")}</p>}
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
             {[
@@ -158,7 +161,7 @@ export default function Checkout() {
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {items.map(([v, label]) => (
                       <button type="button" key={v} onClick={() => setPayment(v)} aria-pressed={payment === v}
-                        className={`border-2 rounded-2xl px-1 py-2 font-bold text-[12px] sm:text-[13px] flex flex-col items-center gap-1 bg-white/80 transition hover:shadow ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700 ring-2 ring-purple-200" : "border-slate-200"}`}><PaymentLogo method={v} /><span>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label.replace(/^[^ ]+ /, "")}</span>{payment === v && <span className="text-purple-600 text-xs">✓</span>}</button>
+                        className={`border-2 rounded-2xl px-1 py-2 font-bold text-[12px] sm:text-[13px] flex flex-col items-center gap-1 bg-white/80 transition hover:shadow ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700 ring-2 ring-purple-200" : "border-slate-200"}`}><PaymentLogo method={v} /><span>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : v === "Visa" ? L("ভিসা কার্ড", label.replace(/^[^ ]+ /, "")) : label.replace(/^[^ ]+ /, "")}</span>{payment === v && <span className="text-purple-600 text-xs">✓</span>}</button>
                     ))}
                   </div>
                 </div>
@@ -173,15 +176,15 @@ export default function Checkout() {
           <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36">
             <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
             {cart.map(i => <p key={i._id} className="flex justify-between text-sm py-1"><span className="truncate mr-2">{i.name} ×{i.quantity}</span><b>{taka(i.price * i.quantity)}</b></p>)}
-            {visibleCoupons.filter((c: any) => !(c.productIds || []).length || (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).length > 0 && (
+            {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < i.price) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).length > 0 && (
             <div className="mt-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
-              <p className="text-sm font-black text-purple-800">🎟️ কুপন — চাপলেই ছাড়! / Coupon — tap to apply!</p>
+              <p className="text-sm font-black text-purple-800">{L("🎟️ কুপন — চাপলেই ছাড়!", "🎟️ Coupon — tap to apply!")}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {visibleCoupons.filter((c: any) => !(c.productIds || []).length || (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).map((c: any) => (
+                {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < i.price) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).map((c: any) => (
                   <button type="button" key={c.code} onClick={() => applyCoupon(c.code)}
-                    className={`border-2 border-dashed text-xs font-black px-2.5 py-1.5 rounded-full hover:bg-purple-100 ${coupon === c.code && discount > 0 ? "bg-green-100 border-green-400 text-green-700" : "bg-white border-purple-300 text-purple-700"}`}>🎟️ {c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} ছাড়{c.productNames?.length ? ` — ${c.productNames.join(", ")}` : ""}{coupon === c.code && discount > 0 ? " ✅" : ""}</button>
+                    className={`border-2 border-dashed text-xs font-black px-2.5 py-1.5 rounded-full hover:bg-purple-100 ${coupon === c.code && discount > 0 ? "bg-green-100 border-green-400 text-green-700" : "bg-white border-purple-300 text-purple-700"}`}>🎟️ {c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} {L("ছাড়", "OFF")}{c.productNames?.length ? ` — ${c.productNames.join(", ")}` : ""}{coupon === c.code && discount > 0 ? " ✅" : ""}</button>
                 ))}
-              </div><p className="text-[11px] text-slate-500 mt-1.5">কুপন শুধু নির্দিষ্ট ছাড়বিহীন পণ্যে প্রযোজ্য।</p>
+              </div><p className="text-[11px] text-slate-500 mt-1.5">{L("কুপন শুধু নির্দিষ্ট ছাড়বিহীন পণ্যে প্রযোজ্য।", "Coupons apply only to eligible non-discounted products.")}</p>
             </div>)}
             <div className="flex gap-2 mt-3">
               <input value={coupon} onChange={e => { setCoupon(e.target.value); setDiscount(0); }} placeholder={t("couponCode")} className="border rounded-full px-3 py-2 flex-1 min-w-0 outline-none" />
@@ -196,7 +199,7 @@ export default function Checkout() {
             {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm mt-4 cursor-pointer">
               <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
-              <span>অফার ও Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার পেতে রাজি আছি (ঐচ্ছিক)</span>
+              <span>{L("অফার ও Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার পেতে রাজি আছি (ঐচ্ছিক)", "I agree to receive relevant offers in Facebook ads (optional)")}</span>
             </label>
             <button disabled={busy || cart.length === 0} className="grad text-white font-black w-full py-3.5 rounded-full mt-4 disabled:opacity-40">
               {busy ? t("placingOrder") : `${t("placeOrder")} • ${taka(total)}`}

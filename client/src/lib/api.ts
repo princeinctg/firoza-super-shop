@@ -1,14 +1,35 @@
 export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 export function token() { return typeof window !== "undefined" ? localStorage.getItem("firoza-token") : null; }
+// Server messages are bilingual "বাংলা / English": show only the side matching
+// the selected language (localStorage "firoza-lang", Bangla by default).
+// Messages without Bengali + " / " are returned unchanged.
+export function localizeMessage(message: string): string {
+  if (!message || !message.includes(" / ") || !/[\u0980-\u09FF]/.test(message)) return message;
+  const idx = message.indexOf(" / ");
+  let en = false;
+  try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
+  return (en ? message.slice(idx + 3) : message.slice(0, idx)).trim() || message;
+}
 export async function api(path: string, opts: RequestInit = {}) {
   const t = token();
-  const r = await fetch(API + path, { cache: "no-store",
-    ...opts,
-    headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
-  });
+  let r: Response;
+  try {
+    r = await fetch(API + path, { cache: "no-store",
+      ...opts,
+      headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
+    });
+  } catch {
+    let en = false;
+    try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
+    throw new Error(en ? "Network error — please check your connection and try again." : "নেটওয়ার্কে সমস্যা — সংযোগ যাচাই করে আবার চেষ্টা করুন।");
+  }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.message || "Request failed");
+  if (!r.ok) {
+    let en = false;
+    try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
+    throw new Error(data.message ? localizeMessage(data.message) : en ? "Request failed" : "অনুরোধ ব্যর্থ হয়েছে");
+  }
   return data;
 }
 export type Product = any;

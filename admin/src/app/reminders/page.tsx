@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlarmClock, Trash2, Plus } from "lucide-react";
 import { Reveal } from "@/components/Shell";
+import AlertControls from "@/components/AlertControls";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, stopCustomAlarm, type AlarmSoundSetting } from "@/lib/alerts";
@@ -171,6 +172,7 @@ export default function AdminReminders() {
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("reminders.title")}</h1>
+      <div className="mb-5"><AlertControls /></div>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       {!serverOk && (
         <p className="bg-amber-50 text-amber-600 rounded-xl p-3 mb-3 text-sm font-medium">

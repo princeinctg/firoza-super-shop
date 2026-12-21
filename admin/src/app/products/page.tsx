@@ -45,7 +45,7 @@ async function compressImage(file: File, t: TFunc): Promise<string> {
     canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
     const cx = canvas.getContext("2d");
-    if (!cx) throw new Error("Canvas not available");
+    if (!cx) throw new Error(t("products.errCanvas"));
     cx.fillStyle = "#ffffff"; // JPEG has no transparency
     cx.fillRect(0, 0, canvas.width, canvas.height);
     cx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -256,6 +256,7 @@ export default function AdminProducts() {
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("products.title")}</h1>
+      <p className="text-sm text-purple-700 font-bold -mt-2 mb-4">{t("products.heroNote")}</p>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <Reveal>
         <form ref={formRef} onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-20">
@@ -325,7 +326,7 @@ export default function AdminProducts() {
             </div>
             <div>
               <label className={label}>{t("products.unit")}</label>
-              <input placeholder="pcs / kg / litre" value={form.unit}
+              <input placeholder={t("products.unitPlaceholder")} value={form.unit}
                 onChange={e => set({ unit: e.target.value })} className={input} />
             </div>
             <div>
@@ -341,7 +342,7 @@ export default function AdminProducts() {
             </div>
             <div className="sm:col-span-2">
               <label className={label}>{t("products.tags")}</label>
-              <input placeholder="rice, offer, imported" value={form.tags}
+              <input placeholder={t("products.tagsPlaceholder")} value={form.tags}
                 onChange={e => set({ tags: e.target.value })} className={input} />
             </div>
             <div>

@@ -1,5 +1,5 @@
 // Web Push subscription for admin (order alarm outside the website).
-import { api } from "./api";
+import { api, pick } from "./api";
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -23,20 +23,20 @@ export async function currentPushSubscription() {
 /** Register SW, ask permission, subscribe, save on server. Returns status text key. */
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
   if (!pushSupported())
-    return { ok: false, message: "এই ব্রাউজারে Push সাপোর্ট নেই / Push not supported in this browser" };
+    return { ok: false, message: pick("এই ব্রাউজারে পুশ বিজ্ঞপ্তি চলে না", "Push not supported in this browser") };
   const perm = await Notification.requestPermission();
   if (perm !== "granted")
-    return { ok: false, message: "নোটিফিকেশন অনুমতি দেওয়া হয়নি / Notification permission denied" };
+    return { ok: false, message: pick("বিজ্ঞপ্তির অনুমতি দেওয়া হয়নি", "Notification permission denied") };
   const reg = await navigator.serviceWorker.register("/sw.js");
   await navigator.serviceWorker.ready;
   const keyRes = await api("/api/admin/push/public-key");
   const publicKey = keyRes?.data?.publicKey;
-  if (!publicKey) return { ok: false, message: "Push key পাওয়া যায়নি / No push key" };
+  if (!publicKey) return { ok: false, message: pick("পুশ চাবি পাওয়া যায়নি", "No push key") };
   let sub = await reg.pushManager.getSubscription();
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
   await api("/api/admin/push/subscribe", { method: "POST", body: JSON.stringify({ subscription: sub.toJSON() }) });
   try { localStorage.setItem("firoza-push-enabled", "1"); } catch {}
-  return { ok: true, message: "✅ Push চালু হয়েছে — ওয়েবসাইট বন্ধ থাকলেও অর্ডার/রিমাইন্ডার/স্টকের নোটিফিকেশন আসবে" };
+  return { ok: true, message: pick("✅ পুশ চালু হয়েছে — ওয়েবসাইট বন্ধ থাকলেও অর্ডার/রিমাইন্ডার/মজুদের বিজ্ঞপ্তি আসবে", "✅ Push enabled — order/reminder/stock notifications will arrive even when the website is closed") };
 }
 
 export async function disablePush(): Promise<void> {

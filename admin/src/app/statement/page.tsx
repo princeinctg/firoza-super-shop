@@ -5,13 +5,14 @@ import { Reveal } from "@/components/Shell";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { api, taka } from "@/lib/api";
-import { useLang } from "@/lib/i18n";
+import { useLang, type TKey } from "@/lib/i18n";
 
 // King (2026-12-21): admin statement page — monthly/yearly statement,
 // customer order all-history, stock overview and due/paid overview in one place.
 export default function StatementPage() {
-  const { lang } = useLang();
+  const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const statusLabel = (s: string) => (["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(s) ? t(`status.${s}` as TKey) : ["Paid","Due","Unpaid","Failed"].includes(s) ? t(`pay.${s}` as TKey) : s);
   const now = new Date();
   const [period, setPeriod] = useState<"monthly" | "yearly">("monthly");
   const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
@@ -86,7 +87,7 @@ export default function StatementPage() {
             onClick={async () => {
               try {
                 const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period, date: refDate }) });
-                setMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status}`).join(", "));
+                setMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status === "sent" ? L("পাঠানো হয়েছে", "sent") : r.status === "failed" ? L("ব্যর্থ", "failed") : r.status}`).join(", "));
               } catch (e: any) { setMsg("❌ " + e.message); }
             }}>📧 {L("ইমেইলে পাঠান", "Email statement")}</button>
         </div>
@@ -131,24 +132,24 @@ export default function StatementPage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             {card(L("মোট বিক্রি", "Total sales"), taka(st.sales), "text-purple-700")}
             {card(L("মোট লাভ", "Gross profit"), taka(st.grossProfit), "text-green-700")}
-            {card(L("পরিশোধিত Paid", "Paid"), taka(st.paid), "text-green-700")}
-            {card(L("বাকি Due", "Due"), taka(st.due), "text-red-600")}
-            {card(L("অপরিশোধিত Unpaid", "Unpaid"), taka(st.unpaid), "text-amber-600")}
+            {card(L("পরিশোধিত", "Paid"), taka(st.paid), "text-green-700")}
+            {card(L("বাকি", "Due"), taka(st.due), "text-red-600")}
+            {card(L("অপরিশোধিত", "Unpaid"), taka(st.unpaid), "text-amber-600")}
             {card(L("ছাড়", "Discount"), taka(st.discount))}
             {card(L("ডেলিভারি চার্জ", "Delivery"), taka(st.delivery))}
-            {card(L("ফেরত Refunds", "Refunds"), taka(st.refunds), "text-red-600")}
+            {card(L("ফেরত", "Refunds"), taka(st.refunds), "text-red-600")}
           </div>
           <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
-            <h2 className="font-black text-lg mb-3">{L("Paid / Due / Unpaid অনুপাত", "Paid / Due / Unpaid share")}</h2>
+            <h2 className="font-black text-lg mb-3">{L("পরিশোধিত / বাকি / অপরিশোধিত অনুপাত", "Paid / Due / Unpaid share")}</h2>
             <div className="flex h-5 rounded-full overflow-hidden bg-slate-100">
               <div className="bg-green-600" style={{ width: `${pct(st.paid, st.paid + st.due + st.unpaid)}%` }} />
               <div className="bg-red-600" style={{ width: `${pct(st.due, st.paid + st.due + st.unpaid)}%` }} />
               <div className="bg-amber-500" style={{ width: `${pct(st.unpaid, st.paid + st.due + st.unpaid)}%` }} />
             </div>
             <p className="text-sm mt-2 flex flex-wrap gap-x-4">
-              <span className="text-green-700 font-bold">Paid {taka(st.paid)} ({pct(st.paid, st.paid + st.due + st.unpaid)}%)</span>
-              <span className="text-red-600 font-bold">Due {taka(st.due)} ({pct(st.due, st.paid + st.due + st.unpaid)}%)</span>
-              <span className="text-amber-600 font-bold">Unpaid {taka(st.unpaid)} ({pct(st.unpaid, st.paid + st.due + st.unpaid)}%)</span>
+              <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(st.paid)} ({pct(st.paid, st.paid + st.due + st.unpaid)}%)</span>
+              <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(st.due)} ({pct(st.due, st.paid + st.due + st.unpaid)}%)</span>
+              <span className="text-amber-600 font-bold">{L("অপরিশোধিত", "Unpaid")} {taka(st.unpaid)} ({pct(st.unpaid, st.paid + st.due + st.unpaid)}%)</span>
             </p>
             <div className="grid sm:grid-cols-2 gap-5 mt-5">
               <div>
@@ -179,14 +180,14 @@ export default function StatementPage() {
       {lt && (
         <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
           <div className="flex flex-wrap gap-2 items-center mb-3">
-            <h2 className="font-black text-lg">{L("সবসময়ের Due / Paid হিসাব", "All-time Due / Paid overview")} 🧾</h2>
+            <h2 className="font-black text-lg">{L("সবসময়ের বাকি / পরিশোধিত হিসাব", "All-time Due / Paid overview")} 🧾</h2>
             <Link href="/ledger" className="ml-auto text-purple-700 font-bold text-sm">{L("কাস্টমার হিসাব দেখুন", "Customer ledger")} →</Link>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {card(L("মোট বিক্রি", "Total"), taka(lt.total), "text-purple-700")}
-            {card(`Paid (${lt.paidPercent}%)`, taka(lt.paid), "text-green-700")}
-            {card(`Due (${lt.duePercent}%)`, taka(lt.due), "text-red-600")}
-            {card(`Unpaid (${lt.unpaidPercent}%)`, taka(lt.unpaid), "text-amber-600")}
+            {card(`${L("পরিশোধিত", "Paid")} (${lt.paidPercent}%)`, taka(lt.paid), "text-green-700")}
+            {card(`${L("বাকি", "Due")} (${lt.duePercent}%)`, taka(lt.due), "text-red-600")}
+            {card(`${L("অপরিশোধিত", "Unpaid")} (${lt.unpaidPercent}%)`, taka(lt.unpaid), "text-amber-600")}
           </div>
         </div></Reveal>
       )}
@@ -232,7 +233,7 @@ export default function StatementPage() {
           className="border-2 border-purple-200 rounded-full px-4 py-2 bg-white text-sm min-w-0 flex-1 sm:flex-none sm:w-60" />
         <select value={payFilter} onChange={e => setPayFilter(e.target.value)} className="border rounded-full px-3 py-2 bg-white text-sm max-w-full">
           <option value="">{L("সব অবস্থা", "All")}</option>
-          {["Pending", "Confirmed", "Delivered", "Cancelled", "Paid", "Due", "Unpaid"].map(s => <option key={s} value={s}>{s}</option>)}
+          {["Pending", "Confirmed", "Delivered", "Cancelled", "Paid", "Due", "Unpaid"].map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </select>
         <Link href="/orders" className="text-purple-700 font-bold text-sm">{L("অর্ডার পরিচালনা", "Manage orders")} →</Link>
       </div>
@@ -245,13 +246,13 @@ export default function StatementPage() {
                 <span className="text-sm text-slate-600 break-words">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.guestPhone || o.address?.phone}</span>
                 <span className="inline-flex items-center gap-2 bg-purple-50 rounded-full pl-1 pr-2 py-0.5">
                   <PaymentLogo method={o.paymentMethod} height={24} />
-                  <span className="text-xs text-purple-700 font-black">{o.paymentMethod} • {o.paymentStatus}</span>
+                  <span className="text-xs text-purple-700 font-black">{o.paymentMethod} • {statusLabel(o.paymentStatus)}</span>
                 </span>
-                <span className="text-xs bg-slate-100 font-bold px-2 py-1 rounded-full">{o.status}</span>
+                <span className="text-xs bg-slate-100 font-bold px-2 py-1 rounded-full">{statusLabel(o.status)}</span>
                 <b className="ml-auto text-purple-700 whitespace-nowrap">{taka(o.total)}</b>
               </div>
               <p className="text-sm text-slate-600 mt-1 break-words">{(o.items || []).map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-xs text-slate-400 mt-1">{new Date(o.createdAt).toLocaleString()} • <span className="text-green-700 font-bold">Paid {taka(paidOf(o))}</span> • <span className="text-red-600 font-bold">Due {taka(dueOf(o))}</span></p>
+              <p className="text-xs text-slate-400 mt-1">{new Date(o.createdAt).toLocaleString()} • <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(paidOf(o))}</span> • <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(dueOf(o))}</span></p>
               <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-2">🧾 {L("স্লিপ", "Slip")}</button>
             </div>
           </Reveal>

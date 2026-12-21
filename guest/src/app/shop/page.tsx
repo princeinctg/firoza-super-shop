@@ -3,10 +3,10 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductCard, Reveal } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
-import { useLang } from "@/lib/i18n";
+import { useLang, categoryLabel } from "@/lib/i18n";
 
 function ShopInner() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const params = useSearchParams();
   const [products, setProducts] = useState<any[]>([]);
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
@@ -40,7 +40,7 @@ function ShopInner() {
             <div className="flex lg:flex-col gap-2 overflow-x-auto no-scrollbar">
               <a href="/shop" className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${!category ? "grad text-white" : "bg-purple-50"}`}>{t("allProducts")}</a>
               {cats.map(c => (
-                <a key={c._id} href={`/shop?category=${c.slug}`} className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${category === c.slug ? "grad text-white" : "bg-purple-50 hover:bg-purple-100"}`}>{c.icon} {c.name}</a>
+                <a key={c._id} href={`/shop?category=${c.slug}`} className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${category === c.slug ? "grad text-white" : "bg-purple-50 hover:bg-purple-100"}`}>{c.icon} {categoryLabel(c.name, lang)}</a>
               ))}
             </div>
           </div>
@@ -49,7 +49,7 @@ function ShopInner() {
       <section className="min-w-0">
         <Reveal>
           <div className="flex flex-wrap gap-3 items-center mb-4">
-            <h1 className="text-2xl font-black capitalize break-words min-w-0">{category ? category.replace(/-/g, " ") : params.get("flash") ? `⚡ ${t("flashSale")}` : t("shop")}</h1>
+            <h1 className="text-2xl font-black capitalize break-words min-w-0">{category ? categoryLabel(category, lang) : params.get("flash") ? `⚡ ${t("flashSale")}` : t("shop")}</h1>
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchProducts")} className="border rounded-full px-4 py-2 flex-1 min-w-[160px] outline-none focus:border-purple-500" />
             <select value={sort} onChange={e => setSort(e.target.value)} className="border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
               <option value="newest">{t("sortNewest")}</option><option value="popular">{t("sortPopular")}</option>

@@ -43,7 +43,8 @@ export function toggleWishlist(p: any) {
   return !has;
 }
 export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [active, setActive] = useState(false);
   useEffect(() => {
     const sync = () => setActive(inWishlist(p._id));
@@ -52,19 +53,20 @@ export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
   }, [p._id]);
   return (
     <button type="button" aria-label={t("wishlist")} aria-pressed={active}
-      title={active ? "পছন্দের তালিকা থেকে সরান" : "পছন্দের তালিকায় যোগ করুন"}
+      title={active ? L("পছন্দের তালিকা থেকে সরান", "Remove from wishlist") : L("পছন্দের তালিকায় যোগ করুন", "Add to wishlist")}
       onClick={() => setActive(toggleWishlist(p))}
       className={big
         ? `flex items-center gap-2 border-2 rounded-full px-5 py-3 font-bold ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-300 text-pink-600 hover:bg-pink-50"}`
         : `shrink-0 grid place-items-center w-10 h-10 rounded-full border-2 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
       <Heart size={big ? 20 : 18} fill={active ? "currentColor" : "none"} />
-      {big && <span>{active ? "পছন্দে আছে ❤️" : t("wishlist")}</span>}
+      {big && <span>{active ? L("পছন্দে আছে ❤️", "In Wishlist ❤️") : t("wishlist")}</span>}
     </button>
   );
 }
 
 export function ThemeToggle() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [dark, setDark] = useState(false);
   useEffect(() => { setDark(document.documentElement.classList.contains("dark")); }, []);
   const toggle = () => {
@@ -74,8 +76,8 @@ export function ThemeToggle() {
     setDark(next);
   };
   return (
-    <button type="button" onClick={toggle} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
-      title={dark ? "Light mode" : "Dark mode"}
+    <button type="button" onClick={toggle} aria-label={dark ? L("লাইট মোডে যান", "Switch to light mode") : L("ডার্ক মোডে যান", "Switch to dark mode")}
+      title={dark ? L("লাইট মোড", "Light mode") : L("ডার্ক মোড", "Dark mode")}
       className="flex flex-col items-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
       <span aria-hidden="true">{dark ? "☀️" : "🌙"}</span>
       <span className="hidden md:inline text-xs mt-0.5">{dark ? t("light") : t("dark")}</span>
@@ -91,11 +93,22 @@ export function buyNow(p: any, qty = 1) {
 }
 
 export function Header() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [count, setCount] = useState(0);
   const [wishCount, setWishCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  // King: mobile hamburger stays sticky while scrolling — header is sticky
+  // and compacts on scroll (banner/search hide) so the menu button is
+  // always visible without eating the screen.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 40);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   useEffect(() => {
     const sync = () => setCount(cartCount());
     sync(); window.addEventListener("firoza-cart", sync);
@@ -106,8 +119,8 @@ export function Header() {
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
     <>
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur shadow-sm">
-      <div className="grad text-white text-xs sm:text-sm">
+    <header className={`sticky top-0 z-50 bg-white/95 backdrop-blur ${scrolled ? "shadow-md" : "shadow-sm"}`}>
+      <div className={`grad text-white text-xs sm:text-sm ${scrolled ? "hidden md:block" : ""}`}>
         <div className="max-w-7xl mx-auto px-3 py-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[11px] sm:text-sm">
           <span>{t("freeDelivery")}</span>
           <span className="font-bold">{t("guestNoLogin")}</span>
@@ -117,7 +130,7 @@ export function Header() {
         </div>
       </div>
       <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
-        <button className="md:hidden p-1.5 sm:p-2 shrink-0" onClick={() => setOpen(!open)} aria-label={t("menu")}>{open ? <X /> : <Menu />}</button>
+        <button className="md:hidden p-2 -ml-1 shrink-0 rounded-full hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(!open)} aria-label={t("menu")} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
         <Link href="/" className="shrink-0 leading-none">
           <span className="text-lg min-[400px]:text-xl sm:text-3xl font-black grad-text">FIROZA</span>
           <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span>
@@ -142,7 +155,7 @@ export function Header() {
           </Link>
         </div>
       </div>
-      <div className="lg:hidden px-3 pb-3 flex items-center gap-2">
+      <div className={`lg:hidden px-3 pb-3 items-center gap-2 ${scrolled ? "hidden" : "flex"}`}>
         <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
           <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
@@ -158,12 +171,12 @@ export function Header() {
         </div>
       </nav>
       {open && (
-        <nav className="md:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium">
+        <nav className="md:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium max-h-[calc(100dvh-64px)] overflow-y-auto">
           <span className="col-span-2 flex items-center gap-3 pb-1 border-b"><LangToggle /><ThemeToggle /></span>
           {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
           <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold">⚡ {t("flashSale")}</Link>
           <Link href="/track" className="py-2">📦 {t("trackOrder")}</Link>
-          <Link href="/profile" className="py-2 font-black text-purple-700">👤 গেস্ট</Link>
+          <Link href="/profile" className="py-2 font-black text-purple-700">{L("👤 গেস্ট", "👤 Guest")}</Link>
           <Link href="/wishlist" className="py-2">❤️ {t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
           <span className="py-2 text-green-700 font-bold">{t("guestNoLogin")}</span>
         </nav>
@@ -171,7 +184,7 @@ export function Header() {
 
     </header>
       {/* Mobile bottom navbar (King): Home Shop Cart Wishlist only */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-4 text-slate-700 pb-[env(safe-area-inset-bottom)]" aria-label="Mobile">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-4 text-slate-700 pb-[env(safe-area-inset-bottom)]" aria-label={L("মোবাইল মেনু", "Mobile")}>
         <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
         <Link href="/shop" className="flex flex-col items-center gap-0.5 py-2"><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
         <Link href="/cart" className="relative flex flex-col items-center gap-0.5 py-2"><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
