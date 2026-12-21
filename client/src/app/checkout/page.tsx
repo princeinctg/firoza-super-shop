@@ -9,7 +9,7 @@ const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["N
 export default function Checkout() {
   const { t } = useLang();
   const [cart, setCart] = useState<any[]>([]);
-  const [form, setForm] = useState({ fullName: "", phone: "", division: "Dhaka", district: "Dhaka", area: "", details: "", instructions: "" });
+  const [form, setForm] = useState({ fullName: "", phone: "", area: "", details: "", instructions: "" });
   const [payment, setPayment] = useState("COD");
   const [coupon, setCoupon] = useState("");
   const [discount, setDiscount] = useState(0);
@@ -93,8 +93,6 @@ export default function Checkout() {
             <div className="grid sm:grid-cols-2 gap-3">
               <input required placeholder={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
               <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone} onChange={set("phone")} className={input} />
-              <input placeholder={t("division")} value={form.division} onChange={set("division")} className={input} />
-              <input required placeholder={t("district")} value={form.district} onChange={set("district")} className={input} />
               <input placeholder={t("area")} value={form.area} onChange={set("area")} className={input} />
               <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             </div>

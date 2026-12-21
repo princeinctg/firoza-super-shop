@@ -490,7 +490,7 @@ export function createApp() {
       fullName: z.string().trim().min(2, "Please enter your full name").max(80),
       phone: z.string().trim().min(6, "Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)").max(20),
       division: z.string().trim().max(60).optional(),
-      district: z.string().trim().min(2, "Please enter your district").max(60),
+      district: z.string().trim().max(60).optional(), // local-area shop: no division/district/thana needed
       area: z.string().trim().max(80).optional(),
       details: z.string().trim().min(5, "Please enter your full address (house, road, flat)").max(300),
       instructions: z.string().trim().max(200).optional(),
