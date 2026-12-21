@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 
-const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: true, products: [] };
+const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: true, isSpecial: false, products: [] };
 
 export default function AdminCoupons() {
   const [list, setList] = useState<any[]>([]);
@@ -38,7 +38,7 @@ export default function AdminCoupons() {
   const edit = (c: any) => {
     setEditing(c._id);
     setForm({ code: c.code, discountType: c.discountType, discountValue: c.discountValue, minOrder: c.minOrder || 0,
-      isActive: c.isActive !== false, isVisible: !!c.isVisible,
+      isActive: c.isActive !== false, isVisible: !!c.isVisible, isSpecial: !!c.isSpecial,
       products: (c.products || []).map((p: any) => String(p._id || p)) });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -69,6 +69,9 @@ export default function AdminCoupons() {
         <label className={`flex items-center gap-1 text-sm font-bold ${selected.length ? "" : "opacity-40"}`}>
           <input type="checkbox" disabled={!selected.length} checked={!!form.isVisible && selected.length > 0}
             onChange={e => setForm({ ...form, isVisible: e.target.checked })} /> কাস্টমার দেখবে</label>
+        <label className="flex items-center gap-1 text-sm font-bold text-amber-700">
+          <input type="checkbox" checked={!!form.isSpecial} onChange={e => setForm({ ...form, isSpecial: e.target.checked })} />
+          ⭐ Special — সারাজীবন বারবার</label>
         <button className="grad text-white font-black px-5 py-2 rounded-full">{editing ? "💾 আপডেট করুন" : "যোগ করুন"}</button>
         {editing && <button type="button" onClick={() => { setEditing(""); setForm(EMPTY); }} className="bg-slate-100 font-black px-4 py-2 rounded-full">বাতিল</button>}
       </div>
@@ -99,6 +102,7 @@ export default function AdminCoupons() {
         <b className="text-purple-700 text-lg">{c.code}</b>
         <span className="font-black">{c.discountType === "percent" ? `${c.discountValue}% ছাড়` : `৳${c.discountValue} ছাড়`}</span>
         <span className="text-sm text-slate-500">সর্বনিম্ন ৳{c.minOrder || 0} • ব্যবহৃত {c.usedCount || 0} বার</span>
+        <span className={`text-xs font-black px-2.5 py-1 rounded-full ${c.isSpecial ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{c.isSpecial ? "⭐ Special — সারাজীবন বারবার" : "👤 এক কাস্টমার জীবনে একবার"}</span>
         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${names.length ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}`}>
           {names.length ? `🛍️ ${names.join(", ")}` : "🙈 প্রোডাক্ট নেই — লুকানো special"}</span>
         <button onClick={() => edit(c)} className="ml-auto bg-purple-100 text-purple-700 font-black text-sm px-4 py-1.5 rounded-full">✏️ প্রোডাক্ট বদলান</button>

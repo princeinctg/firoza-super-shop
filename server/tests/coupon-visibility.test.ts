@@ -86,4 +86,32 @@ describe("coupon visibility + product coupons (King)", () => {
     // deleting again -> 404
     expect((await request(app).delete(`/api/admin/coupons/${id}`).set("Authorization", `Bearer ${adminToken}`)).status).toBe(404);
   });
+
+  it("normal coupon once in life per customer; special code lifetime unlimited (King)", async () => {
+    const p: any = await Product.findOne().lean();
+    const prod: any = await Product.create({ name: "Once Life", slug: "once-life", category: p.category, price: 1000, physicalStock: 20 });
+    const addr = (phone: string) => ({ fullName: "Test Buyer", phone, area: "Halishahar", details: "House 1, Road 2" });
+    const order = (phone: string, code: string) => request(app).post("/api/guest/orders")
+      .send({ address: addr(phone), paymentMethod: "COD", couponCode: code, items: [{ productId: String(prod._id), quantity: 1 }] });
+    // FIROZA5 normal: first ok, same phone again rejected, other customer ok
+    expect((await order("01744444444", "FIROZA5")).status).toBe(201);
+    const again = await order("01744444444", "FIROZA5");
+    expect(again.status).toBe(400); expect(again.body.message).toMatch(/once in life/);
+    expect((await order("01755555555", "FIROZA5")).status).toBe(201);
+    const normal: any = await Coupon.findOne({ code: "FIROZA5" }).lean();
+    expect(normal.isSpecial).toBeFalsy();
+    expect(normal.usedByPhones).toEqual(expect.arrayContaining(["01744444444", "01755555555"]));
+    // FIROZASTR special: same customer again and again, lifetime
+    expect((await order("01744444444", "FIROZASTR")).status).toBe(201);
+    expect((await order("01744444444", "FIROZASTR")).status).toBe(201);
+    expect((await order("01744444444", "FIROZASTR")).status).toBe(201);
+    const special: any = await Coupon.findOne({ code: "FIROZASTR" }).lean();
+    expect(special.isSpecial).toBe(true);
+    // admin can flag a new coupon special
+    const made = await request(app).post("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`)
+      .send({ code: "VIPFOREVER", discountType: "percent", discountValue: 7, isSpecial: true });
+    expect(made.status).toBe(201); expect(made.body.data.isSpecial).toBe(true);
+    expect((await order("01766666666", "VIPFOREVER")).status).toBe(201);
+    expect((await order("01766666666", "VIPFOREVER")).status).toBe(201);
+  });
 });

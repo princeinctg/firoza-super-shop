@@ -102,6 +102,9 @@ async function verifyOtp(target: string, channel: string, code: string, purpose 
 const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, avatar: u.avatar || "", role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
 
 export function createApp() {
+  // King: existing special codes become lifetime-unlimited (idempotent).
+  Coupon.updateMany({ code: { $in: ["WELCOME10", "FIROZASTR"] }, isSpecial: { $ne: true } },
+    { $set: { isSpecial: true } }).catch(() => {});
   const app = express();
   app.set("trust proxy", 1); // Render proxy: rate-limit per real client IP
   // Express 4 does not catch async handler rejections: wrap every route
@@ -447,11 +450,18 @@ export function createApp() {
     if (!c) throw new Error("Invalid coupon");
     if (c.expiresAt && c.expiresAt < new Date()) throw new Error("Coupon expired");
     if (subtotal < c.minOrder) throw new Error(`Minimum order ৳${c.minOrder}`);
-    if (c.usageLimit && c.usedCount >= c.usageLimit) throw new Error("Coupon usage limit reached");
-    if (userId && c.usedBy.some((u: any) => String(u) === String(userId))) throw new Error("Coupon already used");
-    // Guests have no account: one use per phone number instead of per user.
-    if (!userId && guestPhone && await Order.findOne({ couponCode: c.code, $or: [{ guestPhone }, { "address.phone": guestPhone }] }))
-      throw new Error("Coupon already used with this phone number");
+    // King: special code = special customer lifetime unlimited use.
+    // Normal coupon = one customer once in life (account, or guest phone).
+    if (!c.isSpecial) {
+      if (c.usageLimit && c.usedCount >= c.usageLimit) throw new Error("Coupon usage limit reached");
+      const onceMsg = "এই কুপনটি আপনি আগেই ব্যবহার করেছেন — এক কাস্টমার জীবনে একবারই পাবেন / Coupon already used — one customer can use it once in life";
+      if (userId && (c.usedBy.some((u: any) => String(u) === String(userId))
+        || await Order.findOne({ couponCode: c.code, user: userId, status: { $ne: "Cancelled" } })))
+        throw new Error(onceMsg);
+      if (!userId && guestPhone && ((c.usedByPhones || []).includes(guestPhone)
+        || await Order.findOne({ couponCode: c.code, status: { $ne: "Cancelled" }, $or: [{ guestPhone }, { "address.phone": guestPhone }] })))
+        throw new Error(onceMsg);
+    }
     // Product-specific coupon: discount only on admin-chosen products.
     // General/special coupon (no products): all non-discounted items.
     const productIds = (c.products || []).map((x: any) => String(x));
@@ -599,7 +609,12 @@ export function createApp() {
       status: "Pending", statusHistory: [{ status: "Pending" }], stockReserved: true,
     }); } catch (e) { await rollback(); throw e; }
     for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
-    if (coupon) { coupon.usedCount++; if (opts.userId) coupon.usedBy.push(opts.userId); await coupon.save(); }
+    if (coupon) {
+      coupon.usedCount++;
+      if (opts.userId && !coupon.usedBy.some((u: any) => String(u) === String(opts.userId))) coupon.usedBy.push(opts.userId);
+      if (!opts.userId && opts.guestPhone && !(coupon.usedByPhones || []).includes(opts.guestPhone)) coupon.usedByPhones.push(opts.guestPhone);
+      await coupon.save();
+    }
     const notifs: any[] = [{ audience: "admin", title: "New order", message: `Order ${orderNumber} ৳${order.total}${isGuest ? ` (Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`, type: "order" }];
     if (opts.userId) notifs.push({ user: opts.userId, audience: "customer", title: "Order placed", message: `Order ${orderNumber} placed successfully`, type: "order" });
     await Notification.create(notifs);
@@ -803,7 +818,8 @@ export function createApp() {
   });
   async function releaseCoupon(order: any) {
     if (!order.couponCode || order.couponReleased) return;
-    await Coupon.updateOne({ code: order.couponCode }, { $inc: { usedCount: -1 }, ...(order.user ? { $pull: { usedBy: order.user } } : {}) });
+    await Coupon.updateOne({ code: order.couponCode }, { $inc: { usedCount: -1 },
+      $pull: { ...(order.user ? { usedBy: order.user } : {}), ...(order.guestPhone ? { usedByPhones: order.guestPhone } : {}) } });
     await Coupon.updateMany({ code: order.couponCode, usedCount: { $lt: 0 } }, { $set: { usedCount: 0 } });
     order.couponReleased = true;
   }
@@ -1271,6 +1287,7 @@ export function createApp() {
   });
 
   const sanitizeCoupon = (b: any) => {
+    if (b.isSpecial !== undefined) b.isSpecial = !!b.isSpecial;
     if (Array.isArray(b.products)) {
       b.products = [...new Set(b.products.map(String).filter((x: string) => mongoose.isValidObjectId(x)))].slice(0, 100);
       // King: admin adds product coupon -> customer sees it by default.
@@ -1284,14 +1301,14 @@ export function createApp() {
     if (path !== "coupons")
       app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
     app.post(`/api/admin/${path}`, ...A, async (req, res) => {
-      const b = { ...req.body }; delete b.usedCount; delete b.usedBy;
+      const b = { ...req.body }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones;
       if (path === "coupons") sanitizeCoupon(b);
       if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
       res.status(201).json({ success: true, data: await (Model as any).create(b) });
     });
     app.patch(`/api/admin/${path}/:id`, ...A, async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
-      const b = { ...(req.body || {}) }; delete b.usedCount; delete b.usedBy; delete b._id;
+      const b = { ...(req.body || {}) }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones; delete b._id;
       if (path === "coupons") sanitizeCoupon(b);
       const d = await (Model as any).findByIdAndUpdate(req.params.id, b, { new: true, runValidators: true });
       if (!d) return res.status(404).json({ success: false, message: "Not found" });
