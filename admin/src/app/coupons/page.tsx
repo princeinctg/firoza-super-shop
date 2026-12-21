@@ -1,38 +1,101 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+
+const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: true, products: [] };
+
 export default function AdminCoupons() {
   const [list, setList] = useState<any[]>([]);
-  const [form, setForm] = useState<any>({ code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false });
+  const [products, setProducts] = useState<any[]>([]);
+  const [search, setSearch] = useState("");
+  const [form, setForm] = useState<any>(EMPTY);
+  const [editing, setEditing] = useState<string>("");
   const [msg, setMsg] = useState("");
   const load = () => api("/api/admin/coupons").then(d => setList(d.data)).catch(e => setMsg(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    api("/api/admin/products").then(d => setProducts((d.data || []).filter((p: any) => p.isActive !== false))).catch(() => {});
+  }, []);
+  const selected: string[] = (form.products || []).map(String);
+  const toggleProduct = (id: string) =>
+    setForm({ ...form, products: selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id] });
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (q ? products.filter(p => p.name.toLowerCase().includes(q)) : products).slice(0, 60);
+  }, [products, search]);
+  const productName = (id: any) => products.find(p => String(p._id) === String(id?._id || id))?.name || id?.name || "";
+
   const save = async (e: any) => { e.preventDefault(); try {
-    await api("/api/admin/coupons", { method: "POST", body: JSON.stringify({ ...form, code: String(form.code).toUpperCase(), discountValue: Number(form.discountValue), minOrder: Number(form.minOrder || 0) }) });
-    setMsg("✅ কুপন যোগ হয়েছে"); setForm({ code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false }); load();
+    const payload = { ...form, code: String(form.code).toUpperCase(), discountValue: Number(form.discountValue),
+      minOrder: Number(form.minOrder || 0), products: selected,
+      // No product chosen = special/hidden coupon, never shown to customers.
+      isVisible: selected.length ? !!form.isVisible : false };
+    if (editing) await api(`/api/admin/coupons/${editing}`, { method: "PATCH", body: JSON.stringify(payload) });
+    else await api("/api/admin/coupons", { method: "POST", body: JSON.stringify(payload) });
+    setMsg(editing ? "✅ কুপন আপডেট হয়েছে" : selected.length ? "✅ প্রোডাক্ট কুপন যোগ হয়েছে — কাস্টমার এখন দেখতে পাবে" : "✅ কুপন যোগ হয়েছে (লুকানো special)");
+    setForm(EMPTY); setEditing(""); load();
   } catch (err: any) { setMsg(err.message); } };
+  const edit = (c: any) => {
+    setEditing(c._id);
+    setForm({ code: c.code, discountType: c.discountType, discountValue: c.discountValue, minOrder: c.minOrder || 0,
+      isActive: c.isActive !== false, isVisible: !!c.isVisible,
+      products: (c.products || []).map((p: any) => String(p._id || p)) });
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const toggleVisible = (c: any) => api(`/api/admin/coupons/${c._id}`, { method: "PATCH", body: JSON.stringify({ isVisible: !c.isVisible }) }).then(load).catch(e => setMsg(e.message));
   const toggle = (c: any) => api(`/api/admin/coupons/${c._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !c.isActive }) }).then(load).catch(e => setMsg(e.message));
+
   return (<div>
-    <h1 className="text-2xl sm:text-3xl font-black mb-4">🎟️ কুপনসমূহ / Coupons</h1>
+    <h1 className="text-2xl sm:text-3xl font-black mb-1">🎟️ কুপনসমূহ / Coupons</h1>
+    <p className="text-sm text-slate-500 mb-4">কোন প্রোডাক্টের জন্য কোন কুপন হবে নিজে ঠিক করুন। প্রোডাক্ট বেছে দিলে কাস্টমার সেই প্রোডাক্টে কুপন দেখবে, চাপলেই ছাড় পাবে। প্রোডাক্ট না বাছলে কুপন লুকানো থাকবে (special কাস্টমার কোড লিখে ব্যবহার করবে)।</p>
     {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold">{msg}</p>}
-    <form onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 mb-4 flex flex-wrap gap-2 items-center">
-      <input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder="কোড যেমন FIROZA15" className="border rounded-full px-3 py-2 font-bold uppercase" />
-      <select value={form.discountType} onChange={e => setForm({ ...form, discountType: e.target.value })} className="border rounded-full px-3 py-2 bg-white">
-        <option value="percent">শতাংশ %</option><option value="fixed">টাকা ৳</option></select>
-      <input required type="number" min="1" value={form.discountValue} onChange={e => setForm({ ...form, discountValue: e.target.value })} className="border rounded-full px-3 py-2 w-24" />
-      <input type="number" min="0" value={form.minOrder} onChange={e => setForm({ ...form, minOrder: e.target.value })} placeholder="সর্বনিম্ন অর্ডার" className="border rounded-full px-3 py-2 w-32" />
-      <label className="flex items-center gap-1 text-sm font-bold"><input type="checkbox" checked={!!form.isVisible} onChange={e => setForm({ ...form, isVisible: e.target.checked })} /> কাস্টমার দেখবে</label>
-      <button className="grad text-white font-black px-5 py-2 rounded-full">যোগ করুন</button>
+    <form onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 mb-4 space-y-3">
+      <div className="flex flex-wrap gap-2 items-center">
+        <input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder="কোড যেমন FIROZA15" className="border rounded-full px-3 py-2 font-bold uppercase" />
+        <select value={form.discountType} onChange={e => setForm({ ...form, discountType: e.target.value })} className="border rounded-full px-3 py-2 bg-white">
+          <option value="percent">শতাংশ %</option><option value="fixed">টাকা ৳</option></select>
+        <input required type="number" min="1" value={form.discountValue} onChange={e => setForm({ ...form, discountValue: e.target.value })} className="border rounded-full px-3 py-2 w-24" />
+        <input type="number" min="0" value={form.minOrder} onChange={e => setForm({ ...form, minOrder: e.target.value })} placeholder="সর্বনিম্ন অর্ডার" className="border rounded-full px-3 py-2 w-32" />
+        <label className={`flex items-center gap-1 text-sm font-bold ${selected.length ? "" : "opacity-40"}`}>
+          <input type="checkbox" disabled={!selected.length} checked={!!form.isVisible && selected.length > 0}
+            onChange={e => setForm({ ...form, isVisible: e.target.checked })} /> কাস্টমার দেখবে</label>
+        <button className="grad text-white font-black px-5 py-2 rounded-full">{editing ? "💾 আপডেট করুন" : "যোগ করুন"}</button>
+        {editing && <button type="button" onClick={() => { setEditing(""); setForm(EMPTY); }} className="bg-slate-100 font-black px-4 py-2 rounded-full">বাতিল</button>}
+      </div>
+      <div>
+        <p className="font-black text-sm mb-1">🛍️ কোন প্রোডাক্টের জন্য এই কুপন? <span className="text-purple-700">({selected.length}টি বাছা হয়েছে)</span></p>
+        {selected.length > 0 && <p className="text-xs text-green-700 font-bold mb-2">✅ {selected.map(productName).filter(Boolean).join(", ")}</p>}
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="🔍 প্রোডাক্ট খুঁজুন…"
+          className="border rounded-full px-4 py-2 w-full max-w-sm outline-none focus:border-purple-500 mb-2" />
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-64 overflow-y-auto pr-1">
+          {shown.map(p => {
+            const on = selected.includes(String(p._id));
+            const discounted = p.discountPrice && p.discountPrice < p.price;
+            return (
+              <label key={p._id} className={`flex items-start gap-2 border-2 rounded-2xl px-3 py-2 cursor-pointer text-sm ${on ? "border-purple-600 bg-purple-50" : "border-slate-200"}`}>
+                <input type="checkbox" checked={on} onChange={() => toggleProduct(String(p._id))} className="mt-1 accent-purple-700" />
+                <span className="min-w-0"><b className="block break-words">{p.name}</b>
+                  <span className="text-slate-500">৳{discounted ? p.discountPrice : p.price}{discounted ? " • ইতিমধ্যে ছাড় আছে (কুপনে আর ছাড় হবে না)" : ""}</span></span>
+              </label>);
+          })}
+          {shown.length === 0 && <p className="text-slate-400 text-sm py-4">প্রোডাক্ট পাওয়া যায়নি</p>}
+        </div>
+      </div>
     </form>
-    <div className="space-y-2">{list.map(c => (
+    <div className="space-y-2">{list.map(c => {
+      const names = (c.products || []).map(productName).filter(Boolean);
+      return (
       <div key={c._id} className="bg-white rounded-2xl shadow-sm p-4 flex flex-wrap gap-2 items-center">
         <b className="text-purple-700 text-lg">{c.code}</b>
         <span className="font-black">{c.discountType === "percent" ? `${c.discountValue}% ছাড়` : `৳${c.discountValue} ছাড়`}</span>
         <span className="text-sm text-slate-500">সর্বনিম্ন ৳{c.minOrder || 0} • ব্যবহৃত {c.usedCount || 0} বার</span>
-        <button onClick={() => toggleVisible(c)} className={`ml-auto font-black text-sm px-4 py-1.5 rounded-full ${c.isVisible ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-600"}`}>{c.isVisible ? "👁️ কাস্টমার দেখবে" : "🙈 লুকানো (special)"}</button>
+        <span className={`text-xs font-black px-2.5 py-1 rounded-full ${names.length ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}`}>
+          {names.length ? `🛍️ ${names.join(", ")}` : "🙈 প্রোডাক্ট নেই — লুকানো special"}</span>
+        <button onClick={() => edit(c)} className="ml-auto bg-purple-100 text-purple-700 font-black text-sm px-4 py-1.5 rounded-full">✏️ প্রোডাক্ট বদলান</button>
+        <button onClick={() => toggleVisible(c)} disabled={!names.length}
+          className={`font-black text-sm px-4 py-1.5 rounded-full disabled:opacity-40 ${c.isVisible && names.length ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-600"}`}>{c.isVisible && names.length ? "👁️ কাস্টমার দেখবে" : "🙈 লুকানো"}</button>
         <button onClick={() => toggle(c)} className={`font-black text-sm px-4 py-1.5 rounded-full ${c.isActive ? "bg-green-100 text-green-700" : "bg-red-50 text-red-600"}`}>{c.isActive ? "✅ চালু" : "❌ বন্ধ"}</button>
-      </div>))}
+      </div>); })}
       {list.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">কোনো কুপন নেই</p>}
     </div></div>);
 }

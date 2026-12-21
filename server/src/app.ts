@@ -341,7 +341,9 @@ export function createApp() {
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
     const related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
     const reviews = await Review.find({ product: p._id }).populate("user", "name").sort({ createdAt: -1 }).limit(20);
-    res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews });
+    const coupons = await Coupon.find({ isActive: true, isVisible: true, products: p._id })
+      .select("code discountType discountValue minOrder products").lean();
+    res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews, coupons });
   });
 
   app.post("/api/products/:id/reviews", auth, async (req, res) => {
@@ -439,9 +441,9 @@ export function createApp() {
   };
   // King rule: coupon applies ONLY to products without an existing discount.
   const isDiscounted = (p: any) => !!(p.discountPrice && p.discountPrice < p.price);
-  async function couponDiscount(code: string, subtotal: number, userId: any, guestPhone?: string, eligibleSubtotal?: number) {
-    const eligible = eligibleSubtotal ?? subtotal;
-    const c: any = await Coupon.findOne({ code: code.toUpperCase(), isActive: true });
+  type CouponLine = { productId: string; price: number; quantity: number; alreadyDiscounted?: boolean };
+  async function couponDiscount(code: string, subtotal: number, userId: any, guestPhone?: string, lines?: CouponLine[]) {
+    const c: any = await Coupon.findOne({ code: String(code || "").toUpperCase(), isActive: true });
     if (!c) throw new Error("Invalid coupon");
     if (c.expiresAt && c.expiresAt < new Date()) throw new Error("Coupon expired");
     if (subtotal < c.minOrder) throw new Error(`Minimum order ৳${c.minOrder}`);
@@ -450,31 +452,47 @@ export function createApp() {
     // Guests have no account: one use per phone number instead of per user.
     if (!userId && guestPhone && await Order.findOne({ couponCode: c.code, $or: [{ guestPhone }, { "address.phone": guestPhone }] }))
       throw new Error("Coupon already used with this phone number");
+    // Product-specific coupon: discount only on admin-chosen products.
+    // General/special coupon (no products): all non-discounted items.
+    const productIds = (c.products || []).map((x: any) => String(x));
+    const eligible = lines
+      ? lines.filter(l => !l.alreadyDiscounted && (!productIds.length || productIds.includes(String(l.productId))))
+          .reduce((a, l) => a + l.price * l.quantity, 0)
+      : subtotal;
+    if (productIds.length && eligible <= 0)
+      throw new Error("এই কুপনটি কার্টের নির্দিষ্ট পণ্যের জন্য — সেই পণ্যটি কার্টে যোগ করুন / This coupon is for a specific product — add that product to your cart");
     if (eligible <= 0) throw new Error("কুপন শুধু ছাড়বিহীন পণ্যে প্রযোজ্য — এই কার্টের সব পণ্যে ইতিমধ্যে ছাড় আছে / Coupon applies only to non-discounted products");
     let d = c.discountType === "percent" ? Math.round(eligible * c.discountValue / 100) : c.discountValue;
     if (c.maxDiscount) d = Math.min(d, c.maxDiscount);
     return { coupon: c, discount: Math.min(d, eligible), eligibleSubtotal: eligible, excludedSubtotal: subtotal - eligible };
   }
   app.get("/api/coupons/visible", async (_req, res) => {
-    const data = await Coupon.find({ isActive: true, isVisible: true }).select("code discountType discountValue minOrder").lean();
+    // King: no default coupon shown (FIROZA5 removed from customer panel).
+    // Only admin product-specific coupons are shown to customers.
+    const rows: any[] = await Coupon.find({ isActive: true, isVisible: true, "products.0": { $exists: true } })
+      .select("code discountType discountValue minOrder products")
+      .populate("products", "name").lean();
+    const data = rows.map(c => ({ ...c, productIds: (c.products || []).map((p: any) => String(p._id || p)),
+      productNames: (c.products || []).map((p: any) => p.name).filter(Boolean) }));
     res.json({ success: true, data });
   });
   app.post("/api/coupons/validate", auth, async (req, res) => {
     try {
-      let subtotal: number, eligibleSubtotal: number;
+      let subtotal: number; const lines: CouponLine[] = [];
       if (Array.isArray(req.body.items) && req.body.items.length) {
-        subtotal = 0; eligibleSubtotal = 0;
+        subtotal = 0;
         for (const i of req.body.items) {
           const p: any = mongoose.isValidObjectId(i.productId) ? await Product.findOne({ _id: i.productId, isActive: true }) : null;
           const qty = Number(i.quantity);
           if (!p || !Number.isInteger(qty) || qty < 1) throw new Error("An item in your cart is unavailable");
-          subtotal += effectivePrice(p) * qty; if (!isDiscounted(p)) eligibleSubtotal += effectivePrice(p) * qty;
+          subtotal += effectivePrice(p) * qty;
+          lines.push({ productId: String(p._id), price: effectivePrice(p), quantity: qty, alreadyDiscounted: isDiscounted(p) });
         }
       } else {
         const view = await cartView(req.user._id); subtotal = view.subtotal;
-        eligibleSubtotal = view.items.filter((i: any) => !i.product.discountPercent).reduce((a: number, i: any) => a + i.lineTotal, 0);
+        for (const i of view.items) lines.push({ productId: String(i.product._id), price: i.product.effectivePrice ?? i.product.price, quantity: i.quantity, alreadyDiscounted: !!i.product.discountPercent });
       }
-      const r = await couponDiscount(req.body.code || "", subtotal, req.user._id, undefined, eligibleSubtotal);
+      const r = await couponDiscount(req.body.code || "", subtotal, req.user._id, undefined, lines);
       res.json({ success: true, discount: r.discount, subtotal, eligibleSubtotal: r.eligibleSubtotal, excludedSubtotal: r.excludedSubtotal });
     } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
   });
@@ -557,9 +575,11 @@ export function createApp() {
       orderItems.push({ product: p._id, name: p.name, image: p.images?.[0], unit: p.unit, packageSize: p.packageSize, price, regularPrice: p.price, alreadyDiscounted: isDiscounted(p), purchasePrice: p.purchasePrice, quantity: line.quantity });
     }
     let discount = 0, coupon: any = null;
-    const couponEligibleSubtotal = orderItems.filter((i: any) => !i.alreadyDiscounted).reduce((a: number, i: any) => a + i.price * i.quantity, 0);
+    let couponEligibleSubtotal = orderItems.filter((i: any) => !i.alreadyDiscounted).reduce((a: number, i: any) => a + i.price * i.quantity, 0);
     if (opts.couponCode) {
-      try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, opts.guestPhone, couponEligibleSubtotal); discount = r.discount; coupon = r.coupon; }
+      try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, opts.guestPhone,
+        orderItems.map((i: any) => ({ productId: String(i.product), price: i.price, quantity: i.quantity, alreadyDiscounted: i.alreadyDiscounted })));
+        discount = r.discount; coupon = r.coupon; couponEligibleSubtotal = r.eligibleSubtotal; }
       catch (e: any) { await rollback(); throw fail(e.message); }
     }
     const deliveryCharge = await deliveryChargeFor(opts.addr, subtotal - discount);
@@ -683,14 +703,14 @@ export function createApp() {
   app.post("/api/guest/coupons/validate", rejectMainSiteGuest, guestOrderLimiter, async (req, res) => {
     try {
       const items = z.array(guestItemSchema).min(1).max(50).parse(req.body?.items);
-      let subtotal = 0, eligibleSubtotal = 0;
+      let subtotal = 0; const lines: CouponLine[] = [];
       for (const i of items) {
         const p: any = mongoose.isValidObjectId(i.productId) ? await Product.findOne({ _id: i.productId, isActive: true }) : null;
         if (!p) return res.status(400).json({ success: false, message: "An item in your cart is unavailable" });
         subtotal += effectivePrice(p) * i.quantity;
-        if (!isDiscounted(p)) eligibleSubtotal += effectivePrice(p) * i.quantity;
+        lines.push({ productId: String(p._id), price: effectivePrice(p), quantity: i.quantity, alreadyDiscounted: isDiscounted(p) });
       }
-      const r = await couponDiscount(req.body.code || "", subtotal, null, normalizeBdPhone(req.body.phone) || undefined, eligibleSubtotal);
+      const r = await couponDiscount(req.body.code || "", subtotal, null, normalizeBdPhone(req.body.phone) || undefined, lines);
       res.json({ success: true, discount: r.discount, subtotal, eligibleSubtotal: r.eligibleSubtotal, excludedSubtotal: r.excludedSubtotal });
     } catch (e: any) { res.status(400).json({ success: false, message: e.issues?.[0]?.message || e.message }); }
   });
@@ -1250,16 +1270,29 @@ export function createApp() {
     res.json({ success: true, data });
   });
 
+  const sanitizeCoupon = (b: any) => {
+    if (Array.isArray(b.products)) {
+      b.products = [...new Set(b.products.map(String).filter((x: string) => mongoose.isValidObjectId(x)))].slice(0, 100);
+      // King: admin adds product coupon -> customer sees it by default.
+      if (b.products.length && b.isVisible === undefined) b.isVisible = true;
+    } else delete b.products;
+    return b;
+  };
+  app.get("/api/admin/coupons", ...A, async (_req, res) =>
+    res.json({ success: true, data: await Coupon.find().populate("products", "name price discountPrice").sort({ createdAt: -1 }) }));
   for (const [path, Model] of [["categories", Category], ["brands", Brand], ["coupons", Coupon], ["suppliers", Supplier]] as const) {
-    app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
+    if (path !== "coupons")
+      app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
     app.post(`/api/admin/${path}`, ...A, async (req, res) => {
       const b = { ...req.body }; delete b.usedCount; delete b.usedBy;
+      if (path === "coupons") sanitizeCoupon(b);
       if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
       res.status(201).json({ success: true, data: await (Model as any).create(b) });
     });
     app.patch(`/api/admin/${path}/:id`, ...A, async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
       const b = { ...(req.body || {}) }; delete b.usedCount; delete b.usedBy; delete b._id;
+      if (path === "coupons") sanitizeCoupon(b);
       const d = await (Model as any).findByIdAndUpdate(req.params.id, b, { new: true, runValidators: true });
       if (!d) return res.status(404).json({ success: false, message: "Not found" });
       res.json({ success: true, data: d });

@@ -4,25 +4,65 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
-import { Coupon, Product } from "../src/models";
-let mongod: any, app: any;
-beforeAll(async () => { mongod = await MongoMemoryServer.create(); await mongoose.connect(mongod.getUri()); await seedAll(); app = createApp(); });
+import { Coupon, Product, User } from "../src/models";
+let mongod: any, app: any, adminToken = "";
+beforeAll(async () => {
+  mongod = await MongoMemoryServer.create(); await mongoose.connect(mongod.getUri()); await seedAll(); app = createApp();
+  const login = await request(app).post("/api/auth/login").send({ email: "admin@firoza.shop", password: "Admin123" });
+  adminToken = login.body.token;
+});
 afterAll(async () => { await mongoose.disconnect(); await mongod.stop(); });
-describe("coupon visibility", () => {
-  it("only FIROZA5 visible, hidden 10/20 still validate", async () => {
+describe("coupon visibility + product coupons (King)", () => {
+  it("no default coupon shown; hidden special codes still validate manually", async () => {
     const v = await request(app).get("/api/coupons/visible");
     expect(v.status).toBe(200);
-    expect(v.body.data.map((c:any)=>c.code)).toEqual(["FIROZA5"]);
-    const p:any = await Product.findOne({ discountPrice: { $exists: false } }).lean() || await Product.findOne().lean();
-    // use a fresh non-discounted product
-    const prod:any = await Product.create({ name:"Vis Test", slug:"vis-test", category:p.category, price:1000, physicalStock:5 });
-    for (const [code,disc] of [["WELCOME10",100],["FIROZASTR",200],["FIROZA5",50]] as const) {
-      const r = await request(app).post("/api/guest/coupons/validate").send({ code, phone:"01711111111", items:[{productId:String(prod._id),quantity:1}] });
+    expect(v.body.data).toEqual([]); // FIROZA5 removed from customer panel
+    const p: any = await Product.findOne().lean();
+    const prod: any = await Product.create({ name: "Vis Test", slug: "vis-test", category: p.category, price: 1000, physicalStock: 5 });
+    for (const [code, disc] of [["WELCOME10", 100], ["FIROZASTR", 200], ["FIROZA5", 50]] as const) {
+      const r = await request(app).post("/api/guest/coupons/validate").send({ code, phone: "01711111111", items: [{ productId: String(prod._id), quantity: 1 }] });
       expect(r.status).toBe(200); expect(r.body.discount).toBe(disc);
     }
-    const all:any[] = await Coupon.find({code:{$in:["FIROZA5","WELCOME10","FIROZASTR"]}}).lean();
-    expect(all.find(c=>c.code==="FIROZA5").isVisible).toBe(true);
-    expect(all.find(c=>c.code==="WELCOME10").isVisible).toBe(false);
-    expect(all.find(c=>c.code==="FIROZASTR").isVisible).toBe(false);
+    const all: any[] = await Coupon.find({ code: { $in: ["FIROZA5", "WELCOME10", "FIROZASTR"] } }).lean();
+    expect(all.every(c => !c.isVisible)).toBe(true);
+  });
+
+  it("admin product coupon: customer sees it, discount only on chosen product", async () => {
+    const p: any = await Product.findOne().lean();
+    const chosen: any = await Product.create({ name: "Coupon Chosen", slug: "coupon-chosen", category: p.category, price: 1000, physicalStock: 5 });
+    const other: any = await Product.create({ name: "Coupon Other", slug: "coupon-other", category: p.category, price: 1000, physicalStock: 5 });
+    const created = await request(app).post("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`)
+      .send({ code: "CHOSEN15", discountType: "percent", discountValue: 15, minOrder: 0, products: [String(chosen._id)] });
+    expect(created.status).toBe(201);
+    expect(created.body.data.isVisible).toBe(true); // admin adds product coupon -> customer sees
+
+    const v = await request(app).get("/api/coupons/visible");
+    expect(v.body.data.map((c: any) => c.code)).toEqual(["CHOSEN15"]);
+    expect(v.body.data[0].productIds).toEqual([String(chosen._id)]);
+    expect(v.body.data[0].productNames).toEqual(["Coupon Chosen"]);
+
+    // product page shows the coupon
+    const detail = await request(app).get(`/api/products/${chosen._id}`);
+    expect(detail.body.coupons.map((c: any) => c.code)).toEqual(["CHOSEN15"]);
+
+    // discount only on chosen product, not the whole cart
+    const both = await request(app).post("/api/guest/coupons/validate")
+      .send({ code: "CHOSEN15", phone: "01722222222", items: [{ productId: String(chosen._id), quantity: 1 }, { productId: String(other._id), quantity: 1 }] });
+    expect(both.status).toBe(200); expect(both.body.discount).toBe(150); expect(both.body.eligibleSubtotal).toBe(1000);
+
+    // wrong product in cart -> rejected with clear message
+    const wrong = await request(app).post("/api/guest/coupons/validate")
+      .send({ code: "CHOSEN15", phone: "01722222222", items: [{ productId: String(other._id), quantity: 1 }] });
+    expect(wrong.status).toBe(400); expect(wrong.body.message).toMatch(/specific product/);
+
+    // admin can reassign coupon to another product
+    const coupon: any = await Coupon.findOne({ code: "CHOSEN15" }).lean();
+    const patched = await request(app).patch(`/api/admin/coupons/${coupon._id}`).set("Authorization", `Bearer ${adminToken}`)
+      .send({ products: [String(other._id)] });
+    expect(patched.status).toBe(200);
+    const v2 = await request(app).get("/api/coupons/visible");
+    expect(v2.body.data[0].productNames).toEqual(["Coupon Other"]);
+    const adminList = await request(app).get("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`);
+    expect(adminList.body.data.find((c: any) => c.code === "CHOSEN15").products[0].name).toBe("Coupon Other");
   });
 });

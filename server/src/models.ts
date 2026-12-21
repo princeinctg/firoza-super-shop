@@ -93,7 +93,10 @@ export const Coupon = mongoose.model("Coupon", new Schema({
   expiresAt: Date, usageLimit: Number, usedCount: { type: Number, default: 0 },
   usedBy: [{ type: Schema.Types.ObjectId, ref: "User" }],
   isActive: { type: Boolean, default: true },
-  // King: only 5% coupon shown to customers; 10%/20% hidden, special customers type code manually.
+  // King: coupon customize per product. Empty products = general/special coupon
+  // (typed manually, never shown). Product coupons are shown to customers on
+  // that product + checkout, click applies the discount.
+  products: [{ type: Schema.Types.ObjectId, ref: "Product" }],
   isVisible: { type: Boolean, default: false },
 }, { timestamps: true }));
 

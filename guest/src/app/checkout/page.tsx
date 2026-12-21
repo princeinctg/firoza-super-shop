@@ -27,6 +27,8 @@ export default function Checkout() {
   const [visibleCoupons, setVisibleCoupons] = useState<any[]>([]);
   useEffect(() => { api("/api/coupons/visible").then(d => setVisibleCoupons(d.data || [])).catch(() => {}); }, []);
   const [discount, setDiscount] = useState(0);
+  const [pendingCoupon, setPendingCoupon] = useState("");
+  useEffect(() => { try { const c = localStorage.getItem("firoza-pending-coupon") || ""; if (c) { setPendingCoupon(c); setCoupon(c); localStorage.removeItem("firoza-pending-coupon"); } } catch {} }, []);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState<any>(null);
   const [showSlip, setShowSlip] = useState(false);
@@ -58,15 +60,18 @@ export default function Checkout() {
 
   const items = () => cart.filter(i => !String(i._id).startsWith("sample"))
     .map(i => ({ productId: i._id, quantity: i.quantity }));
-  async function applyCoupon() {
+  async function applyCoupon(codeArg?: string) {
+    const code = (codeArg ?? coupon).trim(); if (codeArg) setCoupon(codeArg);
     try {
       const d = await api("/api/guest/coupons/validate", {
         method: "POST",
-        body: JSON.stringify({ code: coupon, items: items(), phone: form.phone }),
+        body: JSON.stringify({ code, items: items(), phone: form.phone }),
       });
       setDiscount(d.discount); setMsg(`🎟️ কুপন ছাড় -${taka(d.discount)} (শুধু ছাড়বিহীন পণ্য ${taka(d.eligibleSubtotal ?? 0)}-এর উপর${d.excludedSubtotal ? `; ইতিমধ্যে ছাড় পাওয়া পণ্য ${taka(d.excludedSubtotal)} বাদ` : ""})`);
     } catch (e: any) { setDiscount(0); setMsg(e.message); }
   }
+  useEffect(() => { if (pendingCoupon && cart.length) { const c = pendingCoupon; setPendingCoupon(""); applyCoupon(c); } // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingCoupon, cart.length]);
   async function placeOrder(e: any) {
     e.preventDefault();
     // Guest checkout: no account/password — just name + phone + address.
@@ -168,18 +173,19 @@ export default function Checkout() {
           <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36">
             <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
             {cart.map(i => <p key={i._id} className="flex justify-between text-sm py-1"><span className="truncate mr-2">{i.name} ×{i.quantity}</span><b>{taka(i.price * i.quantity)}</b></p>)}
+            {visibleCoupons.filter((c: any) => (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).length > 0 && (
             <div className="mt-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
-              <p className="text-sm font-black text-purple-800">🎟️ কুপনে ছাড়! / Coupon discount!</p>
+              <p className="text-sm font-black text-purple-800">🎟️ এই পণ্যের কুপন — চাপলেই ছাড়! / Product coupon — tap to apply!</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {visibleCoupons.map((c: any) => (
-                  <button type="button" key={c.code} onClick={() => { setCoupon(c.code); setDiscount(0); }}
-                    className="bg-white border-2 border-dashed border-purple-300 text-purple-700 text-xs font-black px-2.5 py-1 rounded-full hover:bg-purple-100">{c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} ছাড়</button>
+                {visibleCoupons.filter((c: any) => (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).map((c: any) => (
+                  <button type="button" key={c.code} onClick={() => applyCoupon(c.code)}
+                    className={`border-2 border-dashed text-xs font-black px-2.5 py-1.5 rounded-full hover:bg-purple-100 ${coupon === c.code && discount > 0 ? "bg-green-100 border-green-400 text-green-700" : "bg-white border-purple-300 text-purple-700"}`}>🎟️ {c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} ছাড়{c.productNames?.length ? ` — ${c.productNames.join(", ")}` : ""}{coupon === c.code && discount > 0 ? " ✅" : ""}</button>
                 ))}
-              </div><p className="text-[11px] text-slate-500 mt-1.5">কুপন শুধু ছাড়বিহীন পণ্যে প্রযোজ্য, ইতিমধ্যে ছাড় পাওয়া পণ্যে নয়।</p>
-            </div>
+              </div><p className="text-[11px] text-slate-500 mt-1.5">কুপন শুধু নির্দিষ্ট ছাড়বিহীন পণ্যে প্রযোজ্য।</p>
+            </div>)}
             <div className="flex gap-2 mt-3">
               <input value={coupon} onChange={e => { setCoupon(e.target.value); setDiscount(0); }} placeholder={t("couponCode")} className="border rounded-full px-3 py-2 flex-1 min-w-0 outline-none" />
-              <button type="button" onClick={applyCoupon} className="bg-purple-100 text-purple-700 font-bold px-4 rounded-full shrink-0">{t("apply")}</button>
+              <button type="button" onClick={() => applyCoupon()} className="bg-purple-100 text-purple-700 font-bold px-4 rounded-full shrink-0">{t("apply")}</button>
             </div>
             <div className="space-y-2 text-sm mt-4 border-t pt-3">
               <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(subtotal)}</b></p>

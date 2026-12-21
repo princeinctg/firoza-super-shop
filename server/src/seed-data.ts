@@ -76,7 +76,7 @@ export async function seedAll() {
     { code: "WELCOME10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false },
     { code: "FIROZA10", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false },
     { code: "FIROZASTR", discountType: "percent", discountValue: 20, minOrder: 0, isActive: true, isVisible: false },
-    { code: "FIROZA5", discountType: "percent", discountValue: 5, minOrder: 0, isActive: true, isVisible: true },
+    { code: "FIROZA5", discountType: "percent", discountValue: 5, minOrder: 0, isActive: true, isVisible: false },
   ]) await Coupon.findOneAndUpdate({ code: c.code }, c, { upsert: true });
 
   if (!(await User.findOne({ email: "admin@firoza.shop" })))

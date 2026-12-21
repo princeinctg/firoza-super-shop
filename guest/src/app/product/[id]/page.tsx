@@ -12,11 +12,12 @@ export default function ProductPage() {
   const [p, setP] = useState<any>(null);
   const [related, setRelated] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
+  const [coupons, setCoupons] = useState<any[]>([]);
   const [qty, setQty] = useState(1);
   const [img, setImg] = useState(0);
   useEffect(() => {
     api("/api/products/" + id)
-      .then(d => { setP(d.data); setRelated(d.related || []); setReviews(d.reviews || []); })
+      .then(d => { setP(d.data); setRelated(d.related || []); setReviews(d.reviews || []); setCoupons(d.coupons || []); })
       .catch(() => setP({ notFound: true }));
   }, [id]);
   if (p?.notFound) return <div className="py-16 text-center"><p className="text-6xl">😕</p><h1 className="text-2xl font-black mt-3">পণ্যটি পাওয়া যায়নি</h1><p className="text-slate-500 mt-2">পণ্যটি হয়তো শেষ হয়ে গেছে বা লিংকটি ভুল।</p><a href="/shop" className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">সব পণ্য দেখুন</a></div>;
@@ -43,6 +44,17 @@ export default function ProductPage() {
             {p.discountPrice && p.discountPrice < p.price && <span className="text-xl text-slate-400 line-through">{taka(p.price)}</span>}
           </div>
           <p className={`mt-2 font-bold ${out ? "text-red-600" : "text-green-600"}`}>{out ? t("outOfStock") : `${t("inStock")} (${p.availableStock} ${t("available")})`}</p>
+          {coupons.length > 0 && (
+            <div className="mt-4 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
+              <p className="text-sm font-black text-purple-800">🎟️ এই পণ্যের কুপন — চাপলেই ছাড়সহ checkout!</p>
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {coupons.map((c: any) => (
+                  <button key={c.code} disabled={out} onClick={() => { try { localStorage.setItem("firoza-pending-coupon", c.code); } catch {} buyNow(p, qty); }}
+                    className="bg-white border-2 border-dashed border-purple-300 text-purple-700 text-sm font-black px-3 py-1.5 rounded-full hover:bg-purple-100 disabled:opacity-40">🎟️ {c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} ছাড়</button>
+                ))}
+              </div>
+            </div>
+          )}
           <p className="mt-4 text-slate-600 leading-relaxed">{p.description}</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <div className="flex items-center border-2 rounded-full">
