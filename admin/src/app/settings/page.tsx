@@ -28,6 +28,29 @@ export default function AdminSettings() {
   const [statement, setStatement] = useState<any>(null);
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  // King: operator accounts — own email login, no accounts/statement access.
+  const [operators, setOperators] = useState<any[]>([]);
+  const [opName, setOpName] = useState(""); const [opEmail, setOpEmail] = useState("");
+  const [opPass, setOpPass] = useState(""); const [opMsg, setOpMsg] = useState("");
+  const loadOperators = () => api("/api/admin/operators").then(d => setOperators(d.data)).catch(() => {});
+  useEffect(() => { loadOperators(); }, []);
+  async function addOperator() {
+    setOpMsg("");
+    try {
+      await api("/api/admin/operators", { method: "POST", body: JSON.stringify({ name: opName, email: opEmail, password: opPass }) });
+      setOpName(""); setOpEmail(""); setOpPass(""); loadOperators();
+      setOpMsg("✅ " + L("অপারেটর তৈরি হয়েছে — এই ইমেইল+পাসওয়ার্ড দিয়ে অ্যাডমিন প্যানেলে লগইন করবে", "Operator created — they log in to the admin panel with this email + password"));
+    } catch (e: any) { setOpMsg("❌ " + e.message); }
+  }
+  async function toggleOperator(o: any) {
+    try { await api(`/api/admin/operators/${o.id}/block`, { method: "PATCH", body: JSON.stringify({ blocked: !o.isBlocked }) }); loadOperators(); }
+    catch (e: any) { setOpMsg("❌ " + e.message); }
+  }
+  async function deleteOperator(o: any) {
+    if (!confirm(L(`${o.name} (${o.email}) মুছে ফেলবেন?`, `Remove ${o.name} (${o.email})?`))) return;
+    try { await api(`/api/admin/operators/${o.id}`, { method: "DELETE" }); loadOperators(); }
+    catch (e: any) { setOpMsg("❌ " + e.message); }
+  }
 
   async function load() {
     try {
@@ -121,6 +144,32 @@ export default function AdminSettings() {
         </p>
       </Reveal>
       <Reveal><AlertControls /></Reveal>
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+          <h2 className="font-black text-lg">🧑‍💼 {L("অপারেটর অ্যাকাউন্ট", "Operator accounts")}</h2>
+          <p className="text-sm text-slate-500">{L("অপারেটর নিজের ইমেইল দিয়ে লগইন করে অর্ডার, প্রোডাক্ট, স্টক ও রিমাইন্ডারের কাজ করতে পারবে। হিসাব (Ledger), স্টেটমেন্ট, কাস্টমার তথ্য, পেমেন্ট Paid/Due ও সেটিংস দেখতে/বদলাতে পারবে না।",
+            "An operator logs in with their own email and can work on orders, products, stock and reminders. They cannot see or change accounts (Ledger), Statement, customer data, Paid/Due payment, or Settings.")}</p>
+          <input value={opName} onChange={e => setOpName(e.target.value)} className={input} placeholder={L("অপারেটরের নাম", "Operator name")} />
+          <input value={opEmail} onChange={e => setOpEmail(e.target.value)} type="email" className={input} placeholder={L("অপারেটরের ইমেইল", "Operator email")} />
+          <input value={opPass} onChange={e => setOpPass(e.target.value)} type="password" className={input} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} />
+          <button type="button" onClick={addOperator} className="grad text-white font-black w-full py-3 rounded-full">➕ {L("অপারেটর যোগ করুন", "Add operator")}</button>
+          {opMsg && <p className="text-sm font-bold">{opMsg}</p>}
+          {operators.map(o => (
+            <div key={o.id} className="flex flex-wrap items-center gap-2 border rounded-2xl p-3">
+              {o.avatar
+                ? <img src={o.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
+                : <span className="w-11 h-11 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(o.name || "O")[0]?.toUpperCase()}</span>}
+              <div className="min-w-0 flex-1">
+                <b className="block break-words">🧑‍💼 {o.name} {o.isBlocked && <span className="text-red-600 text-xs">({L("বন্ধ", "Blocked")})</span>}</b>
+                <span className="text-xs text-slate-500 break-all">{o.email}</span>
+              </div>
+              <button type="button" onClick={() => toggleOperator(o)} className="px-3 py-1.5 rounded-full text-xs font-black bg-amber-100 text-amber-700">{o.isBlocked ? L("চালু করুন", "Unblock") : L("বন্ধ করুন", "Block")}</button>
+              <button type="button" onClick={() => deleteOperator(o)} className="px-3 py-1.5 rounded-full text-xs font-black bg-red-600 text-white">🗑️ {L("মুছুন", "Delete")}</button>
+            </div>
+          ))}
+          {operators.length === 0 && <p className="text-sm text-slate-400">{L("এখনো কোনো অপারেটর নেই", "No operators yet")}</p>}
+        </div>
+      </Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">
           {shown ? (

@@ -147,6 +147,22 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
+  const [me, setMe] = useState<any>(null);
+  useEffect(() => {
+    if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
+    api("/api/auth/me").then(d => { setMe(d.user); try { localStorage.setItem("firoza-admin-role", d.user.role); } catch {} }).catch(() => {});
+  }, [path]);
+  async function uploadMyPic(file: File) {
+    if (!file.type.startsWith("image/") || file.size > 4 * 1024 * 1024) return;
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
+    });
+    try {
+      const d = await api("/api/auth/profile/picture", { method: "POST", body: JSON.stringify({ dataUrl }) });
+      setMe(d.user);
+      pushToast({ kind: "info", title: L("📷 প্রোফাইল ছবি আপডেট হয়েছে", "📷 Profile picture updated"), body: "" });
+    } catch (e: any) { pushToast({ kind: "info", title: "❌ " + e.message, body: "" }); }
+  }
   const [notifs, setNotifs] = useState<Notif[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bellShake, setBellShake] = useState(0);
@@ -208,6 +224,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // ---- auth guard ------------------------------------------------------------
   useEffect(() => {
     if (path !== "/login" && !localStorage.getItem("firoza-admin-token")) router.push("/login");
+    // Operator typing a blocked URL goes back to Orders (server also blocks).
+    try {
+      if (localStorage.getItem("firoza-admin-role") === "operator"
+        && ["/", "/customers", "/ledger", "/statement", "/marketing", "/settings"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
+        router.push("/orders");
+    } catch {}
   }, [path, router]);
 
   // ---- sound + push auto-enable on tap (King) ------------------------------
@@ -481,7 +503,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </div>
       <GlobalSearch onNavigate={(href) => { setOpen(false); router.push(href); }} />
       <nav className="space-y-1">
-        {NAV.map(([labelKey, href, Icon]) => (
+        {NAV.filter(([, href]) => {
+          // King: operator — no dashboard/accounts/statement/customers/marketing/settings.
+          let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
+          return role !== "operator" || ["/products", "/orders", "/categories", "/coupons", "/reminders"].includes(href);
+        }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
             <Icon size={18} /> {t(labelKey)}
@@ -492,9 +518,21 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
       <div className="mt-auto pt-6 space-y-2">
+        {me && (
+          <label className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50 cursor-pointer" title={L("প্রোফাইল ছবি বদলাতে চাপুন", "Tap to change profile picture")}>
+            {me.avatar
+              ? <img src={me.avatar} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
+              : <span className="w-10 h-10 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(me.name || "A")[0]?.toUpperCase()}</span>}
+            <span className="min-w-0">
+              <b className="block truncate text-sm">{me.name}</b>
+              <span className="block text-[11px] text-slate-500 truncate">{me.role === "operator" ? L("🧑‍💼 অপারেটর", "🧑‍💼 Operator") : me.role} • {me.email} 📷</span>
+            </span>
+            <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadMyPic(f); e.target.value = ""; }} />
+          </label>
+        )}
         <LangToggle full />
         {themeBtn(true)}
-        <button onClick={() => { localStorage.removeItem("firoza-admin-token"); router.push("/login"); }}
+        <button onClick={() => { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); router.push("/login"); }}
           className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-red-600 hover:bg-red-50 w-full"><LogOut size={18} /> {t("nav.logout")}</button>
       </div>
     </div>

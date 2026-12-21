@@ -38,7 +38,7 @@ async function auth(req: Request, res: Response, next: NextFunction) {
   } catch { return res.status(401).json({ success: false, message: "Invalid or expired token" }); }
 }
 const adminOnly = (req: Request, res: Response, next: NextFunction) =>
-  ["admin", "manager", "inventory", "order", "support"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin access required" });
+  ["admin", "manager", "operator", "inventory", "order", "support"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin access required" });
 const superAdmin = (req: Request, res: Response, next: NextFunction) =>
   req.user?.role === "admin" ? next() : res.status(403).json({ success: false, message: "Super admin required" });
 // Sensitive money/PII/settings: admin+manager only, not every staff role.
@@ -575,7 +575,7 @@ export function createApp() {
   }
   app.get("/api/settings/delivery-areas", async (_req, res) => res.json({ success: true, data: await deliveryAreas() }));
   app.get("/api/admin/settings/delivery-areas", auth, adminOnly, async (_req, res) => res.json({ success: true, data: await deliveryAreas() }));
-  app.post("/api/admin/settings/delivery-areas", auth, adminOnly, async (req, res) => {
+  app.post("/api/admin/settings/delivery-areas", auth, managerOnly, async (req, res) => {
     const areas = (Array.isArray(req.body?.areas) ? req.body.areas : [])
       .map((a: any) => ({ name: String(a.name || "").trim().slice(0, 80), charge: Math.max(0, Number(a.charge) || 0) }))
       .filter((a: any) => a.name).slice(0, 50);
@@ -979,7 +979,7 @@ export function createApp() {
     const s: any = await Setting.findOne({ key: "banglaQr" });
     res.json({ success: true, data: qrView(s) });
   });
-  app.post("/api/admin/settings/payment-qr", ...A, async (req, res) => {
+  app.post("/api/admin/settings/payment-qr", auth, managerOnly, async (req, res) => {
     const instructions = String(req.body?.instructions ?? "").trim().slice(0, 500);
     const accountName = String(req.body?.accountName ?? "").trim().slice(0, 120);
     let imageUrl: string | undefined;
@@ -995,7 +995,7 @@ export function createApp() {
       { new: true, upsert: true });
     res.json({ success: true, data: qrView(s), provider });
   });
-  app.delete("/api/admin/settings/payment-qr", ...A, async (req, res) => {
+  app.delete("/api/admin/settings/payment-qr", auth, managerOnly, async (req, res) => {
     const s: any = await Setting.findOneAndUpdate(
       { key: "banglaQr" },
       { $set: { imageUrl: "", instructions: "", accountName: "", updatedBy: req.user._id } },
@@ -1006,7 +1006,7 @@ export function createApp() {
     const s: any = await Setting.findOne({ key: "paymentMethods" });
     res.json({ success: true, data: paymentMethodsView(s) });
   });
-  app.post("/api/admin/settings/payment-methods", ...A, async (req, res) => {
+  app.post("/api/admin/settings/payment-methods", auth, managerOnly, async (req, res) => {
     const incoming = req.body?.methods || req.body || {};
     const methods: Record<string, boolean> = {};
     for (const m of PAYMENT_METHODS) methods[m] = incoming[m] !== false;
@@ -1201,19 +1201,21 @@ export function createApp() {
       { $match: { createdAt: { $gte: since } } },
       { $group: { _id: "$paymentMethod", value: { $sum: "$total" }, count: { $sum: 1 } } },
     ]);
+    const isOperator = req.user?.role === "operator";
     res.json({
       success: true, data: {
-        totalSales: revenue, todaySales: todayOrders.reduce((s, o) => s + o.total, 0),
+        // King: operator has NO accounts/statement access — money figures hidden.
+        totalSales: isOperator ? 0 : revenue, todaySales: isOperator ? 0 : todayOrders.reduce((s, o) => s + o.total, 0),
         totalOrders: orders.length, pendingOrders: orders.filter(o => o.status === "Pending").length,
         completedOrders: orders.filter(o => o.status === "Delivered").length,
         productsSold: orders.reduce((s, o) => s + o.items.reduce((x: number, i: any) => x + i.quantity, 0), 0),
         totalProducts: products.length,
         lowStock: products.filter(p => availableStock(p) > 0 && availableStock(p) <= p.lowStockThreshold).length,
         outOfStock: products.filter(p => availableStock(p) === 0).length,
-        grossProfit: revenue - cogs, refundAmount: refunds,
-        salesChart: Object.entries(salesByDay).sort().map(([date, sales]) => ({ date, sales })),
-        categorySales: categorySales.map((c: any) => ({ name: c._id, sales: c.sales, qty: c.qty })),
-        paymentDist: paymentDist.map((p: any) => ({ name: p._id, value: p.value, count: p.count })),
+        grossProfit: isOperator ? 0 : revenue - cogs, refundAmount: isOperator ? 0 : refunds,
+        salesChart: isOperator ? [] : Object.entries(salesByDay).sort().map(([date, sales]) => ({ date, sales })),
+        categorySales: isOperator ? [] : categorySales.map((c: any) => ({ name: c._id, sales: c.sales, qty: c.qty })),
+        paymentDist: isOperator ? [] : paymentDist.map((p: any) => ({ name: p._id, value: p.value, count: p.count })),
         topProducts: [...products].sort((a, b) => b.soldCount - a.soldCount).slice(0, 10).map(p => ({ name: p.name, sold: p.soldCount, stock: availableStock(p) })),
         inventoryChart: [...products].sort((a, b) => availableStock(a) - availableStock(b)).slice(0, 12).map(p => ({
           name: p.name.length > 22 ? p.name.slice(0, 22) + "…" : p.name,
@@ -1234,7 +1236,9 @@ export function createApp() {
           }
           return Object.values(byDay);
         })(),
-        paymentSummary: (() => {
+        paymentSummary: isOperator
+          ? { total: 0, paid: 0, due: 0, unpaid: 0, paidPercent: 0, duePercent: 0, unpaidPercent: 0, paidOrders: 0, dueOrders: 0, unpaidOrders: 0 }
+          : (() => {
           const paid = orders.reduce((a, o) => a + paymentAmounts(o).paidAmount, 0);
           const due = orders.filter(o => o.paymentStatus === "Due").reduce((a, o) => a + paymentAmounts(o).dueAmount, 0);
           const unpaid = orders.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)).reduce((a, o) => a + paymentAmounts(o).dueAmount, 0);
@@ -1442,6 +1446,40 @@ export function createApp() {
     const o = await Order.findById(req.params.id);
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     res.json({ success: true, data: slipData(o) });
+  });
+
+  // ---------- OPERATOR accounts (King) ----------
+  // Operator logs in with own email, works orders/products/stock/reminders,
+  // but has NO accounts/statement/ledger/customers/payment/settings access
+  // (managerOnly guards above). Only super admin creates/removes operators.
+  const operatorView = (u: any) => ({ id: String(u._id), name: u.name, email: u.email || "", phone: u.phone || "", avatar: u.avatar || "",
+    role: u.role, isBlocked: !!u.isBlocked, createdAt: u.createdAt });
+  app.get("/api/admin/operators", auth, superAdmin, async (_req, res) => {
+    const data = await User.find({ role: "operator" }).sort({ createdAt: -1 });
+    res.json({ success: true, data: data.map(operatorView) });
+  });
+  app.post("/api/admin/operators", auth, superAdmin, async (req, res) => {
+    const name = String(req.body?.name || "").trim();
+    const email = String(req.body?.email || "").trim().toLowerCase();
+    const password = String(req.body?.password || "");
+    if (name.length < 2) return res.status(400).json({ success: false, message: "অপারেটরের নাম দিন / Operator name required" });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
+    if (password.length < 6) return res.status(400).json({ success: false, message: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর / Password min 6 characters" });
+    if (await User.findOne({ email })) return res.status(409).json({ success: false, message: "এই ইমেইলে অ্যাকাউন্ট আছে / Email already registered" });
+    const u = await User.create({ name, email, passwordHash: await bcrypt.hash(password, 10), role: "operator", emailVerified: true });
+    res.status(201).json({ success: true, data: operatorView(u) });
+  });
+  app.patch("/api/admin/operators/:id/block", auth, superAdmin, async (req, res) => {
+    const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
+    if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    u.isBlocked = !!req.body?.blocked; await u.save();
+    res.json({ success: true, data: operatorView(u) });
+  });
+  app.delete("/api/admin/operators/:id", auth, superAdmin, async (req, res) => {
+    const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
+    if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    await u.deleteOne();
+    res.json({ success: true, message: "Operator removed" });
   });
 
   // Customer ledger (King): ALL customers — registered email customers
@@ -1768,7 +1806,7 @@ export function createApp() {
       { $set: { notificationEmail: email, updatedBy: req.user._id } }, { new: true, upsert: true });
     res.json({ success: true, data: { notificationEmail: s.notificationEmail, effectiveAdminEmails: await adminEmails() } });
   });
-  app.get("/api/admin/statements/preview", ...A, async (req, res) => {
+  app.get("/api/admin/statements/preview", auth, managerOnly, async (req, res) => {
     const period = req.query.period === "yearly" ? "yearly" : "monthly";
     const ref = req.query.date ? new Date(String(req.query.date)) : new Date();
     if (isNaN(ref.getTime())) return res.status(400).json({ success: false, message: "Invalid date" });
