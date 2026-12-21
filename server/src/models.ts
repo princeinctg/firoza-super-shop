@@ -5,6 +5,7 @@ export interface IUser extends Document {
   role: "customer" | "admin" | "manager" | "operator" | "inventory" | "order" | "support";
   emailVerified: boolean; phoneVerified: boolean; googleId?: string; avatar?: string;
   addresses: any[]; wishlist: mongoose.Types.ObjectId[]; isBlocked: boolean;
+  tokenVersion: number; // bumped to revoke every existing session
   marketingConsent: boolean; marketingConsentAt?: Date;
 }
 const AddressSchema = new Schema({
@@ -28,6 +29,7 @@ export const User = mongoose.model<IUser>("User", new Schema({
   addresses: [AddressSchema],
   wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
   isBlocked: { type: Boolean, default: false },
+  tokenVersion: { type: Number, default: 0 },
   // Marketing (Meta ads) consent — only consented customers are exported/sent.
   marketingConsent: { type: Boolean, default: false },
   marketingConsentAt: Date,
@@ -206,6 +208,17 @@ export const EmailLog = mongoose.model("EmailLog", new Schema({
   orderNumber: { type: String, index: true },
   status: { type: String, enum: ["sent", "failed", "not-configured", "no-recipient"], required: true },
   error: String,
+}, { timestamps: true }));
+
+// Staff activity / security audit trail (King): who did what, when, from
+// where. Written for logins, operator control, order/payment/product/coupon/
+// settings changes, downloads and blocked security attempts. Admin-only read.
+export const ActivityLog = mongoose.model("ActivityLog", new Schema({
+  actor: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  actorName: String, actorEmail: String, role: { type: String, index: true },
+  action: { type: String, required: true, index: true },
+  detail: { type: String, default: "" },
+  ip: String, userAgent: String,
 }, { timestamps: true }));
 
 export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
