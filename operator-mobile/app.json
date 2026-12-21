@@ -1,0 +1,29 @@
+{
+  "expo": {
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#5b21b6",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "package": "com.firoza.supershop.operator"
+    },
+    "extra": {
+      "operatorUrl": "https://firoza-super-shop-operator.onrender.com"
+    },
+    "icon": "./assets/icon.png",
+    "name": "Firoza Operator",
+    "orientation": "portrait",
+    "plugins": [
+      "./plugins/withFlagSecure.js"
+    ],
+    "scheme": "firoza-operator",
+    "slug": "firoza-operator",
+    "splash": {
+      "backgroundColor": "#ffffff",
+      "image": "./assets/logo.png",
+      "resizeMode": "contain"
+    },
+    "userInterfaceStyle": "light",
+    "version": "1.0.0"
+  }
+}
