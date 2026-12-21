@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
 import { SlipModal } from "@/components/Slip";
+import { PaymentLogo } from "@/components/PaymentLogo";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -100,8 +101,9 @@ export default function CustomerDetail() {
             <div className="flex flex-wrap gap-2 items-center">
               <b>{o.orderNumber}</b>
               <span className="text-xs bg-purple-50 text-purple-700 font-bold px-2 py-1 rounded-full">{o.status}</span>
-              <span className={`text-xs font-black px-2 py-1 rounded-full ${o.paymentStatus === "Paid" ? "bg-green-100 text-green-700" : "bg-red-50 text-red-600"}`}>
-                {o.paymentMethod} • {o.paymentStatus}</span>
+              <span className={`inline-flex items-center gap-2 rounded-full pl-1 pr-2 py-0.5 ${o.paymentStatus === "Paid" ? "bg-green-100" : "bg-red-50"}`}>
+                <PaymentLogo method={o.paymentMethod} height={26} />
+                <span className={`text-xs font-black ${o.paymentStatus === "Paid" ? "text-green-700" : "text-red-600"}`}>{o.paymentMethod} • {o.paymentStatus}</span></span>
               <b className="ml-auto text-purple-700">{taka(o.total)}</b>
             </div>
             <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>

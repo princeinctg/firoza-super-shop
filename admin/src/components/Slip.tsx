@@ -1,5 +1,6 @@
 "use client";
 import { taka } from "@/lib/api";
+import { PaymentLogo } from "@/components/PaymentLogo";
 
 // Printable customer slip / invoice. Shows PAID or DUE clearly.
 export function SlipModal({ order, onClose }: { order: any; onClose: () => void }) {
@@ -23,7 +24,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
           <p className="flex justify-between"><span>তারিখ</span><b>{order.createdAt ? new Date(order.createdAt).toLocaleString() : ""}</b></p>
           <p className="flex justify-between"><span>কাস্টমার</span><b>{order.guestName || order.address?.fullName || order.user?.name || ""}</b></p>
           <p className="flex justify-between"><span>মোবাইল</span><b>{order.guestPhone || order.address?.phone || order.user?.phone || ""}</b></p>
-          <p className="flex justify-between"><span>পেমেন্ট</span><b>{order.paymentMethod} • {order.paymentStatus}</b></p>
+          <p className="flex justify-between items-center"><span>পেমেন্ট মাধ্যম</span><span className="inline-flex items-center gap-2"><PaymentLogo method={order.paymentMethod} height={28} /><b>{order.paymentMethod} • {order.paymentStatus}</b></span></p>
         </div>
         <div className="py-3 space-y-1.5 text-sm border-b border-dashed">
           {(order.items || []).map((x: any, i: number) => (
