@@ -92,12 +92,23 @@ export function Header() {
           <LangToggle />
           <ThemeToggle />
           <NotificationBell />
-          <Link href={user ? "/profile" : "/login"} className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
-            {user?.avatar
-              ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
-              : <User size={20} />}
-            <span className="hidden md:inline text-xs">{user ? user.name.split(" ")[0] : t("login")}</span>
-          </Link>
+          {user ? (
+            <Link href="/profile" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+              {user?.avatar
+                ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
+                : <User size={20} />}
+              <span className="text-[11px] sm:text-xs font-bold">{user.name.split(" ")[0]}</span>
+            </Link>
+          ) : (
+            <>
+              <Link href="/login" className="flex items-center gap-1 border-2 border-purple-600 text-purple-700 font-black rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm whitespace-nowrap hover:bg-purple-50">
+                <User size={16} />{t("login")}
+              </Link>
+              <Link href="/register" className="grad text-white font-black rounded-full px-2.5 sm:px-4 py-1.5 text-xs sm:text-sm whitespace-nowrap shadow">
+                {t("signup")}
+              </Link>
+            </>
+          )}
           <Link href="/shop" className="hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden md:inline text-xs">{t("wishlist")}</span></Link>
           <Link href="/cart" className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <ShoppingCart size={20} /><span className="hidden md:inline text-xs">{t("cart")}</span>
@@ -122,6 +133,8 @@ export function Header() {
           {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
           <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold">⚡ {t("flashSale")}</Link>
           <Link href="/orders" className="py-2">{t("myOrders")}</Link>
+          {!user && <Link href="/login" className="py-2 font-black text-purple-700">👤 {t("login")}</Link>}
+          {!user && <Link href="/register" className="py-2 font-black text-pink-600">✨ {t("signup")} — {t("createAccount")}</Link>}
           <Link href="/profile" className="py-2">প্রোফাইল</Link>
         </nav>
       )}

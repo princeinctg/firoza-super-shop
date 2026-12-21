@@ -15,7 +15,13 @@ export default function CartPage() {
   const delivery = subtotal >= 1500 || subtotal === 0 ? 0 : 60;
   return (
     <div className="pt-6 max-w-4xl mx-auto">
-      <h1 className="text-3xl font-black mb-5">{t("shoppingCart")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <h1 className="text-3xl font-black">{t("shoppingCart")} <span className="text-base text-purple-700">({cart.reduce((s, i) => s + i.quantity, 0)})</span></h1>
+        {cart.length > 0 && (
+          <button onClick={() => { if (confirm("কার্টের সব পণ্য মুছে ফেলবেন? / Clear all cart items?")) save([]); }}
+            className="bg-red-600 text-white font-black px-4 py-2 rounded-full text-sm shadow">🗑️ সব মুছুন / Clear All</button>
+        )}
+      </div>
       {cart.length === 0 ? (
         <Reveal><div className="bg-white rounded-3xl p-10 text-center"><p className="text-6xl mb-3">🛒</p><p className="text-slate-500 mb-4">{t("cartEmpty")}</p><Link href="/shop" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">{t("startShopping")}</Link></div></Reveal>
       ) : (

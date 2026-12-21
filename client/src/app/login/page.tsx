@@ -9,7 +9,7 @@ export default function Login() {
   const { t } = useLang();
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "forgot" | "reset">("login");
-  const [email, setEmail] = useState("customer@firoza.shop");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -60,7 +60,10 @@ export default function Login() {
         {mode === "login" ? <>
           <button type="button" onClick={() => setMsg("Google sign-in activation pending Google credentials.")}
             className="w-full border-2 font-bold py-3 rounded-full">{t("googleContinue")}</button>
-          <p className="text-center text-sm">{t("newCustomer")} <Link href="/register" className="text-purple-700 font-bold">{t("createAccount")}</Link></p>
+          <div className="border-t pt-3 space-y-2">
+            <p className="text-center text-sm font-bold">{t("newCustomer")}</p>
+            <Link href="/register" className="block text-center border-2 border-purple-600 text-purple-700 font-black w-full py-3 rounded-full">✨ {t("signup")} — {t("createAccount")}</Link>
+          </div>
         </> : (
           <p className="text-center text-sm"><button type="button" onClick={() => { setMode("login"); setMsg(""); }}
             className="text-purple-700 font-bold">{t("backToLogin")}</button></p>
