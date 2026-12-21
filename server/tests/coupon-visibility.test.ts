@@ -65,4 +65,25 @@ describe("coupon visibility + product coupons (King)", () => {
     const adminList = await request(app).get("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`);
     expect(adminList.body.data.find((c: any) => c.code === "CHOSEN15").products[0].name).toBe("Coupon Other");
   });
+
+  it("admin dustbin delete removes coupon permanently (King)", async () => {
+    const created = await request(app).post("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`)
+      .send({ code: "DELETEME", discountType: "percent", discountValue: 5, minOrder: 0 });
+    expect(created.status).toBe(201);
+    const id = created.body.data._id;
+    // no login -> cannot delete
+    expect((await request(app).delete(`/api/admin/coupons/${id}`)).status).toBe(401);
+    const del = await request(app).delete(`/api/admin/coupons/${id}`).set("Authorization", `Bearer ${adminToken}`);
+    expect(del.status).toBe(200);
+    expect(await Coupon.findById(id)).toBeNull(); // gone from DB, not just inactive
+    const list = await request(app).get("/api/admin/coupons").set("Authorization", `Bearer ${adminToken}`);
+    expect(list.body.data.some((c: any) => c.code === "DELETEME")).toBe(false);
+    // code no longer gives discount
+    const p: any = await Product.findOne({ price: 1000 }).lean();
+    const v = await request(app).post("/api/guest/coupons/validate")
+      .send({ code: "DELETEME", phone: "01733333333", items: [{ productId: String(p._id), quantity: 1 }] });
+    expect(v.status).toBe(400);
+    // deleting again -> 404
+    expect((await request(app).delete(`/api/admin/coupons/${id}`).set("Authorization", `Bearer ${adminToken}`)).status).toBe(404);
+  });
 });

@@ -1298,6 +1298,14 @@ export function createApp() {
       res.json({ success: true, data: d });
     });
     app.delete(`/api/admin/${path}/:id`, auth, superAdmin, async (req, res) => {
+      if (!mongoose.isValidObjectId(req.params.id))
+        return res.status(404).json({ success: false, message: "Not found" });
+      // King: coupon delete means permanently gone (dustbin), not just off.
+      if (path === "coupons") {
+        const gone = await Coupon.findByIdAndDelete(req.params.id);
+        if (!gone) return res.status(404).json({ success: false, message: "Coupon not found" });
+        return res.json({ success: true, message: "কুপন একদম মুছে ফেলা হয়েছে / Coupon permanently deleted", data: { code: gone.code } });
+      }
       await (Model as any).findByIdAndUpdate(req.params.id, { isActive: false }).catch(() => null);
       res.json({ success: true, message: "Deactivated" });
     });

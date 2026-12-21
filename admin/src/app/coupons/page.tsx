@@ -44,6 +44,16 @@ export default function AdminCoupons() {
   };
   const toggleVisible = (c: any) => api(`/api/admin/coupons/${c._id}`, { method: "PATCH", body: JSON.stringify({ isVisible: !c.isVisible }) }).then(load).catch(e => setMsg(e.message));
   const toggle = (c: any) => api(`/api/admin/coupons/${c._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !c.isActive }) }).then(load).catch(e => setMsg(e.message));
+  const remove = async (c: any) => {
+    if (!window.confirm(`🗑️ "${c.code}" কুপন একদম মুছে ফেলবেন?\nএটা আর ফেরত আসবে না।\n\nPermanently delete coupon "${c.code}"? This cannot be undone.`)) return;
+    try {
+      await api(`/api/admin/coupons/${c._id}`, { method: "DELETE" });
+      setList(prev => prev.filter(x => x._id !== c._id));
+      if (editing === c._id) { setEditing(""); setForm(EMPTY); }
+      setMsg(`🗑️ "${c.code}" কুপন একদম মুছে ফেলা হয়েছে`);
+      load();
+    } catch (e: any) { setMsg(e.message); }
+  };
 
   return (<div>
     <h1 className="text-2xl sm:text-3xl font-black mb-1">🎟️ কুপনসমূহ / Coupons</h1>
@@ -95,6 +105,8 @@ export default function AdminCoupons() {
         <button onClick={() => toggleVisible(c)} disabled={!names.length}
           className={`font-black text-sm px-4 py-1.5 rounded-full disabled:opacity-40 ${c.isVisible && names.length ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-600"}`}>{c.isVisible && names.length ? "👁️ কাস্টমার দেখবে" : "🙈 লুকানো"}</button>
         <button onClick={() => toggle(c)} className={`font-black text-sm px-4 py-1.5 rounded-full ${c.isActive ? "bg-green-100 text-green-700" : "bg-red-50 text-red-600"}`}>{c.isActive ? "✅ চালু" : "❌ বন্ধ"}</button>
+        <button onClick={() => remove(c)} title="একদম মুছুন / Delete permanently" aria-label={`Delete coupon ${c.code} permanently`}
+          className="bg-red-600 hover:bg-red-700 text-white font-black text-sm px-4 py-1.5 rounded-full">🗑️ মুছুন</button>
       </div>); })}
       {list.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">কোনো কুপন নেই</p>}
     </div></div>);
