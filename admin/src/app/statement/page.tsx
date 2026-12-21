@@ -110,6 +110,17 @@ export default function StatementPage() {
               } catch (e: any) { setMsg("❌ " + e.message); }
               setEmailBusy(false);
             }}>{emailBusy ? L("সেভ হচ্ছে…", "Saving…") : `💾 ${L("ইমেইল সেভ করুন", "Save email")}`}</button>
+          <button disabled={emailBusy || !adminEmail} className="border-2 border-red-200 text-red-600 font-black px-6 py-2.5 rounded-full disabled:opacity-40"
+            onClick={async () => {
+              if (!confirm(L("সেভ করা অ্যাডমিন ইমেইল মুছে ফেলবেন?", "Remove the saved admin email?"))) return;
+              setEmailBusy(true);
+              try {
+                const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: "" }) });
+                setAdminEmail(""); setSavedEmail((d.data.effectiveAdminEmails || []).join(", "));
+                setMsg("🗑️ " + L("ইমেইল মুছে ফেলা হয়েছে", "Email removed"));
+              } catch (e: any) { setMsg("❌ " + e.message); }
+              setEmailBusy(false);
+            }}>🗑️ {L("মুছুন", "Remove")}</button>
         </div>
         <p className="text-sm mt-2 break-words">📬 {L("এখন মেইল যাচ্ছে", "Mail currently goes to")}: <b>{savedEmail || "—"}</b></p>
       </div>

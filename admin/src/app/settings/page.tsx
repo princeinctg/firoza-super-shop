@@ -212,6 +212,15 @@ export default function AdminSettings() {
             <button type="button" className="grad text-white font-black px-6 py-2.5 rounded-full"
               onClick={async () => { try { const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: notifEmail }) }); setNotif((n: any) => ({ ...n, ...d.data })); setNotifMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
               {L("ইমেইল সেভ করুন", "Save email")}</button>
+            <button type="button" disabled={!notifEmail} className="border-2 border-red-200 text-red-600 font-black px-6 py-2.5 rounded-full disabled:opacity-40"
+              onClick={async () => {
+                if (!confirm(L("সেভ করা অ্যাডমিন ইমেইল মুছে ফেলবেন?", "Remove the saved admin email?"))) return;
+                try {
+                  const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: "" }) });
+                  setNotifEmail(""); setNotif((n: any) => ({ ...n, ...d.data }));
+                  setNotifMsg("🗑️ " + L("ইমেইল মুছে ফেলা হয়েছে", "Email removed"));
+                } catch (e: any) { setNotifMsg("❌ " + e.message); }
+              }}>🗑️ {L("মুছুন", "Remove")}</button>
           </div>
           {notif && (
             <div className="text-sm space-y-1.5 bg-slate-50 rounded-2xl p-3">
