@@ -120,6 +120,21 @@ const emailHead = `<head><meta charset="utf-8"><meta name="viewport" content="wi
   }
 </style></head>`;
 
+
+/** Shop contact for slip emails — confirmed shop number, env-overridable. */
+export const shopPhone = () => {
+  const raw = (process.env.OWNER_WHATSAPP_NUMBER || process.env.SHOP_PHONE || "8801580453161").replace(/[^\d]/g, "");
+  return raw.startsWith("880") ? raw : "880" + raw.replace(/^0/, "");
+};
+export const shopContactHtml = () => {
+  const n = shopPhone();
+  const pretty = "+" + n.slice(0, 3) + " " + n.slice(3, 7) + "-" + n.slice(7);
+  return `<p style="margin:16px 0 0;">
+    <a href="tel:+${n}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:999px;margin:0 6px 8px 0;">📞 কল করুন ${pretty}</a>
+    <a href="https://wa.me/${n}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:999px;margin:0 0 8px 0;">💬 WhatsApp</a>
+  </p>`;
+};
+
 /** Nicely formatted slip email HTML — proper margin, table, totals. */
 export function slipHtml(order: any, heading: string, note = ""): string {
   const o = order.toObject ? order.toObject() : order;
@@ -178,9 +193,10 @@ export function slipHtml(order: any, heading: string, note = ""): string {
         ধন্যবাদ Firoza Super Shop থেকে কেনাকাটা করার জন্য 🛍️<br>
         কোনো প্রশ্ন থাকলে WhatsApp / কল করুন। এই স্লিপটি আপনার অর্ডারের প্রমাণ হিসেবে রাখুন।
       </p>
+      ${shopContactHtml()}
     </div>
     <div class="fss-foot" style="background:#1e1033;color:#cbb8f5;padding:14px 16px;font-size:12px;">
-      Firoza Super Shop • Owner: Zakaria Islam Farhan
+      Firoza Super Shop • Owner: Zakaria Islam Farhan • 📞 +${shopPhone()}
     </div>
   </div></body></html>`;
 }
@@ -200,6 +216,7 @@ export function slipText(order: any, heading: string): string {
     ...(Number(o.discount || 0) > 0 ? [`Discount${o.couponCode ? ` (${o.couponCode})` : ""}: -${taka(o.discount)}`] : []),
     `Delivery: ${Number(o.deliveryCharge || 0) === 0 ? "FREE" : taka(o.deliveryCharge)}`,
     `Total: ${taka(o.total)}  Paid: ${taka(paid)}  Due: ${taka(due)}`,
+    `Call: +${shopPhone()}  WhatsApp: https://wa.me/${shopPhone()}`,
   ].join("\n");
 }
 
