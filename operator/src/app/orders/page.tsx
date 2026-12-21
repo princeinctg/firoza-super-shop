@@ -32,10 +32,16 @@ export default function AdminOrders() {
       <div className="flex flex-wrap gap-3 items-center mb-4">
         <h1 className="text-2xl sm:text-3xl font-black">{t("orders.title")}</h1>
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder={L("🔍 অর্ডার নম্বর…", "🔍 Order no…")}
-          className="border-2 border-purple-200 rounded-full px-3 py-2 bg-white text-sm min-w-0 flex-1 sm:flex-none sm:w-56" />
-        <select value={filter} onChange={e => setFilter(e.target.value)} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
-          <option value="">{t("orders.allStatuses")}</option>{STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
-        </select>
+          className="border-2 border-purple-200 rounded-full px-4 py-3 bg-white text-base min-w-0 flex-1 sm:flex-none sm:w-64" />
+      </div>
+      {/* King: user-friendly — big status chips instead of a dropdown */}
+      <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 mb-2" style={{ scrollbarWidth: "none" }}>
+        {["", ...STATUSES].map(st => (
+          <button key={st || "all"} onClick={() => setFilter(st)}
+            className={`shrink-0 px-4 py-2.5 rounded-full font-black text-sm border-2 ${filter === st ? "grad text-white border-transparent shadow" : "bg-white border-purple-100 text-slate-600"}`}>
+            {st === "" ? `📋 ${t("orders.allStatuses")}` : `${st === "Pending" ? "🔔 " : st === "Delivered" ? "✅ " : st === "Cancelled" ? "❌ " : ""}${statusLabel(st)}`}
+          </button>
+        ))}
       </div>
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
       <div className="space-y-3">
@@ -52,6 +58,23 @@ export default function AdminOrders() {
               <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
               <p className="text-xs text-slate-400 break-words">{o.address?.details}, {o.address?.district} • {new Date(o.createdAt).toLocaleString()}</p>
               <div className="flex flex-wrap gap-2 mt-3 items-center">
+                {(() => {
+                  const NEXT: Record<string, [string, string, string]> = {
+                    Pending: ["Confirmed", "✅ অর্ডার গ্রহণ করুন", "✅ Accept order"],
+                    Confirmed: ["Processing", "📦 প্যাকিং শুরু করুন", "📦 Start packing"],
+                    Processing: ["Packed", "📦 প্যাক হয়ে গেছে", "📦 Packed"],
+                    Packed: ["Shipped", "🚚 পাঠিয়ে দিয়েছি", "🚚 Shipped"],
+                    Shipped: ["Delivered", "🎉 ডেলিভারি হয়েছে", "🎉 Delivered"],
+                  };
+                  const nx = NEXT[o.status];
+                  if (!nx) return null;
+                  return (
+                    <button onClick={() => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nx[0] }) }).then(load).catch(err => setMsg(err.message))}
+                      className="grad text-white font-black text-sm px-5 py-2.5 rounded-full shadow whitespace-nowrap shrink-0">
+                      {L(nx[1], nx[2])} →
+                    </button>
+                  );
+                })()}
                 <span className="text-sm font-medium">{t("orders.status")}</span>
                 <select value={o.status} onChange={e => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }).then(load).catch(err => setMsg(err.message))}
                   className="border-2 border-purple-200 rounded-full px-3 py-1.5 font-bold text-sm bg-white max-w-full min-w-0">

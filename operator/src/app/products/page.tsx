@@ -102,6 +102,10 @@ export default function AdminProducts() {
     const params = new URLSearchParams(window.location.search);
     const q = params.get("search");
     if (q) setSearch(q);
+    if (params.get("new")) setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      formRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    }, 350);
   }, []);
   useEffect(() => {
     if (deepLinkDone.current || !items.length) return;

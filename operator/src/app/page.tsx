@@ -11,11 +11,22 @@ export default function OperatorPanel() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [me, setMe] = useState<any>(null);
   const [pending, setPending] = useState<number | null>(null);
+  const [stock, setStock] = useState<{ low: number; out: number } | null>(null);
+  const [showHelp, setShowHelp] = useState(true);
   const [newPhone, setNewPhone] = useState(""); const [phoneMsg, setPhoneMsg] = useState("");
   useEffect(() => {
     api("/api/auth/me").then(d => setMe(d.user)).catch(() => {});
     api("/api/admin/orders?status=Pending")
       .then(d => setPending(Array.isArray(d.data) ? d.data.length : 0)).catch(() => {});
+    api("/api/admin/products?search=")
+      .then(d => {
+        const items = Array.isArray(d.data) ? d.data : [];
+        setStock({
+          out: items.filter((x: any) => (x.availableStock ?? 0) === 0).length,
+          low: items.filter((x: any) => (x.availableStock ?? 0) > 0 && x.availableStock <= (x.lowStockThreshold ?? 5)).length,
+        });
+      }).catch(() => {});
+    try { setShowHelp(localStorage.getItem("firoza-operator-help") !== "0"); } catch {}
   }, []);
   async function addPhone() {
     setPhoneMsg("");
@@ -39,13 +50,58 @@ export default function OperatorPanel() {
       <div className="grad text-white rounded-3xl shadow p-5 sm:p-7 mb-5">
         <p className="text-sm font-bold opacity-90">🧑‍💼 {L("অপারেটর প্যানেল", "Operator Panel")}</p>
         <h1 className="text-2xl sm:text-3xl font-black mt-1 break-words">
-          {me ? `${L("স্বাগতম", "Welcome")}, ${me.name}` : L("স্বাগতম", "Welcome")}
+          {(() => { const h = new Date().getHours(); return h < 12 ? L("শুভ সকাল", "Good morning") : h < 18 ? L("শুভ দুপুর", "Good afternoon") : L("শুভ সন্ধ্যা", "Good evening"); })()}
+          {me?.name ? `, ${me.name}` : ""} 👋
         </h1>
         {me?.email && <p className="text-sm opacity-90 break-all mt-1">✉️ {me.email}</p>}
         {pending !== null && (
           <Link href="/orders" className="inline-block mt-4 bg-white text-purple-800 font-black px-5 py-2.5 rounded-full">
             🔔 {L(`অপেক্ষমাণ অর্ডার: ${pending}`, `Pending orders: ${pending}`)}
           </Link>
+        )}
+      </div>
+      {/* King: operator user-friendly — "what do I do today?" first */}
+      <div className="bg-white rounded-[2rem] shadow-sm p-4 sm:p-5 mb-5 border-2 border-purple-100">
+        <h2 className="font-black text-lg sm:text-xl">✅ {L("আজকে কী করতে হবে?", "What to do today?")}</h2>
+        <div className="grid sm:grid-cols-3 gap-3 mt-3">
+          <Link href="/orders" className={`rounded-3xl p-4 block ${(pending ?? 0) > 0 ? "bg-red-50 border-2 border-red-200" : "bg-green-50 border-2 border-green-100"}`}>
+            <p className="text-2xl">{(pending ?? 0) > 0 ? "🔔" : "✔️"}</p>
+            <b className="block mt-1">{(pending ?? 0) > 0
+              ? L(`${pending}টা নতুন অর্ডার অপেক্ষা করছে`, `${pending} new order(s) waiting`)
+              : L("নতুন অর্ডার নেই", "No new orders")}</b>
+            <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} →</span>
+          </Link>
+          <Link href="/products" className={`rounded-3xl p-4 block ${stock && (stock.low + stock.out) > 0 ? "bg-amber-50 border-2 border-amber-200" : "bg-green-50 border-2 border-green-100"}`}>
+            <p className="text-2xl">{stock && (stock.low + stock.out) > 0 ? "⚠️" : "✔️"}</p>
+            <b className="block mt-1">{stock && (stock.low + stock.out) > 0
+              ? L(`স্টক কম ${stock.low}টা • শেষ ${stock.out}টা`, `Low stock ${stock.low} • Out ${stock.out}`)
+              : L("স্টক ঠিক আছে", "Stock is fine")}</b>
+            <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} →</span>
+          </Link>
+          <Link href="/reminders" className="rounded-3xl p-4 block bg-purple-50 border-2 border-purple-100">
+            <p className="text-2xl">⏰</p>
+            <b className="block mt-1">{L("রিমাইন্ডার দেখুন", "Check reminders")}</b>
+            <span className="text-sm text-purple-700 font-black">{L("রিমাইন্ডার খুলুন", "Open reminders")} →</span>
+          </Link>
+        </div>
+        <div className="flex flex-wrap gap-2 mt-4">
+          <Link href="/products?new=1" className="grad text-white font-black px-5 py-3 rounded-full shadow">➕ {L("নতুন প্রোডাক্ট যোগ করুন", "Add new product")}</Link>
+          <Link href="/orders" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full">🛍️ {L("অর্ডার দেখুন", "View orders")}</Link>
+          <Link href="/customers" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full">👥 {L("কাস্টমার দেখুন", "View customers")}</Link>
+        </div>
+        {showHelp && (
+          <div className="mt-4 bg-purple-50/70 rounded-3xl p-4 text-sm leading-relaxed">
+            <div className="flex items-start gap-2">
+              <b>💡 {L("সহজে কাজ করুন — ৩ ধাপ", "Work easily — 3 steps")}</b>
+              <button className="ml-auto shrink-0 font-black text-slate-400 px-2" aria-label={L("বন্ধ করুন", "Dismiss")}
+                onClick={() => { setShowHelp(false); try { localStorage.setItem("firoza-operator-help", "0"); } catch {} }}>✕</button>
+            </div>
+            <p className="mt-1 text-slate-600">
+              1️⃣ {L("নতুন অর্ডার এলে অ্যালার্ম বাজবে — অর্ডারে গিয়ে বড় বাটনে এক চাপে গ্রহণ করুন, তারপর প্যাকিং → পাঠানো → ডেলিভারি।", "New order rings the alarm — open Orders and use the big one-tap button: Accept → Packing → Shipped → Delivered.")}<br />
+              2️⃣ {L("প্রোডাক্টের দাম/স্টক বদলাতে উপরের খোঁজার ঘরে নাম লিখুন, চাপলেই এডিট খুলবে।", "To change price/stock, type the name in search above and tap to edit.")}<br />
+              3️⃣ {L("মোবাইলে নিচের বাটন দিয়ে হোম • অর্ডার • প্রোডাক্ট • কাস্টমার এক চাপে যাওয়া যাবে।", "On mobile, the bottom buttons jump to Home • Orders • Products • Customers.")}
+            </p>
+          </div>
         )}
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">

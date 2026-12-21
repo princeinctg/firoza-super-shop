@@ -671,7 +671,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         {open && <div className="lg:hidden fixed inset-x-0 top-[57px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className={`p-3 sm:p-5 lg:p-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
+        <main className={`p-3 sm:p-5 lg:p-7 pb-24 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
       {operatorSensitive && (
@@ -715,8 +715,41 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
+
+      {/* King: operator user-friendly — big mobile bottom quick nav, same as
+          admin, so daily jobs are one thumb-tap away. */}
+      <nav aria-label={L("দ্রুত মেনু", "Quick menu")}
+        className="lg:hidden fixed bottom-0 inset-x-0 z-[55] bg-white/97 backdrop-blur border-t shadow-[0_-6px_24px_rgba(109,40,217,0.14)] print:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <div className="grid grid-cols-5">
+          {([
+            ["🏠", L("হোম", "Home"), "/", 0],
+            ["🛍️", L("অর্ডার", "Orders"), "/orders", pendingOrders.length],
+            ["📦", L("প্রোডাক্ট", "Products"), "/products", 0],
+            ["👥", L("কাস্টমার", "Customers"), "/customers", 0],
+          ] as [string, string, string, number][]).map(([icon, label, href, badge]) => {
+            const active = href === "/" ? path === "/" : path.startsWith(href);
+            return (
+              <Link key={href} href={href} onClick={() => setOpen(false)}
+                className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
+                <span className={`text-[22px] leading-none ${active ? "scale-110" : ""}`}>{icon}</span>
+                {label}
+                {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge}</span>}
+                {active && <span className="absolute top-0 h-1 w-10 rounded-full grad" />}
+              </Link>
+            );
+          })}
+          <button onClick={() => setOpen(o => !o)} aria-expanded={open}
+            className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${open ? "text-purple-700" : "text-slate-500"}`}>
+            <span className="text-[22px] leading-none">☰</span>
+            {L("সব মেনু", "Menu")}
+            {unread > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center">{unread > 99 ? "99+" : unread}</span>}
+          </button>
+        </div>
+      </nav>
+
       {/* in-app toasts */}
-      <div className="fixed z-[60] bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none">
+      <div className="fixed z-[60] bottom-24 lg:bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none">
         {toasts.map(toast => (
           <div key={toast.id}
             className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3.5 flex gap-3 items-start ${
