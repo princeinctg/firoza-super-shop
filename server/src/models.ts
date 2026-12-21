@@ -1,0 +1,158 @@
+import mongoose, { Schema, Document } from "mongoose";
+
+export interface IUser extends Document {
+  name: string; email?: string; phone?: string; passwordHash?: string;
+  role: "customer" | "admin" | "manager" | "inventory" | "order" | "support";
+  emailVerified: boolean; phoneVerified: boolean; googleId?: string;
+  addresses: any[]; wishlist: mongoose.Types.ObjectId[]; isBlocked: boolean;
+}
+const AddressSchema = new Schema({
+  label: { type: String, default: "Home" }, fullName: String, phone: String,
+  division: String, district: String, upazila: String, area: String, postalCode: String,
+  house: String, road: String, flat: String, details: String, instructions: String,
+  isDefault: { type: Boolean, default: false },
+}, { _id: true });
+
+export const User = mongoose.model<IUser>("User", new Schema({
+  name: { type: String, required: true, trim: true },
+  email: { type: String, lowercase: true, trim: true, sparse: true, unique: true },
+  phone: { type: String, trim: true, sparse: true, unique: true },
+  passwordHash: String,
+  role: { type: String, enum: ["customer", "admin", "manager", "inventory", "order", "support"], default: "customer" },
+  emailVerified: { type: Boolean, default: false },
+  phoneVerified: { type: Boolean, default: false },
+  googleId: String,
+  addresses: [AddressSchema],
+  wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
+  isBlocked: { type: Boolean, default: false },
+}, { timestamps: true }));
+
+export const Otp = mongoose.model("Otp", new Schema({
+  target: { type: String, required: true, index: true }, // email or phone
+  channel: { type: String, enum: ["email", "sms"], required: true },
+  purpose: { type: String, enum: ["verify", "reset"], default: "verify" },
+  codeHash: { type: String, required: true },
+  attempts: { type: Number, default: 0 },
+  expiresAt: { type: Date, required: true },
+  lastSentAt: { type: Date, default: Date.now },
+}, { timestamps: true }));
+
+export const Category = mongoose.model("Category", new Schema({
+  name: { type: String, required: true, unique: true, trim: true },
+  slug: { type: String, required: true, unique: true },
+  image: String, icon: String, sortOrder: { type: Number, default: 0 },
+  isActive: { type: Boolean, default: true },
+  parent: { type: Schema.Types.ObjectId, ref: "Category", default: null },
+}, { timestamps: true }));
+
+export const Brand = mongoose.model("Brand", new Schema({
+  name: { type: String, required: true, unique: true, trim: true },
+  slug: { type: String, required: true, unique: true },
+  logo: String, isActive: { type: Boolean, default: true },
+}, { timestamps: true }));
+
+export const Product = mongoose.model("Product", new Schema({
+  name: { type: String, required: true, trim: true, index: true },
+  slug: { type: String, unique: true },
+  sku: { type: String, unique: true, sparse: true },
+  barcode: String,
+  description: String, specifications: { type: Map, of: String },
+  category: { type: Schema.Types.ObjectId, ref: "Category", required: true, index: true },
+  brand: { type: Schema.Types.ObjectId, ref: "Brand" },
+  images: [String], unit: { type: String, default: "pcs" }, packageSize: String,
+  purchasePrice: { type: Number, default: 0 },
+  price: { type: Number, required: true, min: 0 },
+  discountPrice: { type: Number, min: 0 },
+  physicalStock: { type: Number, default: 0, min: 0 },
+  reservedStock: { type: Number, default: 0, min: 0 },
+  soldCount: { type: Number, default: 0 },
+  damagedStock: { type: Number, default: 0 },
+  lowStockThreshold: { type: Number, default: 5 },
+  rating: { type: Number, default: 0 }, reviewCount: { type: Number, default: 0 },
+  tags: [String], isImported: { type: Boolean, default: false },
+  isFlashSale: { type: Boolean, default: false }, isBestSeller: { type: Boolean, default: false },
+  isActive: { type: Boolean, default: true },
+  variants: [{ name: String, price: Number, stock: Number }],
+}, { timestamps: true }));
+
+export const Cart = mongoose.model("Cart", new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, unique: true },
+  items: [{ product: { type: Schema.Types.ObjectId, ref: "Product" }, quantity: { type: Number, default: 1, min: 1 } }],
+}, { timestamps: true }));
+
+export const Coupon = mongoose.model("Coupon", new Schema({
+  code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+  discountType: { type: String, enum: ["percent", "fixed"], default: "percent" },
+  discountValue: { type: Number, required: true },
+  minOrder: { type: Number, default: 0 }, maxDiscount: Number,
+  expiresAt: Date, usageLimit: Number, usedCount: { type: Number, default: 0 },
+  usedBy: [{ type: Schema.Types.ObjectId, ref: "User" }],
+  isActive: { type: Boolean, default: true },
+}, { timestamps: true }));
+
+export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"] as const;
+export const Order = mongoose.model("Order", new Schema({
+  orderNumber: { type: String, required: true, unique: true },
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  items: [{
+    product: { type: Schema.Types.ObjectId, ref: "Product" },
+    name: String, image: String, unit: String, packageSize: String,
+    price: Number, purchasePrice: Number, quantity: Number,
+  }],
+  subtotal: Number, discount: { type: Number, default: 0 }, deliveryCharge: { type: Number, default: 60 },
+  total: Number, couponCode: String,
+  address: { type: Object, required: true },
+  paymentMethod: { type: String, enum: ["COD", "bKash", "Nagad", "Rocket", "Upay", "Bank"], default: "COD" },
+  paymentStatus: { type: String, enum: ["Unpaid", "Pending", "Paid", "Failed", "Refunded"], default: "Unpaid" },
+  transactionId: String,
+  status: { type: String, enum: ORDER_STATUSES, default: "Pending" },
+  statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],
+  stockReserved: { type: Boolean, default: true },
+}, { timestamps: true }));
+
+export const InventoryTx = mongoose.model("InventoryTx", new Schema({
+  product: { type: Schema.Types.ObjectId, ref: "Product", required: true, index: true },
+  type: { type: String, enum: ["StockIn", "StockOut", "Sale", "Return", "Cancellation", "Adjustment", "Damaged", "Reservation", "Release"], required: true },
+  quantity: Number, note: String, orderNumber: String,
+  by: { type: Schema.Types.ObjectId, ref: "User" },
+}, { timestamps: true }));
+
+export const Review = mongoose.model("Review", new Schema({
+  product: { type: Schema.Types.ObjectId, ref: "Product", required: true, index: true },
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  rating: { type: Number, min: 1, max: 5, required: true }, comment: String,
+}, { timestamps: true }));
+
+export const Notification = mongoose.model("Notification", new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  audience: { type: String, enum: ["customer", "admin"], default: "customer" },
+  title: String, message: String, type: String,
+  isRead: { type: Boolean, default: false },
+}, { timestamps: true }));
+
+export const Supplier = mongoose.model("Supplier", new Schema({
+  name: { type: String, required: true }, contactPerson: String, phone: String,
+  email: String, address: String, outstanding: { type: Number, default: 0 },
+}, { timestamps: true }));
+
+export const ReturnRequest = mongoose.model("ReturnRequest", new Schema({
+  order: { type: Schema.Types.ObjectId, ref: "Order", required: true },
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  product: { type: Schema.Types.ObjectId, ref: "Product" },
+  quantity: { type: Number, default: 1 }, reason: String, description: String, images: [String],
+  status: { type: String, enum: ["Requested", "Approved", "Rejected", "Inspected", "Refunded", "Replaced"], default: "Requested" },
+  condition: { type: String, enum: ["unknown", "resalable", "damaged"], default: "unknown" },
+  refundAmount: Number,
+}, { timestamps: true }));
+
+export const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const availableStock = (p: any) => Math.max(0, (p.physicalStock || 0) - (p.reservedStock || 0));
+export const effectivePrice = (p: any) => (p.discountPrice && p.discountPrice < p.price ? p.discountPrice : p.price);
+export function publicProduct(p: any) {
+  const o = p.toObject ? p.toObject() : { ...p };
+  o.availableStock = availableStock(o);
+  o.effectivePrice = effectivePrice(o);
+  o.discountPercent = o.discountPrice && o.discountPrice < o.price ? Math.round((1 - o.discountPrice / o.price) * 100) : 0;
+  delete o.purchasePrice;
+  return o;
+}

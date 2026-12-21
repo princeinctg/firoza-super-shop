@@ -1,0 +1,6 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+body { @apply bg-[#f6f4fc] text-slate-800 antialiased; }
+.grad { background: linear-gradient(92deg, #6d28d9, #2563eb 45%, #ec4899); }
+.grad-text { background: linear-gradient(92deg, #6d28d9, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
