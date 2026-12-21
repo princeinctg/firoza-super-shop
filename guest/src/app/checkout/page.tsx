@@ -138,10 +138,10 @@ export default function Checkout() {
               <span className="text-xs font-bold text-slate-500">এলাকা:</span>
               {["Halishahar L Block", "Halishahar", "Other Area"].map(a => (
                 <button type="button" key={a} onClick={() => setForm({ ...form, area: a })}
-                  className={`text-xs font-black px-2.5 py-1 rounded-full border-2 ${form.area === a ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{a}{a === "Halishahar L Block" ? " • ডেলিভারি ফ্রি 🎉" : ""}</button>
+                  className={`text-xs font-black px-2.5 py-1 rounded-full border-2 ${form.area === a ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{a}{a === "Halishahar L Block" ? " • ডেলিভারি ফ্রি 🎉" : a === "Halishahar" ? " • ডেলিভারি ৳40" : " • ডেলিভারি ৳60"}</button>
               ))}
             </div>
-            {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3">🎉 হালিশহর এল ব্লক — আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!</p>}
+            {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3">🎉 হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!</p>}
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
             {[
