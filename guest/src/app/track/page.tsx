@@ -16,6 +16,15 @@ export default function TrackOrder() {
   const [busy, setBusy] = useState(false);
   const [history, setHistory] = useState<any>(null);
   const [slip, setSlip] = useState<any>(null);
+  async function openSlip(o: any) {
+    setSlip(o);
+    try {
+      const d = await api("/api/guest/orders/slip", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone: form.phone || o.guestPhone || o.address?.phone }) });
+      setSlip(d.data);
+      const h = await api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone: form.phone || o.guestPhone }) });
+      setHistory(h.data);
+    } catch {}
+  }
 
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setMsg(""); setOrder(null);
@@ -90,7 +99,7 @@ export default function TrackOrder() {
             {(order.statusHistory?.length > 1) && (
               <p className="text-xs text-slate-400 mt-2">{order.statusHistory.map((h: any) => h.status).join(" → ")}</p>
             )}
-            <button onClick={() => setSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-3">🧾 স্লিপ / {t("invoicePrint")}</button>
+            <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-3">🧾 স্লিপ / {t("invoicePrint")}</button>
           </div>
         </Reveal>
       )}
@@ -100,12 +109,12 @@ export default function TrackOrder() {
           <h2 className="font-black text-lg mb-3">খরচের হিসাব (Cost History)</h2>
           <CostSummary summary={history.summary} />
           <div className="space-y-2">
-            {history.orders.map((o: any) => (
+            {Array.from(new Map(history.orders.map((o: any) => [o.orderNumber, o])).values()).filter((o: any) => o.orderNumber !== order?.orderNumber).map((o: any) => (
               <div key={o._id} className="bg-white rounded-2xl shadow-sm p-4 flex flex-wrap gap-2 items-center text-sm">
                 <b>{o.orderNumber}</b>
                 <span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{o.paymentStatus}</span>
                 <span>মোট {taka(o.total)} • Paid {taka(o.paidAmount ?? 0)} • Due {taka(o.dueAmount ?? o.total)}</span>
-                <button onClick={() => setSlip(o)} className="ml-auto grad text-white font-bold px-4 py-1.5 rounded-full">🧾 স্লিপ</button>
+                <button onClick={() => openSlip(o)} className="ml-auto grad text-white font-bold px-4 py-1.5 rounded-full">🧾 স্লিপ</button>
               </div>
             ))}
           </div>

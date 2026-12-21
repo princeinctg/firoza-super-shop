@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
+import { SlipModal } from "@/components/Slip";
 import { useLang } from "@/lib/i18n";
 import { api, taka, token } from "@/lib/api";
 
@@ -15,6 +16,7 @@ export default function Checkout() {
   const [discount, setDiscount] = useState(0);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState<any>(null);
+  const [showSlip, setShowSlip] = useState(false);
   const [busy, setBusy] = useState(false);
   const [isBuyNow, setIsBuyNow] = useState(false);
   useEffect(() => {
@@ -58,7 +60,7 @@ export default function Checkout() {
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
       sessionStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone }));
-      setDone(d.data);
+      setDone(d.data); setShowSlip(true); // slip immediately after order placed
     } catch (err: any) { setMsg(err.message); }
     setBusy(false);
   }
@@ -68,7 +70,11 @@ export default function Checkout() {
         <p className="text-6xl">🎉</p><h1 className="text-2xl font-black mt-3">{t("orderPlaced")}</h1>
         <p className="text-slate-500 mt-2">{t("order")} <b>{done.orderNumber}</b> • {t("total")} <b>{taka(done.total)}</b> • {done.paymentMethod}</p>
         <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-4">{t("saveOrderNumber")} <b>{done.orderNumber}</b></p>
-        <Link href={`/orders?order=${done.orderNumber}`} className="grad text-white font-bold px-6 py-3 rounded-full inline-block mt-5">{t("trackMyOrder")}</Link>
+        <div className="flex flex-wrap justify-center gap-3 mt-5">
+          <button onClick={() => setShowSlip(true)} className="grad text-white font-bold px-6 py-3 rounded-full">🧾 স্লিপ দেখুন / ডাউনলোড</button>
+          <Link href={`/orders?order=${done.orderNumber}`} className="border-2 border-purple-200 text-purple-700 font-bold px-6 py-3 rounded-full inline-block">{t("trackMyOrder")}</Link>
+        </div>
+        {showSlip && <SlipModal order={done} onClose={() => setShowSlip(false)} />}
       </div></Reveal>
     </div>
   );

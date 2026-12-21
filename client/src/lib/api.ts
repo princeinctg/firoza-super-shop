@@ -3,7 +3,7 @@ export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN"
 export function token() { return typeof window !== "undefined" ? localStorage.getItem("firoza-token") : null; }
 export async function api(path: string, opts: RequestInit = {}) {
   const t = token();
-  const r = await fetch(API + path, {
+  const r = await fetch(API + path, { cache: "no-store",
     ...opts,
     headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
   });

@@ -93,7 +93,9 @@ export function createApp() {
     ...KNOWN_FIROZA_ORIGINS,
   ])];
   app.use(cors({ origin: (o, cb) => cb(null, !o || origins.includes(o)), credentials: true }));
-  app.use(express.json({ limit: "8mb" })); // headroom for base64 image uploads (<=~4MB decoded)
+  app.use(express.json({ limit: "8mb" }));
+  // Payment status must never be stale: slip/history/ledger always from DB.
+  app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }); // headroom for base64 image uploads (<=~4MB decoded)
   app.use("/api/auth", rateLimit({ windowMs: 15 * 60_000, max: 100 }));
 
   // Admin stock alert after any stock-changing event. Deduped: skip if an unread
@@ -353,7 +355,7 @@ export function createApp() {
   };
   const publicOrder = (o: any) => {
     const obj = o.toObject ? o.toObject() : { ...o };
-    delete obj.user;
+    if (obj.user) obj.user = String(obj.user._id || obj.user); else delete obj.user;
     obj.items = (obj.items || []).map((i: any) => { const { purchasePrice, ...rest } = i; return rest; });
     Object.assign(obj, paymentAmounts(obj));
     return obj;
@@ -475,7 +477,7 @@ export function createApp() {
     try {
       const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode });
       await Cart.updateOne({ user: req.user._id }, { items: [] });
-      res.status(201).json({ success: true, data: order });
+      res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
   });
 
@@ -525,7 +527,7 @@ export function createApp() {
         userId: null, guestName: address.fullName, guestPhone: phone,
         lines: items, addr: { ...address, phone }, paymentMethod, couponCode: couponCode || undefined,
       });
-      res.status(201).json({ success: true, data: publicOrder(order) });
+      res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
   });
 

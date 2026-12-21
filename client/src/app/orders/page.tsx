@@ -47,15 +47,27 @@ export default function Orders() {
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<any>(null);
   const [slip, setSlip] = useState<any>(null);
+  // Always fetch latest slip from DB so admin Paid/Due change shows immediately.
+  async function openSlip(o: any) {
+    setSlip(o);
+    try {
+      const phone = o.guestPhone || o.address?.phone || trackForm.phone;
+      const d = token() && o._id
+        ? await api(`/api/orders/${o._id}/slip`)
+        : await api("/api/guest/orders/slip", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone }) });
+      setSlip(d.data);
+    } catch {}
+  }
 
-  const load = () => api("/api/orders/history").then(d => { setOrders(d.data.orders); setSummary(d.data.summary); }).catch(() => {});
+  const dedupe = (list: any[]) => Array.from(new Map(list.map((o: any) => [o.orderNumber || o._id, o])).values());
+  const load = () => api("/api/orders/history").then(d => { setOrders(dedupe(d.data.orders)); setSummary(d.data.summary); }).catch(() => {});
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setTrackMsg(""); setTracked(null);
     try {
       const d = await api("/api/guest/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
       setTracked(d.data);
       api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone }) })
-        .then(h => { setSummary(h.data.summary); if (!token()) setOrders(h.data.orders); }).catch(() => {});
+        .then(h => { setSummary(h.data.summary); if (!token()) setOrders(dedupe(h.data.orders)); }).catch(() => {});
     } catch (e: any) { setTrackMsg(e.message); }
     setBusy(false);
   }
@@ -71,6 +83,9 @@ export default function Orders() {
     const phone = saved.phone || "";
     if (orderNumber || phone) setTrackForm({ orderNumber, phone });
     if (orderNumber && phone) track(orderNumber, phone);
+    const onFocus = () => { if (token()) load(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, []);
 
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
@@ -98,7 +113,7 @@ export default function Orders() {
         </div>
       </Reveal>
 
-      {tracked && <div className="mb-5"><OrderCard o={tracked} i={0} onSlip={setSlip} /></div>}
+      {tracked && !orders.some((o: any) => o.orderNumber === tracked.orderNumber) && <div className="mb-5"><OrderCard o={tracked} i={0} onSlip={openSlip} /></div>}
 
       {!loggedIn && (
         <Reveal>
@@ -112,7 +127,7 @@ export default function Orders() {
 
       <div className="space-y-3">
         {orders.map((o, i) => (
-          <OrderCard key={o._id} o={o} i={i} onSlip={setSlip}
+          <OrderCard key={o._id} o={o} i={i} onSlip={openSlip}
             onCancel={loggedIn ? () => api(`/api/orders/${o._id}/cancel`, { method: "POST" }).then(load) : undefined} />
         ))}
       </div>
