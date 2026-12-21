@@ -106,7 +106,7 @@ export const Order = mongoose.model("Order", new Schema({
   subtotal: Number, discount: { type: Number, default: 0 }, deliveryCharge: { type: Number, default: 60 },
   total: Number, couponCode: String,
   address: { type: Object, required: true },
-  paymentMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank"], default: "COD" },
+  paymentMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"], default: "COD" },
   paymentStatus: { type: String, enum: ["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"], default: "Unpaid" },
   paidAmount: { type: Number, default: 0 }, dueAmount: { type: Number, default: 0 },
   paymentHistory: [{ status: String, paidAmount: Number, dueAmount: Number, at: { type: Date, default: Date.now }, note: String }],

@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { QrCode, Upload, Trash2, Save } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api } from "@/lib/api";
+import { api, API } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { PaymentLogo } from "@/components/PaymentLogo";
 
 export default function AdminSettings() {
   const { lang } = useLang();
@@ -79,6 +80,24 @@ export default function AdminSettings() {
     setBusy(false);
   }
 
+  const [backupMsg, setBackupMsg] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  async function downloadBackup() {
+    setBackupBusy(true); setBackupMsg("");
+    try {
+      const t = localStorage.getItem("firoza-admin-token");
+      const r = await fetch(API + "/api/admin/backup", { cache: "no-store", headers: t ? { Authorization: `Bearer ${t}` } : {} });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "Backup failed");
+      const blob = await r.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `firoza-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click(); URL.revokeObjectURL(a.href);
+      setBackupMsg("✅ " + L("ব্যাকআপ ডাউনলোড হয়েছে — ফাইলটা নিরাপদ জায়গায় রাখুন", "Backup downloaded — keep the file somewhere safe"));
+    } catch (e: any) { setBackupMsg("❌ " + e.message); }
+    setBackupBusy(false);
+  }
+
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
   const shown = preview || qr?.imageUrl || "";
   return (
@@ -124,11 +143,11 @@ export default function AdminSettings() {
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg">💳 {L("পেমেন্ট মাধ্যম চালু / বন্ধ", "Payment Methods On / Off")}</h2>
           <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও guest checkout-এ দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
-          {[["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank"]].map(([name, label]) => {
+          {[["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank"], ["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"], ["OKWallet", "👛 OK Wallet"]].map(([name, label]) => {
             const on = methods[name] !== false;
             return (
               <div key={name} className="flex items-center justify-between border rounded-2xl px-4 py-3">
-                <span className="font-bold">{label}</span>
+                <span className="font-bold flex items-center gap-3"><PaymentLogo method={name} /><span>{label.replace(/^[^ ]+ /, "")}</span></span>
                 <button type="button" onClick={() => toggleMethod(name)} aria-pressed={on}
                   className={`relative w-14 h-8 rounded-full transition-colors ${on ? "bg-green-500" : "bg-slate-300"}`}>
                   <span className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-all ${on ? "left-7" : "left-1"}`} />

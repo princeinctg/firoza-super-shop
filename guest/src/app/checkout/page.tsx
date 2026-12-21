@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { SlipModal } from "@/components/Slip";
 import { BanglaQrPanel } from "@/components/BanglaQr";
+import { PaymentLogo } from "@/components/PaymentLogo";
 import { useLang } from "@/lib/i18n";
 import { api, taka } from "@/lib/api";
 
-const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"]];
+const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"], ["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"], ["OKWallet", "👛 OK Wallet"]];
 export default function Checkout() {
   const { t } = useLang();
   const [cart, setCart] = useState<any[]>([]);
@@ -117,11 +118,12 @@ export default function Checkout() {
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {PAYMENTS.filter(([v]) => !enabledPayments || enabledPayments[v] !== false).map(([v, label]) => (
                 <button type="button" key={v} onClick={() => setPayment(v)}
-                  className={`border-2 rounded-2xl px-1 py-3 font-bold text-[13px] sm:text-sm whitespace-nowrap ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label}</button>
+                  className={`border-2 rounded-2xl px-1 py-2 font-bold text-[12px] sm:text-[13px] flex flex-col items-center gap-1 ${payment === v ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}><PaymentLogo method={v} /><span>{v === "COD" ? t("cod") : v === "Bank" ? t("bankPayment") : label.replace(/^[^ ]+ /, "")}</span></button>
               ))}
             </div>
             {(payment === "bKash" || payment === "BanglaQR") && <BanglaQrPanel total={total} />}
-            {payment !== "COD" && payment !== "bKash" && payment !== "BanglaQR" && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("paymentPending")}</p>}
+            {(payment === "Visa" || payment === "Mastercard") && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("cardNote")}</p>}
+            {payment !== "COD" && payment !== "bKash" && payment !== "BanglaQR" && payment !== "Visa" && payment !== "Mastercard" && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("paymentPending")}</p>}
           </div>
         </Reveal>
         <Reveal delay={0.1}>

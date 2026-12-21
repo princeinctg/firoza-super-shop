@@ -107,11 +107,11 @@ describe("Bangla QR payment setting", () => {
     expect(noAuth.status).toBe(401);
     const allOff = await request(app).post("/api/admin/settings/payment-methods")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ methods: { COD: false, bKash: false, BanglaQR: false, Nagad: false, Rocket: false, Upay: false, Bank: false } });
+      .send({ methods: { COD: false, bKash: false, BanglaQR: false, Nagad: false, Rocket: false, Upay: false, Bank: false, Visa: false, Mastercard: false, OKWallet: false } });
     expect(allOff.status).toBe(400);
     const back = await request(app).post("/api/admin/settings/payment-methods")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ methods: { COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, Bank: true } });
+      .send({ methods: { COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, Bank: true, Visa: true, Mastercard: true, OKWallet: true } });
     expect(back.body.data.bKash).toBe(true);
   });
 });

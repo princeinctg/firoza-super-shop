@@ -417,7 +417,7 @@ export function createApp() {
     } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
   });
 
-  const PAYMENT_METHODS = ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank"];
+  const PAYMENT_METHODS = ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"];
   // Shared order core for logged-in AND guest checkout: same Order collection/DB,
   // prices + stock always from DB (client price never trusted), atomic stock reservation.
   async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string }) {
@@ -539,7 +539,7 @@ export function createApp() {
       instructions: z.string().trim().max(200).optional(),
     }),
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
-    paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank"]).default("COD"),
+    paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
   });
 
@@ -774,6 +774,26 @@ export function createApp() {
       { $set: { paymentMethods: methods, updatedBy: req.user._id } },
       { new: true, upsert: true });
     res.json({ success: true, data: paymentMethodsView(s) });
+  });
+
+  // ---------- ADMIN BACKUP EXPORT ----------
+  // One-file JSON backup of all business data, super-admin only. Password
+  // hashes, Google IDs and OTPs are never exported. Hosting/database loss
+  // then means re-importing this file, not losing the shop's records.
+  app.get("/api/admin/backup", auth, superAdmin, async (_req, res) => {
+    const [users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings] =
+      await Promise.all([
+        User.find().select("-passwordHash -googleId").lean(),
+        Category.find().lean(), Brand.find().lean(), Product.find().lean(),
+        Order.find().lean(), Coupon.find().lean(), Supplier.find().lean(),
+        InventoryTx.find().lean(), Review.find().lean(), ReturnRequest.find().lean(),
+        Setting.find().lean(),
+      ]);
+    const data = { users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings };
+    const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, (v as any[]).length]));
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    res.setHeader("Content-Disposition", `attachment; filename="firoza-backup-${stamp}.json"`);
+    res.json({ success: true, backup: { version: 1, shop: "Firoza Super Shop", generatedAt: new Date().toISOString(), counts, data } });
   });
 
   // ---------- ADMIN REMINDERS ----------
