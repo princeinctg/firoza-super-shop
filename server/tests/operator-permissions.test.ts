@@ -62,6 +62,10 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
       ["post", "/api/admin/settings/delivery-areas", { areas: [] }],
       ["post", "/api/admin/settings/payment-qr", {}],
       ["get", "/api/admin/operators"],
+      ["post", "/api/admin/operators", { name: "X Y", email: "x@y.com", password: "secret1" }],
+      ["patch", "/api/admin/operators/507f1f77bcf86cd799439011", { name: "X Y" }],
+      ["patch", "/api/admin/operators/507f1f77bcf86cd799439011/block", { blocked: true }],
+      ["delete", "/api/admin/operators/507f1f77bcf86cd799439011"],
       ["get", "/api/admin/backup"],
       ["get", "/api/admin/email-logs"],
       ["get", "/api/admin/coupons"],
@@ -131,5 +135,32 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
       .send({ email: "op@test.shop", password: "Operator123" })).status).toBe(403);
     await request(app).patch(`/api/admin/operators/${opId}/block`)
       .set(auth(adminToken)).send({ blocked: false });
+  });
+
+  it("admin edits operator name/email/password/numbers from Operator Control; operator cannot", async () => {
+    const ops = await request(app).get("/api/admin/operators").set(auth(adminToken));
+    const opId = ops.body.data.find((o: any) => o.email === "op@test.shop").id;
+    // operator cannot edit own info via admin route
+    expect((await request(app).patch(`/api/admin/operators/${opId}`)
+      .set(auth(opToken)).send({ name: "Hacked Name" })).status).toBe(403);
+    // admin renames + changes email/password/numbers
+    const edit = await request(app).patch(`/api/admin/operators/${opId}`)
+      .set(auth(adminToken))
+      .send({ name: "Op Renamed", email: "op2@test.shop", password: "NewPass123", phones: "01555555555, 01666666666" });
+    expect(edit.status).toBe(200);
+    expect(edit.body.data.name).toBe("Op Renamed");
+    expect(edit.body.data.email).toBe("op2@test.shop");
+    expect(edit.body.data.phones).toEqual(["01555555555", "01666666666"]);
+    // old login fails, new login works
+    expect((await request(app).post("/api/auth/login")
+      .send({ email: "op@test.shop", password: "Operator123" })).status).not.toBe(200);
+    const relogin = await request(app).post("/api/auth/login")
+      .send({ email: "op2@test.shop", password: "NewPass123" });
+    expect(relogin.status).toBe(200);
+    expect(relogin.body.token).toBeTruthy();
+    // duplicate email rejected
+    const dup = await request(app).patch(`/api/admin/operators/${opId}`)
+      .set(auth(adminToken)).send({ email: "admin@firoza.shop" });
+    expect(dup.status).toBe(409);
   });
 });

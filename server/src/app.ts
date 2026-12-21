@@ -1564,6 +1564,38 @@ export function createApp() {
     u.phones = phones; u.phone = undefined; await u.save();
     res.json({ success: true, data: operatorView(u) });
   });
+  // Admin edits operator name/email/password/numbers (King: operator
+  // cannot change own name/email/password — only admin can, from the
+  // dedicated Operator Control page).
+  app.patch("/api/admin/operators/:id", auth, superAdmin, async (req, res) => {
+    const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
+    if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    if (req.body?.name !== undefined) {
+      const name = String(req.body.name || "").trim();
+      if (name.length < 2) return res.status(400).json({ success: false, message: "অপারেটরের নাম দিন / Operator name required" });
+      u.name = name;
+    }
+    if (req.body?.email !== undefined) {
+      const email = String(req.body.email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
+      const clash: any = await User.findOne({ email });
+      if (clash && String(clash._id) !== String(u._id))
+        return res.status(409).json({ success: false, message: "এই ইমেইলে অ্যাকাউন্ট আছে / Email already registered" });
+      u.email = email;
+    }
+    if (req.body?.password) {
+      const password = String(req.body.password);
+      if (password.length < 6) return res.status(400).json({ success: false, message: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর / Password min 6 characters" });
+      u.passwordHash = await bcrypt.hash(password, 10);
+    }
+    if (req.body?.phones !== undefined) {
+      const phones = cleanPhones(req.body.phones);
+      if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
+      u.phones = phones; u.phone = undefined;
+    }
+    await u.save();
+    res.json({ success: true, data: operatorView(u) });
+  });
   // Operator adds own number only — deliberately NO operator delete/update route.
   app.post("/api/admin/operator/phones", auth, async (req, res) => {
     if (req.user.role !== "operator")

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3,
+  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog,
 } from "lucide-react";
 import { api, taka, pickServerMessage } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -35,6 +35,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.coupons", "/coupons", ShoppingBag],
   ["nav.reminders", "/reminders", AlarmClock],
   ["nav.marketing", "/marketing", BarChart3],
+  ["nav.operators", "/operators", UserCog],
   ["nav.settings", "/settings", Settings],
 ];
 
@@ -229,7 +230,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // Operator typing a blocked URL goes back to Orders (server also blocks).
     try {
       if (localStorage.getItem("firoza-admin-role") === "operator"
-        && ["/", "/statement", "/settings", "/coupons"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
+        && ["/", "/statement", "/settings", "/coupons", "/operators"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
         router.push("/operator");
     } catch {}
   }, [path, router]);
@@ -570,7 +571,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {NAV.filter(([, href]) => {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
-          return role !== "operator" || !["/", "/statement", "/settings", "/coupons"].includes(href);
+          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/operators"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
@@ -621,13 +622,33 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       {operatorSensitive && (
         <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
-          <div className="absolute -inset-24 rotate-[-24deg] grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-16 content-start opacity-[0.13]">
+          <div className="absolute -inset-24 rotate-[-24deg] grid grid-cols-2 sm:grid-cols-3 gap-x-8 gap-y-16 content-start opacity-[0.18]">
             {Array.from({ length: 18 }).map((_, i) => (
               <span key={i} className="text-sm sm:text-base font-black text-purple-900 whitespace-nowrap">
                 🔒 {me?.name || "Operator"} • {me?.email || ""} • {privacyClock}
               </span>
             ))}
           </div>
+          {/* King: watermark clearly visible in ALL FOUR corners (left+right,
+              top+bottom) so any photo/screenshot shows whose screen it was. */}
+          {[
+            "top-2 left-2 text-left",
+            "top-2 right-2 text-right",
+            "bottom-2 left-2 text-left",
+            "bottom-2 right-2 text-right",
+          ].map(pos => (
+            <span key={pos}
+              className={`absolute ${pos} z-10 max-w-[46vw] rounded-xl bg-purple-950/75 text-white px-2.5 py-1.5 text-[11px] sm:text-xs font-black leading-tight break-all shadow-lg`}>
+              🔒 {me?.name || "Operator"}<br />{me?.email || ""}<br />{privacyClock}
+            </span>
+          ))}
+          {/* Left + right middle edges too */}
+          <span className="absolute left-1 top-1/2 -translate-y-1/2 -rotate-90 origin-left z-10 whitespace-nowrap rounded-full bg-purple-950/60 text-white px-3 py-1 text-[11px] font-black">
+            🔒 {me?.name || "Operator"} • {me?.email || ""}
+          </span>
+          <span className="absolute right-1 top-1/2 -translate-y-1/2 rotate-90 origin-right z-10 whitespace-nowrap rounded-full bg-purple-950/60 text-white px-3 py-1 text-[11px] font-black">
+            🔒 {me?.name || "Operator"} • {me?.email || ""}
+          </span>
           {privacyBlur && (
             <div className="absolute inset-0 bg-purple-950/70 grid place-items-center p-6">
               <p className="text-white text-center font-black text-lg leading-relaxed">
