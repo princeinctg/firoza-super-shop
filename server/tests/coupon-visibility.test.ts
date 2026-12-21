@@ -25,6 +25,18 @@ describe("coupon visibility + product coupons (King)", () => {
     }
     const all: any[] = await Coupon.find({ code: { $in: ["FIROZA5", "WELCOME10", "FIROZASTR"] } }).lean();
     expect(all.every(c => !c.isVisible)).toBe(true);
+    // King: Show/Hide toggle must work even with no product chosen.
+    const f5: any = await Coupon.findOne({ code: "FIROZA5" }).lean();
+    const shown = await request(app).patch(`/api/admin/coupons/${f5._id}`).set("Authorization", `Bearer ${adminToken}`)
+      .send({ isVisible: true });
+    expect(shown.body.data.isVisible).toBe(true);
+    const vShown = await request(app).get("/api/coupons/visible");
+    expect(vShown.body.data.map((c: any) => c.code)).toContain("FIROZA5"); // general coupon now shown at checkout
+    const hid = await request(app).patch(`/api/admin/coupons/${f5._id}`).set("Authorization", `Bearer ${adminToken}`)
+      .send({ isVisible: false });
+    expect(hid.body.data.isVisible).toBe(false);
+    const vHid = await request(app).get("/api/coupons/visible");
+    expect(vHid.body.data.map((c: any) => c.code)).not.toContain("FIROZA5"); // hidden again = code-only
   });
 
   it("admin product coupon: customer sees it, discount only on chosen product", async () => {

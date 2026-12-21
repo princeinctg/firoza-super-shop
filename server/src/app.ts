@@ -477,9 +477,11 @@ export function createApp() {
     return { coupon: c, discount: Math.min(d, eligible), eligibleSubtotal: eligible, excludedSubtotal: subtotal - eligible };
   }
   app.get("/api/coupons/visible", async (_req, res) => {
-    // King: no default coupon shown (FIROZA5 removed from customer panel).
-    // Only admin product-specific coupons are shown to customers.
-    const rows: any[] = await Coupon.find({ isActive: true, isVisible: true, "products.0": { $exists: true } })
+    // King: no default coupon shown (seeded coupons are hidden). Only
+    // coupons admin explicitly Shows appear: product coupons on their
+    // product + checkout, general coupons at checkout for everyone.
+    // Hidden coupons stay code-only for special customers.
+    const rows: any[] = await Coupon.find({ isActive: true, isVisible: true })
       .select("code discountType discountValue minOrder products")
       .populate("products", "name").lean();
     const data = rows.map(c => ({ ...c, productIds: (c.products || []).map((p: any) => String(p._id || p)),

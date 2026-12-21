@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
-const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: true, isSpecial: false, products: [] };
+const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false, isSpecial: false, products: [] };
 
 export default function AdminCoupons() {
   const { lang } = useLang();
@@ -20,8 +20,12 @@ export default function AdminCoupons() {
     api("/api/admin/products").then(d => setProducts((d.data || []).filter((p: any) => p.isActive !== false))).catch(() => {});
   }, []);
   const selected: string[] = (form.products || []).map(String);
-  const toggleProduct = (id: string) =>
-    setForm({ ...form, products: selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id] });
+  const toggleProduct = (id: string) => {
+    const adding = !selected.includes(id);
+    // Product coupon publishes on save (King FAPORBAZ fix) — reflect that.
+    setForm({ ...form, products: adding ? [...selected, id] : selected.filter(x => x !== id),
+      isVisible: adding ? true : form.isVisible });
+  };
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (q ? products.filter(p => p.name.toLowerCase().includes(q)) : products).slice(0, 60);
@@ -31,11 +35,12 @@ export default function AdminCoupons() {
   const save = async (e: any) => { e.preventDefault(); try {
     const payload = { ...form, code: String(form.code).toUpperCase(), discountValue: Number(form.discountValue),
       minOrder: Number(form.minOrder || 0), products: selected,
-      // No product chosen = special/hidden coupon, never shown to customers.
-      isVisible: selected.length ? !!form.isVisible : false };
+      // Product coupon publishes on save; a general coupon is shown only
+      // if admin ticked Visible (otherwise hidden special, code-only).
+      isVisible: selected.length ? true : !!form.isVisible };
     if (editing) await api(`/api/admin/coupons/${editing}`, { method: "PATCH", body: JSON.stringify(payload) });
     else await api("/api/admin/coupons", { method: "POST", body: JSON.stringify(payload) });
-    setMsg(editing ? L("✅ কুপন আপডেট হয়েছে", "✅ Coupon updated") : selected.length ? L("✅ প্রোডাক্ট কুপন যোগ হয়েছে — কাস্টমার এখন দেখতে পাবে", "✅ Product coupon added — customers can now see it") : L("✅ কুপন যোগ হয়েছে (লুকানো special)", "✅ Coupon added (hidden special)"));
+    setMsg(editing ? L("✅ কুপন আপডেট হয়েছে", "✅ Coupon updated") : selected.length ? L("✅ প্রোডাক্ট কুপন যোগ হয়েছে — কাস্টমার এখন দেখতে পাবে", "✅ Product coupon added — customers can now see it") : form.isVisible ? L("✅ কুপন যোগ হয়েছে — checkout-এ সব কাস্টমার দেখবে", "✅ Coupon added — all customers will see it at checkout") : L("✅ কুপন যোগ হয়েছে (লুকানো special)", "✅ Coupon added (hidden special)"));
     setForm(EMPTY); setEditing(""); load();
   } catch (err: any) { setMsg(err.message); } };
   const edit = (c: any) => {
@@ -45,7 +50,25 @@ export default function AdminCoupons() {
       products: (c.products || []).map((p: any) => String(p._id || p)) });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const toggleVisible = (c: any) => api(`/api/admin/coupons/${c._id}`, { method: "PATCH", body: JSON.stringify({ isVisible: !c.isVisible }) }).then(load).catch(e => setMsg(e.message));
+  const [visBusy, setVisBusy] = useState<string>("");
+  // King: Hidden button looked useless (disabled with no product). It now
+  // works for every coupon: Show = customers see it at checkout (product
+  // coupon also on that product), Hide = code-only special again.
+  const toggleVisible = async (c: any) => {
+    const next = !c.isVisible;
+    setVisBusy(c._id);
+    setList(prev => prev.map(x => x._id === c._id ? { ...x, isVisible: next } : x));
+    try {
+      await api(`/api/admin/coupons/${c._id}`, { method: "PATCH", body: JSON.stringify({ isVisible: next }) });
+      setMsg(next
+        ? L(`👁️ "${c.code}" এখন কাস্টমার দেখবে (checkout-এ)`, `👁️ "${c.code}" is now SHOWING — customers will see it at checkout`)
+        : L(`🙈 "${c.code}" এখন লুকানো — শুধু কোড লিখলেই ছাড়`, `🙈 "${c.code}" is now HIDDEN — discount only by typing the code`));
+      load();
+    } catch (e: any) {
+      setList(prev => prev.map(x => x._id === c._id ? { ...x, isVisible: c.isVisible } : x));
+      setMsg(e.message);
+    } finally { setVisBusy(""); }
+  };
   const toggle = (c: any) => api(`/api/admin/coupons/${c._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !c.isActive }) }).then(load).catch(e => setMsg(e.message));
   const remove = async (c: any) => {
     if (!window.confirm(`🗑️ "${c.code}" কুপন একদম মুছে ফেলবেন?\nএটা আর ফেরত আসবে না।\n\nPermanently delete coupon "${c.code}"? This cannot be undone.`)) return;
@@ -60,7 +83,7 @@ export default function AdminCoupons() {
 
   return (<div>
     <h1 className="text-2xl sm:text-3xl font-black mb-1">🎟️ {L("কুপনসমূহ", "Coupons")}</h1>
-    <p className="text-sm text-slate-500 mb-4">{L("কোন প্রোডাক্টের জন্য কোন কুপন হবে নিজে ঠিক করুন। প্রোডাক্ট বেছে দিলে কাস্টমার সেই প্রোডাক্টে কুপন দেখবে, চাপলেই ছাড় পাবে। প্রোডাক্ট না বাছলে কুপন লুকানো থাকবে (special কাস্টমার কোড লিখে ব্যবহার করবে)।", "Choose which coupon applies to which product. If you select a product, customers will see the coupon on that product and tap to get the discount. With no product selected, the coupon stays hidden (special customers type the code).")}</p>
+    <p className="text-sm text-slate-500 mb-4">{L("কোন প্রোডাক্টের জন্য কোন কুপন হবে নিজে ঠিক করুন। প্রোডাক্ট বেছে দিলে কাস্টমার সেই প্রোডাক্টে কুপন দেখবে, চাপলেই ছাড় পাবে। প্রোডাক্ট না বাছলে কুপন লুকানো থাকবে (special কাস্টমার কোড লিখে ব্যবহার করবে)। নিচের Show/Hide বাটনে যেকোনো কুপন দেখানো বা লুকানো যাবে।", "Choose which coupon applies to which product. If you select a product, customers will see the coupon on that product and tap to get the discount. With no product selected, the coupon stays hidden (special customers type the code). Use the Show/Hide button below to show or hide any coupon.")}</p>
     {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold">{msg}</p>}
     <form onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 mb-4 space-y-3">
       <div className="flex flex-wrap gap-2 items-center">
@@ -69,9 +92,9 @@ export default function AdminCoupons() {
           <option value="percent">{L("শতাংশ %", "Percent %")}</option><option value="fixed">{L("টাকা ৳", "Fixed ৳")}</option></select>
         <input required type="number" min="1" value={form.discountValue} onChange={e => setForm({ ...form, discountValue: e.target.value })} className="border rounded-full px-3 py-2 w-24" />
         <input type="number" min="0" value={form.minOrder} onChange={e => setForm({ ...form, minOrder: e.target.value })} placeholder={L("সর্বনিম্ন অর্ডার", "Minimum order")} className="border rounded-full px-3 py-2 w-32" />
-        <label className={`flex items-center gap-1 text-sm font-bold ${selected.length ? "" : "opacity-40"}`}>
-          <input type="checkbox" disabled={!selected.length} checked={!!form.isVisible && selected.length > 0}
-            onChange={e => setForm({ ...form, isVisible: e.target.checked })} /> {L("কাস্টমার দেখবে", "Visible to customers")}</label>
+        <label className="flex items-center gap-1 text-sm font-bold" title={selected.length ? L("প্রোডাক্ট কুপন সেভ করলেই কাস্টমার দেখবে; পরে Hide বাটনে লুকানো যাবে", "A product coupon shows as soon as you save; use the Hide button later to hide it") : L("টিক দিলে checkout-এ সব কাস্টমার দেখবে; না দিলে লুকানো special", "Tick to show to all customers at checkout; unticked = hidden special")}>
+          <input type="checkbox" disabled={selected.length > 0} checked={selected.length > 0 || !!form.isVisible}
+            onChange={e => setForm({ ...form, isVisible: e.target.checked })} /> {L("👁️ কাস্টমার দেখবে (Show)", "👁️ Visible to customers (Show)")}</label>
         <label className="flex items-center gap-1 text-sm font-bold text-amber-700">
           <input type="checkbox" checked={!!form.isSpecial} onChange={e => setForm({ ...form, isSpecial: e.target.checked })} />
           ⭐ {L("Special — সারাজীবন বারবার", "Special — lifetime, unlimited use")}</label>
@@ -107,10 +130,11 @@ export default function AdminCoupons() {
         <span className="text-sm text-slate-500">{L(`সর্বনিম্ন ৳${c.minOrder || 0} • ব্যবহৃত ${c.usedCount || 0} বার`, `Min ৳${c.minOrder || 0} • used ${c.usedCount || 0} times`)}</span>
         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${c.isSpecial ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{c.isSpecial ? L("⭐ Special — সারাজীবন বারবার", "⭐ Special — lifetime, unlimited") : L("👤 এক কাস্টমার জীবনে একবার", "👤 One customer, once in life")}</span>
         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${names.length ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}`}>
-          {names.length ? `🛍️ ${names.join(", ")}` : L("🙈 প্রোডাক্ট নেই — লুকানো special", "🙈 No product — hidden special")}</span>
+          {names.length ? `🛍️ ${names.join(", ")}` : c.isVisible ? L("🌐 প্রোডাক্ট নেই — checkout-এ সবাই দেখবে", "🌐 No product — shown to everyone at checkout") : L("🙈 প্রোডাক্ট নেই — লুকানো special", "🙈 No product — hidden special")}</span>
         <button onClick={() => edit(c)} className="ml-auto bg-purple-100 text-purple-700 font-black text-sm px-4 py-1.5 rounded-full">✏️ {L("প্রোডাক্ট বদলান", "Change products")}</button>
-        <button onClick={() => toggleVisible(c)} disabled={!names.length}
-          className={`font-black text-sm px-4 py-1.5 rounded-full disabled:opacity-40 ${c.isVisible && names.length ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-600"}`}>{c.isVisible && names.length ? L("👁️ কাস্টমার দেখবে", "👁️ Visible") : L("🙈 লুকানো", "🙈 Hidden")}</button>
+        <button type="button" onClick={() => toggleVisible(c)} disabled={visBusy === c._id} aria-pressed={!!c.isVisible}
+          title={c.isVisible ? L("এখন দেখাচ্ছে — চাপলে লুকিয়ে যাবে", "Currently showing — tap to hide") : L("এখন লুকানো — চাপলে কাস্টমার দেখবে", "Currently hidden — tap to show to customers")}
+          className={`font-black text-sm px-4 py-1.5 rounded-full border-2 disabled:opacity-50 ${c.isVisible ? "bg-blue-600 border-blue-600 text-white" : "bg-white border-slate-300 text-slate-700"}`}>{visBusy === c._id ? "⏳…" : c.isVisible ? L("👁️ দেখাচ্ছে — লুকাতে চাপুন", "👁️ Showing — Tap to Hide") : L("🙈 লুকানো — দেখাতে চাপুন", "🙈 Hidden — Tap to Show")}</button>
         <button onClick={() => toggle(c)} className={`font-black text-sm px-4 py-1.5 rounded-full ${c.isActive ? "bg-green-100 text-green-700" : "bg-red-50 text-red-600"}`}>{c.isActive ? L("✅ চালু", "✅ Active") : L("❌ বন্ধ", "❌ Off")}</button>
         <button onClick={() => remove(c)} title="একদম মুছুন / Delete permanently" aria-label={`Delete coupon ${c.code} permanently`}
           className="bg-red-600 hover:bg-red-700 text-white font-black text-sm px-4 py-1.5 rounded-full">🗑️ {L("মুছুন", "Delete")}</button>

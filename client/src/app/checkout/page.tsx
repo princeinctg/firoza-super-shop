@@ -177,11 +177,11 @@ export default function Checkout() {
           <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36">
             <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
             {cart.map(i => <p key={i._id} className="flex justify-between text-sm py-1"><span className="truncate mr-2">{i.name} ×{i.quantity}</span><b>{taka(i.price * i.quantity)}</b></p>)}
-            {visibleCoupons.filter((c: any) => (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).length > 0 && (
+            {visibleCoupons.filter((c: any) => !(c.productIds || []).length || (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).length > 0 && (
             <div className="mt-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
-              <p className="text-sm font-black text-purple-800">🎟️ এই পণ্যের কুপন — চাপলেই ছাড়! / Product coupon — tap to apply!</p>
+              <p className="text-sm font-black text-purple-800">🎟️ কুপন — চাপলেই ছাড়! / Coupon — tap to apply!</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {visibleCoupons.filter((c: any) => (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).map((c: any) => (
+                {visibleCoupons.filter((c: any) => !(c.productIds || []).length || (c.productIds || []).some((id: string) => cart.some((i: any) => String(i._id) === String(id)))).map((c: any) => (
                   <button type="button" key={c.code} onClick={() => applyCoupon(c.code)}
                     className={`border-2 border-dashed text-xs font-black px-2.5 py-1.5 rounded-full hover:bg-purple-100 ${coupon === c.code && discount > 0 ? "bg-green-100 border-green-400 text-green-700" : "bg-white border-purple-300 text-purple-700"}`}>🎟️ {c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} ছাড়{c.productNames?.length ? ` — ${c.productNames.join(", ")}` : ""}{coupon === c.code && discount > 0 ? " ✅" : ""}</button>
                 ))}
