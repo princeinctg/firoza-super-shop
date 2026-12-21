@@ -9,6 +9,7 @@ export default function Register() {
   const { t } = useLang();
   const router = useRouter();
   const [f, setF] = useState({ name: "", email: "", phone: "", password: "", confirmPassword: "" });
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState(1);
   const [msg, setMsg] = useState("");
@@ -16,7 +17,7 @@ export default function Register() {
   async function register(e: any) {
     e.preventDefault();
     try {
-      const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify(f) });
+      const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent }) });
       setStep(2);
       setMsg(d.otpDelivered ? "OTP sent to your email." : d.devOtp ? `Dev OTP (email provider not configured): ${d.devOtp}` : (d.otpWarning || "Registered. Enter OTP."));
     } catch (err: any) { setMsg(err.message); }
@@ -43,6 +44,10 @@ export default function Register() {
             <input required type="password" value={f.password} onChange={set("password")} placeholder="Password (min 6)" className={input} />
             <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder="Confirm password" className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
+            <label className="flex items-start gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>অফার ও Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার পেতে রাজি আছি (ঐচ্ছিক)</span>
+            </label>
             <button className="grad text-white font-black w-full py-3 rounded-full">Register & Get OTP</button>
             <p className="text-center text-sm">{t("alreadyAccount")} <Link href="/login" className="text-purple-700 font-bold">{t("login")}</Link></p>
           </form>

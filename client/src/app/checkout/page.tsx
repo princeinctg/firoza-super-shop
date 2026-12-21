@@ -23,6 +23,7 @@ export default function Checkout() {
     }).catch(() => setEnabledPayments(null)); // API down: show all, server still enforces
   }, []);
   const [coupon, setCoupon] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [visibleCoupons, setVisibleCoupons] = useState<any[]>([{ code: "FIROZA5", discountType: "percent", discountValue: 5 }]);
   useEffect(() => { api("/api/coupons/visible").then(d => setVisibleCoupons(d.data || [])).catch(() => {}); }, []);
   const [discount, setDiscount] = useState(0);
@@ -68,9 +69,9 @@ export default function Checkout() {
         // sync local cart to server cart
         for (const i of cart) if (!String(i._id).startsWith("sample"))
           await api("/api/cart", { method: "POST", body: JSON.stringify({ productId: i._id, quantity: i.quantity }) }).catch(() => {});
-        d = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, paymentMethod: payment, couponCode: discount ? coupon : undefined }) });
+        d = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent }) });
       } else {
-        d = await api("/api/guest/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined }) });
+        d = await api("/api/guest/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent }) });
       }
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
@@ -178,6 +179,10 @@ export default function Checkout() {
               <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(total)}</b></p>
             </div>
             {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
+            <label className="flex items-start gap-2 text-sm mt-4 cursor-pointer">
+              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>অফার ও Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার পেতে রাজি আছি (ঐচ্ছিক)</span>
+            </label>
             <button disabled={busy || cart.length === 0} className="grad text-white font-black w-full py-3.5 rounded-full mt-4 disabled:opacity-40">
               {busy ? t("placingOrder") : `${t("placeOrder")} • ${taka(total)}`}
             </button>

@@ -34,6 +34,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.categories", "/categories", Layers],
   ["nav.coupons", "/coupons", ShoppingBag],
   ["nav.reminders", "/reminders", AlarmClock],
+  ["nav.marketing", "/marketing", BarChart3],
   ["nav.settings", "/settings", Settings],
 ];
 

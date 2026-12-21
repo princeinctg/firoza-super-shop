@@ -5,6 +5,7 @@ export interface IUser extends Document {
   role: "customer" | "admin" | "manager" | "inventory" | "order" | "support";
   emailVerified: boolean; phoneVerified: boolean; googleId?: string; avatar?: string;
   addresses: any[]; wishlist: mongoose.Types.ObjectId[]; isBlocked: boolean;
+  marketingConsent: boolean; marketingConsentAt?: Date;
 }
 const AddressSchema = new Schema({
   label: { type: String, default: "Home" }, fullName: String, phone: String,
@@ -26,6 +27,9 @@ export const User = mongoose.model<IUser>("User", new Schema({
   addresses: [AddressSchema],
   wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
   isBlocked: { type: Boolean, default: false },
+  // Marketing (Meta ads) consent — only consented customers are exported/sent.
+  marketingConsent: { type: Boolean, default: false },
+  marketingConsentAt: Date,
 }, { timestamps: true }));
 
 export const Otp = mongoose.model("Otp", new Schema({
@@ -113,6 +117,7 @@ export const Order = mongoose.model("Order", new Schema({
   paidAmount: { type: Number, default: 0 }, dueAmount: { type: Number, default: 0 },
   paymentHistory: [{ status: String, paidAmount: Number, dueAmount: Number, at: { type: Date, default: Date.now }, note: String }],
   transactionId: String,
+  marketingConsent: { type: Boolean, default: false },
   status: { type: String, enum: ORDER_STATUSES, default: "Pending" },
   statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],
   stockReserved: { type: Boolean, default: true },
@@ -176,6 +181,7 @@ export const Setting = mongoose.model("Setting", new Schema({
   vapidPublicKey: { type: String, default: "" }, // Web Push (generated once, stored in DB)
   vapidPrivateKey: { type: String, default: "" },
   sentStatements: [{ type: String }], // e.g. "monthly:2026-12", "yearly:2026"
+  marketing: { type: Object, default: undefined }, // pixelId, facebookPageUrl/Id, messenger, toggles (no tokens)
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 

@@ -12,6 +12,7 @@ import { agentReply, sendWhatsApp } from "./whatsapp-agent";
 import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails } from "./email";
 import { EmailLog, PushSubscription } from "./models";
 import { getVapid, sendAdminPush, alertAdminEverywhere } from "./push";
+import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 
 const secret = () => new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
 export async function signToken(user: any) {
@@ -154,16 +155,20 @@ export function createApp() {
   const registerSchema = z.object({
     name: z.string().min(2), email: z.string().email().optional(), phone: z.string().min(10).optional(),
     password: z.string().min(6), confirmPassword: z.string().optional(),
+    marketingConsent: z.boolean().optional(),
   }).refine(d => d.email || d.phone, { message: "Email or phone required" })
     .refine(d => !d.confirmPassword || d.confirmPassword === d.password, { message: "Passwords do not match" });
 
   app.post("/api/auth/register", async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { name, email, phone, password } = parsed.data;
+    const { name, email, phone, password, marketingConsent } = parsed.data;
     if (email && await User.findOne({ email })) return res.status(409).json({ success: false, message: "Email already registered" });
     if (phone && await User.findOne({ phone })) return res.status(409).json({ success: false, message: "Phone already registered" });
-    const user = await User.create({ name, email, phone, passwordHash: await bcrypt.hash(password, 10), role: "customer" });
+    const user = await User.create({ name, email, phone, passwordHash: await bcrypt.hash(password, 10), role: "customer",
+      marketingConsent: !!marketingConsent, marketingConsentAt: marketingConsent ? new Date() : undefined });
+    // Meta Conversions API (only with consent + configured pixel/token).
+    void sendCapiEvent({ eventName: "CompleteRegistration", email, phone, name, consented: !!marketingConsent });
     let otpInfo: any = null;
     if (email) otpInfo = await issueOtp(email, "email");
     else if (phone) otpInfo = await issueOtp(phone, "sms");
@@ -479,7 +484,7 @@ export function createApp() {
   });
   // Shared order core for logged-in AND guest checkout: same Order collection/DB,
   // prices + stock always from DB (client price never trusted), atomic stock reservation.
-  async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string }) {
+  async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string; marketingConsent?: boolean }) {
     const fail = (message: string) => Object.assign(new Error(message), { status: 400 });
     if (!PAYMENT_METHODS.includes(opts.paymentMethod)) throw fail("Invalid payment method");
     const pmSetting: any = await Setting.findOne({ key: "paymentMethods" });
@@ -528,6 +533,7 @@ export function createApp() {
       paymentMethod: opts.paymentMethod, paymentStatus: opts.paymentMethod === "COD" ? "Unpaid" : "Pending",
       paidAmount: 0, dueAmount: subtotal - discount + deliveryCharge,
       paymentHistory: [{ status: opts.paymentMethod === "COD" ? "Unpaid" : "Pending", paidAmount: 0, dueAmount: subtotal - discount + deliveryCharge }],
+      marketingConsent: !!opts.marketingConsent,
       status: "Pending", statusHistory: [{ status: "Pending" }], stockReserved: true,
     });
     for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
@@ -538,7 +544,12 @@ export function createApp() {
     for (const r of reserved) await notifyStockLevel(r.p._id);
     // King: customer slip email + admin email + owner WhatsApp/call alert.
     // Awaited (with timeouts inside) but never blocks/fails the order itself.
+    if (opts.marketingConsent && opts.userId)
+      await User.findByIdAndUpdate(opts.userId, { marketingConsent: true, marketingConsentAt: new Date() }).catch(() => {});
     await Promise.allSettled([
+      sendCapiEvent({ eventName: "Purchase", eventId: orderNumber, value: order.total ?? undefined,
+        email: opts.addr?.email, phone: opts.guestPhone || opts.addr?.phone,
+        name: opts.guestName || opts.addr?.fullName, consented: !!opts.marketingConsent }),
       emailCustomerSlip(order, "placed"),
       emailAdminOrder(order, "new order placed"),
       alertOwnerNewOrder(order),
@@ -548,7 +559,7 @@ export function createApp() {
   }
 
   app.post("/api/orders", auth, async (req, res) => {
-    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems } = req.body || {};
+    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems, marketingConsent } = req.body || {};
     let addr = address;
     if (!addr && addressId) addr = req.user.addresses.id(addressId)?.toObject();
     if (!addr && req.user.addresses.length) addr = (req.user.addresses.find((a: any) => a.isDefault) || req.user.addresses[0]).toObject();
@@ -560,7 +571,8 @@ export function createApp() {
     }
     if (!lines.length) return res.status(400).json({ success: false, message: "Cart is empty" });
     try {
-      const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode });
+      const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode,
+        marketingConsent: marketingConsent === true || req.user.marketingConsent === true });
       await Cart.updateOne({ user: req.user._id }, { items: [] });
       res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
@@ -610,6 +622,7 @@ export function createApp() {
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
     paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
+    marketingConsent: z.boolean().optional(),
   });
 
   app.post("/api/guest/coupons/validate", guestOrderLimiter, async (req, res) => {
@@ -630,13 +643,14 @@ export function createApp() {
   app.post("/api/guest/orders", guestOrderLimiter, async (req, res) => {
     const parsed = guestOrderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { address, items, paymentMethod, couponCode } = parsed.data;
+    const { address, items, paymentMethod, couponCode, marketingConsent } = parsed.data;
     const phone = normalizeBdPhone(address.phone);
     if (!phone) return res.status(400).json({ success: false, message: "Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" });
     try {
       const order = await createOrder({
         userId: null, guestName: address.fullName, guestPhone: phone,
         lines: items, addr: { ...address, phone }, paymentMethod, couponCode: couponCode || undefined,
+        marketingConsent: !!marketingConsent,
       });
       res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
@@ -1432,6 +1446,36 @@ export function createApp() {
     const r = await alertAdminEverywhere("reminder", "🔔 টেস্ট নোটিফিকেশন", "Push + WhatsApp টেস্ট — Firoza Super Shop", "/");
     res.json({ success: true, data: { ...r,
       whatsappConfigured: !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) } });
+  });
+
+  // ---------- MARKETING: Meta Pixel / CAPI / Facebook Page / audience ----------
+  // Public: pixel ID + Page/chat link for the website (no tokens, ever).
+  app.get("/api/settings/marketing", async (_req, res) =>
+    res.json({ success: true, data: await publicMarketing() }));
+  app.get("/api/admin/settings/marketing", ...A, async (_req, res) =>
+    res.json({ success: true, data: await adminMarketing() }));
+  app.post("/api/admin/settings/marketing", ...A, async (req, res) => {
+    try { res.json({ success: true, data: await saveMarketing(req.body, req.user._id) }); }
+    catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message }); }
+  });
+  app.get("/api/admin/marketing/audience", ...A, async (_req, res) => {
+    const a = await marketingAudience();
+    res.json({ success: true, data: { consentedCount: a.consentedCount, totalCustomers: a.totalCustomers } });
+  });
+  // Hashed Custom Audience CSV for Meta Ads Manager — consent-only, no raw PII.
+  app.get("/api/admin/marketing/export.csv", ...A, async (_req, res) => {
+    const a = await marketingAudience();
+    res.set("Content-Type", "text/csv; charset=utf-8");
+    res.set("Content-Disposition", 'attachment; filename="firoza-meta-audience-hashed.csv"');
+    res.send(audienceCsv(a.rows));
+  });
+  // Logged-in customer can give/withdraw marketing consent anytime.
+  app.post("/api/auth/marketing-consent", auth, async (req, res) => {
+    const consent = req.body?.consent === true;
+    req.user.marketingConsent = consent;
+    req.user.marketingConsentAt = consent ? new Date() : undefined;
+    await req.user.save();
+    res.json({ success: true, data: { marketingConsent: consent } });
   });
 
   // ---------- AI AGENT (website chat + WhatsApp) ----------
