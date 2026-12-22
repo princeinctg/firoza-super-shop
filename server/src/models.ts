@@ -448,6 +448,8 @@ const PasswordResetRequestSchema = new Schema({
   rejectHash: { type: String, required: true },
   status: { type: String, enum: ["pending", "approved", "rejected", "used", "expired"], default: "pending", index: true },
   ip: String, device: String, browser: String, location: String,
+  kind: { type: String, enum: ["reset", "change"], default: "reset" },
+  pendingPasswordHashEnc: { type: String, default: "" }, // encrypted Argon2id hash, change-kind only
   decidedAt: Date, decidedIp: String,
   expiresAt: { type: Date, required: true },
 }, { timestamps: true });
@@ -470,3 +472,29 @@ const TwoFactorChallengeSchema = new Schema({
 }, { timestamps: true });
 TwoFactorChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 export const TwoFactorChallenge = mongoose.model("TwoFactorChallenge", TwoFactorChallengeSchema);
+
+// Face template in its OWN collection: AES-256-GCM encrypted 128-d
+// descriptor only, never a photo, never returned by any API.
+const FaceTemplateSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, unique: true, index: true },
+  descriptorEnc: { type: String, required: true },
+  provider: { type: String, default: "open-source-face-api" },
+  quality: { type: Number, default: 0 },
+  failedAttempts: { type: Number, default: 0 },
+  lockedUntil: Date,
+  lastVerifiedAt: Date,
+}, { timestamps: true });
+export const FaceTemplate = mongoose.model("FaceTemplate", FaceTemplateSchema);
+
+// Single-use face liveness challenge: server-issued nonce + required
+// head-turn direction, hashed at rest, 2-minute expiry, consumed atomically.
+const FaceChallengeSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  tokenHash: { type: String, required: true, unique: true },
+  purpose: { type: String, enum: ["enroll", "verify", "password-change"], required: true },
+  turnDirection: { type: String, enum: ["left", "right"], required: true },
+  expiresAt: { type: Date, required: true },
+  consumedAt: Date,
+}, { timestamps: true });
+FaceChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
+export const FaceChallenge = mongoose.model("FaceChallenge", FaceChallengeSchema);

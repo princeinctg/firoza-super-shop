@@ -50,17 +50,20 @@ export default function FaceVerify({ mode, lang, onDone }: {
     setBusy(true); setOpen(true);
     setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
     try {
+      const challenge = (await api("/api/auth/security/face/challenge", {
+        method: "POST", body: JSON.stringify({ purpose: mode }),
+      })).data;
       const faceapi = await loadFaceApi();
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
       streamRef.current = stream;
       const video = videoRef.current!;
       video.srcObject = stream;
       await video.play();
-      let blink = false, headTurn = false, frames = 0, earLow = false;
+      let blink = false, headTurn = false, frames = 0, earLow = false, quality = 0, faceRatio = 0;
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
       setStatus(L("মুখ দেখান, চোখের পলক ফেলুন, তারপর মাথা দুই পাশে ঘোরান",
-        "Show your face, blink, then turn your head side to side"));
+`Show your face, blink, then turn your head ${challenge.turnDirection}`));
       while (Date.now() < deadline && !(blink && headTurn && descriptor)) {
         const det = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
           .withFaceLandmarks().withFaceDescriptor();
@@ -73,7 +76,9 @@ export default function FaceVerify({ mode, lang, onDone }: {
           if (earLow && e > 0.24) blink = true;
           const nose = lm.getNose()[3], left = lm.getLeftEye()[0], right = lm.getRightEye()[3];
           const ratio = (nose.x - left.x) / Math.max(1, right.x - left.x);
-          if (ratio < 0.32 || ratio > 0.68) headTurn = true;
+          if (challenge.turnDirection === "left" ? ratio < 0.32 : ratio > 0.68) headTurn = true;
+          quality = Math.max(quality, det.detection.score || 0);
+          faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
           setStatus(`${blink ? "✅" : "👁️"} ${L("পলক", "Blink")}  ${headTurn ? "✅" : "↔️"} ${L("মাথা ঘোরানো", "Head turn")}`);
         }
         await new Promise(r => setTimeout(r, 180));
@@ -83,7 +88,9 @@ export default function FaceVerify({ mode, lang, onDone }: {
           "Live face not detected — retry in good light"));
       await api(`/api/auth/security/face/${mode}`, {
         method: "POST",
-        body: JSON.stringify({ descriptor, liveness: { blink, headTurn, frames } }),
+body: JSON.stringify({ descriptor, challengeToken: challenge.challengeToken,
+          liveness: { blink, headTurn, frames, turnDirection: challenge.turnDirection },
+          quality: { score: quality, faceRatio } }),
       });
       setStatus("✅ " + (mode === "enroll"
         ? L("ফেস নিবন্ধন হয়েছে", "Face enrolled")

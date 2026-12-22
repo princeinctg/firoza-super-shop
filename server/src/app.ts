@@ -16,7 +16,8 @@ import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 import { analyzeImage, rankProducts } from "./visual-search";
 import { notifyStaff, orderSummary } from "./staff-notifications";
-import { SecurityEvent, PasswordResetRequest, TwoFactorChallenge } from "./models";
+import { SecurityEvent, PasswordResetRequest, TwoFactorChallenge, FaceTemplate, FaceChallenge } from "./models";
+import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
 import {
   isSecurityRole, requestContext, dhakaTime, hashSecurityToken, newSecurityToken,
   encryptSecret, decryptSecret, generateTotpSecret, verifyTotp, totpAuthUrl,
@@ -714,7 +715,7 @@ export function createApp() {
       loginAlertsEnabled: !!s.loginAlertsEnabled,
       newDeviceAlertsEnabled: s.newDeviceAlertsEnabled !== false,
       faceEnabled: !!s.faceEnabled, faceConsentAt: s.faceConsentAt || null,
-      faceEnrolled: !!(s.faceDescriptorEnc || s.faceEnrollmentId), face: faceStatus(),
+      faceEnrolled: !!(s.faceProvider || s.faceEnrollmentId), face: faceStatus(),
       hasEmail: !!user.email, hasPassword: !!user.passwordHash,
       knownDevices: (s.knownDevices || []).map((d: any) => ({
         id: String(d.fingerprintHash || "").slice(0, 16), label: d.label || "",
@@ -842,7 +843,7 @@ export function createApp() {
   // recovery code OR an emailed settings code (Google-only accounts).
   async function confirmSensitive(user: any, body: any): Promise<boolean> {
     if (body?.currentPassword && user.passwordHash
-      && await bcrypt.compare(String(body.currentPassword).slice(0, 256), user.passwordHash)) return true;
+      && await verifyPassword(String(body.currentPassword), user.passwordHash)) return true;
     const code = String(body?.confirmCode || "").trim();
     if (!code) return false;
     const s = secOf(user);
@@ -917,7 +918,7 @@ export function createApp() {
     const { name, password, marketingConsent, updateConsent, area, address } = parsed.data; const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
     if (email && await User.findOne({ email })) return res.status(409).json({ success: false, message: "Email already registered" });
     if (phone && await User.findOne({ phone })) return res.status(409).json({ success: false, message: "Phone already registered" });
-    const user = await User.create({ name, email, phone, passwordHash: await bcrypt.hash(password, 10), role: "customer",
+    const user = await User.create({ name, email, phone, passwordHash: await hashPassword(password), role: "customer",
       addresses: (area || address) ? [{ label: "Home", fullName: name, phone, area: area || "", details: address || "", isDefault: true }] : [],
       marketingConsent: !!marketingConsent, marketingConsentAt: marketingConsent ? new Date() : undefined,
       updateConsent: !!updateConsent, updateConsentAt: new Date() });
@@ -981,7 +982,7 @@ export function createApp() {
     const password = typeof req.body?.password === "string" ? req.body.password.slice(0, 256) : "";
     if (!email && !phone) return res.status(401).json({ success: false, message: "Invalid credentials" });
     const user: any = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
-    const passwordOk = await bcrypt.compare(password, user?.passwordHash || DUMMY_HASH);
+    const passwordOk = await verifyPassword(password, user?.passwordHash || DUMMY_HASH);
     if (!user || !user.passwordHash || !passwordOk) {
       if (user && user.role !== "customer") logActivity(req, "login-failed", user.email || "", user);
       if (user && isSecurityRole(user.role)) {
@@ -1376,6 +1377,21 @@ export function createApp() {
         : decisionPage(res, true, "🚫 Reset rejected",
             "The password reset code has been cancelled. New reset requests for this account pause for 15 minutes. If you did not request this, your password is unchanged — consider enabling two-step verification in Security settings.");
     }
+    if (claimed.kind === "change" && user && claimed.pendingPasswordHashEnc) {
+      const pendingHash = decryptSecret(claimed.pendingPasswordHashEnc);
+      if (!pendingHash) return fail("This password change request is invalid.");
+      user.passwordHash = pendingHash;
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      await user.save(); await revokeUserSessions(user._id);
+      await PasswordResetRequest.updateOne({ _id: claimed._id }, { $set: { status: "used", pendingPasswordHashEnc: "" } });
+      await recordSecurityEvent(user, "password-changed", "medium", ctx);
+      securityEmail(user, "🔐 Password changed — Firoza Super Shop",
+        `Hello ${user.name || ""}, your password was changed after email approval. All previous sessions were signed out.`, ctx);
+      return wantsJson
+        ? res.json({ success: true, decision, message: "Password changed. Please login again." })
+        : decisionPage(res, true, "✅ Password changed",
+            "Your password has been changed and all previous sessions were signed out. Please login with the new password.");
+    }
     if (user) await recordSecurityEvent(user, "password-reset-approved", "low", ctx);
     logActivity(req, "password-reset-approved", user?.email || "", user || undefined);
     return wantsJson
@@ -1398,7 +1414,7 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "Incorrect OTP" });
     const err = await verifyOtp(target, email ? "email" : "sms", String(code || ""), "reset");
     if (err) return res.status(400).json({ success: false, message: err });
-    user.passwordHash = await bcrypt.hash(newPassword, 10);
+    user.passwordHash = await hashPassword(newPassword);
     user.tokenVersion = (user.tokenVersion || 0) + 1; // old sessions die
     if (email) user.emailVerified = true; else if (phone) user.phoneVerified = true;
     await user.save(); await revokeUserSessions(user._id);
@@ -1668,7 +1684,26 @@ export function createApp() {
   // liveness challenge must pass live on camera. Convenience-grade,
   // not bank-grade; email/TOTP alternative always available.
   const livenessOk = (b: any) => b?.liveness?.blink === true && b?.liveness?.headTurn === true
-    && Number(b?.liveness?.frames) >= 8;
+    && Number(b?.liveness?.frames) >= 8
+    && Number(b?.quality?.score) >= 0.5 && Number(b?.quality?.faceRatio) >= 0.12;
+  const consumeFaceChallenge = async (userId: any, purpose: string, b: any) => {
+    const token = String(b?.challengeToken || "");
+    if (!token || token.length > 200) return false;
+    const claimed: any = await FaceChallenge.findOneAndUpdate(
+      { user: userId, purpose, tokenHash: hashSecurityToken(token),
+        expiresAt: { $gt: new Date() }, consumedAt: { $exists: false } },
+      { $set: { consumedAt: new Date() } }, { new: true });
+    return !!claimed && b?.liveness?.turnDirection === claimed.turnDirection;
+  };
+  app.post("/api/auth/security/face/challenge", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    const purpose = ["enroll", "verify", "password-change"].includes(req.body?.purpose)
+      ? req.body.purpose : "verify";
+    const token = newSecurityToken();
+    const turnDirection = Math.random() < 0.5 ? "left" : "right";
+    await FaceChallenge.create({ user: req.user._id, purpose, turnDirection,
+      tokenHash: hashSecurityToken(token), expiresAt: new Date(Date.now() + 120_000) });
+    res.json({ success: true, data: { challengeToken: token, turnDirection, expiresInSeconds: 120 } });
+  });
   app.patch("/api/auth/security/face", auth, securityRoleOnly, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
     if (req.body.consent === true && !s.faceConsentAt) {
@@ -1678,13 +1713,14 @@ export function createApp() {
     if (req.body.consent === false) {
       s.faceConsentAt = undefined; s.faceEnabled = false;
       if (s.faceEnrollmentId) await faceProvider.deleteEnrollment(String(user._id), s.faceEnrollmentId).catch(() => {});
+      await FaceTemplate.deleteOne({ user: user._id }).catch(() => {});
       s.faceEnrollmentId = ""; s.faceDescriptorEnc = ""; s.faceEnrolledAt = undefined; s.faceProvider = "";
       await recordSecurityEvent(user, "face-consent-withdrawn", "medium", ctx);
     }
     if (req.body.enabled !== undefined) {
       if (req.body.enabled === true && !s.faceConsentAt)
         return res.status(400).json({ success: false, message: "Face verification needs your explicit consent first / আগে সম্মতি দিন" });
-      if (req.body.enabled === true && !s.faceDescriptorEnc && !s.faceEnrollmentId)
+      if (req.body.enabled === true && !s.faceProvider && !s.faceEnrollmentId)
         return res.status(400).json({ success: false, code: "FACE_NOT_ENROLLED",
           message: "Enroll your face first / আগে ফেস নিবন্ধন করুন" });
       s.faceEnabled = req.body.enabled === true;
@@ -1696,10 +1732,16 @@ export function createApp() {
     const s = secOf(req.user);
     if (!s.faceConsentAt)
       return res.status(400).json({ success: false, message: "Face verification needs your explicit consent first / আগে সম্মতি দিন" });
-    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body))
+    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
+      || !(await consumeFaceChallenge(req.user._id, "enroll", req.body)))
       return res.status(400).json({ success: false, code: "FACE_LIVENESS_REQUIRED",
-        message: "Live camera face with blink + head turn is required / লাইভ ক্যামেরায় চোখের পলক ও মাথা ঘোরানো লাগবে" });
-    s.faceDescriptorEnc = encryptSecret(JSON.stringify(req.body.descriptor));
+        message: "Live camera face with blink + directed head turn is required / লাইভ ক্যামেরায় পলক ও নির্দেশিত মাথা ঘোরানো লাগবে" });
+    await FaceTemplate.findOneAndUpdate({ user: req.user._id },
+      { $set: { descriptorEnc: encryptSecret(JSON.stringify(req.body.descriptor)),
+          provider: "open-source-face-api", quality: Number(req.body.quality.score),
+          failedAttempts: 0, lockedUntil: undefined } },
+      { upsert: true });
+    s.faceDescriptorEnc = "";
     s.faceProvider = "open-source-face-api"; s.faceEnrolledAt = new Date(); s.faceEnabled = true;
     await req.user.save();
     await recordSecurityEvent(req.user, "face-enrolled", "medium", requestContext(req));
@@ -1707,18 +1749,74 @@ export function createApp() {
   });
   app.post("/api/auth/security/face/verify", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const s = secOf(req.user);
-    if (!s.faceEnabled || !s.faceDescriptorEnc)
+    const template: any = await FaceTemplate.findOne({ user: req.user._id });
+    if (!s.faceEnabled || !template)
       return res.status(400).json({ success: false, code: "FACE_NOT_ENROLLED", message: "Face verification is off / ফেস যাচাই বন্ধ" });
-    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body))
+    if (template.lockedUntil && template.lockedUntil > new Date())
+      return res.status(429).json({ success: false, code: "FACE_LOCKED",
+        message: "Face verification temporarily locked. Use email/TOTP. / ফেস যাচাই সাময়িক বন্ধ, ইমেইল/TOTP ব্যবহার করুন" });
+    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
+      || !(await consumeFaceChallenge(req.user._id, "verify", req.body)))
       return res.status(400).json({ success: false, code: "FACE_LIVENESS_REQUIRED",
-        message: "Live camera face with blink + head turn is required / লাইভ ক্যামেরা লাগবে" });
+        message: "Live camera face with blink + directed head turn is required / লাইভ ক্যামেরা লাগবে" });
     let stored: number[] = [];
-    try { stored = JSON.parse(decryptSecret(s.faceDescriptorEnc) || "[]"); } catch { stored = []; }
+    try { stored = JSON.parse(decryptSecret(template.descriptorEnc) || "[]"); } catch { stored = []; }
     const ok = validFaceDescriptor(stored) && faceDistance(stored, req.body.descriptor) <= FACE_MATCH_THRESHOLD;
+    if (ok) { template.failedAttempts = 0; template.lockedUntil = undefined; template.lastVerifiedAt = new Date(); }
+    else { template.failedAttempts = (template.failedAttempts || 0) + 1;
+      if (template.failedAttempts >= 5) template.lockedUntil = new Date(Date.now() + 15 * 60_000); }
+    await template.save();
     await recordSecurityEvent(req.user, ok ? "face-verified" : "face-verify-failed", ok ? "low" : "high", requestContext(req));
     if (!ok) return res.status(401).json({ success: false, code: "FACE_MISMATCH",
       message: "Face did not match. Use email/TOTP instead. / ফেস মেলেনি, ইমেইল/TOTP ব্যবহার করুন" });
     res.json({ success: true, data: { verified: true } });
+  });
+
+  // Password change: current password + face (if enabled) first, then a
+  // single-use email Approve/Reject decides. Nothing changes until the
+  // email approval POST; reject/expiry keeps the old password.
+  app.post("/api/auth/security/password-change", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    const user = req.user, s = secOf(user), ctx = requestContext(req);
+    const { currentPassword, newPassword } = req.body || {};
+    if (typeof newPassword !== "string" || newPassword.length < 8 || newPassword.length > 128)
+      return res.status(400).json({ success: false, message: "Password 8-128 characters" });
+    if (!(await verifyPassword(currentPassword || "", user.passwordHash || "")))
+      return res.status(400).json({ success: false, message: "Current password incorrect" });
+    if (!user.email)
+      return res.status(400).json({ success: false, message: "Add an email first for approval / আগে ইমেইল যোগ করুন" });
+    if (s.faceEnabled) {
+      const template: any = await FaceTemplate.findOne({ user: user._id });
+      if (!template || (template.lockedUntil && template.lockedUntil > new Date()))
+        return res.status(429).json({ success: false, code: "FACE_LOCKED", message: "Face locked — use email/TOTP recovery" });
+      if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
+        || !(await consumeFaceChallenge(user._id, "password-change", req.body)))
+        return res.status(400).json({ success: false, code: "FACE_LIVENESS_REQUIRED", message: "Live face check required" });
+      let stored: number[] = [];
+      try { stored = JSON.parse(decryptSecret(template.descriptorEnc) || "[]"); } catch { stored = []; }
+      const ok = validFaceDescriptor(stored) && faceDistance(stored, req.body.descriptor) <= FACE_MATCH_THRESHOLD;
+      if (!ok) {
+        template.failedAttempts = (template.failedAttempts || 0) + 1;
+        if (template.failedAttempts >= 5) template.lockedUntil = new Date(Date.now() + 15 * 60_000);
+        await template.save();
+        await recordSecurityEvent(user, "face-verify-failed", "high", ctx, "password-change");
+        return res.status(401).json({ success: false, code: "FACE_MISMATCH", message: "Face did not match" });
+      }
+      template.failedAttempts = 0; template.lastVerifiedAt = new Date(); await template.save();
+    }
+    const approveToken = newSecurityToken(), rejectToken = newSecurityToken();
+    await PasswordResetRequest.create({
+      user: user._id, role: user.role, target: user.email, channel: "email", kind: "change",
+      approveHash: hashSecurityToken(approveToken), rejectHash: hashSecurityToken(rejectToken),
+      pendingPasswordHashEnc: encryptSecret(await hashPassword(newPassword)),
+      ip: ctx.ip, device: ctx.device, browser: ctx.browser, location: ctx.location,
+      expiresAt: new Date(Date.now() + 30 * 60_000),
+    });
+    const extra = resetDecisionExtra(ctx, approveToken, rejectToken);
+    void sendMail(user.email, "🔐 Approve password change? Firoza Super Shop",
+      `A password change was requested for your account. Approve only if this was you.\n${extra.text}`,
+      `<div style="font-family:sans-serif;max-width:520px;margin:auto"><h2 style="color:#6d28d9">🔐 Approve password change?</h2>${extra.html}</div>`);
+    await recordSecurityEvent(user, "password-change-requested", "medium", ctx);
+    res.json({ success: true, data: { pendingEmailApproval: true } });
   });
 
   // Admin security dashboard: risk events, alerts, audit, 2FA adoption.
@@ -1821,7 +1919,7 @@ export function createApp() {
       const email = String(req.body.email ?? "").trim().toLowerCase();
       if (email !== (req.user.email || "")) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad("সঠিক ইমেইল দিন / Valid email required");
-        if (!(await bcrypt.compare(req.body.currentPassword || "", req.user.passwordHash || "")))
+        if (!(await verifyPassword(req.body.currentPassword || "", req.user.passwordHash || "")))
           return bad("ইমেইল বদলাতে বর্তমান পাসওয়ার্ড ঠিক করে দিন / Enter your current password to change email");
         if (await User.findOne({ email, _id: { $ne: req.user._id } }))
           return res.status(409).json({ success: false, message: "এই ইমেইল অন্য অ্যাকাউন্টে আছে / Email already registered" });
@@ -1831,9 +1929,9 @@ export function createApp() {
     if (req.body.newPassword) {
       if (typeof req.body.newPassword !== "string" || req.body.newPassword.length < 6 || req.body.newPassword.length > 72)
         return res.status(400).json({ success: false, message: "Password 6-72 characters" });
-      if (!(await bcrypt.compare(req.body.currentPassword || "", req.user.passwordHash || "")))
+      if (!(await verifyPassword(req.body.currentPassword || "", req.user.passwordHash || "")))
         return res.status(400).json({ success: false, message: "Current password incorrect" });
-      req.user.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+      req.user.passwordHash = await hashPassword(req.body.newPassword);
       req.user.tokenVersion = (req.user.tokenVersion || 0) + 1; // revoke other sessions
       await req.user.save(); await revokeUserSessions(req.user._id);
       logActivity(req, "password-change", req.user.email || "");
@@ -4361,7 +4459,7 @@ export function createApp() {
     if (await User.findOne({ email })) return res.status(409).json({ success: false, message: "এই ইমেইলে অ্যাকাউন্ট আছে / Email already registered" });
     const phones = cleanPhones(req.body?.phones ?? req.body?.phone ?? []);
     if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
-    const u = await User.create({ name, email, phones, passwordHash: await bcrypt.hash(password, 10), role: "operator", emailVerified: true });
+    const u = await User.create({ name, email, phones, passwordHash: await hashPassword(password), role: "operator", emailVerified: true });
     logActivity(req, "operator-create", `${name} (${email})`);
     res.status(201).json({ success: true, data: operatorView(u) });
   });
@@ -4406,7 +4504,7 @@ export function createApp() {
     if (req.body?.password) {
       const password = String(req.body.password);
       if (password.length < 6 || password.length > 72) return res.status(400).json({ success: false, message: "পাসওয়ার্ড ৬–৭২ অক্ষর / Password 6-72 characters" });
-      u.passwordHash = await bcrypt.hash(password, 10);
+      u.passwordHash = await hashPassword(password);
       u.tokenVersion = (u.tokenVersion || 0) + 1; // old operator session dies
       await revokeUserSessions(u._id);
     }
