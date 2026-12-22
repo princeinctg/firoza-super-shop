@@ -261,12 +261,20 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     const mins = Number(process.env.NEXT_PUBLIC_OPERATOR_IDLE_MINUTES ?? 15);
     if (!Number.isFinite(mins) || mins <= 0) return;
     let timer: any = null;
-    const arm = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { void secureLogout(); }, mins * 60_000); };
+    // Idle timeout clears THIS origin only. Calling logout-all here bumped
+    // tokenVersion and killed the operator session on every other
+    // origin/device (Render vs Vercel vs app) — "Invalid or expired token"
+    // everywhere. Manual logout still revokes server-side.
+    const idleLogout = () => {
+      try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+      router.push("/login?expired=idle");
+    };
+    const arm = () => { if (timer) clearTimeout(timer); timer = setTimeout(idleLogout, mins * 60_000); };
     const events = ["pointerdown", "keydown", "touchstart", "scroll"] as const;
     events.forEach(e => window.addEventListener(e, arm, { passive: true }));
     arm();
     return () => { if (timer) clearTimeout(timer); events.forEach(e => window.removeEventListener(e, arm)); };
-  }, [path, secureLogout]);
+  }, [path, router]);
 
   // Offline security-alert queue flusher (King): queued screenshot alerts
   // are sent on load / back-online / visible until admin server confirms.

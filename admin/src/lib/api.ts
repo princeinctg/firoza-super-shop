@@ -80,6 +80,19 @@ export async function api(path: string, opts: RequestInit = {}) {
     } else return fail();
   }
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(pickServerMessage(data.message || pick("অনুরোধ ব্যর্থ হয়েছে", "Request failed")));
+  if (!r.ok) {
+    // King bug: a stale/revoked token (8h expiry, operator single-session
+    // login on another origin/device, password change) stayed in
+    // localStorage, so every page + poll showed "Invalid or expired token"
+    // forever. Clear it once and go to login with a friendly note instead.
+    const authEndpoint = path.startsWith("/api/auth/login") || path.startsWith("/api/auth/forgot") || path.startsWith("/api/auth/reset");
+    if (r.status === 401 && t && !authEndpoint && typeof window !== "undefined") {
+      try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+      if (!window.location.pathname.startsWith("/login"))
+        window.location.replace("/login?expired=1");
+      throw new Error(pick("সেশন শেষ হয়ে গেছে — আবার লগইন করুন", "Session expired — please login again"));
+    }
+    throw new Error(pickServerMessage(data.message || pick("অনুরোধ ব্যর্থ হয়েছে", "Request failed")));
+  }
   return data;
 }

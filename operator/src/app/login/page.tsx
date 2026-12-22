@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -9,6 +9,14 @@ export default function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
+  useEffect(() => {
+    try {
+      const q = new URLSearchParams(window.location.search).get("expired");
+      if (q) setMsg(q === "idle"
+        ? "⏰ অনেকক্ষণ ব্যবহার না করায় লগআউট হয়েছে — আবার লগইন করুন / Logged out after inactivity — please login again"
+        : "⏰ সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
+    } catch {}
+  }, []);
   async function submit(e: any) {
     e.preventDefault();
     try {
@@ -23,7 +31,7 @@ export default function AdminLogin() {
   return (
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
-        <h1 className="text-3xl font-black text-center grad-text">FIROZA</h1>
+        <img src="/logo.svg" alt="Firoza Super Shop" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
         <p className="text-center text-slate-500 text-sm">{t("login.subtitle")}</p>
         <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} />
         <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />

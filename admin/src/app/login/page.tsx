@@ -14,6 +14,12 @@ export default function AdminLogin() {
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [msg, setMsg] = useState("");
+  useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get("expired"))
+        setMsg("⏰ সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
+    } catch {}
+  }, []);
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
