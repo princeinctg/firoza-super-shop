@@ -13,7 +13,7 @@ export default function ContactButtons() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const pathname = usePathname();
-  if (pathname === "/login" || pathname === "/register") return null; // clean auth pages (King)
+  if (["/login","/register","/cart","/checkout"].includes(pathname)) return null; // clean auth pages (King)
   if (!WA && !CALL) return null;
   return (
     <div className="fixed bottom-24 md:bottom-5 left-3 sm:left-5 z-[60] flex flex-col gap-3">

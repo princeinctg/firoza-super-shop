@@ -101,7 +101,7 @@ function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
       {openDrop && res && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
-          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto min-w-[260px]">
+          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto w-full">
             {res.products?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400">📦 {bn ? "প্রোডাক্ট — চাপলেই এডিট" : "PRODUCTS — tap to edit"}</p>}
             {res.products?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/products?edit=${x.id}&search=${encodeURIComponent(x.name)}`)}>
@@ -785,7 +785,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             {themeBtn(false)}
           </div>
         </header>
-        {open && <div className="lg:hidden fixed inset-x-0 top-[60px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
+        {open && <div className="lg:hidden fixed inset-x-0 top-[60px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
         <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 

@@ -68,14 +68,14 @@ export default function OperatorPanel() {
             <p className="text-2xl">{(pending ?? 0) > 0 ? "🔔" : "✔️"}</p>
             <b className="block mt-1">{(pending ?? 0) > 0
               ? L(`${pending}টা নতুন অর্ডার অপেক্ষা করছে`, `${pending} new order(s) waiting`)
-              : L("নতুন অর্ডার নেই", "No new orders")}</b>
+              : pending === null ? L("লোড হচ্ছে…", "Loading…") : L("নতুন অর্ডার নেই", "No new orders")}</b>
             <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} →</span>
           </Link>
           <Link href="/products" className={`rounded-3xl p-4 block ${stock && (stock.low + stock.out) > 0 ? "bg-amber-50 border-2 border-amber-200" : "bg-green-50 border-2 border-green-100"}`}>
             <p className="text-2xl">{stock && (stock.low + stock.out) > 0 ? "⚠️" : "✔️"}</p>
             <b className="block mt-1">{stock && (stock.low + stock.out) > 0
               ? L(`স্টক কম ${stock.low}টা • শেষ ${stock.out}টা`, `Low stock ${stock.low} • Out ${stock.out}`)
-              : L("স্টক ঠিক আছে", "Stock is fine")}</b>
+              : stock ? L("স্টক ঠিক আছে", "Stock is fine") : L("লোড হচ্ছে…", "Loading…")}</b>
             <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} →</span>
           </Link>
           <Link href="/reminders" className="rounded-3xl p-4 block bg-purple-50 border-2 border-purple-100">

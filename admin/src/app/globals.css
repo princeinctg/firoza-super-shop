@@ -120,3 +120,24 @@ p, span, dd, td, th, button, a { overflow-wrap: break-word; }
 @media (max-width: 640px) {
   table { font-size: 13px; }
 }
+
+/* King UI/UX audit design system: consistent, accessible, responsive */
+body { font-family: "Hind Siliguri","Noto Sans Bengali",system-ui,-apple-system,"Segoe UI",sans-serif; }
+:focus-visible { outline: 3px solid rgba(147,51,234,.55); outline-offset: 2px; border-radius: 6px; }
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:not(:disabled), a { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .55; }
+input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; accent-color: #7c3aed; flex-shrink: 0; }
+::selection { background: #e9d5ff; }
+.dark .bg-pink-50 { background-color: #3b1230 !important; }
+.dark .bg-blue-50 { background-color: #172554 !important; }
+.dark .bg-rose-50 { background-color: #3f1219 !important; }
+.dark .bg-slate-200 { background-color: #334155 !important; }
+.dark .border-purple-100, .dark .border-purple-300 { border-color: #3b2f6b !important; }
+@media (max-width: 640px) {
+  input, select, textarea { font-size: 16px; } /* prevent iOS focus zoom */
+}
+@media print {
+  aside, header, nav { display: none !important; }
+  * { opacity: 1 !important; transform: none !important; animation: none !important; }
+}

@@ -52,7 +52,7 @@ export default function InstallApp() {
     } else setIosHelp(v => !v);
   };
   return (
-    <div className="fixed z-[55] left-3 right-3 sm:left-auto sm:right-5 sm:w-[380px] bottom-[9.75rem] md:bottom-6 print:hidden"
+    <div className="fixed z-[55] left-3 right-3 sm:left-auto sm:right-5 sm:w-[380px] bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-6 print:hidden"
       role="dialog" aria-label={L(APP_BN, APP_EN)}>
       <div className="relative overflow-hidden rounded-[1.75rem] shadow-2xl text-white grad p-4">
         <div aria-hidden className="absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/20" />

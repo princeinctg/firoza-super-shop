@@ -107,7 +107,7 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
       {openDrop && res && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
-          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto min-w-[260px]">
+          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto w-full">
             {res.products?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400">📦 {bn ? "প্রোডাক্ট — চাপলেই এডিট" : "PRODUCTS — tap to edit"}</p>}
             {res.products?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/products?edit=${x.id}&search=${encodeURIComponent(x.name)}`)}>
@@ -777,7 +777,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <GlobalSearch compact onNavigate={(href) => { setOpen(false); router.push(href); }} />
           </div>
         </header>
-        {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
+        {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
         <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
@@ -924,7 +924,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
           {/* fixed (not absolute): at 360px the header bell is not at the screen
               edge, and the sidebar copy would be clipped by the aside scroll area */}
-          <div className={`fixed z-50 left-3 right-3 top-[4.25rem] sm:left-auto sm:right-4 sm:w-80 bg-white rounded-2xl shadow-xl border overflow-hidden ${align === "left" ? "lg:left-[15.5rem] lg:right-auto lg:top-4" : ""}`}>
+          <div className={`fixed z-50 left-3 right-3 top-[7.5rem] lg:top-[4.25rem] sm:left-auto sm:right-4 sm:w-80 bg-white rounded-2xl shadow-xl border overflow-hidden ${align === "left" ? "lg:left-[15.5rem] lg:right-auto lg:top-4" : ""}`}>
             <div className="flex items-center gap-2 px-4 py-3 border-b">
               <b>{t("notif.title")}</b>
               {unread > 0 && <span className="bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{t("notif.new", { count: unread })}</span>}

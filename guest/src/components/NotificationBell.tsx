@@ -118,7 +118,7 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute top-full mt-2 right-[-5rem] sm:right-0 w-[min(92vw,20rem)] max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-2xl border z-[70] overflow-hidden">
+        <div className="absolute top-full mt-2 fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-auto sm:right-0 sm:top-full w-auto sm:w-[min(92vw,20rem)] max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-2xl border z-[70] overflow-hidden">
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b">
             <b className="text-sm">{t("notifications")}</b>
             <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-slate-500 font-bold px-1">✕</button>

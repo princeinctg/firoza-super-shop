@@ -64,8 +64,8 @@ export default function Marketing() {
   return (
     <>
       {/* Facebook Page / Messenger chat buttons (only when admin configured) */}
-      {!(pathname === "/login" || pathname === "/register") && (pageUrl || chatUrl) && (
-        <div className="fixed bottom-24 md:bottom-5 right-3 sm:right-5 z-[60] flex flex-col gap-3 items-end">
+      {!(["/login","/register","/cart","/checkout"].includes(pathname)) && (pageUrl || chatUrl) && (
+        <div className="fixed bottom-[10.5rem] md:bottom-24 right-3 sm:right-5 z-[59] flex flex-col gap-3 items-end">
           {chatUrl && (
             <a href={chatUrl} target="_blank" rel="noopener noreferrer"
               aria-label={bn ? "Messenger-এ চ্যাট করুন" : "Chat on Messenger"}

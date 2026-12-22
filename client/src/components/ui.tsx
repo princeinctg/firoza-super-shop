@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -61,7 +62,7 @@ export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
       onClick={() => setActive(toggleWishlist(p))}
       className={big
         ? `flex items-center gap-2 border-2 rounded-full px-5 py-3 font-bold ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-300 text-pink-600 hover:bg-pink-50"}`
-        : `shrink-0 grid place-items-center w-10 h-10 rounded-full border-2 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
+        : `shrink-0 grid place-items-center w-11 h-11 rounded-full border-2 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
       <Heart size={big ? 20 : 18} fill={active ? "currentColor" : "none"} />
       {big && <span>{active ? L("পছন্দে আছে ❤️", "In Wishlist ❤️") : t("wishlist")}</span>}
     </button>
@@ -98,6 +99,7 @@ export function buyNow(p: any, qty = 1) {
 
 export function Header() {
   const { lang, t } = useLang();
+  const pathname = usePathname();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [count, setCount] = useState(0);
   const [wishCount, setWishCount] = useState(0);
@@ -153,10 +155,10 @@ export function Header() {
             </Link>
           ) : (
             <>
-              <Link href="/login" className="flex items-center gap-1 border-2 border-purple-600 text-purple-700 font-black rounded-full px-2 sm:px-4 py-1.5 text-[11px] sm:text-sm whitespace-nowrap hover:bg-purple-50">
+              <Link href="/login" className="flex items-center gap-1 border-2 border-purple-600 text-purple-700 font-black rounded-full px-2.5 sm:px-4 min-h-11 inline-flex items-center text-xs sm:text-sm whitespace-nowrap hover:bg-purple-50">
                 <User size={16} className="hidden min-[400px]:block" />{t("login")}
               </Link>
-              <Link href="/register" className="grad text-white font-black rounded-full px-2 sm:px-4 py-1.5 text-[11px] sm:text-sm whitespace-nowrap shadow">
+              <Link href="/register" className="grad text-white font-black rounded-full px-2.5 sm:px-4 min-h-11 inline-flex items-center text-xs sm:text-sm whitespace-nowrap shadow">
                 {t("signup")}
               </Link>
             </>
@@ -178,12 +180,12 @@ export function Header() {
         <nav className="md:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium max-h-[calc(100dvh-64px)] overflow-y-auto">
           <span className="col-span-2 flex items-center gap-3 pb-1 border-b"><LangToggle /><ThemeToggle /></span>
           {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
-          <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold">⚡ {t("flashSale")}</Link>
-          <Link href="/orders" className="py-2">{t("myOrders")}</Link>
-          {!user && <Link href="/login" className="py-2 font-black text-purple-700">👤 {t("login")}</Link>}
-          {!user && <Link href="/register" className="py-2 font-black text-pink-600">✨ {t("signup")} — {t("createAccount")}</Link>}
-          <Link href="/profile" className="py-2">{t("profile")}</Link>
-          <Link href="/wishlist" className="py-2">❤️ {t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
+          <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold" onClick={() => setOpen(false)}>⚡ {t("flashSale")}</Link>
+          <Link href="/orders" className="py-2" onClick={() => setOpen(false)}>{t("myOrders")}</Link>
+          {!user && <Link href="/login" className="py-2 font-black text-purple-700" onClick={() => setOpen(false)}>👤 {t("login")}</Link>}
+          {!user && <Link href="/register" className="py-2 font-black text-pink-600" onClick={() => setOpen(false)}>✨ {t("signup")} — {t("createAccount")}</Link>}
+          <Link href="/profile" className="py-2" onClick={() => setOpen(false)}>{t("profile")}</Link>
+          <Link href="/wishlist" className="py-2" onClick={() => setOpen(false)}>❤️ {t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
           {user && <button className="py-2 text-left font-bold text-red-600" onClick={() => { clearSession(); setOpen(false); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>}
         </nav>
       )}
@@ -200,9 +202,9 @@ export function Header() {
     </div>
       {/* Mobile bottom navbar (King): Home Shop Cart Wishlist only; profile only when logged in, signup stays on top */}
       <nav className={`md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white transform-gpu will-change-transform border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid ${user ? "grid-cols-5" : "grid-cols-4"} text-slate-700 pb-[env(safe-area-inset-bottom)]`} aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
-        <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
-        <Link href="/shop" className="flex flex-col items-center gap-0.5 py-2"><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
-        <Link href="/cart" className="relative flex flex-col items-center gap-0.5 py-2"><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
+        <Link href="/" aria-current={pathname === "/" ? "page" : undefined} className={`flex flex-col items-center gap-0.5 py-2 min-h-11 ${pathname === "/" ? "text-purple-700" : ""}`}><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
+        <Link href="/shop" aria-current={pathname === "/shop" ? "page" : undefined} className={`flex flex-col items-center gap-0.5 py-2 min-h-11 ${pathname === "/shop" ? "text-purple-700" : ""}`}><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
+        <Link href="/cart" aria-current={pathname === "/cart" ? "page" : undefined} className={`relative flex flex-col items-center gap-0.5 py-2 min-h-11 ${pathname === "/cart" ? "text-purple-700" : ""}`}><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
         <Link href="/wishlist" className="relative flex flex-col items-center gap-0.5 py-2 text-pink-600"><Heart size={22} /><span className="text-[11px] leading-none font-bold">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute top-1 right-1/2 translate-x-5 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
         {user && (
           <Link href="/profile" className="flex flex-col items-center gap-0.5 py-2 font-black text-purple-700">
@@ -225,8 +227,8 @@ export function Footer() {
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
           <p className="mt-3">{t("weAccept")}</p>
         </div>
-        <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-1 hover:text-white">{x}</Link>)}</div>
-        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><p className="py-1">{t("trackOrder")}</p><p className="py-1">{t("returns")}</p><p className="py-1">{t("deliveryInfo")}</p><p className="py-1">{t("privacy")}</p></div>
+        <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-2 hover:text-white">{x}</Link>)}</div>
+        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/orders" className="block py-2 hover:text-white">{t("trackOrder")}</Link><p className="py-1">{t("returns")}</p><p className="py-1">{t("deliveryInfo")}</p><p className="py-1">{t("privacy")}</p></div>
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
           <p className="mb-2">{t("newsletterSub")}</p>
@@ -272,7 +274,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
               <button className="px-2 py-1" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={14} /></button>
             </div>
             <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); setTimeout(() => setAdded(false), 1200); }}
-              className="flex-1 min-w-[96px] whitespace-nowrap grad text-white rounded-full px-2 py-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
+              className="flex-1 min-w-0 truncate grad text-white rounded-full px-2 py-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
               {added ? t("added") : t("addToCart")}
             </button>
           </div>
@@ -282,7 +284,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
               ⚡ {t("buyNow")}
             </button>
             <WishlistButton p={p} />
-            <ShareButton title={`${p.name} — Firoza Super Shop`} text={`🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
+            <ShareButton compact title={`${p.name} — Firoza Super Shop`} text={`🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
           </div>
         </div>
       </motion.div>

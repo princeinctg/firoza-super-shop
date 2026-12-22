@@ -16,7 +16,7 @@ export default function ChatWidget() {
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, open]);
   const pathname = usePathname();
-  if (pathname === "/login" || pathname === "/register") return null; // clean auth pages (King)
+  if (["/login","/register","/cart","/checkout"].includes(pathname)) return null; // clean auth pages (King)
 
   async function send(e: any) {
     e.preventDefault();
@@ -41,7 +41,7 @@ export default function ChatWidget() {
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: 30, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.95 }}
-            className="fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70vh)" }}>
+            className="fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70dvh)" }}>
             <div className="grad text-white px-4 py-3">
               <b>{t("chatTitle")}</b>
               <p className="text-xs text-white/85">{t("chatSub")}</p>

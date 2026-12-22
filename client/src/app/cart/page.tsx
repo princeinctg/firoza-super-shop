@@ -34,12 +34,12 @@ export default function CartPage() {
                   <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-purple-50 grid place-items-center text-3xl shrink-0 overflow-hidden">{i.image ? <img src={i.image} alt="" className="w-full h-full object-cover" /> : "🛍️"}</div>
                   <div className="flex-1 min-w-0 basis-[calc(100%-4.25rem)] sm:basis-auto"><b className="block break-words leading-snug">{i.name}</b><span className="text-purple-700 font-bold">{taka(i.price)}</span></div>
                   <div className="flex items-center border rounded-full shrink-0 ml-auto sm:ml-0">
-                    <button className="px-3 py-1" aria-label={t("decrease")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}>−</button>
+                    <button className="min-w-11 min-h-11" aria-label={t("decrease")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}>−</button>
                     <span className="w-6 text-center">{i.quantity}</span>
-                    <button className="px-3 py-1" aria-label={t("increase")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock ?? 999, x.quantity + 1) } : x))}>+</button>
+                    <button className="min-w-11 min-h-11" aria-label={t("increase")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock ?? 999, x.quantity + 1) } : x))}>+</button>
                   </div>
                   <b className="min-w-0 text-right whitespace-nowrap sm:w-20">{taka(i.price * i.quantity)}</b>
-                  <button className="text-red-500 font-bold shrink-0 px-1" onClick={() => save(cart.filter(x => x._id !== i._id))} aria-label={t("remove")}>✕</button>
+                  <button className="text-red-500 font-bold shrink-0 min-w-11 min-h-11" onClick={() => save(cart.filter(x => x._id !== i._id))} aria-label={t("remove")}>✕</button>
                 </div>
               </Reveal>
             ))}
@@ -49,7 +49,7 @@ export default function CartPage() {
               <h2 className="font-black text-lg mb-3">{t("orderSummary")}</h2>
               <div className="space-y-2 text-sm">
                 <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(subtotal)}</b></p>
-                <p className="flex justify-between"><span>{t("delivery")}</span><b>{delivery === 0 ? t("free") : taka(delivery)}</b></p>
+                <p className="flex justify-between"><span>{t("delivery")} <span className="text-slate-500">({lang === "en" ? "estimated, final by area at checkout" : "আনুমানিক, এলাকা অনুযায়ী চেকআউটে ঠিক হবে"})</span></span><b>{delivery === 0 ? t("free") : taka(delivery)}</b></p>
                 <p className="flex justify-between text-lg border-t pt-2"><span>{t("total")}</span><b className="text-purple-700">{taka(subtotal + delivery)}</b></p>
               </div>
               <Link href={token() ? "/checkout" : "/login?next=/checkout"} className="grad text-white font-bold block text-center py-3 rounded-full mt-4">{t("checkout")} →</Link>

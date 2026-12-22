@@ -263,7 +263,7 @@ export default function AdminProducts() {
       <p className="text-sm text-purple-700 font-bold -mt-2 mb-4">{t("products.heroNote")}</p>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <Reveal>
-        <form ref={formRef} onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-20">
+        <form ref={formRef} onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-[128px] lg:scroll-mt-6">
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <h2 className="font-black text-lg min-w-0 break-words">
               {editingId ? t("products.editTitle", { name: form.name || t("products.editFallback") }) : t("products.addNew")}
