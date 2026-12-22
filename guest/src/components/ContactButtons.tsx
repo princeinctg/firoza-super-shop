@@ -14,6 +14,8 @@ export default function ContactButtons() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const pathname = usePathname();
   if (["/login","/register","/cart","/checkout"].includes(pathname)) return null; // clean auth pages (King)
+  if (pathname === "/orders" || pathname.startsWith("/orders/")) return null; // King: no corner WhatsApp/call logos overlapping orders
+  if (pathname.startsWith("/product/")) return null; // would cover the sticky Chat button
   if (!WA && !CALL) return null;
   return (
     <div className="fixed bottom-24 md:bottom-5 left-3 sm:left-5 z-[60] flex flex-col gap-3">

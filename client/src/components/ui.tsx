@@ -17,12 +17,22 @@ export const Reveal = ({ children, delay = 0, className }: any) => (
     viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.55, delay, ease: "easeOut" }}>{children}</motion.div>
 );
 
+export function readLocalCart(): any[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem("firoza-cart") || "[]");
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((i: any) => i && i._id && Number.isFinite(Number(i.price)) && Number(i.quantity) > 0)
+      .map((i: any) => ({ ...i, price: Number(i.price), quantity: Math.min(999, Math.floor(Number(i.quantity))) }));
+  } catch { return []; }
+}
 export function cartCount() {
-  try { return JSON.parse(localStorage.getItem("firoza-cart") || "[]").reduce((s: number, i: any) => s + i.quantity, 0); } catch { return 0; }
+  return readLocalCart().reduce((s: number, i: any) => s + i.quantity, 0);
 }
 export function addToLocalCart(p: any, qty = 1) {
-  const cart = JSON.parse(localStorage.getItem("firoza-cart") || "[]");
-  const cap = typeof p.availableStock === "number" ? p.availableStock : 999;
+  const cart = readLocalCart();
+  const cap = typeof p.availableStock === "number" ? Math.max(0, p.availableStock) : 999;
+  qty = Math.max(1, Math.floor(qty) || 1);
+  if (cap === 0) return;
   const item = cart.find((i: any) => i._id === p._id);
   if (item) { item.quantity = Math.min(cap, item.quantity + qty); item.availableStock = cap; }
   else cart.push({ _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: Math.min(cap, qty), availableStock: cap });
@@ -96,7 +106,8 @@ export function ThemeToggle() {
 
 // Buy Now: checkout reads this single item instead of the cart (cart is preserved).
 export function buyNow(p: any, qty = 1) {
-  const item = { _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: qty };
+  const cap = typeof p.availableStock === "number" ? Math.max(1, p.availableStock) : 999;
+  const item = { _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: Math.min(cap, Math.max(1, Math.floor(qty) || 1)), availableStock: p.availableStock };
   try { localStorage.setItem("firoza-buynow", JSON.stringify([item])); } catch {}
   location.href = localStorage.getItem("firoza-token") ? "/checkout" : "/login?next=/checkout";
 }
@@ -153,7 +164,7 @@ export function Header() {
               {user?.avatar
                 ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
                 : <User size={20} />}
-              <span className="text-[11px] sm:text-xs font-bold">{(user.name || "").split(" ")[0]}</span>
+              <span className="text-[11px] sm:text-xs font-bold max-w-[64px] sm:max-w-[96px] truncate">{(user.name || "").split(" ")[0]}</span>
             </Link>
           ) : (
             <>
@@ -174,7 +185,7 @@ export function Header() {
       </div>
       {/* King shop template: ONE search bar (camera inside) + EN/BN pill */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 pb-2.5 flex items-center gap-2">
-        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
+        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); const term = q.trim(); location.href = term ? "/shop?search=" + encodeURIComponent(term) : "/shop"; }}>
           <div className="flex items-center h-10 rounded-full bg-slate-100/90 border border-slate-200/80 focus-within:ring-2 focus-within:ring-purple-500/40 focus-within:bg-white transition pl-3.5 pr-1">
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} aria-label={t("search")}
               className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder-slate-400" />
@@ -193,7 +204,7 @@ export function Header() {
     </header>
     <NotificationPermissionBanner />
       {/* King shop template: slide-out drawer, real categories/account */}
-      <div className={`fixed inset-0 z-[80] ${open ? "" : "pointer-events-none"}`} role="dialog" aria-modal="true" aria-label={t("menu")} aria-hidden={!open}>
+      <div className={`fixed inset-0 z-[80] ${open ? "" : "pointer-events-none invisible"}`} role="dialog" aria-modal="true" aria-label={t("menu")} aria-hidden={!open}>
         <div onClick={() => setOpen(false)} className={`absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
         <aside className={`absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl flex flex-col border-r border-slate-200/70 transition-transform duration-300 ${open ? "translate-x-0" : "-translate-x-full"}`}>
           <div className="px-4 h-16 flex items-center justify-between border-b border-slate-100 shrink-0">
@@ -269,7 +280,9 @@ export function Header() {
 }
 
 export function Footer() {
-  const { t } = useLang();
+  const { lang, t } = useLang();
+  const [newsMsg, setNewsMsg] = useState("");
+  const [newsBusy, setNewsBusy] = useState(false);
   return (
     <footer className="mt-16 bg-[#17102e] text-purple-100">
       <div className="max-w-7xl mx-auto px-4 py-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-sm">
@@ -283,10 +296,14 @@ export function Footer() {
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
           <p className="mb-2">{t("newsletterSub")}</p>
-          <form onSubmit={e => { e.preventDefault(); api("/api/newsletter",{method:"POST",body:JSON.stringify({email:(e.target as any).email.value})}).then(()=>alert(t("subscribed"))).catch((err:any)=>alert(err.message)); }} className="flex rounded-full overflow-hidden bg-white">
-            <input required name="email" type="email" placeholder={t("yourEmail")} className="flex-1 px-3 py-2 text-slate-800 outline-none min-w-0" />
-            <button className="grad text-white px-4 shrink-0">{t("join")}</button>
+          <form onSubmit={e => { e.preventDefault(); if (newsBusy) return; setNewsBusy(true); setNewsMsg("");
+            api("/api/newsletter",{method:"POST",body:JSON.stringify({email:String((e.target as any).email.value||"").trim().toLowerCase()})})
+              .then(()=>{ setNewsMsg(t("subscribed")); (e.target as any).reset(); })
+              .catch((err:any)=>setNewsMsg(err.message)).finally(()=>setNewsBusy(false)); }} className="flex rounded-full overflow-hidden bg-white">
+            <input required name="email" type="email" autoComplete="email" placeholder={t("yourEmail")} aria-label={t("yourEmail")} className="flex-1 px-3 py-2 text-slate-800 outline-none min-w-0" />
+            <button disabled={newsBusy} className="grad text-white px-4 shrink-0 disabled:opacity-60">{t("join")}</button>
           </form>
+          {newsMsg && <p role="status" className="mt-2 text-xs font-bold text-purple-100">{newsMsg}</p>}
         </div>
       </div>
       <div className="border-t border-white/10 text-center text-xs py-3">© {new Date().getFullYear()} Firoza Super Shop. {t("rights")}</div>
@@ -298,6 +315,15 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
   const { lang, t } = useLang();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (typeof p.availableStock === "number" && p.availableStock > 0)
+      setQty(q => Math.min(q, p.availableStock));
+  }, [p.availableStock]);
+  useEffect(() => {
+    if (!added) return;
+    const id = setTimeout(() => setAdded(false), 2200);
+    return () => clearTimeout(id);
+  }, [added]);
   const out = p.availableStock === 0;
   return (
     <Reveal delay={delay}>
@@ -312,7 +338,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
           </Link>
           {p.discountPercent > 0 && <span className="absolute top-2.5 left-2.5 grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">-{p.discountPercent}%</span>}
           <span className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
-            <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={`🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
+            <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={lang === "en" ? `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery)` : `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
             <WishlistButton p={p} floating />
           </span>
         </div>
@@ -332,7 +358,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
               <span className="text-xs font-bold tabular-nums">{qty}</span>
               <button className="grid h-6 w-6 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={12} /></button>
             </div>
-            <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); setTimeout(() => setAdded(false), 2200); }}
+            <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); }}
               className="flex-1 min-w-0 h-8 whitespace-nowrap grad text-white rounded-full px-2 text-xs font-bold shadow-sm transition active:scale-95 disabled:opacity-40 inline-flex items-center justify-center gap-1">
               <ShoppingCart size={14} className="shrink-0" />{added ? t("added") : (lang === "en" ? "Add" : "যোগ করুন")}
             </button>

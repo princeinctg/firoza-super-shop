@@ -5,7 +5,7 @@ import { MongoMemoryServer } from "mongodb-memory-server";
 import { readFileSync } from "fs";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
-import { Product, User, Order, Review } from "../src/models";
+import { Product, User, Order, Review, Notification } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any, product: any;
 let tokenA = "", tokenB = "", tokenAdmin = "", userA: any, userB: any;
@@ -17,13 +17,13 @@ async function register(email: string, phone: string) {
   await request(app).post("/api/auth/register").send({ name: email.split("@")[0], email, phone, password: "secret123", updateConsent: true });
   return (await request(app).post("/api/auth/login").send({ email, password: "secret123" })).body.token;
 }
-async function makeOrder(user: any, paymentStatus: string, n: string) {
+async function makeOrder(user: any, paymentStatus: string, n: string, status = "Delivered", paymentMethod = "COD") {
   return Order.create({
     orderNumber: n, user: user._id,
     items: [{ product: product._id, name: product.name, price: product.price, quantity: 1 }],
     subtotal: product.price, total: product.price, deliveryCharge: 0,
     address: { fullName: "T", phone: "01712345678", area: "Halishahar", details: "House 1" },
-    paymentStatus, status: "Delivered",
+    paymentStatus, status, paymentMethod,
   });
 }
 
@@ -37,7 +37,9 @@ beforeAll(async () => {
   userB = await User.findOne({ email: "rev-b@example.com" });
   const admin: any = await User.findOne({ role: "admin" });
   tokenAdmin = (await request(app).post("/api/auth/login")
-    .send({ email: admin.email, password: process.env.ADMIN_PASSWORD || "admin123" })).body.token;
+    .send({ email: admin.email, password: process.env.ADMIN_PASSWORD || "Admin123" })).body.token
+    || (await request(app).post("/api/auth/login")
+      .send({ email: admin.email, password: "admin123" })).body.token;
   paidOrder = await makeOrder(userA, "Paid", "REV-PAID-1");
   unpaidOrder = await makeOrder(userA, "Unpaid", "REV-UNPAID-1");
   expect(tokenA && tokenB).toBeTruthy();
@@ -144,4 +146,88 @@ describe("King: verified purchase reviews only", () => {
     const adminPage = readFileSync("../admin/src/app/reviews/page.tsx", "utf8");
     expect(adminPage).toContain("/api/admin/reviews");
   });
+  it("Delivered+Paid both required: Paid-but-not-Delivered cannot review", async () => {
+    const shippedPaid = await makeOrder(userB, "Paid", "REV-SHIPPED-PAID", "Shipped");
+    expect((await request(app).post(`/api/products/${product._id}/reviews`).set(auth(tokenB))
+      .send({ rating: 5, orderId: String(shippedPaid._id), orderItemId: String(shippedPaid.items[0]._id) })).status).toBe(403);
+    const elig = await request(app).get(`/api/products/${product._id}/reviews/eligibility`).set(auth(tokenB));
+    expect(elig.body.eligible.some((e: any) => e.orderNumber === "REV-SHIPPED-PAID")).toBe(false);
+  });
+
+  it("auto dedup 'Write a Review' notification on Delivered+Paid, deep link #ratings", async () => {
+    expect(tokenAdmin).toBeTruthy();
+    const tokenC = await register("rev-c@example.com", "01733333334");
+    const userC: any = await User.findOne({ email: "rev-c@example.com" });
+    // COD shipped/unpaid -> admin Delivered auto-Paids -> one notification
+    const cod = await makeOrder(userC, "Unpaid", "REV-NOTIF-COD", "Shipped", "COD");
+    expect(await Notification.countDocuments({ user: userC._id, title: "Write a Review" })).toBe(0);
+    const st = await request(app).patch(`/api/admin/orders/${cod._id}/status`).set(auth(tokenAdmin)).send({ status: "Delivered" });
+    expect(st.status).toBe(200);
+    let notes: any[] = await Notification.find({ user: userC._id, title: "Write a Review" }).lean();
+    expect(notes).toHaveLength(1);
+    expect(notes[0].title).toBe("Write a Review"); // exact
+    expect(notes[0].link).toBe(`/product/${product.slug || product._id}#ratings`);
+    expect(notes[0].type).toBe("review-request");
+    // repeat payment Paid tap must not duplicate (dedupeKey)
+    await request(app).patch(`/api/admin/orders/${cod._id}/payment`).set(auth(tokenAdmin)).send({ paymentStatus: "Paid" });
+    expect(await Notification.countDocuments({ user: userC._id, title: "Write a Review" })).toBe(1);
+    // Due delivered -> no notification until Paid
+    const due = await makeOrder(userC, "Due", "REV-NOTIF-DUE", "Shipped", "COD");
+    await request(app).patch(`/api/admin/orders/${due._id}/status`).set(auth(tokenAdmin)).send({ status: "Delivered" });
+    expect(await Notification.countDocuments({ user: userC._id, title: "Write a Review" })).toBe(1);
+    await request(app).patch(`/api/admin/orders/${due._id}/payment`).set(auth(tokenAdmin)).send({ paymentStatus: "Paid" });
+    notes = await Notification.find({ user: userC._id, title: "Write a Review" }).lean();
+    expect(notes).toHaveLength(2);
+    expect(new Set(notes.map((n: any) => n.dedupeKey)).size).toBe(2);
+    // eligibility now lists both items for C
+    const elig = await request(app).get(`/api/products/${product._id}/reviews/eligibility`).set(auth(tokenC));
+    expect(elig.body.eligible).toHaveLength(2);
+  });
+
+  it("admin filter product/rating + verified info + averages + approve/hide/delete", async () => {
+    expect(tokenAdmin).toBeTruthy();
+    const all = await request(app).get("/api/admin/reviews").set(auth(tokenAdmin));
+    expect(all.status).toBe(200);
+    expect(all.body.summary.total).toBeGreaterThanOrEqual(1);
+    expect(all.body.summary.verified).toBe(all.body.summary.total);
+    const pa = all.body.productAverages.find((x: any) => String(x.product._id) === String(product._id));
+    expect(pa).toBeTruthy(); expect(pa.average).toBeGreaterThan(0);
+    const byProduct = await request(app).get(`/api/admin/reviews?product=${product.slug || product._id}`).set(auth(tokenAdmin));
+    expect(byProduct.body.data.every((r: any) => String(r.product._id) === String(product._id))).toBe(true);
+    expect(byProduct.body.data[0].order.orderNumber).toBeTruthy();
+    expect(byProduct.body.data[0].order.status).toBe("Delivered");
+    expect(byProduct.body.data[0].order.paymentStatus).toBe("Paid");
+    expect(byProduct.body.data[0].verifiedPurchase).toBe(true);
+    const rating = byProduct.body.data[0].rating;
+    const byRating = await request(app).get(`/api/admin/reviews?product=${product._id}&rating=${rating}`).set(auth(tokenAdmin));
+    expect(byRating.body.data.length).toBeGreaterThanOrEqual(1);
+    expect(byRating.body.data.every((r: any) => r.rating === rating)).toBe(true);
+    expect((await request(app).get("/api/admin/reviews?rating=9").set(auth(tokenAdmin))).status).toBe(400);
+    const unknown = await request(app).get("/api/admin/reviews?product=no-such-product-xyz").set(auth(tokenAdmin));
+    expect(unknown.body.data).toHaveLength(0);
+    // approve alias: hide then approve -> visible again
+    const target = byProduct.body.data[0];
+    expect((await request(app).patch(`/api/admin/reviews/${target._id}`).set(auth(tokenAdmin)).send({ status: "hidden" })).status).toBe(200);
+    const approved = await request(app).patch(`/api/admin/reviews/${target._id}`).set(auth(tokenAdmin)).send({ status: "approved" });
+    expect(approved.status).toBe(200); expect(approved.body.data.status).toBe("visible");
+  });
+
+  it("orders page: no corner WhatsApp/call/chat floating logos (client+guest)", () => {
+    for (const panel of ["client", "guest"]) {
+      for (const comp of ["ContactButtons", "ChatWidget"]) {
+        const src = readFileSync(`../${panel}/src/components/${comp}.tsx`, "utf8");
+        expect(src, `${panel}/${comp}`).toContain('pathname === "/orders"');
+      }
+      const reviews = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
+      expect(reviews).toContain("Delivered and payment is Paid");
+      expect(reviews).toContain("Write a Review");
+      const page = readFileSync(`../${panel}/src/app/product/[id]/page.tsx`, "utf8");
+      expect(page).toContain("#ratings");
+    }
+    const adminPage = readFileSync("../admin/src/app/reviews/page.tsx", "utf8");
+    expect(adminPage).toContain("productAverages");
+    expect(adminPage).toContain("Approve");
+    expect(adminPage).toContain("Delivered + Paid");
+  });
+
 });

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Camera, Plus, Save, Trash2, UserRound } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api } from "@/lib/api";
+import { api, storeStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 type Field = { label: string; value: string };
@@ -59,7 +59,7 @@ export default function AdminProfile() {
       const body: any = { name, title, bio, phone, whatsapp, profileAddress: address, customFields: fields };
       if (email.trim().toLowerCase() !== (me?.email || "")) { body.email = email; body.currentPassword = curPass; }
       const d = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(body) });
-      if (d.token) localStorage.setItem("firoza-admin-token", d.token);
+      storeStaffSession(d); // email change returns a fresh token pair
       fill(d.user); setCurPass("");
       setMsg("✅ " + L("প্রোফাইল সেভ হয়েছে — সব জায়গায় এখন এই তথ্য দেখাবে", "Profile saved — shown everywhere now")
         + (body.email ? L("। নতুন ইমেইল দিয়ে লগইন হবে, অন্য ডিভাইস থেকে লগআউট হয়ে গেছে।", ". Login now uses the new email; other devices are logged out.") : ""));

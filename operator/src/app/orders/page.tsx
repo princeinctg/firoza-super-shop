@@ -8,59 +8,166 @@ import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { enqueueCallAudit } from "@/lib/callQueue";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
+const STATUS_ICON: Record<string, string> = {
+  Pending: "🔔", Confirmed: "✅", Processing: "📦", Packed: "🎁", Shipped: "🚚",
+  Delivered: "🎉", Cancelled: "❌", ReturnRequested: "↩️", Returned: "↩️", Refunded: "💸",
+};
 export default function AdminOrders() {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   // Status/payment values sent to the server stay English; only labels translate.
   const statusLabel = (s: string) => (STATUSES.includes(s) ? t(`status.${s}` as TKey) : s);
   const payLabel = (s: string) => (["Paid", "Due", "Unpaid", "Pending", "Failed", "Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
-  const [orders, setOrders] = useState<any[]>([]);
+  const [allOrders, setAllOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
   const [msg, setMsg] = useState("");
+  const [msgOk, setMsgOk] = useState(false);
   const [slip, setSlip] = useState<any>(null);
   const [paidInputs, setPaidInputs] = useState<any>({});
+  
+  const showMsg = (m: string, ok = false) => { setMsg(m); setMsgOk(ok); };
+  // One fetch (server returns latest 200); status + search filter locally
+  // so counts and results always agree and search really matches
+  // name/order number (phone stays masked — no search oracle).
   const load = () => {
-    const qs = new URLSearchParams();
-    if (filter) qs.set("status", filter);
-    if (search.trim()) qs.set("search", search.trim());
-    api("/api/admin/orders" + (qs.toString() ? "?" + qs.toString() : "")).then(d => setOrders(d.data)).catch(e => setMsg(e.message));
+    setLoading(true);
+    api("/api/admin/orders")
+      .then(d => setAllOrders(Array.isArray(d.data) ? d.data : []))
+      .catch(e => showMsg(e.message))
+      .finally(() => setLoading(false));
   };
-  useEffect(() => { const q = new URLSearchParams(window.location.search).get("search"); if (q) setSearch(q); }, []);
-  useEffect(() => { const id = setTimeout(load, 250); return () => clearTimeout(id); }, [filter, search]);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("search");
+    if (q) setSearch(q);
+    load();
+    
+    /* eslint-disable-next-line */
+  }, []);
+  const counts: Record<string, number> = { all: allOrders.length };
+  for (const o of allOrders) counts[o.status] = (counts[o.status] || 0) + 1;
+  const orders = allOrders.filter(o => {
+    if (filter && o.status !== filter) return false;
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return `${o.orderNumber} ${o.user?.name || o.guestName || o.address?.fullName || ""}`.toLowerCase().includes(q);
+  });
+  const savePaid = (o: any) => {
+    const v = Number(paidInputs[o._id] ?? o.paidAmount ?? 0);
+    if (!Number.isFinite(v) || v < 0 || v > o.total) {
+      showMsg(L(`পরিশোধিত টাকা ০ থেকে ${o.total} এর মধ্যে দিন`, `Paid amount must be between 0 and ${o.total}`));
+      return;
+    }
+    api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH",
+      body: JSON.stringify({ paymentStatus: v >= o.total ? "Paid" : "Due", paidAmount: v }) })
+      .then(() => { showMsg(L("✅ পেমেন্ট সেভ হয়েছে", "✅ Payment saved"), true); load(); })
+      .catch((e: any) => showMsg(e.message));
+  };
+
+  const field = "w-full min-w-0 rounded-full border border-purple-200 bg-white px-4 py-3 text-base font-bold outline-none transition focus:border-purple-500 focus:ring-4 focus:ring-purple-100 dark:border-purple-500/35 dark:bg-[#211b3d] dark:focus:ring-purple-500/20 sm:text-sm";
   return (
-    <div>
-      <div className="flex flex-wrap gap-3 items-center mb-4">
-        <h1 className="text-2xl sm:text-3xl font-black">{t("orders.title")}</h1>
-        <input value={search} onChange={e => setSearch(e.target.value)} placeholder={L("🔍 অর্ডার নম্বর…", "🔍 Order no…")}
-          className="border-2 border-purple-200 rounded-full px-4 py-3 bg-white text-base min-w-0 flex-1 sm:flex-none sm:w-64" />
+    <div className="mx-auto max-w-4xl">
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-3xl font-black leading-tight"><span aria-hidden="true">🛒</span>{t("orders.title").replace(" 🧾", "")}</h1>
+          <p className="mt-1 text-sm text-slate-500">{L("সব অর্ডার পরিচালনা ও ট্র্যাক করুন", "Manage and track all orders")}</p>
+        </div>
+        <span className="hidden shrink-0 text-5xl drop-shadow sm:block" aria-hidden="true">🛍️</span>
       </div>
-      {/* King: user-friendly — big status chips instead of a dropdown */}
-      <div className="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1 mb-2" style={{ scrollbarWidth: "none" }}>
+
+      <div className="mb-3 flex items-center gap-2">
+        <label className="relative min-w-0 flex-1">
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+          <input value={search} onChange={e => setSearch(e.target.value)}
+            placeholder={L("অর্ডার নম্বর বা কাস্টমারের নাম খুঁজুন…", "Search order no. or customer name…")}
+            className={`${field} pl-11`} />
+        </label>
+        <button type="button" onClick={() => { setFilter(""); setSearch(""); }}
+          aria-label={L("খোঁজ ও ফিল্টার পরিষ্কার করুন", "Clear search and filter")}
+          title={L("খোঁজ ও ফিল্টার পরিষ্কার করুন", "Clear search and filter")}
+          className="grad flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl text-xl text-white shadow-lg shadow-purple-500/25 transition active:scale-95">⧩</button>
+      </div>
+
+      <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-2" style={{ scrollbarWidth: "none" }}>
         {["", ...STATUSES].map(st => (
-          <button key={st || "all"} onClick={() => setFilter(st)}
-            className={`shrink-0 px-4 py-2.5 rounded-full font-black text-sm border-2 ${filter === st ? "grad text-white border-transparent shadow" : "bg-white border-purple-100 text-slate-600"}`}>
-            {st === "" ? `📋 ${t("orders.allStatuses")}` : `${st === "Pending" ? "🔔 " : st === "Delivered" ? "✅ " : st === "Cancelled" ? "❌ " : ""}${statusLabel(st)}`}
+          <button key={st || "all"} type="button" onClick={() => setFilter(st)} aria-pressed={filter === st}
+            className={`flex shrink-0 items-center gap-2 rounded-full border-2 px-4 py-2.5 text-sm font-black transition ${filter === st ? "grad border-transparent text-white shadow-lg shadow-purple-500/25" : "border-purple-100 bg-white text-slate-600 dark:border-purple-500/25 dark:bg-[#17142b] dark:text-slate-200"}`}>
+            <span>{st === "" ? "📋" : STATUS_ICON[st]}</span>
+            <span>{st === "" ? t("orders.allStatuses") : statusLabel(st)}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[11px] ${filter === st ? "bg-white/25 text-white" : st === "Pending" ? "bg-amber-100 text-amber-700" : st === "Confirmed" || st === "Delivered" ? "bg-green-100 text-green-700" : st === "Cancelled" ? "bg-red-100 text-red-600" : "bg-purple-100 text-purple-700"}`}>
+              {counts[st || "all"] ?? 0}
+            </span>
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-400 mb-3">🔒 {L("কাস্টমারের নাম, ঠিকানা ও অর্ডার নম্বর পরিষ্কার; মোবাইল/ইমেইলে **** থাকবে। যেকোনো অবস্থায় কল বাটন থাকবে — SIM থেকে কল, offline-ও চলবে।", "Customer name, address and order number are clear; phone/email stay masked ****. The call button is always there, in any state — SIM dialer, works offline.")}</p>
-      {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
-      <div className="space-y-3">
-        {orders.map((o, i) => (
+      <p className="mb-3 rounded-2xl border border-purple-100 bg-white px-4 py-3 text-xs font-semibold text-slate-500 dark:border-purple-500/25 dark:bg-[#17142b]">🔒 {L("কাস্টমারের নাম, ঠিকানা ও অর্ডার নম্বর পরিষ্কার; মোবাইল/ইমেইলে **** থাকবে। যেকোনো অবস্থায় কল বাটন থাকবে — SIM থেকে কল, offline-ও চলবে।", "Customer name, address and order number are clear; phone/email stay masked ****. The call button is always there, in any state — SIM dialer, works offline.")}</p>
+      {msg && <p role="status" className={`mb-3 rounded-2xl p-3 text-sm font-bold ${msgOk ? "bg-green-50 text-green-700 dark:bg-green-500/15 dark:text-green-200" : "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-200"}`}>{msg}</p>}
+      {loading && <div className="bg-white rounded-[2rem] h-40 animate-pulse dark:bg-[#17142b]" />}
+
+      <div className="space-y-4">
+        {orders.map((o, i) => {
+          const customerName = o.user?.name || o.guestName || o.address?.fullName || L("কাস্টমার", "Customer");
+          const phone = o.user?.phone || o.guestPhone || o.address?.phone;
+          const email = o.user?.email || o.guestEmail || o.address?.email;
+          const address = [o.address?.details || o.address?.address, o.address?.house, o.address?.road, o.address?.flat, o.address?.area, o.address?.upazila, o.address?.district, o.address?.division, o.address?.postalCode].filter(Boolean).join(", ");
+          const paid = o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0);
+          const due = o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total);
+          return (
           <Reveal key={o._id} delay={(i % 5) * 0.04}>
-            <div className="bg-white rounded-3xl shadow-sm p-4">
-              <div className="flex flex-wrap gap-2 items-center">
-                <b>{o.orderNumber}</b>
-                <Link href={`/customers/${encodeURIComponent(o.customerKey || o.user?._id || o.orderNumber)}`} className="text-sm text-purple-700 font-bold hover:underline">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.user?.email || o.guestPhone || o.address?.phone}</Link>
-                {o.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-1 rounded-full">{t("orders.guest")}</span>}
-                <span className="inline-flex items-center gap-2 bg-purple-50 rounded-full pl-1 pr-2 py-0.5"><PaymentLogo method={o.paymentMethod} height={26} /><span className="text-xs text-purple-700 font-black">{o.paymentMethod} • {payLabel(o.paymentStatus)}</span></span>
-                <b className="ml-auto text-purple-700">{taka(o.total)}</b>
+            <article className="overflow-hidden rounded-[2rem] border border-purple-100 bg-white p-4 shadow-sm dark:border-purple-400/35 dark:bg-[#17142b] dark:shadow-[0_0_35px_rgba(124,58,237,.22)] sm:p-5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xl" aria-hidden="true">🧾</span>
+                <b className="min-w-0 break-all text-lg font-black">{o.orderNumber}</b>
+                {o.isGuest && <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">{t("orders.guest")}</span>}
+                <span className="ml-auto rounded-full bg-purple-50 px-3 py-1.5 text-xs font-bold text-slate-500 dark:bg-purple-500/15 dark:text-purple-100">
+                  📅 {new Date(o.createdAt).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}
+                </span>
               </div>
-              <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-sm text-slate-700 font-bold break-words mt-1">📍 {o.address?.fullName || o.user?.name || o.guestName} • {[o.address?.details || o.address?.address, o.address?.house, o.address?.road, o.address?.flat, o.address?.area, o.address?.upazila, o.address?.district, o.address?.division, o.address?.postalCode].filter(Boolean).join(", ")}</p>
-              <p className="text-xs text-slate-400">{new Date(o.createdAt).toLocaleString()}</p>
-              <div className="flex flex-wrap gap-2 mt-3 items-center">
+
+              <div className="mt-4 grid gap-3 border-b border-purple-100 pb-4 dark:border-purple-500/20 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
+                <div className="min-w-0 space-y-2">
+                  <Link href={`/customers/${encodeURIComponent(o.customerKey || o.user?._id || o.orderNumber)}`}
+                    className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">{customerName}</Link>
+                    <p className="flex min-w-0 items-center gap-2 text-sm">
+                      <span aria-hidden="true">👤</span>
+                      <span className="min-w-0 break-words font-bold">{customerName}</span>
+                    </p>
+                    {(email || phone) && <p className="flex min-w-0 items-center gap-2 text-sm">
+                      <span aria-hidden="true">🔒</span>
+                      <span className="min-w-0 break-all font-semibold">{[email, phone].filter(Boolean).join(" • ")}</span>
+                    </p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-green-100 py-1 pl-1 pr-3 dark:bg-green-500/15">
+                    <PaymentLogo method={o.paymentMethod} height={26} />
+                    <span className="text-xs font-black text-green-700 dark:text-green-200">{o.paymentMethod}</span>
+                  </span>
+                  <span className="rounded-full bg-purple-100 px-3 py-1.5 text-xs font-black text-purple-700 dark:bg-purple-500/20 dark:text-purple-100">
+                    {o.paymentMethod} • {payLabel(o.paymentStatus)}
+                  </span>
+                  <b className="w-full text-2xl font-black text-purple-700 dark:text-fuchsia-300 sm:text-right">{taka(o.total)}</b>
+                </div>
+              </div>
+
+              <div className="space-y-3 py-4">
+                {o.items.map((x: any, itemIndex: number) => (
+                  <div key={`${x.product || x.name}-${itemIndex}`} className="flex min-w-0 items-center gap-3">
+                    {x.image
+                      ? <img src={x.image} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-purple-100 object-cover dark:border-purple-500/25" />
+                      : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-purple-50 text-3xl dark:bg-purple-500/15" aria-hidden="true">📦</span>}
+                    <div className="min-w-0">
+                      <p className="break-words font-black leading-snug">{x.name}</p>
+                      <p className="mt-1 text-sm font-semibold text-slate-500">
+                        {[x.packageSize, x.unit].filter(Boolean).join(" ")} {x.packageSize || x.unit ? "×" : "×"} {x.quantity}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+                {address && <p className="break-words text-sm font-semibold text-slate-500">🏠 {address}</p>}
+              </div>
+
+              <div className="space-y-3">
                 {(() => {
                   const NEXT: Record<string, [string, string, string]> = {
                     Pending: ["Confirmed", "✅ অর্ডার গ্রহণ করুন", "✅ Accept order"],
@@ -72,52 +179,77 @@ export default function AdminOrders() {
                   const nx = NEXT[o.status];
                   if (!nx) return null;
                   return (
-                    <button onClick={() => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nx[0] }) }).then(load).catch(err => setMsg(err.message))}
-                      className="grad text-white font-black text-sm px-5 py-2.5 rounded-full shadow whitespace-nowrap shrink-0">
-                      {L(nx[1], nx[2])} →
+                    <button type="button" onClick={() => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nx[0] }) }).then(load).catch(err => setMsg(err.message))}
+                      className="grad flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-purple-500/25 transition active:scale-[.99]">
+                      {L(nx[1], nx[2])} <span aria-hidden="true">→</span>
                     </button>
                   );
                 })()}
                 {o.callPhone && (
                   <a href={`tel:${o.callPhone}`} onClick={() => enqueueCallAudit(o._id)}
-                    className="bg-green-600 text-white font-black text-sm px-5 py-2.5 rounded-full shadow whitespace-nowrap shrink-0">
+                    className="flex w-full items-center justify-center rounded-full bg-green-600 px-5 py-3 text-sm font-black text-white shadow transition active:scale-[.99]">
                     📞 {L("কাস্টমারকে কল করুন", "Call customer")}
                   </a>
                 )}
-                <span className="text-sm font-medium">{t("orders.status")}</span>
-                <select value={o.status} onChange={e => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }).then(load).catch(err => setMsg(err.message))}
-                  className="border-2 border-purple-200 rounded-full px-3 py-1.5 font-bold text-sm bg-white max-w-full min-w-0">
-                  {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
-                </select>
-                <span className="text-sm font-medium">{L("পেমেন্ট:", "Payment:")}</span>
-                <select value={o.paymentStatus}
-                  onChange={e => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: e.target.value, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined }) })
-                    .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))}
-                  className={`border-2 rounded-full px-3 py-1.5 font-black text-sm bg-white ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
-                  {!["Due", "Paid"].includes(o.paymentStatus) && <option value={o.paymentStatus}>{payLabel(o.paymentStatus)}</option>}
-                  <option value="Due">🔴 {t("pay.Due")}</option>
-                  <option value="Paid">✅ {t("pay.Paid")}</option>
-                  <option value="Unpaid">{t("pay.Unpaid")}</option>
-                  <option value="Pending">{t("pay.Pending")}</option>
-                </select>
-                <input type="number" min="0" placeholder={L("পরিশোধিত ৳", "Paid ৳")} value={paidInputs[o._id] ?? (o.paidAmount ?? "")}
-                  onChange={e => setPaidInputs({ ...paidInputs, [o._id]: e.target.value })}
-                  className="border rounded-full px-3 min-h-11 px-3 py-2 text-base sm:text-sm w-24" /><button className="bg-purple-100 text-purple-700 font-black text-xs px-3 py-1.5 rounded-full" onClick={() => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: Number(paidInputs[o._id] ?? o.paidAmount ?? 0) >= o.total ? "Paid" : "Due", paidAmount: Number(paidInputs[o._id] ?? o.paidAmount ?? 0) }) }).then(() => load()).catch((e: any) => alert(e.message))}>💾 {L("সেভ", "Save")}</button>
-                <span className="text-xs font-bold">{t("pay.Paid")} {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • <span className="text-red-600">{t("pay.Due")} {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))}</span></span>
-                <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">🧾 {L("স্লিপ", "Slip")}</button>
-                {!["Cancelled", "Delivered", "Returned", "Refunded"].includes(o.status) && (
-                  <button onClick={() => {
-                    if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে, কাস্টমার ইমেইল পাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned and the customer will get an email.`))) return;
-                    api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled" }) })
-                      .then(() => { setMsg(L(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে — মজুদ ফেরত, ইমেইল পাঠানো হয়েছে`, `✅ Order ${o.orderNumber} cancelled — stock returned, email sent`)); load(); })
-                      .catch(err => setMsg(err.message));
-                  }} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0">❌ {L("অর্ডার বাতিল", "Cancel Order")}</button>
-                )}
+                <div className="grid grid-cols-1 gap-3 min-[430px]:grid-cols-2">
+                  <label className="block min-w-0">
+                    <span className="mb-1.5 block text-sm font-bold text-slate-500">{t("orders.status")}</span>
+                    <select value={o.status} onChange={e => {
+                        if (e.target.value === "Cancelled" && !window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned.`))) return;
+                        api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }).then(load).catch(err => showMsg(err.message));
+                      }}
+                      className={field}>
+                      {STATUSES.map(s => <option key={s} value={s}>{STATUS_ICON[s]} {statusLabel(s)}</option>)}
+                    </select>
+                  </label>
+                  <label className="block min-w-0">
+                    <span className="mb-1.5 block text-sm font-bold text-slate-500">{L("পেমেন্টের অবস্থা", "Payment Status")}</span>
+                    <select value={o.paymentStatus}
+                      onChange={e => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: e.target.value, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined }) })
+                        .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))}
+                      className={`${field} ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
+                      {!["Due", "Paid"].includes(o.paymentStatus) && <option value={o.paymentStatus}>{payLabel(o.paymentStatus)}</option>}
+                      <option value="Due">🔴 {t("pay.Due")}</option>
+                      <option value="Paid">✅ {t("pay.Paid")}</option>
+                      <option value="Unpaid">{t("pay.Unpaid")}</option>
+                      <option value="Pending">{t("pay.Pending")}</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input type="number" min="0" max={o.total} placeholder={L("পরিশোধিত ৳", "Paid ৳")} aria-label={L("পরিশোধিত টাকা", "Paid amount")} value={paidInputs[o._id] ?? (o.paidAmount ?? "")}
+                    onChange={e => setPaidInputs({ ...paidInputs, [o._id]: e.target.value })}
+                    className="min-h-11 w-28 min-w-0 rounded-full border border-purple-200 bg-white px-4 py-2 text-base font-bold outline-none focus:border-purple-500 dark:border-purple-500/35 dark:bg-[#211b3d] sm:text-sm" />
+                  <button type="button" className="grad rounded-full px-4 py-2.5 text-sm font-black text-white shadow"
+                    onClick={() => savePaid(o)}>
+                    💾 {L("সেভ", "Save")}
+                  </button>
+                  <span className="text-sm font-black">{t("pay.Paid")} {taka(paid)} <span className="ml-2 text-red-600 dark:text-red-300">{t("pay.Due")} {taka(due)}</span></span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
+                  <button type="button" onClick={() => setSlip(o)}
+                    className="rounded-full border-2 border-purple-300 bg-white px-4 py-3 text-sm font-black text-purple-700 transition active:scale-[.99] dark:border-purple-400/50 dark:bg-[#211b3d] dark:text-purple-100">
+                    🧾 {L("স্লিপ", "Slip")}
+                  </button>
+                  {!["Cancelled", "Delivered", "Returned", "Refunded"].includes(o.status) && (
+                    <button type="button" onClick={() => {
+                      if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে, কাস্টমার ইমেইল পাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned and the customer will get an email.`))) return;
+                      api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled" }) })
+                        .then(() => { showMsg(L(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে — মজুদ ফেরত, ইমেইল পাঠানো হয়েছে`, `✅ Order ${o.orderNumber} cancelled — stock returned, email sent`), true); load(); })
+                        .catch(err => showMsg(err.message));
+                    }} className="rounded-full bg-gradient-to-r from-red-700 to-rose-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-red-500/20 transition active:scale-[.99]">
+                      🧾 {L("অর্ডার বাতিল", "Cancel Order")}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            </article>
           </Reveal>
-        ))}
-        {orders.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{t("orders.empty")}</p>}
+          );
+        })}
+        {!loading && orders.length === 0 && <p className="rounded-[2rem] bg-white p-8 text-center text-slate-400 dark:bg-[#17142b]">{t("orders.empty")}</p>}
       </div>
       {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
     </div>

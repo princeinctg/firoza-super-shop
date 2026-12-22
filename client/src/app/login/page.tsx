@@ -21,6 +21,12 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false); // synchronous duplicate-submit guard
   const [cooldown, setCooldown] = useState(0);
+  const [registerHref, setRegisterHref] = useState("/register");
+  useEffect(() => {
+    const n = new URLSearchParams(location.search).get("next");
+    if (n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\"))
+      setRegisterHref(`/register?next=${encodeURIComponent(n)}`);
+  }, []);
   useEffect(() => {
     const err = new URLSearchParams(location.search).get("error");
     if (err) setMsg(err === "google_cancelled"
@@ -36,7 +42,7 @@ export default function Login() {
   async function resend() {
     if (cooldown || busyRef.current) return;
     busyRef.current = true; setBusy(true); setMsg("");
-    try { await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }); setCooldown(60);
+    try { await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) }); setCooldown(60);
       setOk(L("নতুন ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
     catch (err: any) { setMsg(err.message); } finally { busyRef.current = false; setBusy(false); }
   }
@@ -45,14 +51,14 @@ export default function Login() {
     busyRef.current = true; setMsg(""); setOk(""); setBusy(true);
     try {
       if (mode === "login") {
-        const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
         setSession(d.token, d.user, d.refreshToken);
-        router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })()); router.refresh();
+        router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
-        await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+        await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) });
         setOk(t("otpSent")); setMode("reset"); setCooldown(60);
       } else {
-        await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email, code, newPassword }) });
+        await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), code, newPassword }) });
         setOk(t("passwordResetDone")); setMode("login"); setPassword(""); setCode(""); setNewPassword("");
       }
     } catch (err: any) { setMsg(err.message); }
@@ -88,7 +94,7 @@ export default function Login() {
         {mode === "login" ? <>
           <button type="button" onClick={() => {
               const n = new URLSearchParams(location.search).get("next");
-              const next = n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders";
+              const next = n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders";
               location.href = `${API}/api/auth/google?return_to=${encodeURIComponent(location.origin)}&next=${encodeURIComponent(next)}`;
             }}
             className="w-full border-2 font-bold py-3 rounded-full flex items-center justify-center gap-3 bg-white hover:bg-slate-50">
@@ -102,7 +108,7 @@ export default function Login() {
           </button>
           <div className="border-t pt-3 space-y-2">
             <p className="text-center text-sm font-bold">{t("newCustomer")}</p>
-            <Link href="/register" className="block text-center border-2 border-purple-600 text-purple-700 font-black w-full py-3 rounded-full">✨ {t("signup")} — {t("createAccount")}</Link>
+            <Link href={registerHref} className="block text-center border-2 border-purple-600 text-purple-700 font-black w-full py-3 rounded-full">✨ {t("signup")} — {t("createAccount")}</Link>
           </div>
         </> : (
           <p className="text-center text-sm"><button type="button" onClick={() => { setMode("login"); setMsg(""); }}

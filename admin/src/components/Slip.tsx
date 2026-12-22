@@ -1,5 +1,5 @@
 "use client";
-import { taka } from "@/lib/api";
+import { taka, isOperator } from "@/lib/api";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { CopyNumber } from "@/components/CopyNumber";
 import { useLang, type TKey } from "@/lib/i18n";
@@ -17,7 +17,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
   const isPaid = order.paymentStatus === "Paid";
   const name = order.guestName || order.address?.fullName || order.user?.name || "";
   const phone = order.guestPhone || order.address?.phone || order.user?.phone || "";
-  const address = [order.address?.area, order.address?.details].filter(Boolean).join(", ");
+  const address = [order.address?.details || order.address?.address, order.address?.house, order.address?.road, order.address?.flat, order.address?.area, order.address?.upazila, order.address?.district, order.address?.division, order.address?.postalCode].filter(Boolean).join(", ");
   const info: [string, React.ReactNode][] = [
     [L("কাস্টমার", "Customer"), name],
     [L("মোবাইল", "Mobile"), (<span key="ph" className="inline-flex flex-wrap items-center gap-2"><span>{phone}</span><span className="print:hidden"><CopyNumber phone={phone} compact /></span></span>)],
@@ -34,7 +34,10 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     [L("পেমেন্ট", "Payment"), (<span className="inline-flex items-center gap-2"><PaymentLogo method={order.paymentMethod} height={28} /><span>{order.paymentMethod} • {payLabel(order.paymentStatus)}</span></span>)],
   ];
   return (
-    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4 print:bg-white print:p-0"
+    <div role="dialog" aria-modal="true" aria-label={L("অর্ডার স্লিপ", "Order slip")}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      onKeyDown={e => { if (e.key === "Escape") onClose(); }} tabIndex={-1}
+      className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4 print:bg-white print:p-0"
       style={{ background: "linear-gradient(135deg, rgba(243,232,255,.96) 0%, rgba(252,231,243,.96) 100%)" }}>
       <div id="firoza-slip" className="my-4 w-full max-w-[680px] min-w-0 overflow-hidden rounded-[18px] border border-pink-600/10 bg-white text-[#1E1B4B] shadow-[0_12px_32px_rgba(109,40,217,0.14)] print:my-0 print:shadow-none">
         {/* Header */}
@@ -94,8 +97,8 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
           </div>
           {/* Actions */}
           <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
-            <button onClick={() => window.print()} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98]"
-              style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>{L("ছাপুন / PDF ডাউনলোড", "Print / Download PDF")}</button>
+            {!isOperator() && <button onClick={() => window.print()} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98]"
+              style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>{L("ছাপুন / PDF ডাউনলোড", "Print / Download PDF")}</button>}
             <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98]">{L("ফিরে যান", "Go Back")}</button>
           </div>
         </div>

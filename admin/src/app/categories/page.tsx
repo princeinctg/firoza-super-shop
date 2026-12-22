@@ -4,52 +4,86 @@ import { Reveal } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 export default function AdminCategories() {
-  const { t } = useLang();
-  const [cats, setCats] = useState<any[]>([]);
-  const [brands, setBrands] = useState<any[]>([]);
+  const { t, lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const [cats, setCats] = useState<any[] | null>(null);
+  const [brands, setBrands] = useState<any[] | null>(null);
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [msg, setMsg] = useState("");
+  const [editId, setEditId] = useState("");
+  const [editName, setEditName] = useState("");
   const load = () => {
-    api("/api/admin/categories").then(d => setCats(d.data)).catch(e => setMsg(e.message));
-    api("/api/admin/brands").then(d => setBrands(d.data)).catch(() => {});
+    api("/api/admin/categories").then(d => setCats(d.data)).catch(e => { setCats([]); setMsg(e.message); });
+    api("/api/admin/brands").then(d => setBrands(d.data)).catch(e => { setBrands([]); setMsg(e.message); });
   };
   useEffect(load, []);
+  const patch = (kind: string, id: string, data: any) =>
+    api(`/api/admin/${kind}/${id}`, { method: "PATCH", body: JSON.stringify(data) })
+      .then(() => { setEditId(""); load(); }).catch(e => setMsg(e.message));
+  const deactivate = (kind: string, row: any) => {
+    if (!window.confirm(L(`"${row.name}" বন্ধ করবেন? প্রোডাক্টে থাকলেও কাস্টমার আর দেখবে না।`, `Deactivate "${row.name}"? Customers will no longer see it.`))) return;
+    api(`/api/admin/${kind}/${row._id}`, { method: "DELETE" }).then(load).catch(e => setMsg(e.message));
+  };
+  const row = (kind: string, c: any) => (
+    <div key={c._id} className="flex flex-wrap items-center gap-2 py-2 border-b last:border-0 text-sm">
+      {kind === "categories" && <span>{c.icon || "🛍️"}</span>}
+      {editId === c._id ? (
+        <>
+          <input autoFocus value={editName} onChange={e => setEditName(e.target.value)}
+            aria-label={L("নতুন নাম", "New name")}
+            className="flex-1 min-w-[120px] border rounded-xl px-3 py-2 outline-none focus:border-purple-500 bg-white" />
+          <button onClick={() => { if (editName.trim()) patch(kind, c._id, { name: editName.trim() }); }}
+            className="grad text-white font-bold px-3 py-2 rounded-xl">💾</button>
+          <button onClick={() => setEditId("")} className="bg-slate-100 font-bold px-3 py-2 rounded-xl">✕</button>
+        </>
+      ) : (
+        <>
+          <b className="flex-1 min-w-[100px] break-words">{c.name}</b>
+          {c.slug && <span className="text-slate-400 text-xs break-all">{c.slug}</span>}
+          <button onClick={() => { setEditId(c._id); setEditName(c.name); }}
+            aria-label={L(`${c.name} নাম বদলান`, `Rename ${c.name}`)}
+            className="bg-purple-50 text-purple-700 font-bold px-2.5 py-1.5 rounded-full text-xs">✏️</button>
+          <button onClick={() => patch(kind, c._id, { isActive: !c.isActive })} aria-pressed={!!c.isActive}
+            className={`font-bold px-2 ${c.isActive ? "text-green-600" : "text-slate-400"}`}>
+            {c.isActive ? t("cats.active") : t("cats.inactive")}</button>
+          {c.isActive && (
+            <button onClick={() => deactivate(kind, c)}
+              aria-label={L(`${c.name} বন্ধ করুন`, `Deactivate ${c.name}`)}
+              className="text-red-500 font-bold px-1">🗑️</button>
+          )}
+        </>
+      )}
+    </div>
+  );
   const input = "border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white flex-1 min-w-0";
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("cats.title")}</h1>
-      {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
+      {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <Reveal>
           <div className="bg-white rounded-3xl shadow-sm p-4">
-            <h2 className="font-black mb-3">{t("cats.categories", { count: cats.length })}</h2>
-            <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name }) }).then(() => { setName(""); load(); }).catch(err => setMsg(err.message)); }}>
+            <h2 className="font-black mb-3">{t("cats.categories", { count: cats?.length || 0 })}</h2>
+            <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!name.trim()) return; api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: name.trim() }) }).then(() => { setName(""); load(); }).catch(err => setMsg(err.message)); }}>
               <input required value={name} onChange={e => setName(e.target.value)} placeholder={t("cats.newCategory")} className={input} />
               <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap">{t("cats.add")}</button>
             </form>
-            <div className="space-y-1 max-h-[520px] overflow-auto">
-              {cats.map(c => (
-                <div key={c._id} className="flex items-center gap-2 py-2 border-b last:border-0 text-sm">
-                  <span>{c.icon || "🛍️"}</span><b className="flex-1">{c.name}</b>
-                  <span className="text-slate-400 text-xs">{c.slug}</span>
-                  <button onClick={() => api(`/api/admin/categories/${c._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !c.isActive }) }).then(load)}
-                    className={`font-bold px-2 ${c.isActive ? "text-green-600" : "text-slate-400"}`}>{c.isActive ? t("cats.active") : t("cats.inactive")}</button>
-                </div>
-              ))}
-            </div>
+            {cats === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
+            <div className="max-h-[520px] overflow-auto">{(cats || []).map(c => row("categories", c))}</div>
+            {cats?.length === 0 && <p className="text-center text-slate-400 py-6">{L("কোনো ক্যাটাগরি নেই", "No categories")}</p>}
           </div>
         </Reveal>
         <Reveal delay={0.08}>
           <div className="bg-white rounded-3xl shadow-sm p-4">
-            <h2 className="font-black mb-3">{t("cats.brands", { count: brands.length })}</h2>
-            <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); api("/api/admin/brands", { method: "POST", body: JSON.stringify({ name: brand }) }).then(() => { setBrand(""); load(); }).catch(err => setMsg(err.message)); }}>
+            <h2 className="font-black mb-3">{t("cats.brands", { count: brands?.length || 0 })}</h2>
+            <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!brand.trim()) return; api("/api/admin/brands", { method: "POST", body: JSON.stringify({ name: brand.trim() }) }).then(() => { setBrand(""); load(); }).catch(err => setMsg(err.message)); }}>
               <input required value={brand} onChange={e => setBrand(e.target.value)} placeholder={t("cats.newBrand")} className={input} />
               <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap">{t("cats.add")}</button>
             </form>
-            <div className="flex flex-wrap gap-2">
-              {brands.map(b => <span key={b._id} className="bg-purple-50 text-purple-800 font-bold text-sm px-3 py-1.5 rounded-full">{b.name}</span>)}
-            </div>
+            {brands === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
+            <div className="max-h-[520px] overflow-auto">{(brands || []).map(b => row("brands", b))}</div>
+            {brands?.length === 0 && <p className="text-center text-slate-400 py-6">{L("কোনো ব্র্যান্ড নেই", "No brands")}</p>}
           </div>
         </Reveal>
       </div>

@@ -17,11 +17,11 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি", images: ["/logo.png"] },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Firoza", statusBarStyle: "default" },
-  icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: "/pwa-icon/192" },
+  icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" },
   title: "Firoza Super Shop — Imported Chocolates, Cosmetics & Grocery",
   description: "100% authentic imported and local products delivered across Bangladesh. Chocolates, cosmetics, skincare, grocery, baby care and more.",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#6d28d9" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return <html lang="en" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: "(function(){try{var d=localStorage.getItem('firoza-theme')==='dark';document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';document.documentElement.lang=localStorage.getItem('firoza-lang')==='bn'?'bn':'en';}catch(e){document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}})();" }} /></head><body><Header /><main className="w-full max-w-7xl mx-auto px-3 sm:px-4 min-w-0 pb-20 md:pb-0">{children}</main><Footer /><div className="h-16 md:hidden" aria-hidden="true" /><ChatWidget /><ContactButtons /><Marketing /><InstallApp /></body></html>;
 }

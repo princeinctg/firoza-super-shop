@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { api, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 export default function AdminLogin() {
   const { t } = useLang();
@@ -12,13 +12,34 @@ export default function AdminLogin() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false); // synchronous duplicate-submit guard
   useEffect(() => {
-    try {
-      const q = new URLSearchParams(window.location.search).get("expired");
-      if (q) setMsg(q === "idle"
-        ? "⏰ অনেকক্ষণ ব্যবহার না করায় লগআউট হয়েছে — আবার লগইন করুন / Logged out after inactivity — please login again"
-        : "⏰ সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
-    } catch {}
-  }, []);
+    // Persistent login recovery: a stored refresh token (365 days) should
+    // reopen the panel without typing the password again. Only a truly
+    // invalid refresh shows "expired"; a waking server keeps the session.
+    (async () => {
+      let hasRefresh = false;
+      try { hasRefresh = !!localStorage.getItem("firoza-admin-refresh-token"); } catch {}
+      if (hasRefresh) {
+        const outcome = await refreshStaffSessionDetailed();
+        if (outcome === "ok") {
+          // A non-operator session on this origin used to loop
+          // / -> /login -> / forever. Clear it and show the form.
+          if (adminRole() === "operator") { router.replace("/"); return; }
+          clearStaffSession();
+        }
+        if (outcome === "transient") {
+          setMsg("⚠️ সার্ভার জাগছে — একটু পরে আবার খুলুন, লগইন থাকবে / Server is waking up — reopen shortly, your login is saved");
+          return;
+        }
+        clearStaffSession();
+      }
+      try {
+        const q = new URLSearchParams(window.location.search).get("expired");
+        if (q) setMsg(q === "idle"
+          ? "⏰ অনেকক্ষণ ব্যবহার না করায় লগআউট হয়েছে — আবার লগইন করুন / Logged out after inactivity — please login again"
+          : "⏰ সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
+      } catch {}
+    })();
+  }, [router]);
   async function submit(e: any) {
     e.preventDefault();
     if (busyRef.current) return;
@@ -26,8 +47,7 @@ export default function AdminLogin() {
     try {
       const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
       if (d.user.role !== "operator") { setMsg(t("login.notAdmin")); return; }
-      localStorage.setItem("firoza-admin-token", d.token); if (d.refreshToken) localStorage.setItem("firoza-admin-refresh-token", d.refreshToken);
-      localStorage.setItem("firoza-admin-role", d.user.role);
+      storeStaffSession(d);
       router.push("/");
     } catch (err: any) { setMsg(err.message); }
     finally { busyRef.current = false; setBusy(false); }

@@ -2,8 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
-import { api, taka, isOperator } from "@/lib/api";
-import { downloadCustomerCsv, printAllCustomersPdf, printCustomerPdf } from "@/lib/customerSheet";
+import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 export default function Customers() {
@@ -23,16 +22,7 @@ export default function Customers() {
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমারসমূহ", "Customers")} 👥</h1>
       <p className="text-sm text-slate-500 mb-4">{L("কাস্টমারের নাম ও ঠিকানা পরিষ্কার দেখা যাবে; মোবাইল/ইমেইলের মাঝখানে **** থাকবে। এলাকা, ঠিকানা, অর্ডার ও বাকি দেখতে নামে চাপুন।", "Customer name and address are clear; phone/email middle is masked with ****. Tap a name for area, address, orders and due.")}</p>
-      {isOperator() ? (
-        <p className="bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold">🔒 {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
-      ) : (
-      <div className="flex flex-wrap gap-2 mb-5">
-        <button onClick={() => downloadCustomerCsv("/api/admin/customers/export.csv" + (q ? "?search=" + encodeURIComponent(q) : ""), "firoza-customers-info-sheet.csv").catch(e => setMsg(e.message))}
-          className="grad text-white font-bold px-4 py-2 rounded-full text-sm">⬇️ {L("সব কাস্টমার CSV", "All Customers CSV")}</button>
-        <button onClick={() => printAllCustomersPdf(q).catch(e => setMsg(e.message))}
-          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
-        <span className="text-xs text-slate-400 self-center">{L("PDF চাপলে ছাপার জানালা খুলবে — সেখান থেকে PDF হিসেবে সংরক্ষণ করুন", "PDF opens the print window — save as PDF from there")}</span>
-      </div>)}
+      <p className="bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold">🔒 {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / এলাকা খুঁজুন", "Search name / area")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
@@ -64,12 +54,6 @@ export default function Customers() {
                 <span className="ml-auto text-purple-700 font-black">{L("বিস্তারিত", "Details")} →</span>
               </div>
               </Link>
-              {!isOperator() && <div className="flex gap-2 mt-3">
-                <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(c.key)}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs">⬇️ {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
-                <button onClick={() => printCustomerPdf(c.key).catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs">📄 {L("তথ্য শিট PDF", "Info Sheet PDF")}</button>
-              </div>}
             </div>
           </Reveal>
         ))}

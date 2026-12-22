@@ -12,6 +12,7 @@ export default function Profile() {
   const [user, setUser] = useState<any>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hasToken, setHasToken] = useState<boolean | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -21,13 +22,16 @@ export default function Profile() {
         clearSession(); location.reload(); return;
       }
     } catch {}
+    setHasToken(!!token());
     if (!token()) return;
     api("/api/auth/me").then(d => { setUser(d.user); localStorage.setItem("firoza-user", JSON.stringify(d.user)); }).catch(() => {});
   }, []);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = ""; // same file can be re-picked after an error
     if (!file) return;
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) { setMsg(L("শুধু ছবি দিন (JPG/PNG/WebP/GIF)", "Only image files (JPG/PNG/WebP/GIF)")); return; }
     if (file.size > 4 * 1024 * 1024) { setMsg(L("ছবি ৪ মেগাবাইটের বেশি হবে না", "Image must not exceed 4MB")); return; }
     setBusy(true); setMsg("");
     try {
@@ -43,7 +47,8 @@ export default function Profile() {
     setBusy(false);
   }
 
-  if (!token()) return (
+  if (hasToken === null) return <div className="pt-16 text-center text-slate-500 animate-pulse">{t("loading")}</div>;
+  if (!hasToken) return (
     <div className="pt-10 max-w-md mx-auto text-center bg-white rounded-3xl p-8 shadow-sm">
       <p className="text-6xl mb-3">👤</p>
       <h1 className="text-2xl font-black mb-2">{L("আমার প্রোফাইল", "My Profile")}</h1>
@@ -52,7 +57,7 @@ export default function Profile() {
         <Link href="/register" className="grad text-white font-black px-8 py-3.5 rounded-full inline-block text-base shadow">{L("✨ সাইন আপ করুন", "✨ Sign Up")}</Link>
         <Link href="/login" className="border-2 border-purple-600 text-purple-700 font-black px-8 py-3.5 rounded-full inline-block text-base">{L("লগইন করুন", "Login")}</Link>
       </div>
-      <p className="text-sm text-slate-500 mt-4">{L("অ্যাকাউন্ট ছাড়াও অর্ডার করা যায় —", "You can also order without an account —")} <Link href="/shop" className="text-purple-700 font-bold">{t("startShopping")}</Link></p>
+      <p className="text-sm text-slate-500 mt-4">{L("পণ্য দেখতে অ্যাকাউন্ট লাগবে না, কিনতে লগইন লাগবে —", "Browsing needs no account; buying needs login —")} <Link href="/shop" className="text-purple-700 font-bold">{t("startShopping")}</Link></p>
     </div>
   );
   return (

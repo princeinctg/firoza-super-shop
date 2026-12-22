@@ -26,7 +26,10 @@ function normalize(d: any): Notif[] {
     title: localizeMessage(n.title || n.message || ""),
     message: n.title ? localizeMessage(n.message || "") || undefined : undefined,
     category: n.category || (n.type === "offer" ? "offers" : n.type === "order" || n.type === "payment" ? "orders" : "products"),
-    link: n.link || undefined, image: n.image || undefined,
+    // Only same-site paths are navigable; a stored external/javascript:
+    // link must never become a clickable href.
+    link: (typeof n.link === "string" && /^\/(?!\/)/.test(n.link) && !n.link.includes("\\")) ? n.link : undefined,
+    image: n.image || undefined,
     price: n.price, oldPrice: n.oldPrice, discountPercent: n.discountPercent,
     expiresAt: n.expiresAt, isRead: !!n.isRead,
     createdAt: n.publishAt || n.createdAt,
@@ -45,6 +48,7 @@ export default function NotificationBell() {
   const [perm, setPerm] = useState<string>("unsupported");
   const [loading, setLoading] = useState(false);
   const knownIds = useRef<Set<string> | null>(null);
+  const polling = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const guestState = () => {
@@ -53,6 +57,8 @@ export default function NotificationBell() {
   const saveGuestState = (s: any) => { try { localStorage.setItem(GUEST_STATE_KEY, JSON.stringify(s)); } catch {} };
 
   const poll = useCallback(async () => {
+    if (polling.current) return; // 15s poll + focus + open must not stack
+    polling.current = true;
     try {
       let list: Notif[];
       if (token()) {
@@ -85,7 +91,10 @@ export default function NotificationBell() {
       knownIds.current = new Set(list.map(n => n.id));
       setItems(list);
     } catch { /* offline / backend waking — retry next poll */ }
+    finally { polling.current = false; }
   }, []);
+  // Re-localize titles/messages when the language toggle flips.
+  useEffect(() => { knownIds.current = null; poll(); }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) setPerm(Notification.permission);
@@ -139,7 +148,7 @@ export default function NotificationBell() {
     setItems(prev => prev.map(x => ({ ...x, isRead: true })));
     try {
       if (token()) await api("/api/notifications/read-all", { method: "POST" });
-      else { const st = guestState(); saveGuestState({ ...st, read: items.map(n => n.id) }); }
+      else { const st = guestState(); saveGuestState({ ...st, read: Array.from(new Set([...(st.read || []), ...items.map(n => n.id)])) }); }
     } catch { poll(); }
   };
   const askPermission = async () => {
@@ -166,7 +175,7 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-[min(92vw,22rem)] max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-2xl border z-[70] overflow-hidden">
+        <div className="fixed left-3 right-3 top-[6.75rem] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-[min(92vw,22rem)] max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-2xl border z-[70] overflow-hidden">
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b">
             <b className="text-sm">{t("notifications")}{unread ? ` (${unread})` : ""}</b>
             <span className="flex items-center gap-2">

@@ -153,20 +153,17 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
       expect(s.body.data.reported, p).toBe(false);
     }
     expect(await Notification.countDocuments({ type: "security" })).toBe(secCount);
-    // King (2026-12-22 night): admin panel ss/video black + recorded —
-    // admin role reports on EVERY page (even operator-free ones), login free.
-    for (const [p, label] of [["/products", "প্রোডাক্ট পেজ"], ["/", "অ্যাডমিন হোম পেজ"]] as const) {
+    // King (2026-12-23, latest): admin screenshot is NORMAL — no watermark,
+    // no black overlay, no block, never recorded/alerted on ANY page
+    // (protected or free). Even a stale queued report is ignored.
+    const secCountBeforeAdmin = await Notification.countDocuments({ type: "security" });
+    for (const p of ["/products", "/", "/customers", "/ledger", "/orders", "/marketing", "/login"]) {
       const s = await request(app).post("/api/admin/security/screenshot-attempt")
         .set(auth(adminToken)).send({ event: "blur", path: p, queued: true });
       expect(s.status, p).toBe(200);
-      expect(s.body.data.reported, p).toBe(true);
-      const n: any = await Notification.findOne({ type: "security" }).sort({ createdAt: -1 });
-      expect(n.message).toContain(label);
-      expect(n.message).toContain("অ্যাডমিন");
+      expect(s.body.data.reported, p).toBe(false);
     }
-    const loginShot = await request(app).post("/api/admin/security/screenshot-attempt")
-      .set(auth(adminToken)).send({ event: "blur", path: "/login", queued: true });
-    expect(loginShot.body.data.reported).toBe(false);
+    expect(await Notification.countDocuments({ type: "security" })).toBe(secCountBeforeAdmin);
     // operator adds own number (multiple), cannot delete/update via admin route
     const addNum = await request(app).post("/api/admin/operator/phones")
       .set(auth(opToken)).send({ phone: "01933333333" });

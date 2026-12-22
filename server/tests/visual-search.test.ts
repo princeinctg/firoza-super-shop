@@ -62,7 +62,7 @@ describe("King: Daraz-style visual product search", () => {
     for (const panel of ["client", "guest"]) {
       const ui = readFileSync(`../${panel}/src/components/ui.tsx`, "utf8");
       const vs = readFileSync(`../${panel}/src/components/VisualSearch.tsx`, "utf8");
-      expect(ui.match(/<VisualSearchButton \/>/g)?.length).toBe(2); // desktop + mobile
+      expect(ui.match(/<VisualSearchButton \/>/g)?.length).toBe(1); // one search bar, PC + mobile
       expect(vs).toContain('capture="environment"');
       expect(vs).toContain("/api/products/visual-search");
     }

@@ -3,8 +3,9 @@ import { useEffect, useState } from "react";
 import { api, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
-// King: Daraz-style verified reviews. Only a customer whose order payment
-// is PAID can review (server enforces), one per order item, own edit/delete,
+// King: Daraz-style verified reviews. Only a customer whose order is
+// Delivered AND payment is Paid can review (backend enforces), one per
+// order item, own edit/delete,
 // report others. Guest panel = read-only public reviews.
 const STAR_LABELS_BN = ["", "খুব খারাপ", "খারাপ", "মোটামুটি", "ভালো", "অসাধারণ"];
 const STAR_LABELS_EN = ["", "Very bad", "Bad", "Average", "Good", "Excellent"];
@@ -115,7 +116,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
   const dist = summary.distribution || {};
   const showForm = !guest && token() && (eligible.length > 0 || editing);
   return (
-    <section className="mt-10 bg-white rounded-3xl shadow-sm p-4 sm:p-6 min-w-0">
+    <section id="reviews" className="mt-10 bg-white rounded-3xl shadow-sm p-4 sm:p-6 min-w-0 scroll-mt-[9.5rem] md:scroll-mt-[13.5rem]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl sm:text-2xl font-black">{L("ক্রেতাদের মতামত", "Customer Reviews")}</h2>
         <select value={sort} onChange={e => { setSort(e.target.value); load(e.target.value); }}
@@ -139,7 +140,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
               <div className="flex-1 h-2.5 bg-white rounded-full overflow-hidden min-w-0">
                 <div className="h-full grad rounded-full" style={{ width: summary.total ? `${((dist[s] || 0) / summary.total) * 100}%` : "0%" }} />
               </div>
-              <span className="w-8 shrink-0 text-slate-500">{dist[s] || 0}</span>
+              <span className="w-16 shrink-0 text-slate-500">{dist[s] || 0} ({summary.total ? Math.round(((dist[s] || 0) / summary.total) * 100) : 0}%)</span>
             </div>
           ))}
         </div>
@@ -149,7 +150,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
 
       {showForm && (
         <div id="review-form" className="mt-5 border-2 border-dashed border-purple-200 rounded-2xl p-4">
-          <h3 className="font-black">{editing ? L("নিজের রিভিউ বদলান", "Edit your review") : L("আপনার মতামত দিন", "Write your review")}</h3>
+          <h3 className="font-black">{editing ? L("নিজের রিভিউ বদলান", "Edit your review") : L("আপনার মতামত দিন", "Write a Review")}</h3>
           {!editing && eligible.length > 1 && (
             <select value={orderKey} onChange={e => setOrderKey(e.target.value)} className="mt-2 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 font-bold bg-white">
               {eligible.map(e => <option key={`${e.orderId}:${e.orderItemId}`} value={`${e.orderId}:${e.orderItemId}`}>
@@ -192,13 +193,13 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
       )}
       {!guest && !token() && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
-          {L("শুধু যারা কিনেছেন ও পেমেন্ট Paid হয়েছে, তারাই রিভিউ দিতে পারবেন।", "Only verified buyers with Paid payment can review.")}{" "}
+          {L("শুধু যাদের অর্ডার Delivered ও পেমেন্ট Paid হয়েছে, তারাই রিভিউ দিতে পারবেন।", "Only verified buyers whose order is Delivered and payment is Paid can review.")}{" "}
           <a href="/login" className="text-purple-700 font-black">{L("লগইন করুন", "Login")}</a>
         </p>
       )}
       {!guest && token() && eligible.length === 0 && myReviews.length === 0 && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
-          {L("এই পণ্যটি কিনে পেমেন্ট Paid হলেই এখানে রিভিউ দিতে পারবেন।", "Buy this product and complete payment (Paid) to write a review.")}
+          {L("এই পণ্যের অর্ডার Delivered ও পেমেন্ট Paid হলেই এখানে রিভিউ দিতে পারবেন।", "Once your order for this product is Delivered and payment is Paid, you can write a review here.")}
         </p>
       )}
 

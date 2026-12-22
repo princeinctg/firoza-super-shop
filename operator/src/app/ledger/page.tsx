@@ -59,7 +59,7 @@ export default function Ledger() {
           <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বাকি যাদের", "Highest due customers")}</h2>
           <div className="h-64"><ResponsiveContainer width="100%" height="100%">
             <BarChart data={d.customers.slice(0, 8).map((c: any) => ({ ...c, name: displayName(c) }))} layout="vertical" margin={{ left: 4, right: 12 }}>
-              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={130} fontSize={12} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} />
+              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={84} fontSize={11} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} />
               <Tooltip formatter={(v: any) => taka(v)} />
               <Bar dataKey="paid" stackId="a" fill="#16a34a" name={L("পরিশোধিত", "Paid")} />
               <Bar dataKey="due" stackId="a" fill="#dc2626" name={L("বাকি", "Due")} />
@@ -88,6 +88,7 @@ export default function Ledger() {
                 <div className="flex-1 min-w-0">
                   <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug">👤 {displayName(c)}</b>
                   <span className="block text-xs text-slate-500 break-all mt-0.5">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
+                  <span className="block text-xs text-slate-500 break-words mt-0.5">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span>
                 </div>
                 <b className="shrink-0 text-purple-700">{taka(c.total)}</b>
               </div>

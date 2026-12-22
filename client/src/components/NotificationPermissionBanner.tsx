@@ -3,8 +3,11 @@
 // answer. Denied users get a settings route instead of repeated prompts.
 import { useEffect, useState } from "react";
 import { enableCustomerPush, ensureCustomerPush, nativeBridge, openNativeNotificationSettings, pushSupported } from "@/lib/push";
+import { useLang } from "@/lib/i18n";
 
 export default function NotificationPermissionBanner() {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [show, setShow] = useState(false);
   const [denied, setDenied] = useState(false);
   useEffect(() => {
@@ -32,21 +35,21 @@ export default function NotificationPermissionBanner() {
   return (
     <div className="mx-3 mt-3 rounded-3xl bg-purple-50 border border-purple-200 p-4 flex flex-col sm:flex-row sm:items-center gap-3" role="region" aria-label="Notification permission">
       <div className="flex-1 min-w-0">
-        <p className="font-black">Live order alerts</p>
-        <p className="text-sm text-slate-600">Never miss a delivery.</p>
+        <p className="font-black">{L("লাইভ অর্ডার অ্যালার্ট", "Live order alerts")}</p>
+        <p className="text-sm text-slate-600">{L("ডেলিভারির খবর মিস করবেন না।", "Never miss a delivery.")}</p>
         <ul className="text-xs text-slate-500 mt-1 space-y-0.5">
-          <li>🔔 Notifications — order updates</li>
-          <li>📷 Camera — only for photo upload/scan</li>
-          <li>🖼️ Photos/videos — you pick each time</li>
-          <li>📍 Location (optional) — for delivery area</li>
+          <li>{L("🔔 বিজ্ঞপ্তি — অর্ডারের খবর", "🔔 Notifications — order updates")}</li>
+          <li>{L("📷 ক্যামেরা — শুধু ছবি তোলা/স্ক্যানের জন্য", "📷 Camera — only for photo upload/scan")}</li>
+          <li>{L("🖼️ ছবি/ভিডিও — প্রতিবার আপনিই বেছে দেবেন", "🖼️ Photos/videos — you pick each time")}</li>
+          <li>{L("📍 লোকেশন (ঐচ্ছিক) — ডেলিভারি এলাকার জন্য", "📍 Location (optional) — for delivery area")}</li>
         </ul>
-        {denied && <p className="text-sm text-red-600 font-bold">Permission is off — enable it in phone Settings.</p>}
+        {denied && <p className="text-sm text-red-600 font-bold">{L("অনুমতি বন্ধ আছে — ফোনের Settings থেকে চালু করুন।", "Permission is off — enable it in phone Settings.")}</p>}
       </div>
       <div className="flex gap-2 shrink-0">
         {denied && nativeBridge()
-          ? <button type="button" onClick={openNativeNotificationSettings} className="grad text-white font-black rounded-full px-4 min-h-11">Open Settings</button>
-          : <button type="button" onClick={() => answer(true)} className="grad text-white font-black rounded-full px-4 min-h-11">Allow</button>}
-        <button type="button" onClick={() => answer(false)} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11">Not Now</button>
+          ? <button type="button" onClick={openNativeNotificationSettings} className="grad text-white font-black rounded-full px-4 min-h-11">{L("Settings খুলুন", "Open Settings")}</button>
+          : <button type="button" onClick={() => answer(true)} className="grad text-white font-black rounded-full px-4 min-h-11">{L("অনুমতি দিন", "Allow")}</button>}
+        <button type="button" onClick={() => answer(false)} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11">{L("এখন না", "Not Now")}</button>
       </div>
     </div>
   );

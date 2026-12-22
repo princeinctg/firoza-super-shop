@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized } from "@/lib/api";
+import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // Admin marketing settings (King): Meta Pixel, Facebook Page/chat,
@@ -61,13 +61,17 @@ export default function AdminMarketing() {
     } catch (err: any) { setMsg(err.message); }
   };
 
-  const downloadCsv = async () => {
+  const downloadCsv = async (retried = false) => {
     try {
       const t = localStorage.getItem("firoza-admin-token");
       const timer = timeoutSignal(60_000);
       const r = await fetch(API + "/api/admin/marketing/export.csv",
         { signal: timer.signal, headers: t ? { Authorization: `Bearer ${t}` } : {} })
         .finally(() => timer.done());
+      if (r.status === 401 && !retried) {
+        const s = await refreshStaffSessionDetailed().catch(() => "transient" as const);
+        if (s === "ok") return downloadCsv(true);
+      }
       if (handleUnauthorized(r.status)) throw new Error(L("সেশন শেষ — আবার লগইন করুন", "Session expired — please login again"));
       if (!r.ok) throw new Error(L("ডাউনলোড হয়নি", "Download failed"));
       const blob = await r.blob();
@@ -228,7 +232,7 @@ export default function AdminMarketing() {
           {audience && <> {L("এখন সম্মতি দেওয়া কাস্টমার:", "Consented customers now:")} <b>{audience.consentedCount}</b>
             {L(` (মোট নিবন্ধিত ${audience.totalCustomers} জন)।`, ` (of ${audience.totalCustomers} registered).`)}</>}
         </p>
-        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold">🔒 {L("কাস্টমার লিস্ট ডাউনলোড শুধু অ্যাডমিনের জন্য।", "Customer list download is admin-only.")}</p> : <button onClick={downloadCsv}
+        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold">🔒 {L("কাস্টমার লিস্ট ডাউনলোড শুধু অ্যাডমিনের জন্য।", "Customer list download is admin-only.")}</p> : <button onClick={() => downloadCsv()}
           className="bg-[#1877F2] text-white font-black px-6 py-3 rounded-full">
           ⬇️ {L("হ্যাশ করা CSV ডাউনলোড", "Download hashed CSV")}
         </button>}

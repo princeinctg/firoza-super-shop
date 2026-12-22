@@ -63,8 +63,9 @@ export default function Marketing() {
 
   return (
     <>
-      {/* Facebook Page / Messenger chat buttons (only when admin configured) */}
-      {!(["/login","/register","/cart","/checkout"].includes(pathname)) && (pageUrl || chatUrl) && (
+      {/* Facebook Page / Messenger chat buttons (only when admin configured;
+          hidden on product details so they never cover the sticky Chat|Buy|Add bar) */}
+      {!(["/login","/register","/cart","/checkout"].includes(pathname)) && !pathname.startsWith("/product/") && (pageUrl || chatUrl) && (
         <div className="fixed bottom-[10.5rem] md:bottom-24 right-3 sm:right-5 z-[59] flex flex-col gap-3 items-end">
           {chatUrl && (
             <a href={chatUrl} target="_blank" rel="noopener noreferrer"

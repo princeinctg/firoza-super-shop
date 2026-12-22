@@ -18,7 +18,6 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
@@ -32,8 +31,8 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 
 public class MainActivity extends Activity {
-    private static final String START_URL = "https://firoza-super-shop.vercel.app";
-    private static final String ALLOWED_HOST = "firoza-super-shop.vercel.app";
+    private static final String START_URL = "https://firoza-super-shop-admin.onrender.com";
+    private static final String ALLOWED_HOST = "firoza-super-shop-admin.onrender.com";
     private static final int FILE_CHOOSER = 1001;
     private WebView web;
     private ProgressBar bar;
@@ -42,10 +41,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        // FLAG_SECURE: screenshots, screen recording, casting and the
-        // recent-apps preview all show black / no protected content.
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
-                WindowManager.LayoutParams.FLAG_SECURE);
+        // King (2026-12-23, latest): admin screenshot is NORMAL — no
+        // FLAG_SECURE here. (Operator app keeps FLAG_SECURE unchanged.)
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);

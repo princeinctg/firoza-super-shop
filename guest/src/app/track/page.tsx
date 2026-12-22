@@ -27,7 +27,8 @@ export default function TrackOrder() {
     } catch {}
   }
 
-  async function track(orderNumber: string, phone: string) {
+  async function track(orderNumberRaw: string, phoneRaw: string) {
+    const orderNumber = orderNumberRaw.trim().toUpperCase(); const phone = phoneRaw.trim();
     setBusy(true); setMsg(""); setOrder(null);
     try {
       const d = await api("/api/guest/orders/track", {

@@ -65,7 +65,7 @@ export default function StatementPage() {
   const card = (label: string, val: string, cls = "text-slate-800") => (
     <div key={label} className="bg-white rounded-3xl shadow-sm p-4 min-w-0">
       <p className="text-xs text-slate-500 font-bold break-words">{label}</p>
-      <p className={`text-lg sm:text-2xl font-black mt-1 whitespace-nowrap ${cls}`}>{val}</p>
+      <p className={`text-lg sm:text-2xl font-black mt-1 break-words ${cls}`}>{val}</p>
     </div>
   );
 
@@ -201,7 +201,7 @@ export default function StatementPage() {
             className="ml-auto border-2 border-purple-200 rounded-full px-4 py-2 text-sm min-w-0 flex-1 sm:flex-none sm:w-52" />
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm min-w-[520px]">
+          <table className="w-full text-sm min-w-[420px]">
             <thead><tr className="text-left text-slate-500 border-b">
               <th className="py-2 pr-2">{L("পণ্য", "Product")}</th><th className="py-2 px-2 text-right">{L("আছে", "Available")}</th>
               <th className="py-2 px-2 text-right">{L("সংরক্ষিত", "Reserved")}</th><th className="py-2 px-2 text-right">{L("মোট মজুদ", "Physical")}</th>

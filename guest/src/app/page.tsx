@@ -39,10 +39,11 @@ export default function Home() {
   const [best, setBest] = useState<any[]>([]);
   const [imported, setImported] = useState<any[]>([]);
   const [brands, setBrands] = useState<any[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [all, setAll] = useState<any[]>([]);
   useEffect(() => {
     api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {});
-    api("/api/products?flash=1&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([]));
+    api("/api/products?flash=1&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([])).finally(() => setLoaded(true));
     api("/api/products?best=1&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([]));
     api("/api/products?imported=1&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([]));
     api("/api/products?limit=50").then(d => setAll(d.data || [])).catch(() => setAll([]));
@@ -85,7 +86,7 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="mt-10">
+      {(!loaded || flash.length > 0) && <section className="mt-10">
         <Reveal>
           <div className="grad text-white rounded-3xl px-5 py-4 flex flex-wrap items-center gap-3 mb-4">
             <div className="min-w-0"><h2 className="text-xl sm:text-2xl font-black">⚡ {t("flashSale")}</h2><p className="text-sm text-white/85">{t("flashSub")}</p></div>
@@ -94,7 +95,7 @@ export default function Home() {
           </div>
         </Reveal>
         {grid(flash)}
-      </section>
+      </section>}
 
       <Reveal className="mt-10">
         <div className="grid sm:grid-cols-3 gap-3">
@@ -108,8 +109,8 @@ export default function Home() {
         </div>
       </Reveal>
 
-      <section className="mt-12"><SectionTitle title={t("bestSellers")} sub={t("bestSellersSub")} href="/shop?best=1" />{grid(best)}</section>
-      <section className="mt-12"><SectionTitle title={t("importedProducts")} sub={t("importedSub")} href="/shop?imported=1" />{grid(imported)}</section>
+      {(!loaded || best.length > 0) && <section className="mt-12"><SectionTitle title={t("bestSellers")} sub={t("bestSellersSub")} href="/shop?best=1" />{grid(best)}</section>}
+      {(!loaded || imported.length > 0) && <section className="mt-12"><SectionTitle title={t("importedProducts")} sub={t("importedSub")} href="/shop?imported=1" />{grid(imported)}</section>}
 
       <Reveal className="mt-12">
         <div className="grad text-white rounded-3xl p-6 sm:p-8 flex flex-wrap items-center gap-4">

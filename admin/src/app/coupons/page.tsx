@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
-const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, isActive: true, isVisible: false, isSpecial: false, products: [] };
+const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, maxDiscount: "", expiresAt: "", usageLimit: "", isActive: true, isVisible: false, isSpecial: false, products: [] };
 
 export default function AdminCoupons() {
   const { lang } = useLang();
@@ -37,8 +37,14 @@ export default function AdminCoupons() {
     for (const pr of c.products || []) assignedElsewhere.set(String(pr?._id || pr), c.code);
 
   const save = async (e: any) => { e.preventDefault(); try {
-    const payload = { ...form, code: String(form.code).toUpperCase(), discountValue: Number(form.discountValue),
+    if (!String(form.code).trim() || !(Number(form.discountValue) > 0)) { setMsg("❌ " + L("কোড ও ০-এর বেশি ছাড় দিন", "Enter a code and a discount above 0")); return; }
+    if (form.discountType === "percent" && Number(form.discountValue) > 100) { setMsg("❌ " + L("শতাংশ ছাড় ১০০-এর বেশি হতে পারে না", "Percent discount cannot exceed 100")); return; }
+    if (form.usageLimit && (!Number.isInteger(Number(form.usageLimit)) || Number(form.usageLimit) < 1)) { setMsg("❌ " + L("ব্যবহারের সীমা কমপক্ষে ১ হতে হবে", "Usage limit must be at least 1")); return; }
+    const payload = { ...form, code: String(form.code).trim().toUpperCase(), discountValue: Number(form.discountValue),
       minOrder: Number(form.minOrder || 0), products: selected,
+      maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : (editing ? null : undefined),
+      expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : (editing ? null : undefined),
+      usageLimit: form.usageLimit ? Number(form.usageLimit) : (editing ? null : undefined),
       // Product coupon publishes on save; a general coupon is shown only
       // if admin ticked Visible (otherwise hidden special, code-only).
       isVisible: selected.length ? true : !!form.isVisible };
@@ -50,6 +56,7 @@ export default function AdminCoupons() {
   const edit = (c: any) => {
     setEditing(c._id);
     setForm({ code: c.code, discountType: c.discountType, discountValue: c.discountValue, minOrder: c.minOrder || 0,
+      maxDiscount: c.maxDiscount || "", expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 10) : "", usageLimit: c.usageLimit || "",
       isActive: c.isActive !== false, isVisible: !!c.isVisible, isSpecial: !!c.isSpecial,
       products: (c.products || []).map((p: any) => String(p._id || p)) });
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -96,6 +103,10 @@ export default function AdminCoupons() {
           <option value="percent">{L("শতাংশ %", "Percent %")}</option><option value="fixed">{L("টাকা ৳", "Fixed ৳")}</option></select>
         <input required type="number" min="1" value={form.discountValue} onChange={e => setForm({ ...form, discountValue: e.target.value })} className="border rounded-full px-3 py-2 w-24" />
         <input type="number" min="0" value={form.minOrder} onChange={e => setForm({ ...form, minOrder: e.target.value })} placeholder={L("সর্বনিম্ন অর্ডার", "Minimum order")} className="border rounded-full px-3 py-2 w-32" />
+        <input type="number" min="0" value={form.maxDiscount} onChange={e => setForm({ ...form, maxDiscount: e.target.value })} placeholder={L("সর্বোচ্চ ছাড় ৳ (ঐচ্ছিক)", "Max discount ৳ (optional)")} aria-label={L("সর্বোচ্চ ছাড়", "Max discount")} className="border rounded-full px-3 py-2 w-40" />
+        <label className="flex items-center gap-1 text-sm font-bold">{L("মেয়াদ", "Expires")}
+          <input type="date" value={form.expiresAt} onChange={e => setForm({ ...form, expiresAt: e.target.value })} className="border rounded-full px-3 py-2 bg-white" /></label>
+        <input type="number" min="1" step="1" value={form.usageLimit} onChange={e => setForm({ ...form, usageLimit: e.target.value })} placeholder={L("ব্যবহারের সীমা (ঐচ্ছিক)", "Usage limit (optional)")} aria-label={L("ব্যবহারের সীমা", "Usage limit")} className="border rounded-full px-3 py-2 w-40" />
         <label className="flex items-center gap-1 text-sm font-bold" title={selected.length ? L("প্রোডাক্ট কুপন সেভ করলেই কাস্টমার দেখবে; পরে লুকান বাটনে লুকানো যাবে", "A product coupon shows as soon as you save; use the Hide button later to hide it") : L("টিক দিলে চেকআউটে সব কাস্টমার দেখবে; না দিলে লুকানো বিশেষ", "Tick to show to all customers at checkout; unticked = hidden special")}>
           <input type="checkbox" disabled={selected.length > 0} checked={selected.length > 0 || !!form.isVisible}
             onChange={e => setForm({ ...form, isVisible: e.target.checked })} /> {L("👁️ কাস্টমার দেখবে", "👁️ Visible to customers (Show)")}</label>
@@ -134,7 +145,10 @@ export default function AdminCoupons() {
       <div key={c._id} className="bg-white rounded-2xl shadow-sm p-4 flex flex-wrap gap-2 items-center">
         <b className="text-purple-700 text-lg">{c.code}</b>
         <span className="font-black">{c.discountType === "percent" ? L(`${c.discountValue}% ছাড়`, `${c.discountValue}% off`) : L(`৳${c.discountValue} ছাড়`, `৳${c.discountValue} off`)}</span>
-        <span className="text-sm text-slate-500">{L(`সর্বনিম্ন ৳${c.minOrder || 0} • ব্যবহৃত ${c.usedCount || 0} বার`, `Min ৳${c.minOrder || 0} • used ${c.usedCount || 0} times`)}</span>
+        <span className="text-sm text-slate-500">{L(`সর্বনিম্ন ৳${c.minOrder || 0} • ব্যবহৃত ${c.usedCount || 0} বার`, `Min ৳${c.minOrder || 0} • used ${c.usedCount || 0} times`)}
+          {c.maxDiscount ? ` • ${L("সর্বোচ্চ ছাড়", "Max")} ৳${c.maxDiscount}` : ""}
+          {c.expiresAt ? ` • ${L("মেয়াদ", "Expires")} ${new Date(c.expiresAt).toLocaleDateString()}` : ""}
+          {c.usageLimit ? ` • ${L("সীমা", "Limit")} ${c.usedCount || 0}/${c.usageLimit}` : ""}</span>
         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${c.isSpecial ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{c.isSpecial ? L("⭐ বিশেষ — সারাজীবন বারবার", "⭐ Special — lifetime, unlimited") : L("👤 এক কাস্টমার জীবনে একবার", "👤 One customer, once in life")}</span>
         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${names.length ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}`}>
           {names.length ? `🛍️ ${names.join(", ")}` : c.isVisible ? L("🌐 প্রোডাক্ট নেই — চেকআউটে সবাই দেখবে", "🌐 No product — shown to everyone at checkout") : L("🙈 প্রোডাক্ট নেই — লুকানো বিশেষ", "🙈 No product — hidden special")}</span>

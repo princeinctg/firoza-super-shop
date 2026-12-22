@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Search } from "lucide-react";
 import { ProductCard } from "@/components/ui";
 import ShareButton from "@/components/ShareButton";
@@ -16,7 +17,7 @@ function ShopInner() {
   const [loading, setLoading] = useState(true);
   const [sort, setSort] = useState("newest");
   const category = params.get("category") || "";
-  const search = params.get("search") || "";
+  const search = params.get("search") || params.get("q") || ""; // q = legacy product-page links
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -37,7 +38,9 @@ function ShopInner() {
     api("/api/products?" + q.toString())
       .then(d => {
         if (stale) return;
-        setProducts(prev => page > 1 ? [...prev, ...(d.data || [])] : (d.data || []));
+        setProducts(prev => page > 1
+          ? Array.from(new Map([...prev, ...(d.data || [])].map((x: any) => [x._id, x])).values())
+          : (d.data || []));
         setTotalPages(d.pagination?.pages || d.totalPages || d.pages || 1);
         setTotal(d.pagination?.total ?? (d.data || []).length);
       })
@@ -53,9 +56,9 @@ function ShopInner() {
     <div className="pt-4 space-y-4 min-w-0">
       {/* King shop template: horizontal category pills (real categories) */}
       <section aria-label={t("categories")} className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
-        <a href="/shop" className={pill(!category && !params.get("flash") && !params.get("imported"))}>{t("allProducts")}</a>
+        <Link href="/shop" className={pill(!category && !params.get("flash") && !params.get("imported"))}>{t("allProducts")}</Link>
         {cats.map(c => (
-          <a key={c._id} href={`/shop?category=${c.slug}`} className={pill(category === c.slug)}>{c.icon} {categoryLabel(c.name, lang)}</a>
+          <Link key={c._id} href={`/shop?category=${c.slug}`} className={pill(category === c.slug)}>{c.icon} {categoryLabel(c.name, lang)}</Link>
         ))}
       </section>
 
@@ -68,7 +71,7 @@ function ShopInner() {
           <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">{total} {t("items")}</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <ShareButton title="Firoza Super Shop — সব পণ্য" text="🛍️ Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি" path="/shop" />
+          <ShareButton title={lang === "en" ? "Firoza Super Shop — All Products" : "Firoza Super Shop — সব পণ্য"} text={lang === "en" ? "🛍️ See all products at Firoza Super Shop — authentic products, cash on delivery, free delivery in Halishahar L Block" : "🛍️ Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি"} path="/shop" />
           <select value={sort} onChange={e => setSort(e.target.value)} aria-label={L("সাজান", "Sort products")}
             className="h-9 pl-3 pr-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/40 shadow-sm cursor-pointer max-w-[46vw]">
             <option value="newest">{t("sortNewest")}</option>
@@ -91,7 +94,7 @@ function ShopInner() {
               <p className="text-xs text-slate-500 mt-1">{L("অন্য সার্চ বা ক্যাটাগরি চেষ্টা করুন।", "Try another search or category.")}</p>
               {loadError
                 ? <button onClick={() => location.reload()} className="mt-4 grad text-white font-bold px-5 min-h-11 rounded-full">{L("আবার চেষ্টা করুন", "Retry")}</button>
-                : <a href="/shop" className="mt-4 inline-flex items-center grad text-white font-bold px-5 min-h-11 rounded-full">{t("allProducts")}</a>}
+                : <Link href="/shop" className="mt-4 inline-flex items-center grad text-white font-bold px-5 min-h-11 rounded-full">{t("allProducts")}</Link>}
             </div>
           )
           : (

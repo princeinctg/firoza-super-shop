@@ -48,25 +48,34 @@ export default function AdminReminders() {
 
   async function create(e: any) {
     e.preventDefault();
-    const intervalValue = Math.max(1, Number(value) || 0);
+    const intervalValue = Number(value);
     if (!title.trim()) return setMsg(t("reminders.errTitle"));
-    if (!intervalValue) return setMsg(t("reminders.errInterval"));
+    const cap = unit === "minutes" ? 10080 : unit === "hours" ? 720 : 365;
+    if (!Number.isInteger(intervalValue) || intervalValue < 1 || intervalValue > cap)
+      return setMsg(t("reminders.errInterval"));
     const body = { title: title.trim(), message: message.trim(), intervalValue, intervalUnit: unit, isActive: true };
     setBusy(true);
     try {
       await api("/api/admin/reminders", { method: "POST", body: JSON.stringify(body) });
       setMsg(t("reminders.created", { title: body.title, value: intervalValue, unit: unitLabel(unit) }));
-    } catch {
-      // Server API not ready yet — keep it on this device so it still fires.
-      const local = normalizeReminder({
-        ...body, id: "local-" + Date.now(), createdAt: new Date().toISOString(), local: true,
-      });
-      saveLocalReminders([...loadLocalReminders(), local]);
-      setMsg(t("reminders.createdLocal", { title: body.title }));
+      setTitle(""); setMessage("");
+    } catch (err: any) {
+      const unreachable = /⚠️|Cannot reach the server|সার্ভারে পৌঁছানো/.test(String(err?.message || ""));
+      if (unreachable) {
+        // Server unreachable — keep it on this device so it still fires.
+        const local = normalizeReminder({
+          ...body, id: "local-" + Date.now(), createdAt: new Date().toISOString(), local: true,
+        });
+        saveLocalReminders([...loadLocalReminders(), local]);
+        setMsg(t("reminders.createdLocal", { title: body.title }));
+        setTitle(""); setMessage("");
+      } else {
+        // Validation/permission error: show it, keep the form, no local copy
+        // (a local fallback here created duplicates and hid real errors).
+        setMsg("❌ " + (err?.message || ""));
+      }
     } finally {
       setBusy(false);
-      setTitle("");
-      setMessage("");
       await load();
       changed();
     }
@@ -253,19 +262,19 @@ export default function AdminReminders() {
             <h3 className="font-black">{t("alarm.title")}</h3>
             <p className="text-sm text-slate-500 mt-1 mb-3">{t("alarm.hint")}</p>
             <div className="flex flex-wrap gap-2 items-center">
-              <button disabled={alarmBusy} onClick={() => selectAlarmMode("default")}
+              {!true && <button disabled={alarmBusy} onClick={() => selectAlarmMode("default")}
                 className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "default" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
                 {t("alarm.default")}{alarmSound.mode === "default" ? " " + t("alarm.selected") : ""}
-              </button>
-              <button disabled={alarmBusy || !alarmSound.hasCustom} onClick={() => selectAlarmMode("custom")}
+              </button>}
+              {!true && <button disabled={alarmBusy || !alarmSound.hasCustom} onClick={() => selectAlarmMode("custom")}
                 className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "custom" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
                 {t("alarm.custom")}{alarmSound.mode === "custom" ? " " + t("alarm.selected") : ""}
-              </button>
-              <label className={`grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap cursor-pointer ${alarmBusy ? "opacity-50 pointer-events-none" : ""}`}>
+              </button>}
+              {!true && <label className={`grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap cursor-pointer ${alarmBusy ? "opacity-50 pointer-events-none" : ""}`}>
                 {alarmBusy ? t("alarm.uploading") : t("alarm.upload")}
                 <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" className="hidden"
                   onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAlarmSound(f); }} />
-              </label>
+              </label>}
               <button onClick={async () => { await unlockAudio(); previewAlarmSound("default"); }}
                 className="bg-purple-50 text-purple-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
                 {t("alarm.default")} {t("alarm.preview")}
@@ -280,7 +289,7 @@ export default function AdminReminders() {
                 className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
                 {t("alarm.stop")}
               </button>
-              {alarmSound.hasCustom && (
+              {alarmSound.hasCustom && !true && (
                 <button disabled={alarmBusy} onClick={removeAlarmSound}
                   className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50">
                   {t("alarm.remove")}

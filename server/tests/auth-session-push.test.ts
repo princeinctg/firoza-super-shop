@@ -45,9 +45,16 @@ describe("King: persistent login, refresh rotation, multi-device", () => {
     expect(rotated.status).toBe(200);
     expect(rotated.body.refreshToken).not.toBe(o1.body.refreshToken);
     expect((await request(app).get("/api/auth/me").set(auth(rotated.body.token))).status).toBe(200);
-    // Reuse of rotated token revokes the family (theft signal).
+    // Immediate replay (concurrent-tab race) is rejected but must NOT
+    // revoke the family; older reuse is the theft signal and does.
+    const replay = await request(app).post("/api/auth/refresh").send({ refreshToken: o1.body.refreshToken });
+    expect(replay.status).toBe(401); expect(replay.body.code).toBe("SESSION_ROTATED");
+    const rotated2 = await request(app).post("/api/auth/refresh").send({ refreshToken: rotated.body.refreshToken });
+    expect(rotated2.status).toBe(200);
+    await AuthSession.updateMany({ familyId: { $exists: true }, replacedBy: { $exists: true } },
+      { $set: { revokedAt: new Date(Date.now() - 60_000) } });
     expect((await request(app).post("/api/auth/refresh").send({ refreshToken: o1.body.refreshToken })).status).toBe(401);
-    expect((await request(app).post("/api/auth/refresh").send({ refreshToken: rotated.body.refreshToken })).status).toBe(401);
+    expect((await request(app).post("/api/auth/refresh").send({ refreshToken: rotated2.body.refreshToken })).status).toBe(401);
     // Other device family untouched.
     expect((await request(app).post("/api/auth/refresh").send({ refreshToken: o2.body.refreshToken })).status).toBe(200);
     // Stored refresh is hashed, never the raw secret.
@@ -82,12 +89,16 @@ describe("King: persistent login, refresh rotation, multi-device", () => {
     const shell = read("operator/src/components/Shell.tsx");
     expect(shell).not.toContain("idleLogout");
     expect(shell).not.toContain("NEXT_PUBLIC_OPERATOR_IDLE_MINUTES");
-    expect(shell).toContain("/api/auth/logout");
+    expect(shell).toMatch(/\/api\/auth\/logout|logoutCurrentDevice/);
     for (const p of ["admin/src/lib/api.ts", "operator/src/lib/api.ts"]) {
       const s = read(p);
       expect(s).toContain("firoza-admin-refresh-token");
       expect(s).toContain("/api/auth/refresh");
       expect(s).toContain("/login?expired=1");
+      // Transient refresh failure must never clear the session.
+      expect(s).toContain("refreshStaffSessionDetailed");
+      expect(s).toContain('"transient"');
+      expect(s).toContain("firoza-staff-refresh");
     }
     expect(read("client/src/lib/api.ts")).toContain("firoza-refresh-token");
     expect(read("server/src/app.ts")).not.toContain("Operator single-session");

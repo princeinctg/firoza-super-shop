@@ -33,13 +33,14 @@ export default function OperatorPanel() {
     ["🗂️", L("ক্যাটাগরি", "Categories"), "/categories"],
     ["⏰", L("রিমাইন্ডার", "Reminders"), "/reminders"],
     ["🎯", L("মার্কেটিং", "Marketing"), "/marketing"],
+    ["🎧", L("সাপোর্ট", "Support"), "/support"],
   ];
   return (
     <div>
       <div className="grad text-white rounded-3xl shadow p-5 sm:p-7 mb-5">
         <p className="text-sm font-bold opacity-90">🧑‍💼 {L("অপারেটর প্যানেল", "Operator Panel")}</p>
         <h1 className="text-2xl sm:text-3xl font-black mt-1 break-words">
-          {me ? `${L("স্বাগতম", "Welcome")}, ${me.name}` : L("স্বাগতম", "Welcome")}
+          {(() => { const h = new Date().getHours(); return h < 12 ? L("শুভ সকাল", "Good morning") : h < 18 ? L("শুভ দুপুর", "Good afternoon") : L("শুভ সন্ধ্যা", "Good evening"); })()}{me?.name ? `, ${me.name}` : ""} 👋
         </h1>
         {me?.email && <p className="text-sm opacity-90 break-all mt-1">✉️ {me.email}</p>}
         {pending !== null && (

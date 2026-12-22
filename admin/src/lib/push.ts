@@ -59,7 +59,7 @@ export async function enablePush(): Promise<{ ok: boolean; message: string }> {
   const perm = await Notification.requestPermission();
   if (perm !== "granted")
     return { ok: false, message: pick("বিজ্ঞপ্তির অনুমতি দেওয়া হয়নি", "Notification permission denied") };
-  const reg = await navigator.serviceWorker.register("/sw.js");
+  const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
   await navigator.serviceWorker.ready;
   const keyRes = await api("/api/admin/push/public-key");
   const publicKey = keyRes?.data?.publicKey;
@@ -89,7 +89,7 @@ export async function ensurePushSubscription(): Promise<boolean> {
   const wasEnabled = (() => { try { return localStorage.getItem("firoza-push-enabled") === "1"; } catch { return false; } })();
   if (Notification.permission !== "granted" && !wasEnabled) return false;
   if (Notification.permission !== "granted") return false;
-  const reg = await navigator.serviceWorker.register("/sw.js");
+  const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
   await navigator.serviceWorker.ready;
   const keyRes = await api("/api/admin/push/public-key");
   const publicKey = keyRes?.data?.publicKey;

@@ -1,7 +1,7 @@
 {
   "name": "Firoza Super Shop Admin",
   "short_name": "Firoza Admin",
-  "description": "Firoza Super Shop Admin — Firoza Super Shop",
+  "description": "Firoza Super Shop Admin — orders, products, ledger and shop management.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -11,13 +11,13 @@
   "lang": "en",
   "icons": [
     {
-      "src": "/pwa-icon/192",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-icon/512",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"

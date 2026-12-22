@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Reveal } from "@/components/ui";
+import { Reveal, readLocalCart } from "@/components/ui";
 import { SlipModal } from "@/components/Slip";
 import { BanglaQrPanel } from "@/components/BanglaQr";
 import { PaymentLogo } from "@/components/PaymentLogo";
@@ -63,12 +63,13 @@ export default function Checkout() {
   const placingRef = useRef(false); // synchronous duplicate-order guard
   const idemRef = useRef<{key:string;payload:string}|null>(null); // server idempotency: retry of same attempt reuses key
   const [isBuyNow, setIsBuyNow] = useState(false);
+  const [cartLoaded, setCartLoaded] = useState(false);
   useEffect(() => {
     try {
       const bn = JSON.parse(localStorage.getItem("firoza-buynow") || "[]");
-      if (Array.isArray(bn) && bn.length) { setCart(bn); setIsBuyNow(true); return; }
+      if (Array.isArray(bn) && bn.length) { setCart(bn); setIsBuyNow(true); setCartLoaded(true); return; }
     } catch {}
-    setCart(JSON.parse(localStorage.getItem("firoza-cart") || "[]"));
+    setCart(readLocalCart()); setCartLoaded(true);
   }, []);
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ");
@@ -83,14 +84,17 @@ export default function Checkout() {
     if (m) return Number(m.charge) || 0;
     return Number(areas.find((a: any) => a.name?.toLowerCase() === "other area")?.charge ?? 60);
   })();
-  const delivery = subtotal - discount >= 1500 ? 0 : areaCharge;
-  const total = subtotal - discount + delivery;
+  const safeDiscount = Math.min(Math.max(0, discount), subtotal);
+  const delivery = subtotal - safeDiscount >= 1500 ? 0 : areaCharge;
+  const total = Math.max(0, subtotal - safeDiscount + delivery);
   const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
+  const cleanForm = { ...form, fullName: form.fullName.trim(), phone: form.phone.trim(), email: form.email.trim().toLowerCase(), details: form.details.trim(), instructions: form.instructions.trim() };
 
   const items = () => cart.filter(i => !String(i._id).startsWith("sample"))
     .map(i => ({ productId: i._id, quantity: i.quantity }));
   async function applyCoupon(codeArg?: string) {
     const code = (codeArg ?? coupon).trim(); if (codeArg) setCoupon(codeArg);
+    if (!code) { setMsg(L("কুপন কোড লিখুন।", "Enter a coupon code.")); return; }
     try {
       const d = await api("/api/guest/coupons/validate", {
         method: "POST",
@@ -114,7 +118,7 @@ export default function Checkout() {
     setBusy(true); setMsg("");
     try {
       const payload = JSON.stringify({
-          address: { fullName: form.fullName, phone: form.phone, email: form.email || undefined, area: form.area, details: form.details, instructions: form.instructions },
+          address: { fullName: cleanForm.fullName, phone: cleanForm.phone, email: cleanForm.email || undefined, area: cleanForm.area, details: cleanForm.details, instructions: cleanForm.instructions },
           items: items(),
           paymentMethod: payment,
           couponCode: discount ? coupon : undefined, marketingConsent, updateConsent,
@@ -126,7 +130,7 @@ export default function Checkout() {
       });
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
-      localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone, guest: true }));
+      localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: cleanForm.phone, guest: true }));
       if (saveInfo) {
         const entry = { id: selectedInfoId || `g-${Date.now()}`, label: infoLabel || "Home", ...form,
           isDefault: savedInfos.length === 0 || !!savedInfos.find((x: any) => x.id === selectedInfoId)?.isDefault };
@@ -153,6 +157,7 @@ export default function Checkout() {
       </div></Reveal>
     </div>
   );
+  if (!cartLoaded) return <div className="pt-16 text-center text-slate-500 animate-pulse">{t("loading")}</div>;
   if (!cart.length) return (<div className="pt-10 max-w-xl mx-auto text-center"><div className="bg-white rounded-3xl shadow p-8"><p className="text-6xl">🛍️</p><h1 className="text-2xl font-black mt-3">{L("আগে প্রোডাক্ট পছন্দ করুন","Choose a product first")}</h1><p className="text-slate-500 mt-2">{L("প্রোডাক্ট কিনলেই চেকআউট আসবে।","Checkout appears after you choose a product to buy.")}</p><Link href="/" className="grad text-white font-bold px-6 py-3 rounded-full inline-block mt-5">{L("সব প্রোডাক্ট দেখুন","View all products")}</Link></div></div>);
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
   return (
@@ -163,7 +168,7 @@ export default function Checkout() {
         <p className="bg-purple-50 text-purple-800 text-sm font-medium rounded-2xl px-4 py-3 mb-5 flex flex-wrap items-center gap-2">
           <span className="min-w-0">{t("buyNowBanner")}</span>
           <button type="button" className="font-bold underline shrink-0"
-            onClick={() => { localStorage.removeItem("firoza-buynow"); setIsBuyNow(false); setCart(JSON.parse(localStorage.getItem("firoza-cart") || "[]")); }}>
+            onClick={() => { localStorage.removeItem("firoza-buynow"); setIsBuyNow(false); setCart(readLocalCart()); setDiscount(0); }}>
             {t("useCartItems")}
           </button>
         </p>
@@ -241,7 +246,7 @@ export default function Checkout() {
           </div>
         </Reveal>
         <Reveal delay={0.1} className="min-w-0 w-full">
-          <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36 w-full min-w-0">
+          <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-44 w-full min-w-0">
             <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
             {cart.map(i => <p key={i._id} className="flex justify-between gap-2 text-sm py-1 min-w-0"><span className="min-w-0 break-words mr-2">{i.name} ×{i.quantity}</span><b className="shrink-0 whitespace-nowrap">{taka(i.price * i.quantity)}</b></p>)}
             {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < i.price) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).length > 0 && (
@@ -260,11 +265,11 @@ export default function Checkout() {
             </div>
             <div className="space-y-2 text-sm mt-4 border-t pt-3">
               <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(subtotal)}</b></p>
-              {discount > 0 && <p className="flex justify-between text-green-600"><span>{t("discount")}</span><b>-{taka(discount)}</b></p>}
+              {safeDiscount > 0 && <p className="flex justify-between text-green-600"><span>{t("discount")}</span><b>-{taka(safeDiscount)}</b></p>}
               <p className="flex justify-between"><span>{t("delivery")}</span><b>{delivery === 0 ? t("free") : taka(delivery)}</b></p>
               <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(total)}</b></p>
             </div>
-            {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
+            {msg && <p role="alert" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm mt-4 cursor-pointer">
               <input type="checkbox" required checked={updateConsent} onChange={e => setUpdateConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
               <span>{L("অর্ডার আপডেট (কনফার্মেশন, ডেলিভারি ও পেমেন্টের খবর) পেতে ও শর্তে সম্মতি দিচ্ছি *", "I agree to receive order updates (confirmation, delivery and payment news) and accept the terms *")}</span>

@@ -49,6 +49,7 @@ export default function Orders() {
   const [trackMsg, setTrackMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<any>(null);
+  const [loadState, setLoadState] = useState<"idle" | "loading" | "error" | "done">("idle");
   const [slip, setSlip] = useState<any>(null);
   // Always fetch latest slip from DB so admin Paid/Due change shows immediately.
   async function openSlip(o: any) {
@@ -75,12 +76,12 @@ export default function Orders() {
     } catch (e: any) { setCancelMsg("❌ " + e.message); }
   }
   const dedupe = (list: any[]) => Array.from(new Map(list.map((o: any) => [o.orderNumber || o._id, o])).values());
-  const load = () => api("/api/orders/history").then(d => { const list = dedupe(d.data.orders); setOrders(list); setSummary(d.data.summary);
+  const load = () => { setLoadState(s => (s === "done" ? s : "loading")); return api("/api/orders/history").then(d => { const list = dedupe(d.data.orders); setOrders(list); setSummary(d.data.summary); setLoadState("done");
     // Persist latest order ref scoped to THIS customer only (King privacy:
     // never survives logout / never shows to the next account).
     const latest = list[0]; const phone = latest?.guestPhone || latest?.address?.phone;
     if (latest?.orderNumber && phone) saveLastOrder(latest.orderNumber, phone);
-  }).catch(() => {});
+  }).catch(() => setLoadState(s => (s === "done" ? s : "error"))); };
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setTrackMsg(""); setTracked(null);
     try {
@@ -147,6 +148,18 @@ export default function Orders() {
         </Reveal>
       )}
 
+      {loggedIn && loadState === "loading" && <p className="text-center text-slate-500 py-8 animate-pulse">{t("loading")}</p>}
+      {loggedIn && loadState === "error" && (
+        <div className="bg-white rounded-3xl p-6 text-center mb-3">
+          <p className="font-bold mb-3">{L("অর্ডার লোড হয়নি। আবার চেষ্টা করুন।", "Could not load orders. Please retry.")}</p>
+          <button onClick={load} className="grad text-white font-bold px-6 py-2.5 rounded-full">{L("আবার চেষ্টা করুন", "Retry")}</button>
+        </div>)}
+      {loggedIn && loadState === "done" && orders.length === 0 && !tracked && (
+        <div className="bg-white rounded-3xl p-8 text-center mb-3">
+          <p className="text-5xl mb-3">📦</p>
+          <p className="text-slate-500 mb-4">{L("এখনো কোনো অর্ডার নেই।", "No orders yet.")}</p>
+          <Link href="/shop" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">{t("startShopping")}</Link>
+        </div>)}
       <div className="space-y-3">
         {orders.map((o, i) => (
           <OrderCard key={o._id} o={o} i={i} onSlip={openSlip}

@@ -20,6 +20,12 @@ export default function Register() {
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false); // synchronous duplicate-submit guard
+  const [loginHref, setLoginHref] = useState("/login");
+  useEffect(() => {
+    const n = new URLSearchParams(location.search).get("next");
+    if (n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\"))
+      setLoginHref(`/login?next=${encodeURIComponent(n)}`);
+  }, []);
   useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
   async function resend() {
     if (cooldown || busyRef.current) return;
@@ -36,9 +42,14 @@ export default function Register() {
     e.preventDefault();
     if (busyRef.current) return;
     if (!updateConsent) { setMsg(L("সাইন আপ করতে অ্যাকাউন্ট আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the account updates and terms box to sign up.")); return; }
+    if (f.password !== f.confirmPassword) { setMsg(L("দুই পাসওয়ার্ড মিলছে না।", "Passwords do not match.")); return; }
+    if (!f.email.trim() && !f.phone.trim()) { setMsg(L("ইমেইল অথবা মোবাইল নম্বর দিন।", "Enter your email or mobile number.")); return; }
     busyRef.current = true; setBusy(true);
     try {
-      const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent, updateConsent }) });
+      const payload: any = { name: f.name.trim(), password: f.password, confirmPassword: f.confirmPassword, marketingConsent, updateConsent };
+      if (f.email.trim()) payload.email = f.email.trim().toLowerCase();
+      if (f.phone.trim()) payload.phone = f.phone.trim();
+      const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify(payload) });
       setStep(2); setCooldown(60);
       setMsg(d.otpDelivered ? L("আপনার ইমেইলে ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "OTP sent to your email. Check Spam/Promotions if it is not in your inbox.") : d.devOtp ? L(`ডেভ ওটিপি (ইমেইল মাধ্যম চালু নেই): ${d.devOtp}`, `Dev OTP (email provider not configured): ${d.devOtp}`) : (d.otpWarning ? localizeMessage(d.otpWarning) : L("সাইন আপ হয়েছে। ওটিপি দিন।", "Signed up. Enter the OTP.")));
     } catch (err: any) { setMsg(err.message); }
@@ -51,7 +62,7 @@ export default function Register() {
     try {
       const d = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone, code: otp }) });
       setSession(d.token, d.user, d.refreshToken);
-      router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })());
+      router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders"; })());
     } catch (err: any) { setMsg(err.message); }
     finally { busyRef.current = false; setBusy(false); }
   }
@@ -62,11 +73,11 @@ export default function Register() {
         {step === 1 ? (
           <form onSubmit={register} className="bg-white rounded-3xl shadow p-7 space-y-3">
             <h1 className="text-2xl font-black text-center">{t("createAccount")}</h1>
-            <input required value={f.name} onChange={set("name")} placeholder={t("fullName")} className={input} />
-            <input type="email" value={f.email} onChange={set("email")} placeholder={L("ইমেইল ঠিকানা", "Email address")} className={input} />
-            <input value={f.phone} onChange={set("phone")} placeholder={t("mobileNumber")} className={input} />
-            <input required type="password" value={f.password} onChange={set("password")} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} className={input} />
-            <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder={L("পাসওয়ার্ড আবার দিন", "Confirm password")} className={input} />
+            <input required minLength={2} maxLength={80} autoComplete="name" value={f.name} onChange={set("name")} placeholder={t("fullName")} className={input} />
+            <input type="email" autoComplete="email" value={f.email} onChange={set("email")} placeholder={L("ইমেইল ঠিকানা", "Email address")} className={input} />
+            <input type="tel" inputMode="tel" autoComplete="tel" value={f.phone} onChange={set("phone")} placeholder={t("mobileNumber")} className={input} />
+            <input required type="password" minLength={6} maxLength={72} autoComplete="new-password" value={f.password} onChange={set("password")} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} className={input} />
+            <input required type="password" minLength={6} maxLength={72} autoComplete="new-password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder={L("পাসওয়ার্ড আবার দিন", "Confirm password")} className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm cursor-pointer">
               <input required type="checkbox" checked={updateConsent} onChange={e => setUpdateConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
@@ -77,7 +88,7 @@ export default function Register() {
               <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি (ঐচ্ছিক)", "I consent to receive attractive offers and ads based on my preferences (optional)")}</span>
             </label>
             <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">{L("সাইন আপ করুন ও ওটিপি নিন", "Sign Up & Get OTP")}</button>
-            <p className="text-center text-sm">{t("alreadyAccount")} <Link href="/login" className="text-purple-700 font-bold">{t("login")}</Link></p>
+            <p className="text-center text-sm">{t("alreadyAccount")} <Link href={loginHref} className="text-purple-700 font-bold">{t("login")}</Link></p>
           </form>
         ) : (
           <form onSubmit={verify} className="bg-white rounded-3xl shadow p-7 space-y-3 text-center">

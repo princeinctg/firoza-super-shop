@@ -7,6 +7,9 @@ body { overflow-wrap: break-word; }
 img, video { max-width: 100%; }
 body { @apply bg-[#fbfaff] text-slate-800 antialiased; }
 .grad { background: linear-gradient(92deg, #6d28d9, #2563eb 45%, #ec4899); }
+/* Product sticky bar: Buy Now uses .grad (site purple-pink CTA); Add to Cart
+   uses the same purple/pink stops reversed so the two stay distinguishable. */
+.grad-pink { background: linear-gradient(92deg, #ec4899, #9333ea 55%, #6d28d9); }
 .grad-text { background: linear-gradient(92deg, #6d28d9, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
@@ -80,3 +83,10 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; accent-
 /* firoza-default-light: first visit light; dark only when user explicitly toggles/saves it */
 html { color-scheme: light; }
 html.dark { color-scheme: dark; }
+
+/* audit: dark overrides for opacity variants used by sticky bars/search */
+.dark .bg-white\/97 { background-color: rgba(23,16,46,.97) !important; }
+.dark .bg-white\/90 { background-color: rgba(28,22,51,.9) !important; }
+.dark .bg-slate-100\/90 { background-color: rgba(30,41,59,.9) !important; }
+.dark .border-slate-200\/80, .dark .border-slate-200\/70, .dark .border-purple-100 { border-color: #352a5e !important; }
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #352a5e !important; }

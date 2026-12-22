@@ -39,7 +39,7 @@ export async function enableCustomerPush(): Promise<{ ok: boolean; denied?: bool
   if (!pushSupported()) return { ok: false };
   const perm = await Notification.requestPermission();
   if (perm !== "granted") return { ok: false, denied: perm === "denied" };
-  const reg = await navigator.serviceWorker.register("/sw.js");
+  const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
   await navigator.serviceWorker.ready;
   const keyRes = await api("/api/notifications/push/public-key");
   const publicKey = keyRes?.data?.publicKey;

@@ -94,31 +94,72 @@ export function clearStaffSession() {
     localStorage.removeItem("firoza-admin-role");
   } catch {}
 }
-let refreshInFlight: Promise<boolean> | null = null;
+export type RefreshOutcome = "ok" | "invalid" | "transient" | "none";
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
+let bootstrapNoRefresh = false;
 // King persistent login: admin/operator never idle-logout; an expired
 // access token silently rotates the refresh session. Only manual logout,
 // admin revoke, block/password change or refresh expiry ends the login.
-export function refreshStaffSession(): Promise<boolean> {
+// A network error / Render cold start / 429 / 5xx is TRANSIENT: it must
+// never clear the stored refresh token or show "Session expired" (King
+// Vercel operator screenshot) — the next attempt can still succeed.
+export function refreshStaffSessionDetailed(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
-  refreshInFlight = (async () => {
+  const run = async (): Promise<RefreshOutcome> => {
     let rt = "", at = "";
     try { rt = localStorage.getItem("firoza-admin-refresh-token") || ""; at = localStorage.getItem("firoza-admin-token") || ""; } catch {}
-    if (!rt && !at) return false;
+    if (!rt && !at) return "none";
     const timer = timeoutSignal(25_000);
     try {
       const r = await fetch(API + (rt ? "/api/auth/refresh" : "/api/auth/session/bootstrap"), {
         method: "POST", cache: "no-store", signal: timer.signal,
         headers: { "Content-Type": "application/json", ...(rt ? {} : { Authorization: `Bearer ${at}` }) },
         body: JSON.stringify(rt ? { refreshToken: rt } : {}) });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok || !data?.token) return false;
-      storeStaffSession(data);
-      return true;
-    } catch { return false; } finally { timer.done(); }
+      const data = await r.json().catch(() => null);
+      if (r.ok && data?.token) { storeStaffSession(data); return "ok"; }
+      // Bootstrap of a legacy access token that already has a session:
+      // server returns the user/sessionId but no new pair. The access
+      // token is still valid — treat as ok and do not re-bootstrap on
+      // every request (no refresh token exists to store).
+      if (r.ok && !rt && (data?.sessionId || data?.user)) {
+        bootstrapNoRefresh = true;
+        if (data?.user?.role) { try { localStorage.setItem("firoza-admin-role", data.user.role); } catch {} }
+        return "ok";
+      }
+      // Another tab rotated first and already stored the new pair.
+      // SESSION_ROTATED can arrive before that tab writes localStorage,
+      // so wait briefly for the new pair instead of clearing the login.
+      for (let i = 0; i < (data?.code === "SESSION_ROTATED" ? 20 : 1); i++) {
+        try {
+          const now = localStorage.getItem("firoza-admin-refresh-token") || "";
+          if (rt && now && now !== rt) return "ok";
+        } catch {}
+        if (data?.code === "SESSION_ROTATED") await new Promise(res => setTimeout(res, 100));
+      }
+      if (r.status === 401 || r.status === 403) return "invalid";
+      return "transient"; // 429 / 5xx / non-JSON: keep the session
+    } catch { return "transient"; } finally { timer.done(); }
+  };
+  refreshInFlight = (async () => {
+    // Cross-tab lock: two tabs/PWA windows refreshing at once used to
+    // replay the same rotating token, which the server treats as reuse
+    // and revokes the whole family. Serialize where supported.
+    const locks = (typeof navigator !== "undefined" && (navigator as any).locks) || null;
+    if (locks?.request) {
+      try { return await locks.request("firoza-staff-refresh", run); } catch { return run(); }
+    }
+    return run();
   })().finally(() => { refreshInFlight = null; });
   return refreshInFlight;
 }
+export async function refreshStaffSession(): Promise<boolean> {
+  return (await refreshStaffSessionDetailed()) === "ok";
+}
 export async function logoutCurrentDevice() {
+  // Refresh first: with an expired access token, api() would rotate the
+  // session during the logout call and the OLD refresh token in the body
+  // would no longer match, leaving the new session alive server-side.
+  await refreshStaffSessionDetailed().catch(() => "transient" as RefreshOutcome);
   let rt = "";
   try { rt = localStorage.getItem("firoza-admin-refresh-token") || ""; } catch {}
   await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: rt }) }).catch(() => {});
@@ -126,7 +167,7 @@ export async function logoutCurrentDevice() {
 }
 export const isOperator = () => adminRole() === "operator";
 async function apiOnce(path: string, opts: RequestInit = {}, retried = false): Promise<any> {
-  if (!retried && typeof window !== "undefined" && localStorage.getItem("firoza-admin-token") &&
+  if (!retried && !bootstrapNoRefresh && typeof window !== "undefined" && localStorage.getItem("firoza-admin-token") &&
       !localStorage.getItem("firoza-admin-refresh-token") && !path.startsWith("/api/auth/"))
     await refreshStaffSession().catch(() => false);
   const t = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-token") : null;
@@ -162,8 +203,11 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     // forever. Clear it once and go to login with a friendly note instead.
     const authEndpoint = path.startsWith("/api/auth/login") || path.startsWith("/api/auth/forgot") || path.startsWith("/api/auth/reset") || path.startsWith("/api/auth/refresh");
     if (r.status === 401 && t && !authEndpoint && typeof window !== "undefined") {
-      if (!retried && localStorage.getItem("firoza-admin-refresh-token") && await refreshStaffSession())
-        return apiOnce(path, opts, true);
+      if (!retried && localStorage.getItem("firoza-admin-refresh-token")) {
+        const outcome = await refreshStaffSessionDetailed();
+        if (outcome === "ok") return apiOnce(path, opts, true);
+        if (outcome === "transient") return fail(); // keep session, retry later
+      }
       try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
       if (!window.location.pathname.startsWith("/login"))
         window.location.replace("/login?expired=1");
@@ -200,8 +244,8 @@ export function handleUnauthorized(status: number): boolean {
   // A download 401 may just be an expired access token: rotate in the
   // background so the next attempt works; only clear when refresh is gone.
   if (localStorage.getItem("firoza-admin-refresh-token")) {
-    void refreshStaffSession().then(ok => {
-      if (!ok) { clearStaffSession(); if (!window.location.pathname.startsWith("/login")) window.location.replace("/login?expired=1"); }
+    void refreshStaffSessionDetailed().then(outcome => {
+      if (outcome === "invalid" || outcome === "none") { clearStaffSession(); if (!window.location.pathname.startsWith("/login")) window.location.replace("/login?expired=1"); }
     });
     return true;
   }

@@ -7,7 +7,8 @@ import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
   Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog, UserRound, Star,
 } from "lucide-react";
-import { api, taka, pickServerMessage } from "@/lib/api";
+import { api, taka, pickServerMessage, logoutCurrentDevice } from "@/lib/api";
+import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
 import { enqueueSecurityReport, startSecurityQueueFlusher, markPendingInterrupt, clearPendingInterrupt } from "@/lib/securityQueue";
+import { startCallQueueFlusher } from "@/lib/callQueue";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
@@ -37,6 +39,10 @@ const NAV: [TKey, string, any][] = [
   ["nav.reviews", "/reviews", Star],
   ["nav.reminders", "/reminders", AlarmClock],
   ["nav.marketing", "/marketing", BarChart3],
+  ["nav.support", "/support", Users],
+  ["nav.returns", "/returns", ShoppingBag],
+  ["nav.inventory", "/inventory", Package],
+  ["nav.activity", "/activity", BarChart3],
   ["nav.operators", "/operators", UserCog],
   ["nav.profile", "/profile", UserRound],
   ["nav.settings", "/settings", Settings],
@@ -97,11 +103,14 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any>(null);
   const [openDrop, setOpenDrop] = useState(false);
+  const searchSeq = useRef(0);
   useEffect(() => {
-    if (q.trim().length < 2) { setRes(null); return; }
+    if (q.trim().length < 2) { setRes(null); setOpenDrop(false); return; }
+    const seq = ++searchSeq.current;
     const id = setTimeout(() => {
       api("/api/admin/search?q=" + encodeURIComponent(q.trim()))
-        .then(d => { setRes(d.data); setOpenDrop(true); }).catch(() => setRes(null));
+        .then(d => { if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); } })
+        .catch(() => { if (searchSeq.current === seq) setRes(null); });
     }, 300);
     return () => clearTimeout(id);
   }, [q]);
@@ -111,6 +120,7 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
     <div className={`relative ${compact ? "" : "mb-4"}`}>
       <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
       <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => res && setOpenDrop(true)}
+        onKeyDown={e => { if (e.key === "Escape") setOpenDrop(false); }} aria-label={bn ? "খুঁজুন" : "Search"}
         placeholder={bn ? "🔍 প্রোডাক্ট / অর্ডার / কাস্টমার খুঁজুন…" : "🔍 Search product / order / customer…"}
         className="w-full border-2 border-purple-200 rounded-full pl-9 pr-3 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
       {openDrop && res && (
@@ -166,7 +176,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     api("/api/auth/me").then(d => { setMe(d.user); try { localStorage.setItem("firoza-admin-role", d.user.role); } catch {} }).catch(() => {});
   }, [path]);
   async function uploadMyPic(file: File) {
-    if (!file.type.startsWith("image/") || file.size > 4 * 1024 * 1024) return;
+    if (!file.type.startsWith("image/") || file.size > 4 * 1024 * 1024) {
+      pushToast({ kind: "info", title: L("❌ শুধু ৪MB-এর কম ছবি দিন", "❌ Image only, under 4MB"), body: "" });
+      return;
+    }
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
     });
@@ -257,13 +270,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // Operator typing a blocked URL goes back to Orders (server also blocks).
     try {
       if (localStorage.getItem("firoza-admin-role") === "operator"
-        && ["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
+        && ["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
         router.push("/operator");
     } catch {}
   }, [path, router]);
 
   // Offline security-alert queue flusher (King).
   useEffect(() => startSecurityQueueFlusher(), []);
+  useEffect(() => startCallQueueFlusher(), []); // operator-in-admin call audits
 
   // ---- operator privacy deterrent (King) -----------------------------------
   // A website cannot truly stop a phone screenshot or a photo taken with
@@ -281,15 +295,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const guardRole = me?.role || storedRole || "";
   const operatorSensitive = guardRole === "operator"
     && OPERATOR_PROTECTED.some(p => normalizedPath === p || normalizedPath.startsWith(p + "/"));
-  // King (2026-12-22 night): "Admin panel e ss & video dela black hbe" —
-  // admin/manager role gets the same watermark + black overlay + alert on
-  // EVERY admin page (except login). A browser cannot black out the OS
-  // screenshot itself; the APK FLAG_SECURE does that. On web this is the
-  // closest real version: traceable watermark always, black screen the
-  // moment focus/visibility is lost or PrintScreen/print is pressed.
-  const adminSensitive = (guardRole === "admin" || guardRole === "manager")
-    && normalizedPath !== "/login";
-  const guardSensitive = operatorSensitive || adminSensitive;
+  // King (2026-12-23, latest): admin/manager screenshot is NORMAL — no
+  // watermark, no black overlay, no screenshot/print block, no report on
+  // any admin page. The guard below is operator-role ONLY (the 4 protected
+  // pages above); admin/manager never enter it.
+  const guardSensitive = operatorSensitive;
   const pageName = (() => {
     const names: [string, string, string][] = [
       ["/orders", "অর্ডার", "Orders"], ["/customers", "কাস্টমার", "Customers"],
@@ -712,6 +722,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       router.push("/orders");
     } catch (e: any) {
       pushToast({ kind: "info", title: "❌ " + e.message });
+      void pollNotifications(); // some may have confirmed before the failure
     } finally { setAccepting(false); }
   };
 
@@ -750,11 +761,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {NAV.filter(([, href]) => {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
-          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile"].includes(href);
+          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             className={`flex items-center gap-3 px-3 py-3 rounded-xl font-bold text-[15px] ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
-            <Icon size={18} /> {t(labelKey)}
+            <span className="grid place-items-center w-9 h-9 rounded-xl bg-white shadow-sm shrink-0"><ColorIcon kind={iconKindForHref(href)} size={30} /></span> {t(labelKey)}
             {href === "/orders" && unread > 0 && (
               <span className="ml-auto bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{unread}</span>
             )}
@@ -787,7 +798,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         ))}
         <LangToggle full />
         {themeBtn(true)}
-        <button onClick={async () => { try { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-admin-refresh-token") || "" }) }); } catch {} localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); router.push("/login"); }}
+        <button onClick={async () => { await logoutCurrentDevice(); router.push("/login"); }}
           className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-red-600 hover:bg-red-50 w-full"><LogOut size={18} /> {t("nav.logout")}</button>
       </div>
     </div>
@@ -812,15 +823,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${guardSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
+        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
       {guardSensitive && (
-        <div aria-hidden data-operator-watermark={operatorSensitive ? "customers-ledger-orders-marketing-only" : "admin-all-pages"} className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
+        <div aria-hidden data-operator-watermark="customers-ledger-orders-marketing-only" className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
           {/* King: ONLY one watermark, roaming all over the screen
               (corners, side middles, centre). */}
           <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-md bg-purple-950/40 text-white/90 px-1.5 py-0.5 text-[8px] sm:text-[9px] font-semibold leading-tight break-all shadow-sm text-left">
-            🔒 {me?.name || (operatorSensitive ? "Operator" : "Admin")} • 📄 {pageName}<br />{me?.email || ""}<br />{privacyClock}
+            🔒 {me?.name || "Operator"} • 📄 {pageName}<br />{me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (
             <div className="fixed inset-0 z-[999] bg-black grid place-items-center p-6">
@@ -829,13 +840,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   so a capture of the black screen still identifies who. */}
               <div className="text-center max-w-full">
                 <p className="inline-block rounded-2xl border-2 border-red-600/70 bg-red-950/40 px-5 py-4 text-red-500 font-black leading-relaxed break-all shadow-[0_0_40px_rgba(220,38,38,0.35)]">
-                  <span className="block text-2xl sm:text-3xl">🔒 {me?.name || (operatorSensitive ? "Operator" : "Admin")}</span>
+                  <span className="block text-2xl sm:text-3xl">🔒 {me?.name || "Operator"}</span>
                   <span className="block text-lg sm:text-xl mt-1">📄 {pageName} ({path})</span>
                   <span className="block text-base sm:text-lg mt-1">ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}</span>
                   <span className="block text-sm sm:text-base mt-1">{privacyClock}</span>
                 </p>
                 <p className="text-red-500 text-center font-black text-lg leading-relaxed mt-5">
-                  🚨 {operatorSensitive ? L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin") : L("গোপন তথ্য — স্ক্রিনশট/ভিডিওতে কালো স্ক্রিন, চেষ্টা record হবে", "Private info — screenshot/video shows black, attempts are recorded")}
+                  🚨 {L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin")}
                 </p>
               </div>
             </div>
@@ -881,11 +892,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {(() => {
             let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
             const home = role === "operator" ? "/operator" : "/";
-            const items: [string, string, string, number][] = [
-              ["🏠", L("হোম", "Home"), home, 0],
-              ["🛍️", L("অর্ডার", "Orders"), "/orders", pendingOrders.length],
-              ["📦", L("প্রোডাক্ট", "Products"), "/products", 0],
-              ["👥", L("কাস্টমার", "Customers"), "/customers", 0],
+            const items: [ColorIconKind, string, string, number][] = [
+              ["home", L("হোম", "Home"), home, 0],
+              ["orders", L("অর্ডার", "Orders"), "/orders", pendingOrders.length],
+              ["products", L("প্রোডাক্ট", "Products"), "/products", 0],
+              ["customers", L("কাস্টমার", "Customers"), "/customers", 0],
             ];
             return <>
               {items.map(([icon, label, href, badge]) => {
@@ -893,7 +904,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 return (
                   <Link key={href} href={href} onClick={() => setOpen(false)}
                     className={`relative flex flex-col items-center justify-center gap-0.5 py-3 min-h-[64px] text-xs font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
-                    <span className={`text-[22px] leading-none ${active ? "scale-110" : ""}`}>{icon}</span>
+                    <ColorIcon kind={icon} size={30} className={active ? "scale-110" : "opacity-90"} />
                     {label}
                     {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge}</span>}
                     {active && <span className="absolute top-0 h-1 w-10 rounded-full grad" />}
@@ -902,7 +913,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               })}
               <button onClick={() => setOpen(o => !o)} aria-expanded={open}
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-3 min-h-[64px] text-xs font-black ${open ? "text-purple-700" : "text-slate-500"}`}>
-                <span className="text-[22px] leading-none">☰</span>
+                <ColorIcon kind="menu" size={30} className={open ? "scale-110" : "opacity-90"} />
                 {L("সব মেনু", "Menu")}
                 {unread > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center">{unread > 99 ? "99+" : unread}</span>}
               </button>
@@ -979,9 +990,10 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
             <div className="overflow-y-auto min-h-0">
               {notifs.length === 0 && <p className="p-5 text-center text-sm text-slate-400">{t("notif.empty")}</p>}
               {notifs.slice(0, visible).map(n => (
-                <button key={n.id}
+                <div key={n.id} role="button" tabIndex={0}
                   onClick={() => { onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); }}
-                  className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 ${n.isRead ? "opacity-60" : ""}`}>
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); } }}
+                  className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 cursor-pointer ${n.isRead ? "opacity-60" : ""}`}>
                   <span className="flex items-start gap-2">
                     <span className="text-base leading-none mt-0.5">
                       {n.type.includes("security") ? "🚨" : n.type.includes("order") ? "🛎️" : isStockType(n.type) ? "⚠️" : "🔔"}
@@ -1001,15 +1013,15 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                     </span>
                     <span className="flex flex-col items-center gap-1 shrink-0">
                       {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-red-500 mt-1.5" />}
-                      <span role="button" aria-label={n.isRead ? "Mark unread" : "Mark read"}
+                      <button type="button" aria-label={n.isRead ? "Mark unread" : "Mark read"}
                         onClick={(e) => { e.stopPropagation(); onMarkRead(n.id, !n.isRead); }}
-                        className="text-[11px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">{n.isRead ? "↩" : "✓"}</span>
-                      <span role="button" aria-label="Delete notification"
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">{n.isRead ? "↩" : "✓"}</button>
+                      <button type="button" aria-label="Delete notification"
                         onClick={(e) => { e.stopPropagation(); onDelete(n.id); }}
-                        className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold">✕</span>
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold">✕</button>
                     </span>
                   </span>
-                </button>
+                </div>
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-t text-xs font-bold">

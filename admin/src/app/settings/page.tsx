@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { QrCode, Upload, Trash2, Save } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api, API, timeoutSignal, handleUnauthorized } from "@/lib/api";
+import { api, API, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import AlertControls from "@/components/AlertControls";
@@ -21,6 +21,7 @@ export default function AdminSettings() {
   const [busy, setBusy] = useState(false);
   const [methods, setMethods] = useState<Record<string, boolean>>({});
   const [methodMsg, setMethodMsg] = useState("");
+  const [methodBusy, setMethodBusy] = useState("");
   const [areas, setAreas] = useState<any[]>([]);
   const [areaMsg, setAreaMsg] = useState("");
   const [notif, setNotif] = useState<any>(null);
@@ -39,8 +40,10 @@ export default function AdminSettings() {
     setPassBusy(true); setPassMsg("");
     try {
       const d = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
-      // Server revokes other sessions and returns a fresh token for this one.
-      if (d.token) localStorage.setItem("firoza-admin-token", d.token);
+      // Server revokes other sessions and returns a fresh token PAIR for
+      // this one — storing only the access token left the revoked old
+      // refresh token behind and forced a logout at next expiry.
+      storeStaffSession(d);
       setCurPass(""); setNewPass(""); setConfirmPass("");
       setPassMsg("✅ " + L("পাসওয়ার্ড বদল হয়েছে — অন্য সব ডিভাইস থেকে লগআউট হয়ে গেছে। নতুন পাসওয়ার্ড নিরাপদ জায়গায় রাখুন, কারো সঙ্গে শেয়ার করবেন না।", "Password changed — all other devices are logged out. Keep the new password somewhere safe and do not share it."));
     } catch (e: any) { setPassMsg("❌ " + e.message); }
@@ -62,17 +65,19 @@ export default function AdminSettings() {
   }, []);
 
   async function toggleMethod(name: string) {
+    if (methodBusy) return;
     const next = { ...methods, [name]: methods[name] === false ? true : false };
     if (!Object.values(next).some(Boolean)) {
       setMethodMsg("❌ " + L("অন্তত একটি পেমেন্ট মাধ্যম চালু রাখতে হবে", "At least one payment method must stay active"));
       return;
     }
-    const prev = methods; setMethods(next); setMethodMsg("");
+    const prev = methods; setMethods(next); setMethodMsg(""); setMethodBusy(name);
     try {
       const d = await api("/api/admin/settings/payment-methods", { method: "POST", body: JSON.stringify({ methods: next }) });
       setMethods(d.data);
       setMethodMsg("✅ " + L("সেভ হয়েছে — বন্ধ মাধ্যম চেকআউটে দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
     } catch (e: any) { setMethods(prev); setMethodMsg("❌ " + e.message); }
+    setMethodBusy("");
   }
 
   function onFile(files: FileList | null) {
@@ -111,13 +116,17 @@ export default function AdminSettings() {
 
   const [backupMsg, setBackupMsg] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
-  async function downloadBackup() {
+  async function downloadBackup(retried = false) {
     setBackupBusy(true); setBackupMsg("");
     try {
       const t = localStorage.getItem("firoza-admin-token");
       const timer = timeoutSignal(60_000);
       const r = await fetch(API + "/api/admin/backup", { cache: "no-store", signal: timer.signal,
         headers: t ? { Authorization: `Bearer ${t}` } : {} }).finally(() => timer.done());
+      if (r.status === 401 && !retried) {
+        const s = await refreshStaffSessionDetailed().catch(() => "transient" as const);
+        if (s === "ok") return downloadBackup(true);
+      }
       if (handleUnauthorized(r.status)) throw new Error(L("সেশন শেষ — আবার লগইন করুন", "Session expired — please login again"));
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || L("ব্যাকআপ হয়নি", "Backup failed"));
       const blob = await r.blob();
@@ -160,16 +169,16 @@ export default function AdminSettings() {
         </div>
       </Reveal>
       <Reveal><div id="alerts" className="scroll-mt-32"><AlertControls /></div></Reveal>
-      <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+      {adminRole() === "admin" && <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
         <h2 className="font-black text-lg">💾 {L("ডেটাবেস ব্যাকআপ", "Database backup")}</h2>
         <p className="text-sm text-slate-500">{L("সব ডেটার JSON ব্যাকআপ ডাউনলোড করুন। ফাইলে কাস্টমার তথ্য থাকে — নিরাপদ জায়গায় রাখুন, কারো কাছে পাঠাবেন না।", "Download a JSON backup of all data. It contains customer data — keep it somewhere safe, never share it.")}</p>
         {backupMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{backupMsg}</p>}
-        <button type="button" disabled={backupBusy} onClick={downloadBackup}
+        <button type="button" disabled={backupBusy} onClick={() => downloadBackup()}
           className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
           {backupBusy ? L("তৈরি হচ্ছে…", "Preparing…") : "💾 " + L("ব্যাকআপ ডাউনলোড", "Download backup")}
         </button>
-      </div></Reveal>
-      <Reveal><OperatorControl /></Reveal>
+      </div></Reveal>}
+      {adminRole() === "admin" && <Reveal><OperatorControl /></Reveal>}
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">
           {shown ? (
@@ -217,7 +226,7 @@ export default function AdminSettings() {
                 return (
                   <div key={name} className="flex items-center justify-between border rounded-2xl px-4 py-3">
                     <span className="font-bold flex items-center gap-3"><PaymentLogo method={name} /><span>{label.replace(/^[^ ]+ /, "")}</span></span>
-                    <button type="button" onClick={() => toggleMethod(name)} aria-pressed={on}
+                    <button type="button" disabled={!!methodBusy} onClick={() => toggleMethod(name)} aria-pressed={on} aria-label={label}
                       className={`relative w-14 h-8 rounded-full transition-colors ${on ? "bg-green-500" : "bg-slate-300"}`}>
                       <span className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-all ${on ? "left-7" : "left-1"}`} />
                     </button>
@@ -239,13 +248,20 @@ export default function AdminSettings() {
           {areas.map((a, i) => (
             <div key={i} className="flex gap-2 items-center">
               <input value={a.name} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} className="border rounded-xl px-3 py-2 flex-1 min-w-0 font-bold" />
-              <input type="number" min="0" value={a.charge} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, charge: Number(e.target.value) } : x))} className="border rounded-xl px-3 py-2 w-24" />
+              <input type="number" min="0" value={a.charge} aria-label={L("ডেলিভারি চার্জ ৳", "Delivery charge ৳")} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, charge: e.target.value } : x))} className="border rounded-xl px-3 py-2 w-24" />
               <button type="button" onClick={() => setAreas(areas.filter((_, j) => j !== i))} className="text-red-600 font-black px-2">✕</button>
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setAreas([...areas, { name: "", charge: 60 }])} className="border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full">+ {L("এলাকা যোগ", "Add area")}</button>
-            <button type="button" onClick={async () => { try { const d = await api("/api/admin/settings/delivery-areas", { method: "POST", body: JSON.stringify({ areas }) }); setAreas(d.data); setAreaMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setAreaMsg("❌ " + e.message); } }}
+            <button type="button" onClick={async () => {
+                const clean = areas.map((a: any) => ({ name: String(a.name || "").trim(), charge: Number(a.charge) }));
+                if (clean.some((a: any) => !a.name)) { setAreaMsg("❌ " + L("প্রতিটি এলাকার নাম লিখুন", "Write a name for every area")); return; }
+                if (clean.some((a: any) => !Number.isFinite(a.charge) || a.charge < 0)) { setAreaMsg("❌ " + L("চার্জ ০ বা তার বেশি হতে হবে", "Charge must be 0 or more")); return; }
+                const seen = new Set<string>();
+                for (const a of clean) { const k = a.name.toLowerCase(); if (seen.has(k)) { setAreaMsg("❌ " + L(`"${a.name}" এলাকা দুইবার আছে`, `Area "${a.name}" is duplicated`)); return; } seen.add(k); }
+                try { const d = await api("/api/admin/settings/delivery-areas", { method: "POST", body: JSON.stringify({ areas: clean }) }); setAreas(d.data); setAreaMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setAreaMsg("❌ " + e.message); }
+              }}
               className="grad text-white font-black px-6 py-2 rounded-full">{L("সেভ করুন", "Save")}</button>
           </div>
           {areaMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{areaMsg}</p>}

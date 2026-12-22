@@ -49,7 +49,11 @@ export async function flushCallQueue(): Promise<void> {
           keepalive: true,
         });
       } catch {
-        remaining.push({ ...item, attempts: item.attempts + 1 });
+        // Cap retries: a permanently failing item (e.g. order deleted)
+        // must not retry every 30s forever. ~20 attempts over retries
+        // plus the periodic flusher covers long offline periods.
+        if (item.attempts < 20 && Date.now() - item.at < 7 * 24 * 3600_000)
+          remaining.push({ ...item, attempts: item.attempts + 1 });
       }
     }
     writeQueue(remaining);

@@ -7,12 +7,20 @@ export default {
     return [
       { source: "/sw.js", headers: [
         { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        { key: "Content-Type", value: "application/javascript; charset=utf-8" },
         { key: "Service-Worker-Allowed", value: "/" },
       ]},
       { source: "/manifest.webmanifest", headers: [
         { key: "Cache-Control", value: "no-cache, must-revalidate" },
+        { key: "Content-Type", value: "application/manifest+json; charset=utf-8" },
       ]},
-      { source: "/((?!_next/static/|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|svg|ico|webp|woff2?)$).*)", headers: [
+      // PWA icons: cacheable, but a logo change still lands within a day.
+      { source: "/:icon(icon-192.png|icon-512.png|apple-touch-icon.png|logo-mark.svg|favicon.svg)", headers: [
+        { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
+      ]},
+      // Everything else (HTML/RSC): revalidate. sw.js/manifest/pwa-icon are
+      // excluded here so this rule can never override their headers above.
+      { source: "/((?!_next/static/|_next/image|favicon.ico|sw\\.js$|manifest\\.webmanifest$|pwa-icon/|.*\\.(?:png|jpg|jpeg|svg|ico|webp|woff2?)$).*)", headers: [
         { key: "Cache-Control", value: "no-cache, must-revalidate" },
       ]},
     ];

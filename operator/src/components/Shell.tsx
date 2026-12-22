@@ -7,7 +7,8 @@ import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
   Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog,
 } from "lucide-react";
-import { api, taka, pickServerMessage } from "@/lib/api";
+import { api, taka, pickServerMessage, logoutCurrentDevice } from "@/lib/api";
+import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
   playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
@@ -34,6 +35,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.categories", "/categories", Layers],
   ["nav.reminders", "/reminders", AlarmClock],
   ["nav.marketing", "/marketing", BarChart3],
+  ["nav.support", "/support", Users],
 ];
 
 // ---- notification shape (tolerant of server field naming) -------------------
@@ -84,27 +86,31 @@ interface Toast extends ToastPayload { id: number }
 
 
 // ---- global admin search: product / order / customer from any page --------
-function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
+function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: string) => void; compact?: boolean }) {
   const { t, lang } = useLang();
   const bn = lang !== "en";
   const L = (b: string, e: string) => (bn ? b : e);
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any>(null);
   const [openDrop, setOpenDrop] = useState(false);
+  const searchSeq = useRef(0);
   useEffect(() => {
-    if (q.trim().length < 2) { setRes(null); return; }
+    if (q.trim().length < 2) { setRes(null); setOpenDrop(false); return; }
+    const seq = ++searchSeq.current;
     const id = setTimeout(() => {
       api("/api/admin/search?q=" + encodeURIComponent(q.trim()))
-        .then(d => { setRes(d.data); setOpenDrop(true); }).catch(() => setRes(null));
+        .then(d => { if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); } })
+        .catch(() => { if (searchSeq.current === seq) setRes(null); });
     }, 300);
     return () => clearTimeout(id);
   }, [q]);
   const go = (href: string) => { setOpenDrop(false); setQ(""); onNavigate(href); };
   const row = "w-full text-left px-3 py-2.5 hover:bg-purple-50 border-b last:border-0 block";
   return (
-    <div className="relative mb-4">
+    <div className={`relative ${compact ? "" : "mb-4"}`}>
       <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
       <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => res && setOpenDrop(true)}
+        onKeyDown={e => { if (e.key === "Escape") setOpenDrop(false); }} aria-label={bn ? "খুঁজুন" : "Search"}
         placeholder={bn ? "🔍 প্রোডাক্ট / অর্ডার / কাস্টমার খুঁজুন…" : "🔍 Search product / order / customer…"}
         className="w-full border-2 border-purple-200 rounded-full pl-9 pr-3 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
       {openDrop && res && (
@@ -160,7 +166,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     api("/api/auth/me").then(d => { setMe(d.user); try { localStorage.setItem("firoza-admin-role", d.user.role); } catch {} }).catch(() => {});
   }, [path]);
   async function uploadMyPic(file: File) {
-    if (!file.type.startsWith("image/") || file.size > 4 * 1024 * 1024) return;
+    if (!file.type.startsWith("image/") || file.size > 4 * 1024 * 1024) {
+      pushToast({ kind: "info", title: L("❌ শুধু ৪MB-এর কম ছবি দিন", "❌ Image only, under 4MB"), body: "" });
+      return;
+    }
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
     });
@@ -259,11 +268,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // No idle logout: operator stays logged in across app/device restarts via
   // rotating refresh session. Manual logout revokes THIS device only.
   const secureLogout = useCallback(async () => {
-    try {
-      await api("/api/auth/logout", { method: "POST",
-        body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-admin-refresh-token") || "" }) });
-    } catch {}
-    try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+    await logoutCurrentDevice();
     router.push("/login");
   }, [router]);
   // Offline security-alert queue flusher (King): queued screenshot alerts
@@ -747,7 +752,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
-            <Icon size={18} /> {t(labelKey)}
+            <span className="grid place-items-center w-9 h-9 rounded-xl bg-white shadow-sm shrink-0"><ColorIcon kind={iconKindForHref(href)} size={30} /></span> {t(labelKey)}
             {href === "/orders" && unread > 0 && (
               <span className="ml-auto bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{unread}</span>
             )}
@@ -779,16 +784,21 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)] overflow-x-clip">
       <aside className="hidden lg:block bg-white shadow-sm sticky top-0 h-screen overflow-y-auto">{side}</aside>
       <div className="min-w-0">
-        <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[60px] transform-gpu flex items-center gap-1 sm:gap-2">
-          <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
-          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 rounded-lg object-cover shadow-sm shrink-0" /><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অপারেটর", "FIROZA OPERATOR")}</b>
-          <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
-            <LangToggle />
-            {bell("right")}
-            {themeBtn(false)}
+        <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[116px] transform-gpu">
+          <div className="h-[60px] flex items-center gap-1 sm:gap-2">
+            <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
+            <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 rounded-lg object-cover shadow-sm shrink-0" /><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অপারেটর", "FIROZA OPERATOR")}</b>
+            <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
+              <LangToggle />
+              {bell("right")}
+              {themeBtn(false)}
+            </div>
+          </div>
+          <div className="h-[56px] pb-2">
+            <GlobalSearch compact onNavigate={(href) => { setOpen(false); router.push(href); }} />
           </div>
         </header>
-        {open && <div className="lg:hidden fixed inset-x-0 top-[60px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
+        {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
         <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
@@ -855,16 +865,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="grid grid-cols-5">
           {([
-            ["🏠", L("হোম", "Home"), "/", 0],
-            ["🛍️", L("অর্ডার", "Orders"), "/orders", pendingOrders.length],
-            ["📦", L("প্রোডাক্ট", "Products"), "/products", 0],
-            ["👥", L("কাস্টমার", "Customers"), "/customers", 0],
-          ] as [string, string, string, number][]).map(([icon, label, href, badge]) => {
+            ["home", L("হোম", "Home"), "/", 0],
+            ["orders", L("অর্ডার", "Orders"), "/orders", pendingOrders.length],
+            ["products", L("প্রোডাক্ট", "Products"), "/products", 0],
+            ["customers", L("কাস্টমার", "Customers"), "/customers", 0],
+          ] as [ColorIconKind, string, string, number][]).map(([icon, label, href, badge]) => {
             const active = href === "/" ? path === "/" : path.startsWith(href);
             return (
               <Link key={href} href={href} onClick={() => setOpen(false)}
                 className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
-                <span className={`text-[22px] leading-none ${active ? "scale-110" : ""}`}>{icon}</span>
+                <ColorIcon kind={icon} size={30} className={active ? "scale-110" : "opacity-90"} />
                 {label}
                 {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge}</span>}
                 {active && <span className="absolute top-0 h-1 w-10 rounded-full grad" />}
@@ -873,7 +883,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           })}
           <button onClick={() => setOpen(o => !o)} aria-expanded={open}
             className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${open ? "text-purple-700" : "text-slate-500"}`}>
-            <span className="text-[22px] leading-none">☰</span>
+            <ColorIcon kind="menu" size={30} className={open ? "scale-110" : "opacity-90"} />
             {L("সব মেনু", "Menu")}
             {unread > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center">{unread > 99 ? "99+" : unread}</span>}
           </button>
@@ -948,9 +958,10 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
             <div className="overflow-y-auto min-h-0">
               {notifs.length === 0 && <p className="p-5 text-center text-sm text-slate-400">{t("notif.empty")}</p>}
               {notifs.slice(0, visible).map(n => (
-                <button key={n.id}
+                <div key={n.id} role="button" tabIndex={0}
                   onClick={() => { onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); }}
-                  className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 ${n.isRead ? "opacity-60" : ""}`}>
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); } }}
+                  className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 cursor-pointer ${n.isRead ? "opacity-60" : ""}`}>
                   <span className="flex items-start gap-2">
                     <span className="text-base leading-none mt-0.5">
                       {n.type.includes("order") ? "🛎️" : isStockType(n.type) ? "⚠️" : "🔔"}
@@ -970,15 +981,15 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                     </span>
                     <span className="flex flex-col items-center gap-1 shrink-0">
                       {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-red-500 mt-1.5" />}
-                      <span role="button" aria-label={n.isRead ? "Mark unread" : "Mark read"}
+                      <button type="button" aria-label={n.isRead ? "Mark unread" : "Mark read"}
                         onClick={(e) => { e.stopPropagation(); onMarkRead(n.id, !n.isRead); }}
-                        className="text-[11px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">{n.isRead ? "↩" : "✓"}</span>
-                      <span role="button" aria-label="Delete notification"
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">{n.isRead ? "↩" : "✓"}</button>
+                      <button type="button" aria-label="Delete notification"
                         onClick={(e) => { e.stopPropagation(); onDelete(n.id); }}
-                        className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold">✕</span>
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold">✕</button>
                     </span>
                   </span>
-                </button>
+                </div>
               ))}
             </div>
             <div className="flex items-center gap-3 px-4 py-2.5 border-t text-xs font-bold">

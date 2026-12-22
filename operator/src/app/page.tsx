@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import ColorIcon, { iconKindForHref } from "@/components/ColorIcon";
 
 // King: operator gets a SEPARATE panel (own landing page, own menu) —
 // not the admin dashboard. Login sends operators here directly.
@@ -36,18 +37,20 @@ export default function OperatorPanel() {
       setPhoneMsg("✅ " + L("নম্বর যোগ হয়েছে", "Number added"));
     } catch (e: any) { setPhoneMsg("❌ " + e.message); }
   }
+  // Existing operator options ONLY — do not add admin options here.
   const cards: [string, string, string][] = [
-    ["🛍️", L("অর্ডার", "Orders"), "/orders"],
-    ["📦", L("প্রোডাক্ট", "Products"), "/products"],
-    ["👥", L("কাস্টমার", "Customers"), "/customers"],
-    ["🧾", L("কাস্টমার হিসাব", "Customer Ledger"), "/ledger"],
-    ["🗂️", L("ক্যাটাগরি", "Categories"), "/categories"],
-    ["⏰", L("রিমাইন্ডার", "Reminders"), "/reminders"],
-    ["🎯", L("মার্কেটিং", "Marketing"), "/marketing"],
+    [L("অর্ডার", "Orders"), L("অর্ডার গ্রহণ ও স্ট্যাটাস", "Accept & manage orders"), "/orders"],
+    [L("প্রোডাক্ট", "Products"), L("দাম, ছবি ও স্টক", "Price, photo & stock"), "/products"],
+    [L("কাস্টমার", "Customers"), L("নাম/ঠিকানা পরিষ্কার, মোবাইল/ইমেইল ****", "Name/address clear, phone/email ****"), "/customers"],
+    [L("কাস্টমার হিসাব", "Customer Ledger"), L("Paid / Due / Unpaid", "Paid / Due / Unpaid"), "/ledger"],
+    [L("ক্যাটাগরি", "Categories"), L("প্রোডাক্টের বিভাগ", "Product categories"), "/categories"],
+    [L("রিমাইন্ডার", "Reminders"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders"],
+    [L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন (দেখা যাবে)", "Facebook & ads (view only)"), "/marketing"],
+    [L("সাপোর্ট", "Support"), L("অভিযোগ ও স্টক অনুরোধ", "Complaints & stock requests"), "/support"],
   ];
   return (
     <div>
-      <div className="grad text-white rounded-3xl shadow p-5 sm:p-7 mb-5">
+      <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-pink-500 text-white rounded-[1.75rem] shadow-xl p-5 sm:p-7 mb-5">
         <p className="text-sm font-bold opacity-90">🧑‍💼 {L("অপারেটর প্যানেল", "Operator Panel")}</p>
         <h1 className="text-2xl sm:text-3xl font-black mt-1 break-words">
           {(() => { const h = new Date().getHours(); return h < 12 ? L("শুভ সকাল", "Good morning") : h < 18 ? L("শুভ দুপুর", "Good afternoon") : L("শুভ সন্ধ্যা", "Good evening"); })()}
@@ -61,25 +64,25 @@ export default function OperatorPanel() {
         )}
       </div>
       {/* King: operator user-friendly — "what do I do today?" first */}
-      <div className="bg-white rounded-[2rem] shadow-sm p-4 sm:p-5 mb-5 border-2 border-purple-100">
-        <h2 className="font-black text-lg sm:text-xl">✅ {L("আজকে কী করতে হবে?", "What to do today?")}</h2>
-        <div className="grid sm:grid-cols-3 gap-3 mt-3">
-          <Link href="/orders" className={`rounded-3xl p-4 block ${(pending ?? 0) > 0 ? "bg-red-50 border-2 border-red-200" : "bg-green-50 border-2 border-green-100"}`}>
-            <p className="text-2xl">{(pending ?? 0) > 0 ? "🔔" : "✔️"}</p>
+      <div className="mb-5">
+        <h2 className="font-black text-lg sm:text-xl mb-3">{L("আজকে কী করতে হবে?", "What to do today?")}</h2>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <Link href="/orders" className={`rounded-2xl p-3 sm:p-4 block shadow-sm ${(pending ?? 0) > 0 ? "bg-red-50 border border-red-200" : "bg-green-50 border border-green-200"}`}>
+            <ColorIcon kind={(pending ?? 0) > 0 ? "reminders" : "check"} size={34} />
             <b className="block mt-1">{(pending ?? 0) > 0
               ? L(`${pending}টা নতুন অর্ডার অপেক্ষা করছে`, `${pending} new order(s) waiting`)
               : pending === null ? L("লোড হচ্ছে…", "Loading…") : L("নতুন অর্ডার নেই", "No new orders")}</b>
             <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} →</span>
           </Link>
-          <Link href="/products" className={`rounded-3xl p-4 block ${stock && (stock.low + stock.out) > 0 ? "bg-amber-50 border-2 border-amber-200" : "bg-green-50 border-2 border-green-100"}`}>
-            <p className="text-2xl">{stock && (stock.low + stock.out) > 0 ? "⚠️" : "✔️"}</p>
+          <Link href="/products" className={`rounded-2xl p-3 sm:p-4 block shadow-sm ${stock && (stock.low + stock.out) > 0 ? "bg-amber-50 border border-amber-200" : "bg-green-50 border border-green-200"}`}>
+            <ColorIcon kind={stock && (stock.low + stock.out) > 0 ? "warning" : "check"} size={34} />
             <b className="block mt-1">{stock && (stock.low + stock.out) > 0
               ? L(`স্টক কম ${stock.low}টা • শেষ ${stock.out}টা`, `Low stock ${stock.low} • Out ${stock.out}`)
               : stock ? L("স্টক ঠিক আছে", "Stock is fine") : L("লোড হচ্ছে…", "Loading…")}</b>
             <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} →</span>
           </Link>
-          <Link href="/reminders" className="rounded-3xl p-4 block bg-purple-50 border-2 border-purple-100">
-            <p className="text-2xl">⏰</p>
+          <Link href="/reminders" className="rounded-2xl p-3 sm:p-4 block shadow-sm bg-purple-50 border border-purple-200">
+            <ColorIcon kind="reminders" size={34} />
             <b className="block mt-1">{L("রিমাইন্ডার দেখুন", "Check reminders")}</b>
             <span className="text-sm text-purple-700 font-black">{L("রিমাইন্ডার খুলুন", "Open reminders")} →</span>
           </Link>
@@ -104,12 +107,16 @@ export default function OperatorPanel() {
           </div>
         )}
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        {cards.map(([icon, label, href]) => (
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-5">
+        {cards.map(([label, sub, href]) => (
           <Link key={href} href={href}
-            className="bg-white rounded-3xl shadow-sm p-5 text-center hover:shadow-md transition">
-            <span className="text-3xl block mb-2">{icon}</span>
-            <b className="block break-words">{label}</b>
+            className="flex items-center gap-2.5 sm:gap-3 bg-white rounded-2xl border border-slate-100 shadow-[0_3px_14px_rgba(76,29,149,0.07)] p-3 sm:p-4 hover:shadow-lg hover:-translate-y-0.5 transition min-w-0">
+            <ColorIcon kind={iconKindForHref(href)} size={50} className="w-11 h-11 sm:w-[52px] sm:h-[52px]" />
+            <span className="min-w-0">
+              <b className="block text-sm sm:text-lg leading-snug break-words">{label}</b>
+              <span className="block text-[11px] sm:text-sm text-slate-500 mt-0.5 leading-snug">{sub}</span>
+              <span className="block mt-1 text-xs sm:text-sm font-black text-purple-700">{L("খুলুন", "Open")} →</span>
+            </span>
           </Link>
         ))}
       </div>

@@ -1,11 +1,11 @@
-// King: fully automatic PWA update (v3). Versioned caches, old cache
+// King: fully automatic PWA update (v4). Versioned caches, old cache
 // cleanup, network-first HTML (never stale), hashed assets cache-first,
 // offline fallback. Push handlers below are preserved per panel.
-const PWA_VERSION = "firoza-pwa-v3";
+const PWA_VERSION = "firoza-operator-pwa-v4";
 const PAGE_CACHE = PWA_VERSION + "-pages";
 const ASSET_CACHE = PWA_VERSION + "-assets";
 self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
-// Firoza Admin service worker — Web Push order/reminder/stock alerts.
+// Firoza Operator service worker — Web Push order/reminder/stock alerts.
 // Shows notification with system sound + vibration even when site is closed.
 self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
@@ -19,7 +19,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k.startsWith("firoza-") && !k.startsWith(PWA_VERSION)).map((k) => caches.delete(k)));
+    await Promise.all(keys.filter((k) => (k.startsWith("firoza-operator-") || k.startsWith("firoza-pwa-")) && !k.startsWith(PWA_VERSION)).map((k) => caches.delete(k)));
     if (self.registration.navigationPreload) { try { await self.registration.navigationPreload.enable(); } catch {} }
     await self.clients.claim();
   })());
@@ -28,6 +28,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: "Firoza Super Shop", body: e.data ? e.data.text() : "" }; }
+  if (!data || typeof data !== "object") data = {};
   const title = data.title || "🔔 Firoza Super Shop";
   e.waitUntil(self.registration.showNotification(title, {
     body: data.body || "",
@@ -36,6 +37,7 @@ self.addEventListener("push", (e) => {
     requireInteraction: true,
     vibrate: [500, 150, 500, 150, 800, 150, 800],
     silent: false,
+    icon: "/icon-192.png", badge: "/icon-192.png",
     actions: [
       { action: "open", title: "অর্ডার দেখুন" },
       { action: "dismiss", title: "পরে" },
@@ -47,11 +49,30 @@ self.addEventListener("push", (e) => {
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   if (e.action === "dismiss") return;
-  const url = (e.notification.data && e.notification.data.url) || "/orders";
-  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
-    for (const c of list) { if ("focus" in c) { c.navigate(url); return c.focus(); } }
+  // Only same-origin paths from the push payload; never navigate off-site.
+  let url = "/orders";
+  try {
+    const u = new URL((e.notification.data && e.notification.data.url) || "/orders", self.location.origin);
+    if (u.origin === self.location.origin) url = u.pathname + u.search + u.hash;
+  } catch {}
+  e.waitUntil((async () => {
+    const list = await clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of list) {
+      if ("focus" in c) {
+        try { await c.navigate(url); } catch { return clients.openWindow(url); }
+        return c.focus();
+      }
+    }
     return clients.openWindow(url);
-  }));
+  })());
+});
+// If the push service rotates the subscription, re-subscribe with the same
+// key; the app re-syncs the new endpoint to the server on next open
+// (ensurePushSubscription / ensureCustomerPush).
+self.addEventListener("pushsubscriptionchange", (e) => {
+  const key = e.oldSubscription && e.oldSubscription.options && e.oldSubscription.options.applicationServerKey;
+  if (!key || e.newSubscription) return;
+  e.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch(() => {}));
 });
 
 // PWA installability: network-first fetch handler (push handlers above stay).
@@ -61,16 +82,19 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // API/media: network only
   if (url.pathname.startsWith("/api/")) return;
+  if (url.pathname === "/sw.js" || url.pathname === "/manifest.webmanifest") return;
   if (req.mode === "navigate") {
     e.respondWith((async () => {
       try {
         const preload = e.preloadResponse ? await e.preloadResponse : null;
         const res = preload || await fetch(req, { cache: "no-store" });
-        if (res && res.ok) { const c = await caches.open(PAGE_CACHE); c.put(req, res.clone()).catch(() => {}); }
+        // Cache only the home shell for offline fallback — never cache
+        // authenticated/checkout/admin page HTML on the device.
+        if (res && res.ok && !res.redirected && url.pathname === "/") { const c = await caches.open(PAGE_CACHE); c.put(req, res.clone()).catch(() => {}); }
         return res;
       } catch {
         const c = await caches.open(PAGE_CACHE);
-        return (await c.match(req)) || (await c.match("/")) || new Response(
+        return (url.pathname === "/" ? await c.match(req) : null) || (await c.match("/")) || new Response(
           "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" +
           "<body style='font-family:sans-serif;text-align:center;padding:48px 20px;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;min-height:100vh;margin:0'>" +
           "<h1>🛍️ Firoza Super Shop</h1><p>ইন্টারনেট নেই — সংযোগ ফিরলেই আবার চেষ্টা করুন।<br>No internet — please reconnect and try again.</p></body>",

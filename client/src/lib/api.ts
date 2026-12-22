@@ -27,9 +27,9 @@ export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => v
   const id = setTimeout(() => c.abort(), ms);
   return { signal: c.signal, done: () => clearTimeout(id) };
 }
-export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
-export function token() { return typeof window !== "undefined" ? localStorage.getItem("firoza-token") : null; }
-export function refreshToken() { return typeof window !== "undefined" ? localStorage.getItem("firoza-refresh-token") : null; }
+export const taka = (n: number) => { const v = Number(n); return "৳" + (Number.isFinite(v) ? v : 0).toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
+export function token() { try { return typeof window !== "undefined" ? localStorage.getItem("firoza-token") : null; } catch { return null; } }
+export function refreshToken() { try { return typeof window !== "undefined" ? localStorage.getItem("firoza-refresh-token") : null; } catch { return null; } }
 export function storeTokens(data: any) {
   try {
     if (data?.token) localStorage.setItem("firoza-token", data.token);
@@ -37,10 +37,10 @@ export function storeTokens(data: any) {
     if (data?.user) localStorage.setItem("firoza-user", JSON.stringify(data.user));
   } catch {}
 }
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<"ok" | "revoked" | "error"> | null = null;
 // Persistent login: expired access token silently rotates the refresh
 // session once; only a revoked/expired refresh session asks for login.
-export function refreshSession(): Promise<boolean> {
+export function refreshSession(): Promise<"ok" | "revoked" | "error"> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     const rt = refreshToken();
@@ -51,11 +51,11 @@ export function refreshSession(): Promise<boolean> {
         headers: { "Content-Type": "application/json", ...(rt ? {} : { Authorization: `Bearer ${token() || ""}` }) },
         body: JSON.stringify(rt ? { refreshToken: rt } : {}) });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok || !data?.token) return false;
+      if (!r.ok || !data?.token) return (r.status === 401 || r.status === 403) ? "revoked" : "error";
       storeTokens(data);
       window.dispatchEvent(new Event("firoza-user"));
-      return true;
-    } catch { return false; } finally { timer.done(); }
+      return "ok";
+    } catch { return "error"; } finally { timer.done(); }
   })().finally(() => { refreshInFlight = null; });
   return refreshInFlight;
 }
@@ -112,7 +112,7 @@ export function localizeSystemText(message: string, en: boolean): string {
 async function apiOnce(path: string, opts: RequestInit = {}, retried = false): Promise<any> {
   // Legacy token without refresh session: bootstrap persistence once.
   if (!retried && token() && !refreshToken() && !path.startsWith("/api/auth/"))
-    await refreshSession().catch(() => false);
+    await refreshSession().catch(() => "error");
   const t = token();
   let r: Response;
   // King: app hang fix — a sleeping free server must not hang the app
@@ -147,8 +147,13 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     // password/OTP on auth endpoints and guest endpoints never clear it.
     if (r.status === 401 && t && typeof window !== "undefined" &&
         !/^\/api\/(auth\/(login|register|forgot-password|reset-password|verify-otp|resend-otp|google|refresh)|guest\/)/.test(path)) {
-      if (!retried && refreshToken() && await refreshSession())
-        return apiOnce(path, opts, true);
+      const refreshed = !retried && refreshToken() ? await refreshSession() : "revoked";
+      if (refreshed === "ok") return apiOnce(path, opts, true);
+      if (refreshed === "error")
+        // Server unreachable (sleeping free tier): keep the session, the
+        // next poll/retry can still succeed. Only revoked clears it.
+        throw new Error(localizeMessage(
+          "সার্ভারে সংযোগ হয়নি — একটু পরে আবার চেষ্টা করুন / Could not reach the server — please try again shortly"));
       try {
         localStorage.removeItem("firoza-token");
         localStorage.removeItem("firoza-refresh-token");

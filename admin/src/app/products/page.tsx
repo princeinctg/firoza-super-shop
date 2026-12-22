@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, X, Upload, ImagePlus, Star, Camera } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api, taka } from "@/lib/api";
+import { api, taka, isOperator } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 
 interface FormState {
@@ -56,8 +56,10 @@ async function compressImage(file: File, t: TFunc): Promise<string> {
 }
 
 export default function AdminProducts() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [cats, setCats] = useState<any[]>([]);
   const [brands, setBrands] = useState<any[]>([]);
   const [search, setSearch] = useState("");
@@ -71,10 +73,14 @@ export default function AdminProducts() {
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
+  const loadSeq = useRef(0);
   const load = useCallback(() => {
+    const seq = ++loadSeq.current;
+    setLoading(true);
     api("/api/admin/products?search=" + encodeURIComponent(search))
-      .then(d => setItems(listOf(d)))
-      .catch(e => setMsg(e.message));
+      .then(d => { if (seq === loadSeq.current) setItems(listOf(d)); })
+      .catch(e => { if (seq === loadSeq.current) setMsg(e.message); })
+      .finally(() => { if (seq === loadSeq.current) setLoading(false); });
   }, [search]);
 
   useEffect(() => {
@@ -111,8 +117,11 @@ export default function AdminProducts() {
     if (deepLinkDone.current || !items.length) return;
     const editId = new URLSearchParams(window.location.search).get("edit");
     if (!editId) { deepLinkDone.current = true; return; }
+    // One attempt only: if it is not in the first list, do not hijack a
+    // later manual search by suddenly opening the editor.
+    deepLinkDone.current = true;
     const found = items.find((x: any) => String(x._id) === editId);
-    if (found) { deepLinkDone.current = true; startEdit(found); }
+    if (found) startEdit(found);
   }, [items]);
 
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }));
@@ -159,17 +168,24 @@ export default function AdminProducts() {
     if (!form.name.trim()) return setMsg(t("products.errName"));
     if (!form.category) return setMsg(t("products.errCategory"));
     if (!(price > 0)) return setMsg(t("products.errPrice"));
-    if (discountPrice != null && (discountPrice < 0 || discountPrice >= price))
+    if (discountPrice != null && (!(discountPrice > 0) || discountPrice >= price))
       return setMsg(t("products.errDiscount"));
+    const stockN = Number(form.physicalStock), thresholdN = Number(form.lowStockThreshold);
+    if (!Number.isInteger(stockN) || stockN < 0)
+      return setMsg(L("মজুদ ০ বা তার বেশি পূর্ণ সংখ্যা হতে হবে", "Stock must be a whole number, 0 or more"));
+    if (!Number.isInteger(thresholdN) || thresholdN < 0)
+      return setMsg(L("কম-মজুদ সতর্কতা ০ বা তার বেশি পূর্ণ সংখ্যা হতে হবে", "Low-stock threshold must be a whole number, 0 or more"));
+    if (form.purchasePrice !== "" && !(Number(form.purchasePrice) >= 0))
+      return setMsg(L("ক্রয়মূল্য ০ বা তার বেশি হতে হবে", "Purchase price must be 0 or more"));
 
     const payload: any = {
       name: form.name.trim(),
       category: form.category,
       price,
       discountPrice: editingId ? discountPrice : discountPrice ?? undefined,
-      purchasePrice: form.purchasePrice === "" ? (editingId ? null : undefined) : Number(form.purchasePrice),
-      physicalStock: Number(form.physicalStock) || 0,
-      lowStockThreshold: Number(form.lowStockThreshold) || 0,
+      ...(isOperator() ? {} : { purchasePrice: form.purchasePrice === "" ? (editingId ? null : undefined) : Number(form.purchasePrice) }),
+      physicalStock: stockN,
+      lowStockThreshold: thresholdN,
       packageSize: form.packageSize.trim(),
       unit: form.unit.trim() || "pcs",
       description: form.description.trim(),
@@ -237,6 +253,7 @@ export default function AdminProducts() {
   function addImageUrl() {
     const u = imageUrl.trim();
     if (!u) return;
+    if (!/^https?:\/\//i.test(u)) { setUploadError(L("ছবির লিংক http:// বা https:// দিয়ে শুরু হতে হবে", "Image link must start with http:// or https://")); return; }
     setForm(f => ({ ...f, images: [...f.images, u] }));
     setImageUrl("");
   }
@@ -246,6 +263,7 @@ export default function AdminProducts() {
       type: t(type === "StockIn" ? "products.stockInType" : "products.stockOutType"),
     }));
     if (!q) return;
+    if (!Number.isInteger(Number(q)) || Number(q) <= 0) { setMsg(L("পরিমাণ ০-এর বেশি পূর্ণ সংখ্যা দিন", "Enter a whole quantity above 0")); return; }
     await api(`/api/admin/products/${id}/stock`, { method: "POST", body: JSON.stringify({ type, quantity: Number(q) }) })
       .then(load).catch(e => setMsg(e.message));
   }
@@ -307,11 +325,11 @@ export default function AdminProducts() {
               <input type="number" min="0" step="any" placeholder={t("products.discountPlaceholder")} value={form.discountPrice}
                 onChange={e => set({ discountPrice: e.target.value })} className={input} />
             </div>
-            <div>
+            {!isOperator() && <div>
               <label className={label}>{t("products.purchasePrice")}</label>
               <input type="number" min="0" step="any" placeholder={t("products.purchasePlaceholder")} value={form.purchasePrice}
                 onChange={e => set({ purchasePrice: e.target.value })} className={input} />
-            </div>
+            </div>}
             <div>
               <label className={label}>{t("products.physicalStock")}</label>
               <input type="number" min="0" placeholder={t("products.stockPlaceholder")} value={form.physicalStock}
@@ -457,8 +475,40 @@ export default function AdminProducts() {
 
       <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("products.searchPlaceholder")}
         className={input + " mb-3 max-w-md"} />
+      {loading && <div className="bg-white rounded-3xl h-40 animate-pulse mb-3" />}
+      <div className="md:hidden space-y-2.5 mb-3">
+        {items.map(p => {
+          const thumb = imageUrls(p.images?.length ? p.images : p.image)[0];
+          return (
+            <article key={p._id} className={`bg-white rounded-3xl shadow-sm p-3.5 ${editingId === p._id ? "ring-2 ring-purple-500" : ""}`}>
+              <div className="flex gap-3 items-start min-w-0">
+                {thumb ? <img src={thumb} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
+                  : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-xl shrink-0">📦</span>}
+                <div className="min-w-0 flex-1">
+                  <b className="block break-words leading-snug">{p.name}</b>
+                  <span className="block text-xs text-slate-400 break-words">{[p.sku, p.brand?.name, p.packageSize, p.category?.name].filter(Boolean).join(" • ")}</span>
+                  <span className="block mt-1 font-black">{taka(p.discountPrice || p.price)}
+                    {p.discountPrice ? <span className="text-slate-400 line-through ml-1 font-bold">{taka(p.price)}</span> : ""}
+                    <span className={`ml-2 text-sm ${p.availableStock === 0 ? "text-red-600" : p.availableStock <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : "text-slate-500"}`}>
+                      {t("products.colStock")}: {p.availableStock}</span>
+                  </span>
+                  <span className="block text-xs text-slate-400">{t("products.colReserved")}: {p.reservedStock} • {t("products.colSold")}: {p.soldCount} • {p.isActive ? t("products.active") : t("products.inactive")}</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5 mt-3">
+                <button onClick={() => startEdit(p)} className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-2 rounded-full text-sm"><Pencil size={13} /> {t("products.edit")}</button>
+                <button onClick={() => stock(p._id, "StockIn")} className="bg-green-50 text-green-700 font-bold px-3 py-2 rounded-full text-sm">{t("products.stockIn")}</button>
+                <button onClick={() => stock(p._id, "StockOut")} className="bg-red-50 text-red-600 font-bold px-3 py-2 rounded-full text-sm">{t("products.stockOut")}</button>
+                <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
+                  className="bg-purple-50 text-purple-700 font-bold px-3 py-2 rounded-full text-sm">{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+              </div>
+            </article>
+          );
+        })}
+        {!loading && items.length === 0 && <p className="bg-white rounded-3xl p-6 text-center text-slate-400">{t("products.empty")}</p>}
+      </div>
       <Reveal>
-        <div className="bg-white rounded-3xl shadow-sm overflow-x-auto max-w-full">
+        <div className="hidden md:block bg-white rounded-3xl shadow-sm overflow-x-auto max-w-full">
           <table className="w-full text-sm min-w-[820px]">
             <thead>
               <tr className="text-left text-slate-500 border-b">
@@ -508,7 +558,7 @@ export default function AdminProducts() {
               })}
             </tbody>
           </table>
-          {items.length === 0 && <p className="p-6 text-center text-slate-400">{t("products.empty")}</p>}
+          {!loading && items.length === 0 && <p className="p-6 text-center text-slate-400">{t("products.empty")}</p>}
         </div>
       </Reveal>
     </div>

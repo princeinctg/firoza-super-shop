@@ -19,6 +19,8 @@ export default function ChatWidget() {
   useEffect(() => { const openChat = () => setOpen(true); window.addEventListener("firoza-open-chat", openChat); return () => window.removeEventListener("firoza-open-chat", openChat); }, []);
   const pathname = usePathname();
   if (["/login","/register","/cart","/checkout"].includes(pathname)) return null; // clean auth pages (King)
+  if (pathname === "/orders" || pathname.startsWith("/orders/")) return null; // King: no corner chat logo overlapping orders
+  const onProduct = pathname.startsWith("/product/"); // sticky Chat|Buy|Add bar owns the bottom there
 
   async function send(e: any) {
     e.preventDefault();
@@ -36,17 +38,20 @@ export default function ChatWidget() {
   }
   return (
     <>
-      <button onClick={() => setOpen(!open)} aria-label={t("chatOpen")}
+      {!onProduct && <button onClick={() => setOpen(!open)} aria-label={t("chatOpen")} aria-expanded={open}
         className="fixed bottom-20 md:bottom-5 right-3.5 sm:right-5 z-[60] w-11 h-11 md:w-auto md:h-auto md:p-4 grid place-items-center grad text-white rounded-full shadow-lg hover:scale-110 active:scale-95 transition">
         {open ? <X /> : <MessageCircle />}
-      </button>
+      </button>}
       <AnimatePresence>
         {open && (
           <motion.div initial={{ opacity: 0, y: 30, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.95 }}
             className="fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70dvh)" }}>
-            <div className="grad text-white px-4 py-3">
-              <b>{t("chatTitle")}</b>
-              <p className="text-xs text-white/85">{t("chatSub")}</p>
+            <div className="grad text-white px-4 py-3 flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <b>{t("chatTitle")}</b>
+                <p className="text-xs text-white/85">{t("chatSub")}</p>
+              </div>
+              <button onClick={() => setOpen(false)} aria-label={t("close")} className="shrink-0 grid h-8 w-8 place-items-center rounded-full bg-white/20 hover:bg-white/30 transition"><X size={17} /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#fbfaff]">
               <div className="max-w-[85%] px-3.5 py-2.5 rounded-2xl text-sm whitespace-pre-line break-words bg-white shadow-sm rounded-bl-md">{t("chatGreeting")}</div>
@@ -57,7 +62,7 @@ export default function ChatWidget() {
               <div ref={endRef} />
             </div>
             <form onSubmit={send} className="flex gap-2 p-3 border-t">
-              <input value={input} onChange={e => setInput(e.target.value)} placeholder={t("chatPlaceholder")} className="flex-1 border rounded-full px-4 py-2.5 outline-none focus:border-purple-500 min-w-0" />
+              <input value={input} maxLength={1000} onChange={e => setInput(e.target.value)} placeholder={t("chatPlaceholder")} aria-label={t("chatPlaceholder")} className="flex-1 border rounded-full px-4 py-2.5 outline-none focus:border-purple-500 min-w-0" />
               <button className="grad text-white rounded-full p-3" aria-label={t("send")}><Send size={17} /></button>
             </form>
           </motion.div>

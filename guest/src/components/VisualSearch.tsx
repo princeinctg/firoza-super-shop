@@ -2,7 +2,8 @@
 // Daraz-style visual search (King): camera icon beside search bar ->
 // take/upload photo -> preview/retake -> AI matches real DB products.
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Camera, X, ImagePlus, Search, Loader2, Trash2 } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -20,6 +21,7 @@ async function prepare(file: File): Promise<{ dataUrl: string; colors: string[] 
   canvas.width = Math.max(1, Math.round(bmp.width * scale));
   canvas.height = Math.max(1, Math.round(bmp.height * scale));
   const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height); // transparent PNG -> white, not black JPEG
   ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   const small = document.createElement("canvas"); small.width = 24; small.height = 24;
   const sctx = small.getContext("2d")!; sctx.drawImage(bmp, 0, 0, 24, 24);
@@ -34,7 +36,9 @@ async function prepare(file: File): Promise<{ dataUrl: string; colors: string[] 
     counts.set(best, (counts.get(best) || 0) + 1);
   }
   const colors = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c]) => c);
-  return { dataUrl: canvas.toDataURL("image/jpeg", 0.82), colors };
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+  bmp.close?.();
+  return { dataUrl, colors };
 }
 
 export default function VisualSearchButton() {
@@ -68,6 +72,16 @@ export default function VisualSearchButton() {
     finally { setBusy(false); }
   };
   const reset = () => { setPreview(""); setResults(null); setAnalysis(null); setError(""); };
+  // Modal lives in a portal: inside the sticky header its stacking context
+  // sat UNDER the mobile bottom nav, covering the sheet's bottom buttons.
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", esc);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", esc); document.body.style.overflow = prev; };
+  }, [open]);
 
   return (
     <>
@@ -76,8 +90,8 @@ export default function VisualSearchButton() {
         className="px-2.5 sm:px-3 text-purple-700 hover:bg-purple-50 shrink-0 grid place-items-center">
         <Camera size={20} />
       </button>
-      {open && (
-        <div className="fixed inset-0 z-[90] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true"
+      {open && typeof document !== "undefined" && createPortal(
+        <div className="fixed inset-0 z-[110] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}
           onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <div className="bg-white w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 sm:p-6">
             <div className="flex items-center justify-between gap-3">
@@ -141,7 +155,8 @@ export default function VisualSearchButton() {
               </div>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

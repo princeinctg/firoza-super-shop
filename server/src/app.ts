@@ -152,10 +152,9 @@ export const operatorPageName = (rawPath: string): string => {
 export async function notifyAdminSecurityAttempt(req: Request, action: string, detail = "", eventAt?: number, queued = false) {
   try {
     const who = req.user;
-    // King (2026-12-22 night): admin panel screenshot/video must black out
-    // and be recorded too — admin/manager attempts alert the same way.
-    if (!who || !["operator", "admin", "manager"].includes(who.role)) return false;
-    const isOperator = who.role === "operator";
+    // King (2026-12-23, latest): admin/manager screenshot is NORMAL — never
+    // recorded, never alerted. Security alerts are operator-role ONLY.
+    if (!who || who.role !== "operator") return false;
     logActivity(req, "security-attempt", `${action}${detail ? ` (${detail})` : ""}`);
     const key = `${who._id}:${action}:${detail}:${queued ? Math.floor((eventAt || Date.now()) / 60_000) : ""}`;
     const now = Date.now();
@@ -168,13 +167,9 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     const atMs = eventAt && Number.isFinite(eventAt) && eventAt > 0 && eventAt <= now + 60_000 ? eventAt : now;
     const when = new Date(atMs).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })
       + (queued && now - atMs > 60_000 ? " (offline queue থেকে এসেছে / delivered from offline queue)" : "");
-    const title = isOperator
-      ? "🚨 ক্রিমিনাল পাওয়া গেছে! অপারেটর নিরাপত্তা সতর্কতা / Criminal found — operator security alert"
-      : "🚨 অ্যাডমিন প্যানেল নিরাপত্তা সতর্কতা / Admin panel security alert";
+    const title = "🚨 ক্রিমিনাল পাওয়া গেছে! অপারেটর নিরাপত্তা সতর্কতা / Criminal found — operator security alert";
     const phones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
-    const whoBn = isOperator ? "অপারেটর" : "অ্যাডমিন";
-    const whoEn = isOperator ? "Operator" : "Admin";
-    const message = `${whoBn} ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / ${whoEn} ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
+    const message = `অপারেটর ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
     await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security", category: "security", recipientRoles: ["admin", "manager"] });
     await Promise.allSettled([
       sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security", category: "security" }, { adminOnly: true }),
@@ -182,8 +177,8 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     ]);
     const recipients = await adminEmails().catch(() => [] as string[]);
     await Promise.allSettled(recipients.map(to => sendMail(to,
-      isOperator ? "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert" : "🚨 Firoza Super Shop — Admin panel security alert",
-      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>${isOperator ? "🚨 ক্রিমিনাল পাওয়া গেছে! Operator security alert" : "🚨 Admin panel security alert"}</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
+      "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert",
+      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚨 ক্রিমিনাল পাওয়া গেছে! Operator security alert</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
       `${title}\n${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/customers`,
       { type: "security-alert" })));
     return true;
@@ -247,8 +242,49 @@ export const maskCustomerPii = (value: any): any => {
   }
   return value;
 };
+// Purchase/cost price is admin+manager money data: an operator must never
+// receive it in ANY response (product list/detail writes, order items on a
+// status change, ...), not only the routes that remembered to delete it.
+export const stripPurchasePrice = (value: any): any => {
+  if (value === null || value === undefined || value instanceof Date) return value;
+  if (value instanceof mongoose.Types.ObjectId || value?._bsontype === "ObjectId") return String(value);
+  if (Array.isArray(value)) return value.map(stripPurchasePrice);
+  if (typeof value === "object") {
+    const obj = value.toObject ? value.toObject() : value;
+    if (obj instanceof Date) return obj;
+    const out: any = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === "purchasePrice") continue;
+      out[k] = stripPurchasePrice(v);
+    }
+    return out;
+  }
+  return value;
+};
 const forOperator = (req: Request, data: any) =>
-  req.user?.role === "operator" ? maskCustomerPii(data) : data;
+  req.user?.role === "operator" ? stripPurchasePrice(maskCustomerPii(data)) : data;
+
+// Shared pagination parsing (public catalog + admin orders/products).
+// Defaults preserve each route's historic behaviour (public 24/page max 60;
+// admin lists latest 200 max 200), so existing clients that send no
+// page/limit get exactly the same first page as before — only the
+// pagination metadata is new. Invalid/zero values fall back to the route
+// default, negatives clamp to 1, oversize limits clamp to the route max,
+// and repeated/array query params use the first scalar value.
+export const parsePagination = (query: any, defaultLimit: number, maxLimit: number) => {
+  const scalar = (v: any) => (Array.isArray(v) ? v[0] : v);
+  const pageNum = Math.floor(Number(scalar(query?.page)));
+  const limitNum = Math.floor(Number(scalar(query?.limit)));
+  return {
+    page: Math.min(10_000, Math.max(1, pageNum || 1)),
+    limit: Math.min(maxLimit, Math.max(1, limitNum || defaultLimit)),
+  };
+};
+export const paginationMeta = (page: number, limit: number, total: number) => {
+  const pages = Math.ceil(total / limit);
+  const hasMore = page * limit < total;
+  return { page, limit, total, pages, totalPages: pages, hasMore, hasNextPage: hasMore };
+};
 
 // HMAC with the server secret: a leaked OTP table cannot be brute-forced
 // offline (only 10^6 codes). Legacy plain-sha256 hashes are still accepted
@@ -524,6 +560,45 @@ export function createApp() {
     } catch (e: any) { console.error("Order notification failed:", e?.message); }
   }
 
+  // King: verified-review request — auto, once per order item, only when
+  // the order is Delivered AND Paid (the same backend eligibility rule).
+  // Title is exactly "Write a Review"; deep link lands on the product
+  // page review section (#ratings). dedupeKey + unique index make repeat
+  // status/payment taps idempotent; already-reviewed items are skipped.
+  async function notifyReviewRequests(o: any) {
+    if (!o?.user || o.status !== "Delivered" || o.paymentStatus !== "Paid") return;
+    try {
+      for (const it of o.items || []) {
+        if (!it?.product || !it?._id) continue;
+        if (await Review.exists({ order: o._id, orderItemId: String(it._id) })) continue;
+        const prod: any = await Product.findById(it.product).select("name slug images").lean();
+        if (!prod) continue;
+        const dedupeKey = `review-request:${o._id}:${it._id}`;
+        const already = await Notification.exists({ dedupeKey });
+        const link = `/product/${prod.slug || prod._id}#ratings`;
+        await Notification.updateOne({ dedupeKey },
+          { $setOnInsert: { user: o.user, audience: "customer",
+            title: "Write a Review",
+            message: `${prod.name} — অর্ডার ${o.orderNumber} ডেলিভারি ও Paid হয়েছে। আপনার মতামত দিন। / ${prod.name} from order ${o.orderNumber} was delivered and paid. Share your review.`,
+            type: "review-request", category: "orders", link,
+            image: prod.images?.[0] || undefined,
+            order: o._id, orderNumber: o.orderNumber,
+            meta: { product: String(prod._id), orderItemId: String(it._id) },
+            publishAt: new Date(), dedupeKey } },
+          { upsert: true });
+        if (!already) {
+          const payload = { title: "Write a Review",
+            body: `${prod.name} — order ${o.orderNumber} delivered & paid. Share your review.`,
+            url: link, tag: `firoza-review-${o._id}-${it._id}`, category: "orders", orderNumber: o.orderNumber };
+          await Promise.allSettled([
+            sendPushToUsers([String(o.user)], payload),
+            sendFcmToUsers([String(o.user)], payload),
+          ]);
+        }
+      }
+    } catch (e: any) { console.error("Review request notification failed:", e?.message); }
+  }
+
   // Cancellation: customer -> admin+operator, operator -> admin,
   // admin -> operator. Full detail, deduped, audit-logged, deep-linked.
   async function notifyCancellation(o: any, actor: any, previousStatus: string, reason = "") {
@@ -560,8 +635,11 @@ export function createApp() {
 
   // ---------- AUTH ----------
   const registerSchema = z.object({
-    name: z.string().trim().min(2).max(80), email: z.string().trim().email().max(120).optional(),
-    phone: z.string().trim().max(20).optional()
+    name: z.string().trim().min(2).max(80),
+    email: z.preprocess(v => (typeof v === "string" && !v.trim() ? undefined : v),
+      z.string().trim().email().max(120).optional()),
+    phone: z.preprocess(v => (typeof v === "string" && !v.trim() ? undefined : v),
+      z.string().trim().max(20).optional())
       .refine(v => !v || /^01[3-9]\d{8}$/.test(normalizePhone(v)), { message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" }),
     // bcrypt silently truncates past 72 bytes; cap new passwords there so
     // two different passwords can never compare equal.
@@ -868,6 +946,13 @@ export function createApp() {
     if (!session || session.refreshHash !== refreshHash(raw.slice(dot + 1)))
       return res.status(401).json({ success: false, message: "Session expired — please login again" });
     if (session.revokedAt) {
+      // Concurrent tabs can replay the just-rotated token within seconds;
+      // that race must not revoke the family (King Vercel operator was
+      // logged out this way). Only older reuse is treated as theft.
+      const rotatedMs = Date.now() - new Date(session.revokedAt).getTime();
+      if (session.replacedBy && rotatedMs >= 0 && rotatedMs < 30_000)
+        return res.status(401).json({ success: false, code: "SESSION_ROTATED",
+          message: "Session expired — please login again" });
       await AuthSession.updateMany({ familyId: session.familyId, revokedAt: { $exists: false } },
         { $set: { revokedAt: new Date() } }).catch(() => {});
       return res.status(401).json({ success: false, message: "Session expired — please login again" });
@@ -884,9 +969,15 @@ export function createApp() {
     res.json({ success: true, user: publicUser(user), ...issued });
   });
   // Migration: a still-valid legacy access token (pre-refresh deploy) can
-  // bootstrap a persistent session once, so nobody is logged out by update.
+  // bootstrap a persistent session, so nobody is logged out by update.
+  // ALWAYS return a fresh access+refresh pair — including when the token
+  // already carries a session id but the client has no refresh token
+  // stored (old client, cleared storage, token copied to a new device).
+  // Returning only { user, sessionId } there left the client with no way
+  // to rotate, so it was logged out when the 1h access token expired.
+  // The previous session is left untouched (multi-device model): the
+  // client stores the new pair and uses it from here on.
   app.post("/api/auth/session/bootstrap", auth, async (req, res) => {
-    if (req.sessionId) return res.json({ success: true, user: publicUser(req.user), sessionId: req.sessionId });
     res.json({ success: true, user: publicUser(req.user), ...(await issueSession(req.user, req)) });
   });
   // Manual logout revokes THIS device session only (other devices stay).
@@ -1118,13 +1209,22 @@ export function createApp() {
   app.get("/api/brands", async (_req, res) => res.json({ success: true, data: await Brand.find({ isActive: true }).sort({ name: 1 }) }));
 
   app.get("/api/products", async (req, res) => {
-    const { search, category, brand, sort, flash, best, imported, minPrice, maxPrice } = req.query as any;
-    const page = Math.min(10_000, Math.max(1, Math.floor(Number(req.query.page)) || 1));
-    const limit = Math.min(60, Math.max(1, Math.floor(Number(req.query.limit)) || 24));
+    const { category, brand, sort, flash, best, imported, minPrice, maxPrice } = req.query as any;
+    const search = String(req.query.search || req.query.q || "").trim().slice(0, 120);
+    const { page, limit } = parsePagination(req.query, 24, 60);
     const q: any = { isActive: true };
-    if (search) q.name = { $regex: escapeRegex(search), $options: "i" };
-    if (category) { const c = await Category.findOne({ $or: [{ slug: category }, ...(mongoose.isValidObjectId(category) ? [{ _id: category }] : [])] }); q.category = c?._id || null; }
-    if (brand) { const b = await Brand.findOne({ $or: [{ slug: brand }, ...(mongoose.isValidObjectId(brand) ? [{ _id: brand }] : [])] }); q.brand = b?._id || null; }
+    if (search) {
+      const rx = { $regex: escapeRegex(search), $options: "i" };
+      const [cats, brands] = await Promise.all([
+        Category.find({ name: rx }).select("_id").lean(),
+        Brand.find({ name: rx }).select("_id").lean(),
+      ]);
+      q.$or = [{ name: rx }, { sku: rx }, { tags: rx }, { packageSize: rx },
+        ...(cats.length ? [{ category: { $in: cats.map((c: any) => c._id) } }] : []),
+        ...(brands.length ? [{ brand: { $in: brands.map((b: any) => b._id) } }] : [])];
+    }
+    if (category) { const c = await Category.findOne({ isActive: true, $or: [{ slug: category }, ...(mongoose.isValidObjectId(category) ? [{ _id: category }] : [])] }); q.category = c?._id || null; }
+    if (brand) { const b = await Brand.findOne({ isActive: true, $or: [{ slug: brand }, ...(mongoose.isValidObjectId(brand) ? [{ _id: brand }] : [])] }); q.brand = b?._id || null; }
     if (flash) q.isFlashSale = true;
     if (best) q.isBestSeller = true;
     if (imported) q.isImported = true;
@@ -1135,18 +1235,29 @@ export function createApp() {
     const sortMap: any = { newest: { createdAt: -1 }, priceAsc: { price: 1 }, priceDesc: { price: -1 }, popular: { soldCount: -1 }, rating: { rating: -1 } };
     const total = await Product.countDocuments(q);
     let data: any[];
-    if (sort === "discount") {
-      // King shop template sort: biggest % off first (computed, small catalog)
+    if (sort === "discount" || sort === "priceAsc" || sort === "priceDesc") {
+      // Computed sorts (small catalog): discount % and EFFECTIVE price —
+      // sorting by regular price put discounted items in the wrong place.
       const rows: any[] = await Product.find(q).populate("category brand", "name slug");
+      const eff = (x: any) => (x.discountPrice > 0 && x.discountPrice < x.price ? x.discountPrice : x.price);
       data = rows
         .map((x: any) => ({ x, pct: x.discountPrice > 0 && x.discountPrice < x.price ? (1 - x.discountPrice / x.price) * 100 : 0 }))
-        .sort((a, b) => b.pct - a.pct || b.x.price - a.x.price)
+        // _id tiebreak: equal discount/price rows must not repeat or vanish
+        // between pages when the sort key alone ties.
+        .sort((a, b) => (sort === "discount"
+          ? b.pct - a.pct || eff(b.x) - eff(a.x)
+          : sort === "priceAsc" ? eff(a.x) - eff(b.x) : eff(b.x) - eff(a.x))
+          || String(b.x._id).localeCompare(String(a.x._id)))
         .slice((page - 1) * limit, page * limit)
         .map(r => r.x);
     } else {
-      data = await Product.find(q).populate("category brand", "name slug").sort(sortMap[sort] || { createdAt: -1 }).skip((page - 1) * limit).limit(limit);
+      data = await Product.find(q).populate("category brand", "name slug")
+        .sort({ ...(sortMap[sort] || { createdAt: -1 }), _id: -1 }).skip((page - 1) * limit).limit(limit);
     }
-    res.json({ success: true, data: data.map(publicProduct), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+    const pages = Math.ceil(total / limit);
+    const hasMore = page * limit < total;
+    res.json({ success: true, data: data.map(publicProduct),
+      pagination: { page, limit, total, pages, totalPages: pages, hasMore, hasNextPage: hasMore } });
   });
 
   // King: hero section first slide = product with the BIGGEST discount.
@@ -1177,9 +1288,10 @@ export function createApp() {
       const localColors = Array.isArray(req.body?.colors) ? req.body.colors.slice(0, 6) : [];
       const analysis = await analyzeImage(mime, m[2], localColors);
       const products: any[] = await Product.find({ isActive: true })
-        .populate("category brand", "name slug").limit(500).lean();
+        .populate("category brand", "name slug").sort({ soldCount: -1, createdAt: -1 }).limit(500).lean();
       const ranked = rankProducts(products, analysis);
-      res.json({ success: true, analysis,
+      const { aiError: _aiError, ...safeAnalysis } = analysis as any;
+      res.json({ success: true, analysis: safeAnalysis,
         aiConfigured: !!process.env.GEMINI_API_KEY,
         data: ranked.map((x) => ({ ...publicProduct(x.p), similarity: x.similarity })) });
     });
@@ -1187,7 +1299,9 @@ export function createApp() {
   app.get("/api/products/:id", async (req, res) => {
     const p = await Product.findOne(mongoose.isValidObjectId(req.params.id) ? { _id: req.params.id } : { slug: req.params.id }).populate("category brand", "name slug");
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
-    const related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
+    let related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
+    if (!related.length)
+      related = await Product.find({ _id: { $ne: p._id }, isActive: true }).sort({ soldCount: -1, createdAt: -1 }).limit(8).populate("category brand", "name slug");
     const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
     const reviewSummary = await reviewSummaryFor(p._id);
     // King: already-discounted product shows NO coupon; max 1 coupon per product.
@@ -1198,20 +1312,27 @@ export function createApp() {
     // published, unexpired admin campaign — never fabricated. Delivery rows
     // use the real configured areas/charges.
     const now = new Date();
-    const campaign = await Notification.findOne({
+    const campaignRows = await Notification.find({
       isCampaign: true, audience: "customer", category: { $in: ["mega", "offers"] },
       $and: [
         { $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }] },
         { $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: now } }] },
       ],
-    }).select("title message category discountPercent publishAt expiresAt link").sort({ createdAt: -1 }).lean();
+    }).select("title message category discountPercent publishAt expiresAt link").sort({ createdAt: -1 }).limit(10).lean();
+    // A campaign linked to a DIFFERENT product must not banner this page.
+    const campaign = campaignRows.find((c: any) => {
+      const link = String(c.link || "");
+      const m = link.match(/^\/product\/([^/?#]+)/);
+      return !m || m[1] === String((p as any).slug || "") || m[1] === String(p._id);
+    }) || null;
     res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews, reviewSummary, coupons, campaign: campaign || null, deliveryAreas: await deliveryAreas() });
   });
 
   // ---------- VERIFIED REVIEWS (King) ----------
-  // Only an authenticated customer who actually bought the product in a
-  // PAID order can review; one review per order item; own edit/delete;
-  // report + admin moderation. No mock/fake reviews.
+  // Backend-only eligibility: authenticated customer + order Delivered
+  // AND payment Paid + product in that order; one review per order item;
+  // own edit/delete; report + admin moderation. No mock/fake reviews.
+  // The frontend only mirrors this — it can never grant eligibility.
   async function reviewSummaryFor(productId: any) {
     const all: any[] = await Review.find({ product: productId, status: { $ne: "hidden" } }).select("rating").lean();
     const distribution: any = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
@@ -1246,12 +1367,12 @@ export function createApp() {
     res.json({ success: true, data: reviews, reviewSummary: await reviewSummaryFor(p._id) });
   });
 
-  // Which PAID order items of mine can still be reviewed + my own reviews.
+  // Which Delivered+Paid order items of mine can still be reviewed + my own reviews.
   app.get("/api/products/:id/reviews/eligibility", auth, async (req, res) => {
     const p: any = await findProductBySlugOrId(req.params.id);
     if (!p) return res.status(404).json({ success: false, message: "Product not found" });
     if (req.user.role !== "customer") return res.json({ success: true, eligible: [], myReviews: [] });
-    const orders: any[] = await Order.find({ user: req.user._id, paymentStatus: "Paid", "items.product": p._id })
+    const orders: any[] = await Order.find({ user: req.user._id, status: "Delivered", paymentStatus: "Paid", "items.product": p._id })
       .sort({ createdAt: -1 }).lean();
     const mine: any[] = await Review.find({ product: p._id, user: req.user._id }).lean();
     const reviewed = new Set(mine.map(r => `${r.order}:${r.orderItemId}`));
@@ -1278,8 +1399,8 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "কেনা অর্ডার বাছুন / Choose your purchased order" });
     const order: any = await Order.findOne({ _id: orderId, user: req.user._id });
     if (!order) return res.status(403).json({ success: false, message: "এই অর্ডার আপনার নয় / This order is not yours" });
-    if (order.paymentStatus !== "Paid")
-      return res.status(403).json({ success: false, message: "পেমেন্ট Paid হলেই রিভিউ দেওয়া যাবে / Review allowed only after payment is Paid" });
+    if (order.status !== "Delivered" || order.paymentStatus !== "Paid")
+      return res.status(403).json({ success: false, message: "অর্ডার Delivered ও পেমেন্ট Paid হলেই রিভিউ দেওয়া যাবে / Review allowed only after the order is Delivered and payment is Paid" });
     const item = (order.items || []).find((it: any) => String(it._id) === String(orderItemId) && String(it.product) === String(p._id));
     if (!item) return res.status(403).json({ success: false, message: "এই পণ্য ওই অর্ডারে নেই / Product not in that order" });
     if (await Review.exists({ order: order._id, orderItemId: String(orderItemId) }))
@@ -1341,17 +1462,64 @@ export function createApp() {
   });
 
   // Admin moderation (admin/manager only — operator cannot moderate).
+  // Filters: product (id or slug), rating 1-5, status visible/hidden,
+  // reported=1. Response also carries verified-purchase info per row
+  // (order number + Delivered/Paid state), the filtered rating summary
+  // and per-product averages (visible reviews) for the filter UI.
   app.get("/api/admin/reviews", auth, managerOnly, async (req, res) => {
     const q: any = {};
     if (req.query.reported === "1") q["reports.0"] = { $exists: true };
     if (req.query.status === "hidden" || req.query.status === "visible") q.status = req.query.status;
-    const data = await Review.find(q).populate("user", "name email").populate("product", "name slug images")
+    if (req.query.rating !== undefined && req.query.rating !== "") {
+      const rating = Number(req.query.rating);
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5)
+        return res.status(400).json({ success: false, message: "rating filter 1-5" });
+      q.rating = rating;
+    }
+    if (req.query.product) {
+      const prod: any = await findProductBySlugOrId(String(req.query.product));
+      q.product = prod ? prod._id : new mongoose.Types.ObjectId(); // unknown product = empty, never all
+    }
+    const data = await Review.find(q)
+      .populate("user", "name email phone")
+      .populate("product", "name slug images rating reviewCount")
+      .populate("order", "orderNumber status paymentStatus createdAt")
       .sort({ createdAt: -1 }).limit(200);
-    res.json({ success: true, data });
+    const summarize = (rows: any[]) => {
+      const distribution: any = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+      for (const r of rows) if (distribution[r.rating] !== undefined) distribution[r.rating]++;
+      const total = rows.length;
+      return { total, distribution,
+        average: total ? Math.round((rows.reduce((a, r) => a + r.rating, 0) / total) * 10) / 10 : 0,
+        visible: rows.filter(r => r.status !== "hidden").length,
+        hidden: rows.filter(r => r.status === "hidden").length,
+        reported: rows.filter(r => (r.reports || []).length > 0).length,
+        verified: rows.filter(r => r.verifiedPurchase).length };
+    };
+    const filtered: any[] = await Review.find(q).select("rating status reports verifiedPurchase").lean();
+    const all: any[] = await Review.find({}).select("product rating status").lean();
+    const byProduct = new Map<string, any[]>();
+    for (const r of all) {
+      const k = String(r.product);
+      if (!byProduct.has(k)) byProduct.set(k, []);
+      byProduct.get(k)!.push(r);
+    }
+    const prodDocs: any[] = await Product.find({ _id: { $in: [...byProduct.keys()] } })
+      .select("name slug images rating reviewCount").lean();
+    const productAverages = prodDocs.map((prod: any) => {
+      const rows = byProduct.get(String(prod._id)) || [];
+      const vis = rows.filter(r => r.status !== "hidden");
+      return { product: prod, ...summarize(vis),
+        hidden: rows.length - vis.length, allTotal: rows.length };
+    }).sort((a, b) => b.allTotal - a.allTotal);
+    res.json({ success: true, data, summary: summarize(filtered), productAverages });
   });
   app.patch("/api/admin/reviews/:id", auth, managerOnly, async (req, res) => {
-    const status = req.body?.status;
-    if (!["visible", "hidden"].includes(status)) return res.status(400).json({ success: false, message: "status visible/hidden" });
+    // "approved"/"approve" = approve (show publicly); "hidden" = hide.
+    const raw = String(req.body?.status || req.body?.action || "");
+    const status = ["visible", "approved", "approve"].includes(raw) ? "visible"
+      : raw === "hidden" || raw === "hide" ? "hidden" : "";
+    if (!status) return res.status(400).json({ success: false, message: "status visible/hidden (approve/hide)" });
     const review: any = await Review.findByIdAndUpdate(req.params.id, { status }, { new: true });
     if (!review) return res.status(404).json({ success: false, message: "Review not found" });
     await recomputeProductRating(review.product);
@@ -1555,8 +1723,9 @@ export function createApp() {
     // coupons admin explicitly Shows appear: product coupons on their
     // product + checkout, general coupons at checkout for everyone.
     // Hidden coupons stay code-only for special customers.
-    const rows: any[] = await Coupon.find({ isActive: true, isVisible: true })
-      .select("code discountType discountValue minOrder products")
+    const rows: any[] = await Coupon.find({ isActive: true, isVisible: true,
+        $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: new Date() } }] })
+      .select("code discountType discountValue minOrder products expiresAt")
       .populate("products", "name price discountPrice").sort({ createdAt: -1 }).lean();
     // King: (a) already-discounted product -> its coupon is not shown;
     // (b) same product -> maximum 1 coupon shown (newest wins, legacy-safe).
@@ -1577,11 +1746,12 @@ export function createApp() {
     try {
       let subtotal: number; const lines: CouponLine[] = [];
       if (Array.isArray(req.body.items) && req.body.items.length) {
+        if (req.body.items.length > 50) throw new Error("Too many items");
         subtotal = 0;
         for (const i of req.body.items) {
           const p: any = mongoose.isValidObjectId(i.productId) ? await Product.findOne({ _id: i.productId, isActive: true }) : null;
           const qty = Number(i.quantity);
-          if (!p || !Number.isInteger(qty) || qty < 1) throw new Error("An item in your cart is unavailable");
+          if (!p || !Number.isInteger(qty) || qty < 1 || qty > 999) throw new Error("An item in your cart is unavailable");
           subtotal += effectivePrice(p) * qty;
           lines.push({ productId: String(p._id), price: effectivePrice(p), quantity: qty, alreadyDiscounted: isDiscounted(p) });
         }
@@ -2025,15 +2195,27 @@ export function createApp() {
     res.json({ success: true, data: costSummary(orders) });
   });
   app.get("/api/orders", auth, async (req, res) => {
-    const data = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
-    res.json({ success: true, data: data.map(publicOrder) });
+    // Back-compat: no page/limit = the full history existing clients
+    // expect. Sending either opts into bounded pagination (max 200/page);
+    // pagination metadata is always present so clients can tell whether
+    // more pages exist instead of silently truncating.
+    const paged = req.query.page !== undefined || req.query.limit !== undefined;
+    const { page, limit } = parsePagination(req.query, 100, 200);
+    const total = await Order.countDocuments({ user: req.user._id });
+    const query = Order.find({ user: req.user._id }).sort({ createdAt: -1, _id: -1 });
+    const data = paged ? await query.skip((page - 1) * limit).limit(limit) : await query;
+    res.json({ success: true, data: data.map(publicOrder),
+      pagination: paged ? paginationMeta(page, limit, total)
+        : { page: 1, limit: total, total, pages: total ? 1 : 0, totalPages: total ? 1 : 0, hasMore: false, hasNextPage: false } });
   });
   app.get("/api/orders/:id", auth, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
     const o = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     res.json({ success: true, data: publicOrder(o) });
   });
   app.get("/api/orders/:id/slip", auth, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
     const o = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     res.json({ success: true, data: slipData(o) });
@@ -2060,6 +2242,7 @@ export function createApp() {
     }
   }
   app.post("/api/orders/:id/cancel", auth, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (!["Pending", "Confirmed"].includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
@@ -2079,6 +2262,7 @@ export function createApp() {
     res.json({ success: true, data: publicOrder(o) });
   });
   app.post("/api/orders/:id/return", auth, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (o.status !== "Delivered") return res.status(400).json({ success: false, message: "Only delivered orders can be returned" });
@@ -2202,6 +2386,7 @@ export function createApp() {
       if (isNaN(since.getTime())) return res.status(400).json({ success: false, message: "Invalid since timestamp" });
       const floor = new Date(Date.now() - 30 * 86400_000);
       if (since < floor) since = floor;
+      if (since > now) since = now;
       base.$and = [...publishedNow(now).$and, { $or: [
         { publishAt: { $gt: since } },
         { publishAt: { $exists: false }, createdAt: { $gt: since } },
@@ -2291,7 +2476,10 @@ export function createApp() {
     let user: any = null;
     const h = req.headers.authorization || "";
     if (h.startsWith("Bearer ")) {
-      try { const { payload } = await jwtVerify(h.slice(7), secret()); user = await User.findById(payload.sub); } catch {}
+      try { const { payload } = await jwtVerify(h.slice(7), secret());
+        const found: any = await User.findById(payload.sub);
+        if (found && !found.isBlocked && (Number(payload.tv) || 0) === (found.tokenVersion || 0)) user = found;
+      } catch {}
     }
     const name = String(req.body?.name || user?.name || "").trim().slice(0, 80);
     const phone = normalizeBdPhone(req.body?.phone || user?.phone || "");
@@ -2412,18 +2600,17 @@ export function createApp() {
       ? String(req.body.event) : "screenshot";
     const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
     // King: operator — only Customers/Ledger/Orders/Marketing protected,
-    // other pages free. Admin/manager — every admin page protected
-    // (2026-12-22 night: admin panel ss/video black + recorded).
+    // other pages free. Admin/manager (2026-12-23, latest): screenshot is
+    // normal on EVERY page — never recorded/alerted; even a stale queued
+    // report from an old admin client is ignored here.
     const role = req.user?.role;
-    if (role === "operator" && !isOperatorProtectedPath(path))
-      return res.json({ success: true, data: { reported: false } });
-    if ((role === "admin" || role === "manager") && path === "/login")
+    if (role !== "operator" || !isOperatorProtectedPath(path))
       return res.json({ success: true, data: { reported: false } });
     const eventLabel = event === "blur"
       ? "স্ক্রিনশট/ভিডিও রেকর্ডের সম্ভাব্য চেষ্টা / Possible screenshot-video capture"
       : `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`;
     const reported = await notifyAdminSecurityAttempt(req,
-      eventLabel, `📄 ${path === "/" && role !== "operator" ? "অ্যাডমিন হোম পেজ / Admin Home page" : operatorPageName(path)} • পথ/Path: ${path || "/"}`,
+      eventLabel, `📄 ${operatorPageName(path)} • পথ/Path: ${path || "/"}`,
       Number(req.body?.at) || undefined, req.body?.queued === true);
     res.json({ success: true, data: { reported } });
   });
@@ -2773,9 +2960,20 @@ export function createApp() {
   // Whitelist + validate product writes (create was raw mass-assignment:
   // _id, negative purchasePrice, unbounded images/tags all went to Mongo).
   const PRODUCT_FIELDS = ["name","description","category","brand","images","unit","packageSize","purchasePrice","price","discountPrice","physicalStock","lowStockThreshold","sku","barcode","tags","isImported","isFlashSale","isBestSeller","isActive"];
-  const cleanProduct = (body: any, base: any = {}): { data?: any; error?: string } => {
+  // Operator product view: purchasePrice (cost) never leaves the server.
+  const adminProductView = (req: Request, p: any, extra: any = {}) => {
+    const obj = { ...(p?.toObject ? p.toObject() : p), ...extra };
+    if (req.user?.role === "operator") delete obj.purchasePrice;
+    return obj;
+  };
+  const cleanProduct = (body: any, base: any = {}, ignorePurchasePrice = false): { data?: any; error?: string } => {
     const b: any = {};
     for (const k of PRODUCT_FIELDS) if (k in (body || {})) b[k] = body[k];
+    // Operator writes IGNORE purchasePrice entirely: it is neither stored
+    // (create keeps the 0 default, patch keeps the admin-set cost) nor
+    // validated, so a stale operator form echoing a value — even an
+    // invalid one — cannot change or block the save.
+    if (ignorePurchasePrice) delete b.purchasePrice;
     const merged = { ...base, ...b };
     if (typeof merged.name !== "string" || merged.name.trim().length < 2 || merged.name.trim().length > 200)
       return { error: "Name 2-200 characters required" };
@@ -2791,7 +2989,7 @@ export function createApp() {
       if (!Number.isFinite(d) || d < 0 || d > price) return { error: "Discount price must be between 0 and price" };
       if (b.discountPrice !== undefined) b.discountPrice = d;
     }
-    for (const k of ["purchasePrice"]) {
+    for (const k of ignorePurchasePrice ? [] : ["purchasePrice"]) {
       if (merged[k] !== undefined) {
         const v = Number(merged[k]);
         if (!Number.isFinite(v) || v < 0 || v > 10_000_000) return { error: `Invalid ${k}` };
@@ -2828,11 +3026,21 @@ export function createApp() {
   app.get("/api/admin/products", ...A, async (req, res) => {
     const q: any = {};
     if (req.query.search) q.name = { $regex: escapeRegex(req.query.search), $options: "i" };
-    const data = await Product.find(q).populate("category brand", "name slug").sort({ createdAt: -1 }).limit(200);
-    res.json({ success: true, data: data.map((p: any) => ({ ...p.toObject(), availableStock: availableStock(p) })) });
+    // Default = latest 200 exactly as before (existing panels filter
+    // locally); ?page=&limit= (max 200/page) reaches older products and
+    // pagination metadata says whether more exist.
+    const { page, limit } = parsePagination(req.query, 200, 200);
+    const [total, data] = await Promise.all([
+      Product.countDocuments(q),
+      Product.find(q).populate("category brand", "name slug")
+        .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
+    ]);
+    res.json({ success: true,
+      data: data.map((p: any) => adminProductView(req, p, { availableStock: availableStock(p) })),
+      pagination: paginationMeta(page, limit, total) });
   });
   app.post("/api/admin/products", ...A, async (req, res) => {
-    const { data: b, error } = cleanProduct(req.body || {});
+    const { data: b, error } = cleanProduct(req.body || {}, {}, req.user.role === "operator");
     if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid product" });
     b.slug = slugify(b.name) + "-" + crypto.randomBytes(3).toString("hex");
     const p: any = await Product.create(b);
@@ -2849,12 +3057,12 @@ export function createApp() {
           discountPercent: p.discountPrice && p.discountPrice < p.price
             ? Math.round((1 - p.discountPrice / p.price) * 100) : undefined,
           dedupeKey: `product:${p._id}` });
-    res.status(201).json({ success: true, data: p });
+    res.status(201).json({ success: true, data: adminProductView(req, p) });
   });
   app.patch("/api/admin/products/:id", ...A, async (req, res) => {
     const before: any = mongoose.isValidObjectId(req.params.id) ? await Product.findById(req.params.id) : null;
     if (!before) return res.status(404).json({ success: false, message: "Product not found" });
-    const { data: patch, error } = cleanProduct(req.body || {}, before.toObject());
+    const { data: patch, error } = cleanProduct(req.body || {}, before.toObject(), req.user.role === "operator");
     if (error || !patch) return res.status(400).json({ success: false, message: error || "Invalid product" });
     if (patch.physicalStock !== undefined) patch.physicalStock = Math.max(Number(before.reservedStock || 0), patch.physicalStock);
     const p: any = await Product.findByIdAndUpdate(req.params.id, patch, { new: true, runValidators: true });
@@ -2877,7 +3085,7 @@ export function createApp() {
             dedupeKey: `offer:${p._id}:${nowPrice}` });
       }
     }
-    res.json({ success: true, data: p });
+    res.json({ success: true, data: adminProductView(req, p) });
   });
   app.delete("/api/admin/products/:id", auth, adminOrOperator, async (req, res) => {
     const gone: any = await Product.findByIdAndUpdate(req.params.id, { isActive: false });
@@ -2915,7 +3123,7 @@ export function createApp() {
     logActivity(req, "stock-change", `${p.name}: ${type} ${qty}`);
     await notifyOperatorActivity(req, "stock-change", `${p.name}: ${type} ${qty}`, "/products");
     await notifyStockLevel(p._id);
-    res.json({ success: true, data: { ...p.toObject(), availableStock: availableStock(p) } });
+    res.json({ success: true, data: adminProductView(req, p, { availableStock: availableStock(p) }) });
   });
   app.get("/api/admin/inventory", ...A, async (_req, res) => {
     const data = await InventoryTx.find().populate("product", "name sku").sort({ createdAt: -1 }).limit(200);
@@ -3085,16 +3293,24 @@ export function createApp() {
     const q: any = {};
     if (req.query.status) q.status = req.query.status;
     if (req.query.search) q.orderNumber = { $regex: escapeRegex(req.query.search), $options: "i" };
-    const rows: any[] = await Order.find(q).populate("user", "name email phone").sort({ createdAt: -1 }).limit(200);
+    // Default = latest 200 exactly as before (panels filter locally);
+    // ?page=&limit= (max 200/page) reaches older orders, and pagination
+    // metadata (total = matching the status/search filter) says whether
+    // more exist instead of silently truncating at 200.
+    const { page, limit } = parsePagination(req.query, 200, 200);
+    const [total, rows]: [number, any[]] = await Promise.all([
+      Order.countDocuments(q),
+      Order.find(q).populate("user", "name email phone")
+        .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
+    ]);
     const data = rows.map((o: any) => {
       const obj = o.toObject();
       obj.customerKey = o.user ? String(o.user._id || o.user)
         : guestCustomerKey(o.guestPhone || o.address?.phone, o.address?.email, o.orderNumber);
       return obj;
     });
+    // forOperator also strips item purchasePrice for operators.
     const out: any = forOperator(req, data);
-    if (req.user?.role === "operator") out.forEach((row: any) =>
-      (row.items || []).forEach((i: any) => delete i.purchasePrice));
     // King (2026-12-22, corrected): operator call button in ANY order
     // state — Pending/Shipped/Delivered/Cancelled, Paid/Unpaid/Due alike.
     // Displayed phone/email stay masked ****; only callPhone (used solely
@@ -3107,7 +3323,7 @@ export function createApp() {
         if (/^01[3-9]\d{8}$/.test(phone)) row.callPhone = phone;
       });
     }
-    res.json({ success: true, data: out });
+    res.json({ success: true, data: out, pagination: paginationMeta(page, limit, total) });
   });
   // Operator call tap (King): audit + admin alert every time, in any
   // order/payment state. Queued offline audits are recorded too.
@@ -3202,6 +3418,7 @@ export function createApp() {
     }
     logActivity(req, "order-status", `${o.orderNumber}: ${prevStatus} -> ${status}`);
     await notifyOrderOwner(o, status);
+    if (status === "Delivered") await notifyReviewRequests(o);
     if (status === "Cancelled") await notifyCancellation(o, req.user, prevStatus, note || "");
     else {
       if (o.assignedOperator && String(o.assignedOperator) !== String(req.user._id))
@@ -3266,6 +3483,8 @@ export function createApp() {
         message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`,
         type: "payment", category: "orders", link: "/orders", publishAt: new Date(),
         dedupeKey: `payment:${o._id}:${status}:${paid}` } }, { upsert: true });
+    // Delivered earlier + Paid now (e.g. Due cleared) also unlocks reviews.
+    if (status === "Paid") await notifyReviewRequests(o);
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
     await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user)]);
     res.json({ success: true, data: forOperator(req, publicOrder(o)), slip: forOperator(req, slipData(o)) });
@@ -3326,9 +3545,25 @@ export function createApp() {
   const operatorView = (u: any) => ({ id: String(u._id), name: u.name, email: u.email || "",
     phone: operatorPhones(u)[0] || "", phones: operatorPhones(u), avatar: u.avatar || "",
     role: u.role, isBlocked: !!u.isBlocked, createdAt: u.createdAt });
-  app.get("/api/admin/operators", auth, superAdmin, async (_req, res) => {
+  // Assignment-safe view: a manager may assign orders/support to an
+  // operator (managerOnly assign routes) but must not receive operator
+  // email/phone numbers — only what an assignment dropdown needs.
+  // isBlocked stays so clients can hide unassignable operators, matching
+  // the assign routes, which reject blocked operators.
+  const operatorAssignView = (u: any) => ({ id: String(u._id), name: u.name,
+    avatar: u.avatar || "", role: u.role, isBlocked: !!u.isBlocked });
+  // Admin keeps the full Operator Control list; manager gets the safe
+  // assignment list from the same endpoint. Operators/customers: 403.
+  // Creating/editing/blocking/deleting operators stays superAdmin below.
+  app.get("/api/admin/operators", auth, managerOnly, async (req, res) => {
     const data = await User.find({ role: "operator" }).sort({ createdAt: -1 });
-    res.json({ success: true, data: data.map(operatorView) });
+    res.json({ success: true,
+      data: data.map(req.user.role === "admin" ? operatorView : operatorAssignView) });
+  });
+  // Explicit assignment list (safe view for admin AND manager).
+  app.get("/api/admin/operators/assignable", auth, managerOnly, async (_req, res) => {
+    const data = await User.find({ role: "operator" }).sort({ createdAt: -1 });
+    res.json({ success: true, data: data.map(operatorAssignView) });
   });
   app.post("/api/admin/operators", auth, superAdmin, async (req, res) => {
     const name = String(req.body?.name || "").trim();

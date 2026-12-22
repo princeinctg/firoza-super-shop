@@ -35,7 +35,7 @@ describe("automatic PWA update", () => {
   it("service workers: skipWaiting, claim, versioned cache cleanup, network-first HTML", () => {
     for (const p of panels) {
       const sw = read(`${p}/public/sw.js`);
-      expect(sw, p).toContain("firoza-pwa-v3");
+      expect(sw, p).toMatch(/firoza-(?:\w+-)?pwa-v\d+/);
       expect(sw, p).toContain("skipWaiting");
       expect(sw, p).toContain("clients.claim");
       expect(sw, p).toContain("caches.delete");

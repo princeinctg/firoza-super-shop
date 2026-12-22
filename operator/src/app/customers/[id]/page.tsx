@@ -64,6 +64,7 @@ export default function CustomerDetail() {
   const info: [string, any][] = [
     [L("নাম", "Name"), c.name], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
     [L("মোবাইল", "Phone"), c.phone || L("দেওয়া নেই", "Not given")], [L("এলাকা", "Area"), c.area || L("দেওয়া নেই", "Not given")],
+    [L("ঠিকানা", "Address"), c.address || L("দেওয়া নেই", "Not given")],
     [L("অ্যাকাউন্ট", "Account"), c.isGuest ? L("অতিথি (প্রবেশ ছাড়া অর্ডার)", "Guest (ordered without login)") : L("নিবন্ধিত", "Registered")],
     [L("ইমেইল যাচাই", "Email verified"), verifiedPill(!!c.emailVerified)],
     [L("মোবাইল যাচাই", "Mobile verified"), verifiedPill(!!c.phoneVerified)],
@@ -98,7 +99,7 @@ export default function CustomerDetail() {
                   <span className="font-medium [overflow-wrap:anywhere]">{c.email}</span></span>
               </p>}
               <p className="flex items-start gap-2"><span className="shrink-0">📍</span>
-                <span className="leading-snug break-words min-w-0">{c.area || L("এলাকা দেওয়া নেই", "No area given")}</span></p>
+                <span className="leading-snug break-words min-w-0">{[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span></p>
             </div>
           </div>
         </div>

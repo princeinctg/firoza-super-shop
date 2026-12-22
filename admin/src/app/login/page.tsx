@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { api, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 export default function AdminLogin() {
   const { t, lang } = useLang();
@@ -15,11 +15,30 @@ export default function AdminLogin() {
   const [newPassword, setNewPassword] = useState("");
   const [msg, setMsg] = useState("");
   useEffect(() => {
-    try {
-      if (new URLSearchParams(window.location.search).get("expired"))
-        setMsg("⏰ সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
-    } catch {}
-  }, []);
+    (async () => {
+      let hasRefresh = false;
+      try { hasRefresh = !!localStorage.getItem("firoza-admin-refresh-token"); } catch {}
+      if (hasRefresh) {
+        const outcome = await refreshStaffSessionDetailed();
+        if (outcome === "ok") {
+          const role = adminRole();
+          if (["admin", "manager", "operator"].includes(role)) {
+            router.replace(role === "operator" ? "/operator" : "/"); return;
+          }
+          clearStaffSession(); // customer/legacy role: not a staff panel login
+        }
+        if (outcome === "transient") {
+          setMsg("⚠️ সার্ভার জাগছে — একটু পরে আবার খুলুন, লগইন থাকবে / Server is waking up — reopen shortly, your login is saved");
+          return;
+        }
+        clearStaffSession();
+      }
+      try {
+        if (new URLSearchParams(window.location.search).get("expired"))
+          setMsg("⏰ সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
+      } catch {}
+    })();
+  }, [router]);
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false); // synchronous duplicate-submit guard
@@ -38,9 +57,8 @@ export default function AdminLogin() {
     try {
       if (mode === "login") {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-        if (d.user.role === "customer") { setMsg(t("login.notAdmin")); return; }
-        localStorage.setItem("firoza-admin-token", d.token); if (d.refreshToken) localStorage.setItem("firoza-admin-refresh-token", d.refreshToken);
-        localStorage.setItem("firoza-admin-role", d.user.role);
+        if (!["admin", "manager", "operator"].includes(d.user.role)) { setMsg(t("login.notAdmin")); return; }
+        storeStaffSession(d);
         router.push(d.user.role === "operator" ? "/operator" : "/");
       } else if (mode === "forgot") {
         await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });

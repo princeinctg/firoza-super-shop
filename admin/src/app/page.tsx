@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Reveal } from "@/components/Shell";
+import ColorIcon, { iconKindForHref } from "@/components/ColorIcon";
 import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 
@@ -12,12 +13,13 @@ export default function Dashboard() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [s, setS] = useState<any>(null);
   const [days, setDays] = useState(30);
+  const daysRef = useRef(30);
   const [chart, setChart] = useState("line");
   const [msg, setMsg] = useState("");
   const [me, setMe] = useState<any>(null);
   const [showCharts, setShowCharts] = useState(false);
   const [showHelp, setShowHelp] = useState(true);
-  const [showAllOptions, setShowAllOptions] = useState(false);
+  const [showAllOptions, setShowAllOptions] = useState(true);
   const [showAllKpis, setShowAllKpis] = useState(false);
   useEffect(() => {
     try {
@@ -26,8 +28,19 @@ export default function Dashboard() {
     } catch {}
   }, []);
   useEffect(() => { api("/api/auth/me").then(d => setMe(d.user)).catch(() => {}); }, []);
-  useEffect(() => { api(`/api/admin/stats?days=${days}`).then(d => setS(d.data)).catch(e => setMsg(e.message)); }, [days]);
-  if (msg) return <div className="bg-white rounded-3xl p-8 text-center text-red-600">{msg} {t("dash.backendError")}</div>;
+  const loadStats = () => {
+    setMsg("");
+    const want = days;
+    api(`/api/admin/stats?days=${days}`)
+      .then(d => { if (want === daysRef.current) setS(d.data); })
+      .catch(e => setMsg(e.message));
+  };
+  useEffect(loadStats, [days]); // eslint-disable-line
+  if (msg) return (
+    <div className="bg-white rounded-3xl p-8 text-center text-red-600">
+      <p className="break-words">{msg} {t("dash.backendError")}</p>
+      <button onClick={loadStats} className="mt-4 bg-white border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full">🔄 {L("আবার চেষ্টা", "Retry")}</button>
+    </div>);
   if (!s) return <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-3xl h-28 animate-pulse" />)}</div>;
   const kpis: [TKey, any][] = [
     ["dash.totalSales", taka(s.totalSales)], ["dash.todaySales", taka(s.todaySales)],
@@ -47,7 +60,7 @@ export default function Dashboard() {
   return (
     <div>
       {/* King: beautiful welcome + option cards at the front of admin home */}
-      <Reveal><div className="relative overflow-hidden grad text-white rounded-[2rem] shadow-xl p-5 sm:p-8 mb-5">
+      <Reveal><div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-pink-500 text-white rounded-[1.75rem] shadow-xl p-5 sm:p-8 mb-5">
         <div aria-hidden className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/20" />
         <div aria-hidden className="absolute right-24 -bottom-16 w-40 h-40 rounded-full bg-white/10" />
         <div className="relative">
@@ -74,25 +87,25 @@ export default function Dashboard() {
       </div></Reveal>
 
       {/* King: user-friendly — "what do I do today?" first, one tap each */}
-      <Reveal><div className="bg-white rounded-[2rem] shadow-sm p-4 sm:p-5 mb-5 border-2 border-purple-100">
-        <h2 className="font-black text-lg sm:text-xl">✅ {L("আজকে কী করতে হবে?", "What to do today?")}</h2>
-        <div className="grid sm:grid-cols-3 gap-3 mt-3">
-          <Link href="/orders" className={`rounded-3xl p-5 min-h-[118px] block ${s.pendingOrders > 0 ? "bg-red-50 border-2 border-red-200" : "bg-green-50 border-2 border-green-100"}`}>
-            <p className="text-2xl">{s.pendingOrders > 0 ? "🔔" : "✔️"}</p>
+      <Reveal><div className="mb-5">
+        <h2 className="font-black text-lg sm:text-xl mb-3">{L("আজকে কী করতে হবে?", "What to do today?")}</h2>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <Link href="/orders" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${s.pendingOrders > 0 ? "bg-red-50 border border-red-200" : "bg-green-50 border border-green-200"}`}>
+            <ColorIcon kind={s.pendingOrders > 0 ? "reminders" : "check"} size={34} />
             <b className="block mt-1">{s.pendingOrders > 0
               ? L(`${s.pendingOrders}টা নতুন অর্ডার অপেক্ষা করছে`, `${s.pendingOrders} new order(s) waiting`)
               : L("নতুন অর্ডার নেই", "No new orders")}</b>
             <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} →</span>
           </Link>
-          <Link href="/products" className={`rounded-3xl p-5 min-h-[118px] block ${(s.lowStock + s.outOfStock) > 0 ? "bg-amber-50 border-2 border-amber-200" : "bg-green-50 border-2 border-green-100"}`}>
-            <p className="text-2xl">{(s.lowStock + s.outOfStock) > 0 ? "⚠️" : "✔️"}</p>
+          <Link href="/products" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${(s.lowStock + s.outOfStock) > 0 ? "bg-amber-50 border border-amber-200" : "bg-green-50 border border-green-200"}`}>
+            <ColorIcon kind={(s.lowStock + s.outOfStock) > 0 ? "warning" : "check"} size={34} />
             <b className="block mt-1">{(s.lowStock + s.outOfStock) > 0
               ? L(`স্টক কম ${s.lowStock}টা • শেষ ${s.outOfStock}টা`, `Low stock ${s.lowStock} • Out ${s.outOfStock}`)
               : L("স্টক ঠিক আছে", "Stock is fine")}</b>
             <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} →</span>
           </Link>
-          <Link href="/ledger" className={`rounded-3xl p-5 min-h-[118px] block ${(s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0) > 0 ? "bg-rose-50 border-2 border-rose-200" : "bg-green-50 border-2 border-green-100"}`}>
-            <p className="text-2xl">🧾</p>
+          <Link href="/ledger" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${(s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0) > 0 ? "bg-rose-50 border border-rose-200" : "bg-green-50 border border-green-200"}`}>
+            <ColorIcon kind="receipt" size={34} />
             <b className="block mt-1">{L("বাকি + অপরিশোধিত", "Due + Unpaid")}: {taka((s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0))}</b>
             <span className="text-sm text-purple-700 font-black">{L("হিসাব খুলুন", "Open ledger")} →</span>
           </Link>
@@ -117,7 +130,7 @@ export default function Dashboard() {
           </div>
         )}
       </div></Reveal>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-6">
         {([
           ["🛍️", L("অর্ডার", "Orders"), L("অর্ডার গ্রহণ ও স্ট্যাটাস", "Accept & manage orders"), "/orders", "from-purple-600 to-pink-500"],
           ["📦", L("প্রোডাক্ট", "Products"), L("দাম, ছবি ও স্টক", "Price, photo & stock"), "/products", "from-blue-600 to-cyan-500"],
@@ -130,13 +143,21 @@ export default function Dashboard() {
           ["🎯", L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন", "Facebook & ads"), "/marketing", "from-sky-600 to-blue-500"],
           ["🧑‍💼", L("অপারেটর কন্ট্রোল", "Operator Control"), L("অপারেটর যোগ ও ব্লক", "Add & block operators"), "/operators", "from-violet-600 to-indigo-500"],
           ["⚙️", L("সেটিংস", "Settings"), L("পেমেন্ট, QR ও ইমেইল", "Payments, QR & email"), "/settings", "from-slate-600 to-slate-800"],
+          ["⭐", L("রিভিউ", "Reviews"), L("কাস্টমারের রিভিউ অনুমোদন", "Approve customer reviews"), "/reviews", "from-amber-500 to-yellow-500"],
+          ["🎧", L("সাপোর্ট", "Support"), L("অভিযোগ ও ঘোষণা", "Complaints & announcements"), "/support", "from-teal-600 to-emerald-500"],
+          ["↩️", L("রিটার্ন", "Returns"), L("রিটার্ন পরীক্ষা ও ফেরত", "Inspect returns & refunds"), "/returns", "from-rose-600 to-red-500"],
+          ["📦", L("মজুদ লগ", "Inventory Log"), L("মজুদ ঢোকা/বের হওয়ার রেকর্ড", "Stock movement records"), "/inventory", "from-cyan-600 to-sky-500"],
+          ["🧾", L("কার্যকলাপ লগ", "Activity Log"), L("কে কখন কী করেছে", "Who did what, when"), "/activity", "from-purple-700 to-indigo-600"],
+          ["👤", L("প্রোফাইল", "Profile"), L("নিজের প্রোফাইল ও পাসওয়ার্ড", "Your profile & password"), "/profile", "from-pink-600 to-purple-500"],
         ] as [string, string, string, string, string][]).filter((_, i) => showAllOptions || i < 4).map(([icon, title, sub, href, grad], i) => (
           <Reveal key={href} delay={(i % 4) * 0.05}>
-            <Link href={href} className="block bg-white rounded-3xl shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition p-4 sm:p-5 h-full">
-              <span className={`inline-grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br ${grad} text-2xl shadow`}>{icon}</span>
-              <b className="block mt-3 text-base sm:text-lg leading-snug">{title}</b>
-              <span className="block text-xs sm:text-sm text-slate-500 mt-0.5">{sub}</span>
-              <span className="block mt-2 text-sm font-black text-purple-700">{L("খুলুন", "Open")} →</span>
+            <Link href={href} className="flex items-center gap-2.5 sm:gap-3 bg-white rounded-2xl border border-slate-100 shadow-[0_3px_14px_rgba(76,29,149,0.07)] hover:shadow-lg hover:-translate-y-0.5 transition p-3 sm:p-4 h-full min-w-0">
+              <ColorIcon kind={iconKindForHref(href)} size={50} className="w-11 h-11 sm:w-[52px] sm:h-[52px]" />
+              <span className="min-w-0">
+                <b className="block text-sm sm:text-lg leading-snug break-words">{title}</b>
+                <span className="block text-[11px] sm:text-sm text-slate-500 mt-0.5 leading-snug">{sub}</span>
+                <span className="block mt-1 text-xs sm:text-sm font-black text-purple-700">{L("খুলুন", "Open")} →</span>
+              </span>
             </Link>
           </Reveal>
         ))}
@@ -147,7 +168,7 @@ export default function Dashboard() {
       </button>
       <div className="flex flex-wrap gap-3 items-center mb-5">
         <h1 className="text-2xl sm:text-3xl font-black">{t("dash.title")}</h1>
-        <select value={days} onChange={e => setDays(Number(e.target.value))} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
+        <select value={days} onChange={e => { setDays(Number(e.target.value)); daysRef.current = Number(e.target.value); }} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
           <option value={1}>{t("dash.today")}</option><option value={7}>{t("dash.last7")}</option><option value={30}>{t("dash.last30")}</option><option value={365}>{t("dash.thisYear")}</option>
         </select>
       </div>
@@ -211,7 +232,7 @@ export default function Dashboard() {
             <h2 className="font-black text-lg mb-3">{t("dash.categorySales")}</h2>
             {s.categorySales?.length ? (
               <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                <BarChart data={s.categorySales} layout="vertical"><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={130} fontSize={11} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#ec4899" radius={[0, 6, 6, 0]} /></BarChart>
+                <BarChart data={s.categorySales} layout="vertical"><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={84} fontSize={11} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#ec4899" radius={[0, 6, 6, 0]} /></BarChart>
               </ResponsiveContainer></div>
             ) : <p className="text-slate-400 text-sm">{t("dash.noCategorySales")}</p>}
           </div>

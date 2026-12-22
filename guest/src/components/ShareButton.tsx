@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Share2, Link2, Check, X } from "lucide-react";
 import { useLang } from "@/lib/i18n";
@@ -21,7 +21,11 @@ export default function ShareButton({ title, text, path, big = false, compact = 
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [open, setOpen] = useState(false);
+  const [canNativeShare, setCanNativeShare] = useState(false);
+  useEffect(() => { setCanNativeShare(typeof navigator !== "undefined" && typeof navigator.share === "function"); }, []);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
@@ -38,7 +42,9 @@ export default function ShareButton({ title, text, path, big = false, compact = 
       const ta = document.createElement("textarea"); ta.value = url; document.body.appendChild(ta);
       ta.select(); try { document.execCommand("copy"); } catch {} ta.remove();
     }
-    setCopied(true); setTimeout(() => { setCopied(false); setOpen(false); }, 1400);
+    setCopied(true);
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => { setCopied(false); setOpen(false); }, 1400);
   }
   const tile = "flex flex-col items-center gap-2 rounded-2xl border p-3 transition active:scale-95";
   const tileIcon = "grid h-11 w-11 place-items-center rounded-full text-white shadow-sm";
@@ -62,7 +68,7 @@ export default function ShareButton({ title, text, path, big = false, compact = 
                 <h3 className="text-base font-extrabold">{L("পণ্য শেয়ার করুন", "Share Product")}</h3>
                 <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{title}</p>
               </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")}
+              <button type="button" autoFocus onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-neutral-100 dark:bg-neutral-800">
                 <X size={18} />
               </button>
@@ -83,6 +89,13 @@ export default function ShareButton({ title, text, path, big = false, compact = 
                 <span className="text-xs font-bold text-purple-700 dark:text-purple-300">{copied ? L("কপি হয়েছে ✅", "Copied ✅") : L("লিংক কপি", "Copy Link")}</span>
               </button>
             </div>
+            {canNativeShare && (
+              <button type="button"
+                onClick={async () => { try { await navigator.share({ title, text, url }); setOpen(false); } catch { /* user cancelled */ } }}
+                className="mb-3 w-full rounded-xl border-2 border-purple-300 py-2.5 text-sm font-black text-purple-700 transition hover:bg-purple-50 dark:border-purple-700 dark:text-purple-300">
+                {L("আরো অপশন (অন্য অ্যাপে শেয়ার)", "More options (share via other apps)")}
+              </button>
+            )}
             <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-slate-100 p-2.5 dark:border-slate-700 dark:bg-slate-800/70">
               <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-600 dark:text-slate-300">{url}</span>
               <button type="button" onClick={copy} className="shrink-0 rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-purple-700">

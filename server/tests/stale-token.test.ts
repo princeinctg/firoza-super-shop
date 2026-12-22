@@ -17,8 +17,8 @@ describe("stale token handling (King: Invalid or expired token everywhere)", () 
   it("operator has NO idle logout; manual logout revokes this device", () => {
     const s = read("operator/src/components/Shell.tsx");
     expect(s).not.toContain("idleLogout");
-    expect(s).toContain("/api/auth/logout"); // manual logout revokes session
-    expect(s).toContain("firoza-admin-refresh-token");
+    expect(s).toMatch(/\/api\/auth\/logout|logoutCurrentDevice/); // manual logout revokes session
+    expect(s + read("operator/src/lib/api.ts")).toContain("firoza-admin-refresh-token");
   });
   it("login pages explain expired session", () => {
     expect(read("operator/src/app/login/page.tsx")).toContain("সেশন শেষ হয়ে গেছে");

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Reveal } from "@/components/ui";
+import { Reveal, readLocalCart } from "@/components/ui";
 import { taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
@@ -9,7 +9,8 @@ export default function CartPage() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [cart, setCart] = useState<any[]>([]);
-  const load = () => setCart(JSON.parse(localStorage.getItem("firoza-cart") || "[]"));
+  const [loaded, setLoaded] = useState(false);
+  const load = () => { setCart(readLocalCart()); setLoaded(true); };
   useEffect(load, []);
   const save = (c: any[]) => { setCart(c); localStorage.setItem("firoza-cart", JSON.stringify(c)); window.dispatchEvent(new Event("firoza-cart")); };
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
@@ -23,7 +24,8 @@ export default function CartPage() {
             className="bg-red-600 text-white font-black px-4 py-2 rounded-full text-sm shadow">{L("🗑️ সব মুছুন", "🗑️ Clear All")}</button>
         )}
       </div>
-      {cart.length === 0 ? (
+      {!loaded ? <div className="bg-white rounded-3xl p-10 text-center animate-pulse text-slate-500">{t("loading")}</div>
+      : cart.length === 0 ? (
         <Reveal><div className="bg-white rounded-3xl p-10 text-center"><p className="text-6xl mb-3">🛒</p><p className="text-slate-500 mb-4">{t("cartEmpty")}</p><Link href="/shop" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">{t("startShopping")}</Link></div></Reveal>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start w-full min-w-0">
@@ -45,7 +47,7 @@ export default function CartPage() {
             ))}
           </div>
           <Reveal delay={0.1} className="min-w-0 w-full">
-            <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36 w-full min-w-0">
+            <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-44 w-full min-w-0">
               <h2 className="font-black text-lg mb-3">{t("orderSummary")}</h2>
               <div className="space-y-2 text-sm">
                 <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(subtotal)}</b></p>

@@ -32,13 +32,22 @@ export default function ProductPage() {
   const [q, setQ] = useState("");
   const [count, setCount] = useState(0);
   const [tab, setTab] = useState("overview");
+  const [added, setAdded] = useState(false);
+  useEffect(() => {
+    if (!added) return;
+    const id = setTimeout(() => setAdded(false), 2200);
+    return () => clearTimeout(id);
+  }, [added]);
+  useEffect(() => { setImg(0); setQty(1); }, [id]);
   const [now, setNow] = useState(Date.now());
   const touchX = useRef<number | null>(null);
 
   useEffect(() => {
-    api("/api/products/" + id)
-      .then(d => { setP(d.data); setRelated(d.related || []); setReviews(d.reviews || []); setSummary(d.reviewSummary || null); setCoupons(d.coupons || []); setCampaign(d.campaign || null); setAreas(d.deliveryAreas || []); })
-      .catch(() => setP({ notFound: true }));
+    let stale = false;
+    api("/api/products/" + encodeURIComponent(id))
+      .then(d => { if (!stale) { setP(d.data); setRelated(d.related || []); setReviews(d.reviews || []); setSummary(d.reviewSummary || null); setCoupons(d.coupons || []); setCampaign(d.campaign || null); setAreas(d.deliveryAreas || []); } })
+      .catch((e: any) => { if (!stale) setP(/not found/i.test(e?.message || "") ? { notFound: true } : { loadError: true }); });
+    return () => { stale = true; };
   }, [id]);
   useEffect(() => {
     const sync = () => setCount(cartCount());
@@ -50,6 +59,17 @@ export default function ProductPage() {
     const iv = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(iv);
   }, [campaign?.expiresAt]);
+  // "Write a Review" notification deep link: /product/<slug>#ratings
+  // must land on the review section even though product data loads async.
+  useEffect(() => {
+    if (!p || p.notFound || p.loadError) return;
+    if (!["#ratings", "#reviews", "#review-form"].includes(window.location.hash)) return;
+    const t = setTimeout(() => {
+      document.getElementById("ratings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setTab("ratings");
+    }, 150);
+    return () => clearTimeout(t);
+  }, [p]);
   // Sticky tab highlight follows scroll position.
   useEffect(() => {
     const ids = ["overview", "ratings", "details", "recommendations"];
@@ -62,6 +82,7 @@ export default function ProductPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, [p]);
 
+  if (p?.loadError) return <div className="py-16 text-center"><p className="text-6xl">📡</p><h1 className="text-2xl font-black mt-3">{L("পণ্য লোড হয়নি", "Could not load product")}</h1><p className="text-slate-500 mt-2">{L("সংযোগ যাচাই করে আবার চেষ্টা করুন।", "Check your connection and try again.")}</p><button onClick={() => location.reload()} className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">{L("আবার চেষ্টা করুন", "Retry")}</button></div>;
   if (p?.notFound) return <div className="py-16 text-center"><p className="text-6xl">😕</p><h1 className="text-2xl font-black mt-3">{L("পণ্যটি পাওয়া যায়নি", "Product not found")}</h1><p className="text-slate-500 mt-2">{L("পণ্যটি হয়তো শেষ হয়ে গেছে বা লিংকটি ভুল।", "This product may be sold out or the link is wrong.")}</p><a href="/shop" className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">{L("সব পণ্য দেখুন", "View All Products")}</a></div>;
   if (!p) return <div className="py-10 grid md:grid-cols-2 gap-6"><div className="bg-white rounded-3xl aspect-square animate-pulse" /><div className="bg-white rounded-3xl min-h-[320px] animate-pulse" /></div>;
 
@@ -71,7 +92,9 @@ export default function ProductPage() {
   const freeArea = areas.find((a: any) => Number(a.charge) === 0);
   const shareProps = {
     title: `${p.name} — Firoza Super Shop`,
-    text: `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি)`,
+    text: lang === "en"
+      ? `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery, free delivery in Halishahar L Block)`
+      : `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি)`,
     path: `/product/${p.slug || p._id}`,
   };
   const tabs = [
@@ -91,8 +114,8 @@ export default function ProductPage() {
     <div className="pb-28 md:pb-24 min-w-0">
       {/* Daraz-style top bar: back | search | cart | share */}
       <div className="flex items-center gap-2 pt-3 pb-2">
-        <button onClick={() => router.back()} aria-label={L("পেছনে", "Back")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white shadow-sm border border-purple-100"><ArrowLeft size={20} /></button>
-        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); router.push("/shop" + (q.trim() ? `?q=${encodeURIComponent(q.trim())}` : "")); }}>
+        <button onClick={() => (window.history.length > 1 ? router.back() : router.push("/shop"))} aria-label={L("পেছনে", "Back")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white shadow-sm border border-purple-100"><ArrowLeft size={20} /></button>
+        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); router.push("/shop" + (q.trim() ? `?search=${encodeURIComponent(q.trim())}` : "")); }}>
           <label className="flex items-center gap-2 rounded-full border-2 border-purple-200 bg-white px-4 h-11">
             <Search size={18} className="shrink-0 text-purple-600" />
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("ফিরোজা সুপার শপে খুঁজুন", "Search in Firoza Super Shop")} className="w-full min-w-0 bg-transparent outline-none text-sm font-medium" />
@@ -106,7 +129,7 @@ export default function ProductPage() {
       </div>
 
       {/* Sticky tabs */}
-      <div className="sticky top-16 sm:top-[72px] z-40 -mx-3 sm:-mx-4 px-3 sm:px-4 bg-white/95 backdrop-blur border-b border-purple-100">
+      <div className="sticky top-[100px] sm:top-[112px] md:top-[161px] z-40 -mx-3 sm:-mx-4 px-3 sm:px-4 bg-white/95 backdrop-blur border-b border-purple-100">
         <div className="flex gap-1 overflow-x-auto no-scrollbar">
           {tabs.map(([s, label]) => (
             <button key={s} onClick={() => goTab(s)} aria-current={tab === s ? "true" : undefined}
@@ -115,7 +138,7 @@ export default function ProductPage() {
         </div>
       </div>
 
-      <div id="overview" className="scroll-mt-36 bg-white rounded-b-3xl shadow-sm overflow-hidden min-w-0">
+      <div id="overview" className="scroll-mt-[9.5rem] md:scroll-mt-[13.5rem] bg-white rounded-b-3xl shadow-sm overflow-hidden min-w-0">
         <div className="grid md:grid-cols-2 min-w-0">
           {/* Large gallery */}
           <div className="min-w-0">
@@ -148,7 +171,7 @@ export default function ProductPage() {
 
           <div className="min-w-0 flex flex-col p-4 sm:p-6">
             {/* Flash sale — real campaign only */}
-            {campaign && (
+            {campaign && (!campaign.expiresAt || left > 0) && (
               <div className="grad text-white rounded-2xl px-4 py-3 mb-4">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="inline-flex items-center gap-1.5 font-black text-lg"><Zap size={20} fill="currentColor" />{campaign.category === "mega" ? L("ধামাকা অফার", "MEGA / DHAMAKA") : L("ফ্ল্যাশ সেল", "FLASH SALE")}</span>
@@ -229,7 +252,7 @@ export default function ProductPage() {
 
       {/* Vouchers */}
       {coupons.length > 0 && (
-        <section id="vouchers" className="scroll-mt-36 mt-4 bg-white rounded-3xl shadow-sm p-4 sm:p-6 min-w-0">
+        <section id="vouchers" className="scroll-mt-[9.5rem] md:scroll-mt-[13.5rem] mt-4 bg-white rounded-3xl shadow-sm p-4 sm:p-6 min-w-0">
           <h2 className="text-xl sm:text-2xl font-black flex items-center gap-2"><TicketPercent className="text-pink-600" />{L("ভাউচার", "Vouchers")}</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             {coupons.map((c: any) => (
@@ -245,12 +268,12 @@ export default function ProductPage() {
       )}
 
       {/* Ratings */}
-      <div id="ratings" className="scroll-mt-36">
+      <div id="ratings" className="scroll-mt-[9.5rem] md:scroll-mt-[13.5rem]">
         <ProductReviews productId={String(p._id)} initialReviews={reviews} initialSummary={summary} />
       </div>
 
       {/* Product details */}
-      <section id="details" className="scroll-mt-36 mt-6 bg-white rounded-3xl shadow-sm p-4 sm:p-6 min-w-0">
+      <section id="details" className="scroll-mt-[9.5rem] md:scroll-mt-[13.5rem] mt-6 bg-white rounded-3xl shadow-sm p-4 sm:p-6 min-w-0">
         <h2 className="text-xl sm:text-2xl font-black">{L("পণ্যের বিবরণ", "Product Details")}</h2>
         {p.description
           ? <p className="mt-3 text-slate-700 leading-relaxed whitespace-pre-line break-words">{p.description}</p>
@@ -259,7 +282,7 @@ export default function ProductPage() {
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-sm min-w-[280px]">
               <tbody>{Object.entries(p.specifications).map(([k, v]: any) => (
-                <tr key={k} className="border-b border-slate-100"><td className="py-2 pr-4 font-black text-slate-600 w-2/5">{k}</td><td className="py-2 break-words">{String(v)}</td></tr>
+                <tr key={k} className="border-b border-slate-100"><td className="py-2 pr-4 font-black text-slate-600 w-2/5">{k}</td><td className="py-2 break-words">{v && typeof v === "object" ? JSON.stringify(v) : String(v)}</td></tr>
               ))}</tbody>
             </table>
           </div>
@@ -267,7 +290,7 @@ export default function ProductPage() {
       </section>
 
       {/* Recommendations */}
-      <section id="recommendations" className="scroll-mt-36 mt-10">
+      <section id="recommendations" className="scroll-mt-[9.5rem] md:scroll-mt-[13.5rem] mt-10">
         <h2 className="text-xl sm:text-2xl font-black mb-4">{t("relatedProducts")}</h2>
         {related.length > 0
           ? <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">
@@ -284,9 +307,9 @@ export default function ProductPage() {
             <MessageCircle size={22} />{L("চ্যাট", "Chat")}
           </button>
           <button disabled={out} onClick={() => buyNow(p, qty)}
-            className="flex-1 min-w-0 rounded-2xl bg-amber-400 text-slate-900 font-black text-[15px] sm:text-lg py-3 disabled:opacity-40">⚡ {t("buyNow")}</button>
-          <button disabled={out} onClick={() => addToLocalCart(p, qty)}
-            className="flex-1 min-w-0 rounded-2xl grad text-white font-black text-[15px] sm:text-lg py-3 disabled:opacity-40">🛒 {t("addToCart")}</button>
+            className="flex-1 min-w-0 rounded-2xl grad text-white shadow-lg shadow-purple-600/25 font-black text-[15px] sm:text-lg py-3 active:scale-[0.98] transition disabled:opacity-40">⚡ {t("buyNow")}</button>
+          <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); }}
+            className="flex-1 min-w-0 rounded-2xl grad-pink text-white shadow-lg shadow-pink-600/25 font-black text-[15px] sm:text-lg py-3 active:scale-[0.98] transition disabled:opacity-40">{added ? `✅ ${t("added")}` : `🛒 ${t("addToCart")}`}</button>
         </div>
       </div>
     </div>

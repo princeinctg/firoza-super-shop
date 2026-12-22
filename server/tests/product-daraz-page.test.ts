@@ -18,7 +18,7 @@ describe("daraz-style product page", () => {
       expect(page, app).toContain("cartCount()");
       for (const tab of ['"overview"', '"ratings"', '"details"', '"recommendations"'])
         expect(page, app).toContain(tab);
-      expect(page, app).toContain("sticky top-16");
+      expect(page, app).toContain("sticky top-[100px] sm:top-[112px] md:top-[161px]"); // clears sticky header
       // gallery counter + badges from real data
       expect(page, app).toContain("{img + 1}/{images.length}");
       expect(page, app).toContain("FREE DELIVERY");

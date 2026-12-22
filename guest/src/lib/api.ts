@@ -27,7 +27,7 @@ export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => v
   const id = setTimeout(() => c.abort(), ms);
   return { signal: c.signal, done: () => clearTimeout(id) };
 }
-export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
+export const taka = (n: number) => { const v = Number(n); return "৳" + (Number.isFinite(v) ? v : 0).toLocaleString("en-IN", { maximumFractionDigits: 2 }); };
 // Guest panel has no account (King): never read or send a token, even if a
 // legacy one is sitting in this origin's localStorage.
 export function token(): string | null { return null; }

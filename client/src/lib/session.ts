@@ -5,6 +5,7 @@
 const USER_KEYS = [
   "firoza-cart", "firoza-wishlist", "firoza-buynow", "firoza-last-order",
   "firoza-pending-coupon", "firoza-notifications-last-seen",
+  "firoza-notifications-first-seen", "firoza-notifications-guest-state",
 ];
 
 export function currentUserId(): string {
