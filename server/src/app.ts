@@ -369,19 +369,21 @@ export function createApp() {
     name: z.string().min(2), email: z.string().email().optional(), phone: z.string().min(10).optional(),
     password: z.string().min(6), confirmPassword: z.string().optional(),
     area: z.string().trim().max(120).optional(), address: z.string().trim().max(500).optional(),
-    marketingConsent: z.literal(true, { message: "সাইন আপ করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন / Please tick the offers consent box to sign up" }),
+    updateConsent: z.literal(true, { message: "সাইন আপ করতে অ্যাকাউন্ট আপডেট ও শর্তের বক্সে টিক দিন / Please tick the account updates and terms box to sign up" }),
+    marketingConsent: z.boolean().optional(),
   }).refine(d => d.email || d.phone, { message: "Email or phone required" })
     .refine(d => !d.confirmPassword || d.confirmPassword === d.password, { message: "Passwords do not match" });
 
   app.post("/api/auth/register", async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { name, password, marketingConsent, area, address } = parsed.data; const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
+    const { name, password, marketingConsent, updateConsent, area, address } = parsed.data; const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
     if (email && await User.findOne({ email })) return res.status(409).json({ success: false, message: "Email already registered" });
     if (phone && await User.findOne({ phone })) return res.status(409).json({ success: false, message: "Phone already registered" });
     const user = await User.create({ name, email, phone, passwordHash: await bcrypt.hash(password, 10), role: "customer",
       addresses: (area || address) ? [{ label: "Home", fullName: name, phone, area: area || "", details: address || "", isDefault: true }] : [],
-      marketingConsent: !!marketingConsent, marketingConsentAt: marketingConsent ? new Date() : undefined });
+      marketingConsent: !!marketingConsent, marketingConsentAt: marketingConsent ? new Date() : undefined,
+      updateConsent: !!updateConsent, updateConsentAt: new Date() });
     // Meta Conversions API (only with consent + configured pixel/token).
     void sendCapiEvent({ eventName: "CompleteRegistration", email, phone, name, consented: !!marketingConsent });
     let otpInfo: any = null;
@@ -991,7 +993,7 @@ export function createApp() {
   });
   // Shared order core for logged-in AND guest checkout: same Order collection/DB,
   // prices + stock always from DB (client price never trusted), atomic stock reservation.
-  async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string; marketingConsent?: boolean }) {
+  async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string; marketingConsent?: boolean; updateConsent?: boolean }) {
     const fail = (message: string) => Object.assign(new Error(message), { status: 400 });
     if (!PAYMENT_METHODS.includes(opts.paymentMethod)) throw fail("Invalid payment method");
     const pmSetting: any = await Setting.findOne({ key: "paymentMethods" });
@@ -1044,6 +1046,7 @@ export function createApp() {
       paidAmount: 0, dueAmount: subtotal - discount + deliveryCharge,
       paymentHistory: [{ status: opts.paymentMethod === "COD" ? "Unpaid" : "Pending", paidAmount: 0, dueAmount: subtotal - discount + deliveryCharge }],
       marketingConsent: !!opts.marketingConsent,
+      updateConsent: !!opts.updateConsent,
       status: "Pending", statusHistory: [{ status: "Pending" }], stockReserved: true,
     }); } catch (e) { await rollback(); throw e; }
     for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
@@ -1059,8 +1062,9 @@ export function createApp() {
     for (const r of reserved) await notifyStockLevel(r.p._id);
     // King: customer slip email + admin email + owner WhatsApp/call alert.
     // Awaited (with timeouts inside) but never blocks/fails the order itself.
-    if (opts.marketingConsent && opts.userId)
-      await User.findByIdAndUpdate(opts.userId, { marketingConsent: true, marketingConsentAt: new Date() }).catch(() => {});
+    if (opts.userId)
+      await User.findByIdAndUpdate(opts.userId, { updateConsent: true, updateConsentAt: new Date(),
+        ...(opts.marketingConsent ? { marketingConsent: true, marketingConsentAt: new Date() } : {}) }).catch(() => {});
     await Promise.allSettled([
       sendCapiEvent({ eventName: "Purchase", eventId: orderNumber, value: order.total ?? undefined,
         email: opts.addr?.email, phone: opts.guestPhone || opts.addr?.phone,
@@ -1074,7 +1078,7 @@ export function createApp() {
   }
 
   app.post("/api/orders", auth, async (req, res) => {
-    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems, marketingConsent } = req.body || {};
+    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems, marketingConsent, updateConsent } = req.body || {};
     let addr = address;
     if (!addr && addressId) addr = req.user.addresses.id(addressId)?.toObject();
     if (!addr && req.user.addresses.length) addr = (req.user.addresses.find((a: any) => a.isDefault) || req.user.addresses[0]).toObject();
@@ -1085,11 +1089,11 @@ export function createApp() {
       lines = (cart?.items || []).map((i: any) => ({ productId: String(i.product), quantity: i.quantity }));
     }
     if (!lines.length) return res.status(400).json({ success: false, message: "Cart is empty" });
-    if (marketingConsent !== true && req.user.marketingConsent !== true)
-      return res.status(400).json({ success: false, message: "অর্ডার করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন / Please tick the offers and ads consent box to place your order" });
+    if (updateConsent !== true)
+      return res.status(400).json({ success: false, message: "অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন / Please tick the order updates and terms box to place your order" });
     try {
       const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode,
-        marketingConsent: marketingConsent === true || req.user.marketingConsent === true });
+        marketingConsent: marketingConsent === true, updateConsent: true });
       await Cart.updateOne({ user: req.user._id }, { items: [] });
       res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
@@ -1139,7 +1143,8 @@ export function createApp() {
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
     paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
-    marketingConsent: z.literal(true, { errorMap: () => ({ message: "অর্ডার করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন / Please tick the offers and ads consent box to place your order" }) }),
+    updateConsent: z.literal(true, { errorMap: () => ({ message: "অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন / Please tick the order updates and terms box to place your order" }) }),
+    marketingConsent: z.boolean().optional(),
   });
 
   // Main customer site requires signup/signin to buy (King): guest ordering is
@@ -1173,14 +1178,14 @@ export function createApp() {
   app.post("/api/guest/orders", rejectMainSiteGuest, guestOrderLimiter, async (req, res) => {
     const parsed = guestOrderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { address, items, paymentMethod, couponCode, marketingConsent } = parsed.data;
+    const { address, items, paymentMethod, couponCode, marketingConsent, updateConsent } = parsed.data;
     const phone = normalizeBdPhone(address.phone);
     if (!phone) return res.status(400).json({ success: false, message: "Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" });
     try {
       const order = await createOrder({
         userId: null, guestName: address.fullName, guestPhone: phone,
         lines: items, addr: { ...address, phone }, paymentMethod, couponCode: couponCode || undefined,
-        marketingConsent: !!marketingConsent,
+        marketingConsent: !!marketingConsent, updateConsent: !!updateConsent,
       });
       res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }

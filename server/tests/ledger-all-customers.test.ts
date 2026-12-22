@@ -17,11 +17,11 @@ describe("ledger all customers email + guest (King)", () => {
     // registered email customer, never ordered
     await User.create({ name: "No Order Email", email: "noorder@example.com", phone: "01799999999", password: "x", role: "customer" });
     // guest order (with guest email in address)
-    const g = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "Guest Buyer", phone: "01888888888", email: "guestbuyer@example.com", area: "Halishahar", details: "House 1" },
+    const g = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: { fullName: "Guest Buyer", phone: "01888888888", email: "guestbuyer@example.com", area: "Halishahar", details: "House 1" },
       paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }] });
     expect(g.status).toBe(201);
     // guest order using the registered customer's phone -> merges, no duplicate
-    const g2 = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "No Order Email", phone: "01799999999", area: "Halishahar", details: "House 2" },
+    const g2 = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: { fullName: "No Order Email", phone: "01799999999", area: "Halishahar", details: "House 2" },
       paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }] });
     expect(g2.status).toBe(201);
     const led = await request(app).get("/api/admin/ledger").set("Authorization", `Bearer ${adminToken}`);

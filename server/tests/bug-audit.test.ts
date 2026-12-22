@@ -40,12 +40,12 @@ describe("bug audit fixes", () => {
   it("invalid status transition rejected; cancel releases coupon", async () => {
     const before = (await Coupon.findOne({ code: "FIROZA5" }) as any).usedCount;
     const full: any = await Product.findOne({ isActive: true, $expr: { $gte: ["$physicalStock", 5] } }).sort({ price: 1 });
-    const r = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: "COD", couponCode: "FIROZA5",
+    const r = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD", couponCode: "FIROZA5",
       items: [{ productId: String(full._id), quantity: 1 }],
     });
     // coupon may be rejected if product discounted; then order without coupon
     const order = r.status === 201 ? r.body.data
-      : (await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(full._id), quantity: 1 }] })).body.data;
+      : (await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(full._id), quantity: 1 }] })).body.data;
     expect(order.orderNumber).toBeTruthy();
     const jump = await request(app).patch(`/api/admin/orders/${order._id}/status`)
       .set("Authorization", `Bearer ${adminToken}`).send({ status: "Refunded" });

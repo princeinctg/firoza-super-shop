@@ -12,6 +12,7 @@ export default function Register() {
   const pasteOtp = (setter: (v: string) => void) => (e: any) => { const text = e.clipboardData?.getData("text") || ""; const m = text.match(/\d{6}/); const digits = text.replace(/\D/g, "").slice(0, 6); if (m || digits) { e.preventDefault(); setter(m ? m[0] : digits); } };
   const [f, setF] = useState({ name: "", email: "", phone: "", area: "", address: "", password: "", confirmPassword: "" });
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const [updateConsent, setUpdateConsent] = useState(false);
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState(1);
   const [msg, setMsg] = useState("");
@@ -28,9 +29,9 @@ export default function Register() {
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   async function register(e: any) {
     e.preventDefault();
-    if (!marketingConsent) { setMsg(L("সাইন আপ করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন।", "Please tick the offers and ads consent box to sign up.")); return; }
+    if (!updateConsent) { setMsg(L("সাইন আপ করতে অ্যাকাউন্ট আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the account updates and terms box to sign up.")); return; }
     try {
-      const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent }) });
+      const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent, updateConsent }) });
       setStep(2); setCooldown(60);
       setMsg(d.otpDelivered ? L("আপনার ইমেইলে ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "OTP sent to your email. Check Spam/Promotions if it is not in your inbox.") : d.devOtp ? L(`ডেভ ওটিপি (ইমেইল মাধ্যম চালু নেই): ${d.devOtp}`, `Dev OTP (email provider not configured): ${d.devOtp}`) : (d.otpWarning ? localizeMessage(d.otpWarning) : L("সাইন আপ হয়েছে। ওটিপি দিন।", "Signed up. Enter the OTP.")));
     } catch (err: any) { setMsg(err.message); }
@@ -60,8 +61,12 @@ export default function Register() {
             <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder={L("পাসওয়ার্ড আবার দিন", "Confirm password")} className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm cursor-pointer">
-              <input required type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
-              <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি *", "I consent to receive attractive offers and ads based on my preferences *")}</span>
+              <input required type="checkbox" checked={updateConsent} onChange={e => setUpdateConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>{L("অ্যাকাউন্ট আপডেট (OTP, অর্ডার ও ডেলিভারির খবর) পেতে ও শর্তে সম্মতি দিচ্ছি *", "I agree to receive account updates (OTP, order and delivery news) and accept the terms *")}</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm cursor-pointer">
+              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি (ঐচ্ছিক)", "I consent to receive attractive offers and ads based on my preferences (optional)")}</span>
             </label>
             <button className="grad text-white font-black w-full py-3 rounded-full">{L("সাইন আপ করুন ও ওটিপি নিন", "Sign Up & Get OTP")}</button>
             <p className="text-center text-sm">{t("alreadyAccount")} <Link href="/login" className="text-purple-700 font-bold">{t("login")}</Link></p>

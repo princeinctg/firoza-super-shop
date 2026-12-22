@@ -30,7 +30,7 @@ describe("Visa / Mastercard payment methods", () => {
   });
 
   it.each(["Visa", "Mastercard", "OKWallet"])("%s guest order stays Pending/Unpaid, never fake Paid, no card data stored", async (method) => {
-    const r = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: method,
+    const r = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: method,
       items: [{ productId: String(product._id), quantity: 1 }],
     });
     expect(r.status).toBe(201);
@@ -48,7 +48,7 @@ describe("Visa / Mastercard payment methods", () => {
       .send({ methods: { COD: true, Visa: false, Mastercard: true } });
     expect(off.status).toBe(200);
     expect(off.body.data.Visa).toBe(false);
-    const rejected = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: "Visa",
+    const rejected = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "Visa",
       items: [{ productId: String(product._id), quantity: 1 }],
     });
     expect(rejected.status).toBe(400);

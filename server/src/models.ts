@@ -10,6 +10,7 @@ export interface IUser extends Document {
   addresses: any[]; wishlist: mongoose.Types.ObjectId[]; isBlocked: boolean;
   tokenVersion: number; // bumped to revoke every existing session
   marketingConsent: boolean; marketingConsentAt?: Date;
+  updateConsent: boolean; updateConsentAt?: Date;
 }
 const AddressSchema = new Schema({
   label: { type: String, default: "Home" }, fullName: String, phone: String,
@@ -38,9 +39,12 @@ export const User = mongoose.model<IUser>("User", new Schema({
   wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
   isBlocked: { type: Boolean, default: false },
   tokenVersion: { type: Number, default: 0 },
-  // Marketing (Meta ads) consent — only consented customers are exported/sent.
+  // Marketing (Meta ads) consent — optional, only consented customers are exported/sent.
   marketingConsent: { type: Boolean, default: false },
   marketingConsentAt: Date,
+  // Required account/order update + terms consent (separate from marketing).
+  updateConsent: { type: Boolean, default: false },
+  updateConsentAt: Date,
 }, { timestamps: true }));
 
 export const Otp = mongoose.model("Otp", new Schema({
@@ -137,6 +141,7 @@ export const Order = mongoose.model("Order", new Schema({
   paymentHistory: [{ status: String, paidAmount: Number, dueAmount: Number, at: { type: Date, default: Date.now }, note: String }],
   transactionId: String,
   marketingConsent: { type: Boolean, default: false },
+  updateConsent: { type: Boolean, default: false },
   status: { type: String, enum: ORDER_STATUSES, default: "Pending" },
   statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],
   stockReserved: { type: Boolean, default: true },

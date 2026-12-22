@@ -25,6 +25,7 @@ export default function Checkout() {
   }, []);
   const [coupon, setCoupon] = useState("");
   const [marketingConsent, setMarketingConsent] = useState(false);
+  const [updateConsent, setUpdateConsent] = useState(false);
   const [visibleCoupons, setVisibleCoupons] = useState<any[]>([]);
   useEffect(() => { api("/api/coupons/visible").then(d => setVisibleCoupons(d.data || [])).catch(() => {}); }, []);
   const [discount, setDiscount] = useState(0);
@@ -78,10 +79,10 @@ export default function Checkout() {
     // Main site: buying requires signup/signin. Guest site stays login-free.
     if (!token()) { location.href = "/login?next=/checkout"; return; }
     if (!realItems().length) { setMsg(L("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন।", "Your cart is empty — add a product first.")); return; }
-    if (!marketingConsent) { setMsg(L("অর্ডার করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন।", "Please tick the offers and ads consent box to place your order.")); return; }
+    if (!updateConsent) { setMsg(L("অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the order updates and terms box to place your order.")); return; }
     setBusy(true); setMsg("");
     try {
-      const d: any = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent }) });
+      const d: any = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent, updateConsent }) });
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
       localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone }));
@@ -201,8 +202,12 @@ export default function Checkout() {
             </div>
             {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm mt-4 cursor-pointer">
-              <input type="checkbox" required checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
-              <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি *", "I consent to receive attractive offers and ads based on my preferences *")}</span>
+              <input type="checkbox" required checked={updateConsent} onChange={e => setUpdateConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>{L("অর্ডার আপডেট (কনফার্মেশন, ডেলিভারি ও পেমেন্টের খবর) পেতে ও শর্তে সম্মতি দিচ্ছি *", "I agree to receive order updates (confirmation, delivery and payment news) and accept the terms *")}</span>
+            </label>
+            <label className="flex items-start gap-2 text-sm mt-3 cursor-pointer">
+              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি (ঐচ্ছিক)", "I consent to receive attractive offers and ads based on my preferences (optional)")}</span>
             </label>
             <button disabled={busy || cart.length === 0} className="grad text-white font-black w-full py-3.5 rounded-full mt-4 disabled:opacity-40">
               {busy ? t("placingOrder") : `${t("placeOrder")} • ${taka(total)}`}

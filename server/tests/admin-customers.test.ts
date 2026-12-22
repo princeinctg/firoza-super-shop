@@ -23,9 +23,9 @@ beforeAll(async () => {
   const product: any = await Product.findOne({ isActive: true }).sort({ price: 1 });
   const custToken = (await request(app).post("/api/auth/login").send({ email: "customer@firoza.shop", password: "Customer123" })).body.token;
   await request(app).post("/api/orders").set("Authorization", `Bearer ${custToken}`)
-    .send({ marketingConsent: true, address: { fullName: cust.name, phone: "01712345678", area: "Dhanmondi", details: "House 1, Road 2" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+    .send({ updateConsent: true, marketingConsent: true, address: { fullName: cust.name, phone: "01712345678", area: "Dhanmondi", details: "House 1, Road 2" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
   await request(app).post("/api/guest/orders")
-    .send({ marketingConsent: true, address: guestAddr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 2 }] });
+    .send({ updateConsent: true, marketingConsent: true, address: guestAddr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 2 }] });
 }, 120000);
 afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 
@@ -105,7 +105,7 @@ describe("Signup address reaches admin", () => {
     const reg = await request(app).post("/api/auth/register").send({
       name: "Address Tester", email: "addr-tester@example.com", phone: "01912345678",
       area: "Halishahar L Block", address: "House 9, Road 4",
-      password: "Tester123", confirmPassword: "Tester123", marketingConsent: true,
+      password: "Tester123", confirmPassword: "Tester123", updateConsent: true, marketingConsent: true,
     });
     expect(reg.status).toBe(201);
     const list = await request(app).get("/api/admin/customers?search=addr-tester").set("Authorization", `Bearer ${adminToken}`);

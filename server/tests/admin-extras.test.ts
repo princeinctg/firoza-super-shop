@@ -129,7 +129,7 @@ describe("Stock notifications", () => {
   it("guest order to zero creates stock-out alert; new-order alert kept", async () => {
     const p: any = await makeProduct("Stockout Test Tea", 2);
     const r = await request(app).post("/api/guest/orders")
-      .send({ marketingConsent: true, address: guestAddr, paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 2 }] });
+      .send({ updateConsent: true, marketingConsent: true, address: guestAddr, paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 2 }] });
     expect(r.status).toBe(201);
     const alerts = await adminNotifs("🔴 Stock শেষ: Stockout Test Tea");
     expect(alerts.length).toBe(1);
@@ -142,7 +142,7 @@ describe("Stock notifications", () => {
   it("low stock alert on order, deduped within 1h via stock endpoint", async () => {
     const p: any = await makeProduct("Lowstock Test Rice", 6);
     const r = await request(app).post("/api/guest/orders")
-      .send({ marketingConsent: true, address: { ...guestAddr, phone: "01812345678" }, paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 3 }] });
+      .send({ updateConsent: true, marketingConsent: true, address: { ...guestAddr, phone: "01812345678" }, paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 3 }] });
     expect(r.status).toBe(201); // available 3 <= threshold 5
     expect((await adminNotifs("🟠 Low stock: Lowstock Test Rice (3 বাকি)")).length).toBe(1);
 
@@ -158,7 +158,7 @@ describe("Stock notifications", () => {
   it("Delivered re-alerts after previous alert was read; read endpoints scoped", async () => {
     const p: any = await makeProduct("Delivered Test Oil", 1);
     const order = await request(app).post("/api/guest/orders")
-      .send({ marketingConsent: true, address: { ...guestAddr, phone: "01912345678" }, paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }] });
+      .send({ updateConsent: true, marketingConsent: true, address: { ...guestAddr, phone: "01912345678" }, paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }] });
     expect(order.status).toBe(201);
     const title = "🔴 Stock শেষ: Delivered Test Oil";
     const first = await adminNotifs(title);

@@ -17,7 +17,7 @@ beforeAll(async () => {
   product = await Product.findOne({ isActive: true }).sort({ price: 1 });
   adminToken = (await request(app).post("/api/auth/login").send({ email: "admin@firoza.shop", password: "Admin123" })).body.token;
   custToken = (await request(app).post("/api/auth/login").send({ email: "customer@firoza.shop", password: "Customer123" })).body.token;
-  const r = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+  const r = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
   order = r.body.data;
 }, 120000);
 afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
@@ -79,7 +79,7 @@ describe("Due/Paid slip + cost history", () => {
   });
   it("logged-in customer history + slip endpoints work", async () => {
     const o = await request(app).post("/api/orders").set("Authorization", `Bearer ${custToken}`)
-      .send({ marketingConsent: true, address: { ...addr, phone: "01812345678" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+      .send({ updateConsent: true, marketingConsent: true, address: { ...addr, phone: "01812345678" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(o.status).toBe(201);
     const hist = await request(app).get("/api/orders/history").set("Authorization", `Bearer ${custToken}`);
     expect(hist.status).toBe(200); expect(hist.body.data.summary.unpaidOrders).toBeGreaterThanOrEqual(1);

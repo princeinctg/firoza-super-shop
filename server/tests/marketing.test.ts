@@ -56,11 +56,11 @@ describe("marketing (Meta Pixel / FB page / consent export)", () => {
 
   it("export is hashed and consent-only (registered + guest)", async () => {
     await User.create({ name: "Consented Customer", email: "yes@example.com",
-      phone: "01711111111", role: "customer", marketingConsent: true });
+      phone: "01711111111", role: "customer", updateConsent: true, marketingConsent: true });
     await User.create({ name: "No Consent", email: "no@example.com",
       phone: "01722222222", role: "customer", marketingConsent: false });
     const p: any = await Product.findOne({ physicalStock: { $gt: 2 } }).lean();
-    const guest = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "Guest Buyer", phone: "01733333333", area: "Halishahar",
+    const guest = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: { fullName: "Guest Buyer", phone: "01733333333", area: "Halishahar",
         details: "House 1, Road 2", email: "guest@example.com" },
       items: [{ productId: String(p._id), quantity: 1 }],
       paymentMethod: "COD",
@@ -88,7 +88,7 @@ describe("marketing (Meta Pixel / FB page / consent export)", () => {
   it("register stores marketing consent", async () => {
     const r = await request(app).post("/api/auth/register").send({
       name: "New Buyer", email: "newbuyer@example.com", password: "secret123",
-      marketingConsent: true });
+      updateConsent: true, marketingConsent: true });
     expect(r.status).toBe(201);
     const u: any = await User.findOne({ email: "newbuyer@example.com" }).lean();
     expect(u.marketingConsent).toBe(true);
