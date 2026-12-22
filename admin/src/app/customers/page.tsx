@@ -5,7 +5,7 @@ import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator } from "@/lib/api";
 import { downloadCustomerCsv, printAllCustomersPdf, printCustomerPdf } from "@/lib/customerSheet";
 import { useLang } from "@/lib/i18n";
-import { CopyNumber } from "@/components/CopyNumber";
+import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
 
 export default function Customers() {
   const { lang } = useLang();
@@ -49,7 +49,7 @@ export default function Customers() {
                   : <span className="w-14 h-14 rounded-full grad text-white text-xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
                 <div className="min-w-0 flex-1">
                   <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
-                  <p className="text-sm text-slate-600 break-all">✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</p>
+                  <p className="text-sm text-slate-600 break-all flex flex-wrap items-center gap-2"><span>✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span><CopyEmail email={c.email} compact /></p>
                   <p className="text-sm text-slate-500 break-words">📱 {c.phone || "—"}</p>
                   <p className="text-sm text-slate-500 break-words">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
                   <p className="text-xs text-slate-400 mt-1">

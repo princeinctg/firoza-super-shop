@@ -8,7 +8,7 @@ import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { downloadCustomerCsv, printCustomerPdf } from "@/lib/customerSheet";
 import { useLang, type TKey } from "@/lib/i18n";
-import { CopyNumber } from "@/components/CopyNumber";
+import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -51,7 +51,7 @@ export default function CustomerDetail() {
             : <span className="w-24 h-24 rounded-full grad text-white text-4xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl sm:text-3xl font-black break-words">{c.name}</h1>
-            <p className="text-slate-600 break-all">✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</p>
+            <p className="text-slate-600 break-all flex flex-wrap items-center gap-2"><span>✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span><CopyEmail email={c.email} compact /></p>
             <p className="text-slate-500 break-words">📱 {c.phone || "—"}</p>
             <p className="text-slate-500 break-words">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
           </div>
