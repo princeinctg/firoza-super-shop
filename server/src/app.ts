@@ -185,8 +185,8 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
   const logOtp = (status: string, error?: string) =>
     EmailLog.create({ to: email, subject: "Firoza Super Shop verification code", type: "otp-email", status, error }).catch(() => {});
   if (!key || !from) { await logOtp("not-configured", "BREVO_API_KEY + EMAIL_FROM not set"); return false; }
-  const m = from.match(/<([^>]+)>/);
-  const senderEmail = (m ? m[1] : from).trim();
+  // Tolerant: bare email, "Name <email>", or "Name email" all work.
+  const senderEmail = (from.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/)?.[0] || from).trim();
   // Beautiful, mobile-responsive OTP mail (King, 2026-12-22). The template
   // lives in this code, NOT in Brevo — switching the Brevo account/sender
   // (e.g. to the shop Gmail) will not delete or change this design; only

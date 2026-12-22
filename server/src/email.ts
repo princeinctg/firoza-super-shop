@@ -34,8 +34,8 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return log("no-recipient", "Invalid or missing email");
   const key = process.env.BREVO_API_KEY, from = process.env.EMAIL_FROM;
   if (!key || !from) return log("not-configured", "BREVO_API_KEY + EMAIL_FROM not set");
-  const m = from.match(/<([^>]+)>/);
-  const senderEmail = m ? m[1] : from;
+  // Tolerant: bare email, "Name <email>", or "Name email" all work.
+  const senderEmail = (from.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/)?.[0] || from).trim();
   try {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST", signal: AbortSignal.timeout(10_000),
