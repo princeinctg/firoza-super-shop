@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://firoza-super-shop-wv57.vercel.app";
+const SITE = (() => {
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
+  try { return new URL(raw || "https://firoza-super-shop-wv57.vercel.app").origin; } catch { return "https://firoza-super-shop-wv57.vercel.app"; }
+})();
 const title = "সব পণ্য — Firoza Super Shop";
 const description = "Firoza Super Shop-এর সব পণ্য: চকলেট, কসমেটিকস, স্কিন কেয়ার, গ্রোসারি ও আরও অনেক কিছু। ✅ আসল পণ্য • ক্যাশ অন ডেলিভারি • হালিশহর এল ব্লকে ডেলিভারি ফ্রি";
 export const metadata: Metadata = {

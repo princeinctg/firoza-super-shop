@@ -221,7 +221,7 @@ describe("CORS guest origin", () => {
 });
 
 describe("Customer broadcast notifications (new product / offer / public poll)", () => {
-  const publicTitles = async (qs = "") => {
+  const publicTitles = async (qs = `?since=${encodeURIComponent(new Date(0).toISOString())}`) => {
     const r = await request(app).get(`/api/notifications/public${qs}`); // no auth
     expect(r.status).toBe(200);
     return r.body.data as any[];
@@ -247,6 +247,8 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
     expect(fresh.some((x: any) => x.title === n.title)).toBe(true);
     const future = await publicTitles(`?since=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}`);
     expect(future.some((x: any) => x.title === n.title)).toBe(false);
+    const noSince = await request(app).get("/api/notifications/public");
+    expect(noSince.body.data.some((x: any) => x.title === n.title)).toBe(false); // not an active campaign
     const bad = await request(app).get("/api/notifications/public?since=not-a-date");
     expect(bad.status).toBe(400);
     (globalThis as any).__broadcastProductId = created.body.data._id;
@@ -288,7 +290,7 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
     expect(titles).toContain("🔥 অফার: Price Drop Test Dates এখন ৳650 (আগে ৳900) / 🔥 Offer: Price Drop Test Dates now ৳650 (was ৳900)");
   });
 
-  it("public feed never leaks user-specific or admin notifications; limit 30", async () => {
+  it("public feed never leaks user-specific or admin notifications; limit 50", async () => {
     await Notification.create({
       user: new mongoose.Types.ObjectId(), audience: "customer",
       title: "Order placed SECRET-USER-ONLY", message: "private", type: "order",
@@ -298,10 +300,10 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
     expect(data.some((x: any) => x.title.includes("SECRET"))).toBe(false);
     expect(data.every((x: any) => x.audience === "customer" && x.user == null)).toBe(true);
 
-    await Notification.create(Array.from({ length: 35 }, (_, i) => ({
+    await Notification.create(Array.from({ length: 55 }, (_, i) => ({
       audience: "customer", title: `Bulk broadcast ${i}`, message: "m", type: "new-product",
     })));
     data = await publicTitles();
-    expect(data.length).toBe(30);
+    expect(data.length).toBe(50);
   });
 });

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -22,17 +22,19 @@ export default function AdminLogin() {
   }, []);
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false); // synchronous duplicate-submit guard
   const [cooldown, setCooldown] = useState(0);
   useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
   async function resend() {
-    if (cooldown || busy) return;
-    setBusy(true); setMsg("");
+    if (cooldown || busyRef.current) return;
+    busyRef.current = true; setBusy(true); setMsg("");
     try { await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }); setCooldown(60);
       setOk(L("নতুন OTP পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
-    catch (err: any) { setMsg(err.message); } finally { setBusy(false); }
+    catch (err: any) { setMsg(err.message); } finally { busyRef.current = false; setBusy(false); }
   }
   async function submit(e: any) {
-    e.preventDefault(); setMsg(""); setOk(""); setBusy(true);
+    e.preventDefault(); if (busyRef.current) return;
+    busyRef.current = true; setMsg(""); setOk(""); setBusy(true);
     try {
       if (mode === "login") {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
@@ -50,7 +52,7 @@ export default function AdminLogin() {
         setMode("login"); setPassword(""); setCode(""); setNewPassword("");
       }
     } catch (err: any) { setMsg(err.message); }
-    finally { setBusy(false); }
+    finally { busyRef.current = false; setBusy(false); }
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
   return (

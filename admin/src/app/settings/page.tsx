@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { QrCode, Upload, Trash2, Save } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api, API } from "@/lib/api";
+import { api, API, timeoutSignal, handleUnauthorized } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import AlertControls from "@/components/AlertControls";
@@ -115,7 +115,10 @@ export default function AdminSettings() {
     setBackupBusy(true); setBackupMsg("");
     try {
       const t = localStorage.getItem("firoza-admin-token");
-      const r = await fetch(API + "/api/admin/backup", { cache: "no-store", headers: t ? { Authorization: `Bearer ${t}` } : {} });
+      const timer = timeoutSignal(60_000);
+      const r = await fetch(API + "/api/admin/backup", { cache: "no-store", signal: timer.signal,
+        headers: t ? { Authorization: `Bearer ${t}` } : {} }).finally(() => timer.done());
+      if (handleUnauthorized(r.status)) throw new Error(L("সেশন শেষ — আবার লগইন করুন", "Session expired — please login again"));
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || L("ব্যাকআপ হয়নি", "Backup failed"));
       const blob = await r.blob();
       const a = document.createElement("a");

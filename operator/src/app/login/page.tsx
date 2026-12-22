@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -9,6 +9,8 @@ export default function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false); // synchronous duplicate-submit guard
   useEffect(() => {
     try {
       const q = new URLSearchParams(window.location.search).get("expired");
@@ -19,6 +21,8 @@ export default function AdminLogin() {
   }, []);
   async function submit(e: any) {
     e.preventDefault();
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setMsg("");
     try {
       const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
       if (d.user.role !== "operator") { setMsg(t("login.notAdmin")); return; }
@@ -26,6 +30,7 @@ export default function AdminLogin() {
       localStorage.setItem("firoza-admin-role", d.user.role);
       router.push("/");
     } catch (err: any) { setMsg(err.message); }
+    finally { busyRef.current = false; setBusy(false); }
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
   return (
@@ -33,10 +38,10 @@ export default function AdminLogin() {
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <img src="/logo.svg" alt="Firoza Super Shop" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
         <p className="text-center text-slate-500 text-sm">{t("login.subtitle")}</p>
-        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} />
-        <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />
+        <input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} />
+        <input required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
-        <button className="grad text-white font-black w-full py-3 rounded-full">{t("login.button")}</button>
+        <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">{t("login.button")}</button>
       </form>
     </div>
   );

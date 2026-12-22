@@ -3,8 +3,12 @@ import type { Metadata } from "next";
 // King: shared product link must show name, price, picture + shop trust
 // (Facebook/WhatsApp preview) so nobody thinks scam. Server-rendered OG
 // metadata; canonical = NEXT_PUBLIC_SITE_URL or this panel's public URL.
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://firoza-super-shop-guest.onrender.com";
-const API = process.env.NEXT_PUBLIC_API_URL || "https://firoza-super-shop-server.onrender.com";
+const SITE = (() => {
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
+  try { return new URL(raw || "https://firoza-super-shop-guest.onrender.com").origin; } catch { return "https://firoza-super-shop-guest.onrender.com"; }
+})();
+// Shared resolver: localhost env can never leak into production metadata.
+import { API } from "@/lib/api";
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
   let p: any = null;

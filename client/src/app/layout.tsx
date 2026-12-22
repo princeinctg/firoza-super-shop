@@ -5,8 +5,14 @@ import ChatWidget from "@/components/ChatWidget";
 import ContactButtons from "@/components/ContactButtons";
 import Marketing from "@/components/Marketing";
 import InstallApp from "@/components/InstallApp";
+// A malformed NEXT_PUBLIC_SITE_URL (no https://, trailing slash) must not
+// crash the Vercel build or produce "//shop" canonicals.
+function siteUrl(fallback: string): URL {
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
+  try { return new URL(raw || fallback); } catch { return new URL(fallback); }
+}
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://firoza-super-shop-wv57.vercel.app"),
+  metadataBase: siteUrl("https://firoza-super-shop-wv57.vercel.app"),
   openGraph: { title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি — হালিশহর এল ব্লকে ডেলিভারি ফ্রি", siteName: "Firoza Super Shop", type: "website", locale: "bn_BD", images: [{ url: "/logo.png", alt: "Firoza Super Shop" }] },
   twitter: { card: "summary_large_image", title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি", images: ["/logo.png"] },
   manifest: "/manifest.webmanifest",

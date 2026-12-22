@@ -28,7 +28,7 @@ export async function getMarketingSettings(): Promise<MarketingSettings> {
     pixelId: clean(process.env.META_PIXEL_ID || m.pixelId, 40).replace(/[^\d]/g, ""),
     facebookPageUrl: clean(process.env.FACEBOOK_PAGE_URL || m.facebookPageUrl, 300),
     facebookPageId: clean(process.env.FACEBOOK_PAGE_ID || m.facebookPageId, 40).replace(/[^\d]/g, ""),
-    messengerUsername: clean(process.env.MESSENGER_USERNAME || m.messengerUsername, 80).replace(/^@/, ""),
+    messengerUsername: clean(process.env.MESSENGER_USERNAME || m.messengerUsername, 80).replace(/^@/, "").replace(/[^A-Za-z0-9._-]/g, ""),
     chatEnabled: m.chatEnabled !== false,
     consentBanner: m.consentBanner !== false,
   };
@@ -79,7 +79,7 @@ export async function saveMarketing(body: any, userId: any) {
     pixelId: clean(body?.pixelId, 40).replace(/[^\d]/g, ""),
     facebookPageUrl: clean(body?.facebookPageUrl, 300),
     facebookPageId: clean(body?.facebookPageId, 40).replace(/[^\d]/g, ""),
-    messengerUsername: clean(body?.messengerUsername, 80).replace(/^@/, ""),
+    messengerUsername: clean(body?.messengerUsername, 80).replace(/^@/, "").replace(/[^A-Za-z0-9._-]/g, ""),
     chatEnabled: body?.chatEnabled !== false,
     consentBanner: body?.consentBanner !== false,
   };
@@ -131,6 +131,7 @@ export async function sendCapiEvent(opts: {
   if (!pixelId || !token) return { sent: false, reason: "not-configured" };
   try {
     const payload = {
+      access_token: token,
       data: [{
         event_name: opts.eventName,
         event_time: Math.floor(Date.now() / 1000),
@@ -144,7 +145,7 @@ export async function sendCapiEvent(opts: {
         ? { test_event_code: process.env.META_CAPI_TEST_EVENT_CODE } : {}),
     };
     const r = await fetch(
-      `https://graph.facebook.com/v21.0/${pixelId}/events?access_token=${encodeURIComponent(token)}`,
+      `https://graph.facebook.com/v21.0/${pixelId}/events`,
       { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload), signal: AbortSignal.timeout(8000) });
     if (!r.ok) return { sent: false, reason: `meta-${r.status}` };

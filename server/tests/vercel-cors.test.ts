@@ -33,7 +33,7 @@ describe("Vercel admin CORS + API fallback", () => {
     for (const p of ["admin/src/lib/api.ts", "guest/src/lib/api.ts", "operator/src/lib/api.ts"]) {
       const src = read(p);
       expect(src, p).toContain("https://firoza-super-shop-server.onrender.com");
-      expect(src, p).toContain('["localhost", "127.0.0.1"].includes(window.location.hostname)');
+      expect(src, p).toContain('["localhost", "127.0.0.1", "::1"].includes(host)');
       expect(src, p).not.toContain('NEXT_PUBLIC_API_URL || "http://localhost:4000"');
     }
   });

@@ -79,8 +79,12 @@ export async function seedAll() {
     { code: "FIROZA5", discountType: "percent", discountValue: 5, minOrder: 0, isActive: true, isVisible: false },
   ]) await Coupon.findOneAndUpdate({ code: c.code }, c, { upsert: true });
 
-  if (!(await User.findOne({ email: "admin@firoza.shop" })))
+  if (!(await User.findOne({ email: "admin@firoza.shop" }))) {
+    // Never create a production admin with the well-known dev password.
+    if ((process.env.NODE_ENV === "production" || process.env.RENDER) && !process.env.SEED_ADMIN_PASSWORD)
+      throw new Error("SEED_ADMIN_PASSWORD is required to seed the admin in production");
     await User.create({ name: "Firoza Admin", email: "admin@firoza.shop", phone: "01700000000", passwordHash: await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || "Admin123", 10), role: "admin", emailVerified: true, phoneVerified: true });
+  }
   if (!(await User.findOne({ email: "customer@firoza.shop" })))
     await User.create({ name: "Demo Customer", email: "customer@firoza.shop", phone: "01800000000", passwordHash: await bcrypt.hash(process.env.SEED_CUSTOMER_PASSWORD || "Customer123", 10), role: "customer", emailVerified: true });
   return { categories: cats.length, brands: BRANDS.length, products: PRODUCTS.length };

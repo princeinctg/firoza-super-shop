@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
 import { api, localizeMessage } from "@/lib/api";
@@ -18,32 +18,42 @@ export default function Register() {
   const [step, setStep] = useState(1);
   const [msg, setMsg] = useState("");
   const [cooldown, setCooldown] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false); // synchronous duplicate-submit guard
   useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
   async function resend() {
-    if (cooldown) return;
+    if (cooldown || busyRef.current) return;
+    busyRef.current = true; setBusy(true);
     try {
       const d = await api("/api/auth/resend-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone }) });
       setCooldown(60);
       setMsg(d.otpDelivered ? L("নতুন ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.") : L("ওটিপি পাঠানো যায়নি, আবার চেষ্টা করুন।", "OTP could not be sent, please try again."));
     } catch (err: any) { setMsg(err.message); }
+    finally { busyRef.current = false; setBusy(false); }
   }
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   async function register(e: any) {
     e.preventDefault();
+    if (busyRef.current) return;
     if (!updateConsent) { setMsg(L("সাইন আপ করতে অ্যাকাউন্ট আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the account updates and terms box to sign up.")); return; }
+    busyRef.current = true; setBusy(true);
     try {
       const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent, updateConsent }) });
       setStep(2); setCooldown(60);
       setMsg(d.otpDelivered ? L("আপনার ইমেইলে ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "OTP sent to your email. Check Spam/Promotions if it is not in your inbox.") : d.devOtp ? L(`ডেভ ওটিপি (ইমেইল মাধ্যম চালু নেই): ${d.devOtp}`, `Dev OTP (email provider not configured): ${d.devOtp}`) : (d.otpWarning ? localizeMessage(d.otpWarning) : L("সাইন আপ হয়েছে। ওটিপি দিন।", "Signed up. Enter the OTP.")));
     } catch (err: any) { setMsg(err.message); }
+    finally { busyRef.current = false; setBusy(false); }
   }
   async function verify(e: any) {
     e.preventDefault();
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true);
     try {
       const d = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone, code: otp }) });
       setSession(d.token, d.user);
       router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })());
     } catch (err: any) { setMsg(err.message); }
+    finally { busyRef.current = false; setBusy(false); }
   }
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
   return (
@@ -66,7 +76,7 @@ export default function Register() {
               <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
               <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি (ঐচ্ছিক)", "I consent to receive attractive offers and ads based on my preferences (optional)")}</span>
             </label>
-            <button className="grad text-white font-black w-full py-3 rounded-full">{L("সাইন আপ করুন ও ওটিপি নিন", "Sign Up & Get OTP")}</button>
+            <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">{L("সাইন আপ করুন ও ওটিপি নিন", "Sign Up & Get OTP")}</button>
             <p className="text-center text-sm">{t("alreadyAccount")} <Link href="/login" className="text-purple-700 font-bold">{t("login")}</Link></p>
           </form>
         ) : (
@@ -77,9 +87,9 @@ export default function Register() {
             {msg && <p className="bg-purple-50 text-purple-800 text-sm rounded-xl p-3">{msg}</p>}
             <input required inputMode="numeric" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} onPaste={pasteOtp(setOtp)} placeholder="------" maxLength={6} autoComplete="one-time-code"
               className="w-full min-w-0 border-2 rounded-xl px-2 py-3 text-center text-2xl tracking-[0.35em] indent-[0.35em] outline-none focus:border-purple-500" />
-            <button className="grad text-white font-black w-full py-3 rounded-full">{L("যাচাই করে এগিয়ে যান", "Verify & Continue")}</button>
+            <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">{L("যাচাই করে এগিয়ে যান", "Verify & Continue")}</button>
             <p className="text-sm text-slate-500">{L("কোড পাননি?", "Didn't get the code?")}{" "}
-              <button type="button" disabled={cooldown > 0} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
+              <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
                 {cooldown > 0 ? L(`${cooldown} সেকেন্ড পর আবার পাঠান`, `Resend in ${cooldown}s`) : L("আবার ওটিপি পাঠান", "Resend OTP")}
               </button></p>
           </form>

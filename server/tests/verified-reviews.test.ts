@@ -35,7 +35,7 @@ beforeAll(async () => {
   tokenB = await register("rev-b@example.com", "01722222223");
   userA = await User.findOne({ email: "rev-a@example.com" });
   userB = await User.findOne({ email: "rev-b@example.com" });
-  const admin = await User.findOne({ role: "admin" });
+  const admin: any = await User.findOne({ role: "admin" });
   tokenAdmin = (await request(app).post("/api/auth/login")
     .send({ email: admin.email, password: process.env.ADMIN_PASSWORD || "admin123" })).body.token;
   paidOrder = await makeOrder(userA, "Paid", "REV-PAID-1");
@@ -93,7 +93,7 @@ describe("King: verified purchase reviews only", () => {
     const detail = await request(app).get(`/api/products/${product.slug || product._id}`);
     expect(detail.body.reviewSummary.total).toBe(2);
     expect(detail.body.reviews[0].verifiedPurchase).toBe(true);
-    const p = await Product.findById(product._id);
+    const p: any = await Product.findById(product._id);
     expect(p.reviewCount).toBe(2); expect(p.rating).toBe(3.5);
   });
 

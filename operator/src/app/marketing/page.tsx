@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, API, pickServerMessage, isOperator } from "@/lib/api";
+import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // Admin marketing settings (King): Meta Pixel, Facebook Page/chat,
@@ -43,8 +43,11 @@ export default function AdminMarketing() {
   const downloadCsv = async () => {
     try {
       const t = localStorage.getItem("firoza-admin-token");
+      const timer = timeoutSignal(60_000);
       const r = await fetch(API + "/api/admin/marketing/export.csv",
-        { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+        { signal: timer.signal, headers: t ? { Authorization: `Bearer ${t}` } : {} })
+        .finally(() => timer.done());
+      if (handleUnauthorized(r.status)) throw new Error(L("সেশন শেষ — আবার লগইন করুন", "Session expired — please login again"));
       if (!r.ok) throw new Error(L("ডাউনলোড হয়নি", "Download failed"));
       const blob = await r.blob();
       const a = document.createElement("a");

@@ -41,7 +41,7 @@ export function toggleWishlist(p: any) {
     : [...list, { _id: p._id, name: p.name, price: p.price, discountPrice: p.discountPrice, effectivePrice: p.effectivePrice ?? p.price, discountPercent: p.discountPercent, image: p.images?.[0] || p.image, images: p.images || (p.image ? [p.image] : []), availableStock: p.availableStock, packageSize: p.packageSize, brand: p.brand, rating: p.rating, reviewCount: p.reviewCount }];
   try { localStorage.setItem("firoza-wishlist", JSON.stringify(next)); } catch {}
   window.dispatchEvent(new Event("firoza-wishlist"));
-  try { if (localStorage.getItem("firoza-token")) api(`/api/wishlist/${p._id}`, { method: "POST" }).catch(() => {}); } catch {}
+  // Guest panel: wishlist stays on this device only — no account sync.
   return !has;
 }
 export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
