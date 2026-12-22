@@ -80,7 +80,7 @@ interface Toast extends ToastPayload { id: number }
 
 
 // ---- global admin search: product / order / customer from any page --------
-function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
+function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: string) => void; compact?: boolean }) {
   const { t, lang } = useLang();
   const bn = lang !== "en";
   const L = (b: string, e: string) => (bn ? b : e);
@@ -98,7 +98,7 @@ function GlobalSearch({ onNavigate }: { onNavigate: (href: string) => void }) {
   const go = (href: string) => { setOpenDrop(false); setQ(""); onNavigate(href); };
   const row = "w-full text-left px-3 py-2.5 hover:bg-purple-50 border-b last:border-0 block";
   return (
-    <div className="relative mb-4">
+    <div className={`relative ${compact ? "" : "mb-4"}`}>
       <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
       <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => res && setOpenDrop(true)}
         placeholder={bn ? "🔍 প্রোডাক্ট / অর্ডার / কাস্টমার খুঁজুন…" : "🔍 Search product / order / customer…"}
@@ -761,16 +761,21 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr] overflow-x-clip">
       <aside className="hidden lg:block bg-white shadow-sm sticky top-0 h-screen overflow-y-auto">{side}</aside>
       <div className="min-w-0">
-        <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[60px] transform-gpu flex items-center gap-1 sm:gap-2">
-          <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
-          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 rounded-lg object-cover shadow-sm shrink-0" /><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অ্যাডমিন", "FIROZA ADMIN")}</b>
-          <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
-            <LangToggle />
-            {bell("right")}
-            {themeBtn(false)}
+        <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[116px] transform-gpu">
+          <div className="h-[60px] flex items-center gap-1 sm:gap-2">
+            <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
+            <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 rounded-lg object-cover shadow-sm shrink-0" /><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অ্যাডমিন", "FIROZA ADMIN")}</b>
+            <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
+              <LangToggle />
+              {bell("right")}
+              {themeBtn(false)}
+            </div>
+          </div>
+          <div className="h-[56px] pb-2">
+            <GlobalSearch compact onNavigate={(href) => { setOpen(false); router.push(href); }} />
           </div>
         </header>
-        {open && <div className="lg:hidden fixed inset-x-0 top-[60px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
+        {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
         <main className={`p-3 sm:p-5 lg:p-7 pb-24 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
@@ -851,7 +856,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 const active = href === "/" || href === "/operator" ? path === href : path.startsWith(href);
                 return (
                   <Link key={href} href={href} onClick={() => setOpen(false)}
-                    className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
+                    className={`relative flex flex-col items-center justify-center gap-0.5 py-3 min-h-[64px] text-xs font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
                     <span className={`text-[22px] leading-none ${active ? "scale-110" : ""}`}>{icon}</span>
                     {label}
                     {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge}</span>}
@@ -860,7 +865,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 );
               })}
               <button onClick={() => setOpen(o => !o)} aria-expanded={open}
-                className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${open ? "text-purple-700" : "text-slate-500"}`}>
+                className={`relative flex flex-col items-center justify-center gap-0.5 py-3 min-h-[64px] text-xs font-black ${open ? "text-purple-700" : "text-slate-500"}`}>
                 <span className="text-[22px] leading-none">☰</span>
                 {L("সব মেনু", "Menu")}
                 {unread > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center">{unread > 99 ? "99+" : unread}</span>}

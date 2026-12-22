@@ -17,6 +17,8 @@ export default function Dashboard() {
   const [me, setMe] = useState<any>(null);
   const [showCharts, setShowCharts] = useState(false);
   const [showHelp, setShowHelp] = useState(true);
+  const [showAllOptions, setShowAllOptions] = useState(false);
+  const [showAllKpis, setShowAllKpis] = useState(false);
   useEffect(() => {
     try {
       setShowCharts(localStorage.getItem("firoza-admin-charts") === "1");
@@ -75,21 +77,21 @@ export default function Dashboard() {
       <Reveal><div className="bg-white rounded-[2rem] shadow-sm p-4 sm:p-5 mb-5 border-2 border-purple-100">
         <h2 className="font-black text-lg sm:text-xl">✅ {L("আজকে কী করতে হবে?", "What to do today?")}</h2>
         <div className="grid sm:grid-cols-3 gap-3 mt-3">
-          <Link href="/orders" className={`rounded-3xl p-4 block ${s.pendingOrders > 0 ? "bg-red-50 border-2 border-red-200" : "bg-green-50 border-2 border-green-100"}`}>
+          <Link href="/orders" className={`rounded-3xl p-5 min-h-[118px] block ${s.pendingOrders > 0 ? "bg-red-50 border-2 border-red-200" : "bg-green-50 border-2 border-green-100"}`}>
             <p className="text-2xl">{s.pendingOrders > 0 ? "🔔" : "✔️"}</p>
             <b className="block mt-1">{s.pendingOrders > 0
               ? L(`${s.pendingOrders}টা নতুন অর্ডার অপেক্ষা করছে`, `${s.pendingOrders} new order(s) waiting`)
               : L("নতুন অর্ডার নেই", "No new orders")}</b>
             <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} →</span>
           </Link>
-          <Link href="/products" className={`rounded-3xl p-4 block ${(s.lowStock + s.outOfStock) > 0 ? "bg-amber-50 border-2 border-amber-200" : "bg-green-50 border-2 border-green-100"}`}>
+          <Link href="/products" className={`rounded-3xl p-5 min-h-[118px] block ${(s.lowStock + s.outOfStock) > 0 ? "bg-amber-50 border-2 border-amber-200" : "bg-green-50 border-2 border-green-100"}`}>
             <p className="text-2xl">{(s.lowStock + s.outOfStock) > 0 ? "⚠️" : "✔️"}</p>
             <b className="block mt-1">{(s.lowStock + s.outOfStock) > 0
               ? L(`স্টক কম ${s.lowStock}টা • শেষ ${s.outOfStock}টা`, `Low stock ${s.lowStock} • Out ${s.outOfStock}`)
               : L("স্টক ঠিক আছে", "Stock is fine")}</b>
             <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} →</span>
           </Link>
-          <Link href="/ledger" className={`rounded-3xl p-4 block ${(s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0) > 0 ? "bg-rose-50 border-2 border-rose-200" : "bg-green-50 border-2 border-green-100"}`}>
+          <Link href="/ledger" className={`rounded-3xl p-5 min-h-[118px] block ${(s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0) > 0 ? "bg-rose-50 border-2 border-rose-200" : "bg-green-50 border-2 border-green-100"}`}>
             <p className="text-2xl">🧾</p>
             <b className="block mt-1">{L("বাকি + অপরিশোধিত", "Due + Unpaid")}: {taka((s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0))}</b>
             <span className="text-sm text-purple-700 font-black">{L("হিসাব খুলুন", "Open ledger")} →</span>
@@ -128,7 +130,7 @@ export default function Dashboard() {
           ["🎯", L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন", "Facebook & ads"), "/marketing", "from-sky-600 to-blue-500"],
           ["🧑‍💼", L("অপারেটর কন্ট্রোল", "Operator Control"), L("অপারেটর যোগ ও ব্লক", "Add & block operators"), "/operators", "from-violet-600 to-indigo-500"],
           ["⚙️", L("সেটিংস", "Settings"), L("পেমেন্ট, QR ও ইমেইল", "Payments, QR & email"), "/settings", "from-slate-600 to-slate-800"],
-        ] as [string, string, string, string, string][]).map(([icon, title, sub, href, grad], i) => (
+        ] as [string, string, string, string, string][]).filter((_, i) => showAllOptions || i < 4).map(([icon, title, sub, href, grad], i) => (
           <Reveal key={href} delay={(i % 4) * 0.05}>
             <Link href={href} className="block bg-white rounded-3xl shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition p-4 sm:p-5 h-full">
               <span className={`inline-grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br ${grad} text-2xl shadow`}>{icon}</span>
@@ -139,6 +141,10 @@ export default function Dashboard() {
           </Reveal>
         ))}
       </div>
+      <button onClick={() => setShowAllOptions(v => !v)}
+        className="w-full -mt-2 mb-6 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base px-5 py-4">
+        {showAllOptions ? L("কম অপশন দেখুন ▲", "Show fewer options ▲") : L("সব অপশন দেখুন ▼", "Show all options ▼")}
+      </button>
       <div className="flex flex-wrap gap-3 items-center mb-5">
         <h1 className="text-2xl sm:text-3xl font-black">{t("dash.title")}</h1>
         <select value={days} onChange={e => setDays(Number(e.target.value))} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
@@ -146,12 +152,16 @@ export default function Dashboard() {
         </select>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-        {kpis.map(([label, value], i) => (
+        {kpis.filter((_, i) => showAllKpis || i < 4).map(([label, value], i) => (
           <Reveal key={label} delay={(i % 5) * 0.05}>
             <div className="bg-white rounded-3xl shadow-sm p-4 h-full"><p className="text-xs sm:text-sm text-slate-500 font-medium">{t(label)}</p><p className="text-lg sm:text-2xl font-black mt-1 break-words">{value}</p></div>
           </Reveal>
         ))}
       </div>
+      <button onClick={() => setShowAllKpis(v => !v)}
+        className="w-full mt-3 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base px-5 py-3.5">
+        {showAllKpis ? L("কম হিসাব দেখুন ▲", "Show fewer numbers ▲") : L("আরো হিসাব দেখুন ▼", "Show more numbers ▼")}
+      </button>
 
       {s.paymentSummary && (
         <Reveal className="mt-5"><div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5">

@@ -47,18 +47,18 @@ export default function CustomerDetail() {
       <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mt-3">
         <div className="flex flex-wrap gap-4 items-center">
           {c.avatar
-            ? <img src={c.avatar} alt="" className="w-24 h-24 rounded-full object-cover shrink-0" />
-            : <span className="w-24 h-24 rounded-full grad text-white text-4xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
+            ? <img src={c.avatar} alt="" className="w-16 h-16 sm:w-24 sm:h-24 rounded-full object-cover shrink-0" />
+            : <span className="w-16 h-16 sm:w-24 sm:h-24 rounded-full grad text-white text-2xl sm:text-4xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl sm:text-3xl font-black break-words">{c.name}</h1>
             <p className="text-slate-600 break-all flex flex-wrap items-center gap-2"><span>✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span><CopyEmail email={c.email} compact /></p>
             <p className="text-slate-500 break-words">📱 {c.phone || "—"}</p>
             <p className="text-slate-500 break-words">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 w-full sm:w-auto [&>*]:justify-center [&>*]:text-center [&>*]:min-h-[48px] [&>*]:flex [&>*]:items-center">
             <CopyNumber phone={c.phone} />
-            {c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 {L("কল করুন", "Call")}</a>}
-            {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-2 rounded-full text-sm">💬 WhatsApp</a>}
+            {c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-3 rounded-full text-sm font-black">📞 {L("কল করুন", "Call")}</a>}
+            {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-3 rounded-full text-sm font-black">💬 WhatsApp</a>}
             {c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ {L("ইমেইল", "Email")}</a>}
             {!isOperator() && <><button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
               className="grad text-white font-bold px-4 py-2 rounded-full text-sm">⬇️ {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
