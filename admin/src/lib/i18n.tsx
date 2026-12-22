@@ -542,15 +542,15 @@ export type TFunc = (key: TKey, vars?: Record<string, string | number>) => strin
 
 interface LangCtx { lang: Lang; setLang: (l: Lang) => void; t: TFunc }
 const Ctx = createContext<LangCtx>({
-  lang: "bn",
+  lang: "en",
   setLang: () => {},
-  t: (key) => bn[key],
+  t: (key) => en[key],
 });
 
 export function LangProvider({ children }: { children: React.ReactNode }) {
-  // Default খাঁটি বাংলা; a saved choice is applied right after mount so the
-  // server-rendered (bn) markup hydrates without a mismatch.
-  const [lang, setLangState] = useState<Lang>("bn");
+  // King: default English; a saved Bangla choice is applied right after
+  // mount so the server-rendered (en) markup hydrates without a mismatch.
+  const [lang, setLangState] = useState<Lang>("en"); // King: default English, Bangla only if user saved it
 
   useEffect(() => {
     try {
@@ -569,7 +569,7 @@ export function LangProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const t = useCallback<TFunc>((key, vars) => {
-    let s: string = DICT[lang][key] ?? bn[key] ?? key;
+    let s: string = DICT[lang][key] ?? en[key] ?? key;
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
     return s;
   }, [lang]);

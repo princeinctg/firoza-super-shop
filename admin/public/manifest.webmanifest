@@ -8,7 +8,7 @@
   "orientation": "portrait",
   "background_color": "#0f0a2e",
   "theme_color": "#1e1b4b",
-  "lang": "bn",
+  "lang": "en",
   "icons": [
     {
       "src": "/pwa-icon/192",

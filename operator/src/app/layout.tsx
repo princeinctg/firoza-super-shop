@@ -7,10 +7,10 @@ export const metadata: Metadata = { title: "Firoza Super Shop — Operator", man
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 // Runs before first paint so a explicitly saved dark theme never flashes light; first visit is always light, ignoring system dark mode, and the
 // document language matches the saved choice (default খাঁটি বাংলা).
-const bootScript = `(function(){try{var d=localStorage.getItem('firoza-theme')==='dark';document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';var l=localStorage.getItem('firoza-lang');document.documentElement.lang=(l==='en')?'en':'bn';}catch(e){document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}})();`;
+const bootScript = `(function(){try{var d=localStorage.getItem('firoza-theme')==='dark';document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';var l=localStorage.getItem('firoza-lang');document.documentElement.lang=(l==='bn')?'bn':'en';}catch(e){document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}})();`;
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="bn" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>

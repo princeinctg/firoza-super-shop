@@ -32,9 +32,9 @@ export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN"
 // legacy one is sitting in this origin's localStorage.
 export function token(): string | null { return null; }
 // Server errors may be bilingual "বাংলা / English" — show only the side
-// matching the selected language (localStorage "firoza-lang", default Bangla).
+// matching the selected language (localStorage "firoza-lang", default English).
 export function localizeMessage(msg: string) {
-  const lang = (() => { try { return localStorage.getItem("firoza-lang") === "en" ? "en" : "bn"; } catch { return "bn"; } })();
+  const lang = (() => { try { return localStorage.getItem("firoza-lang") === "bn" ? "bn" : "en"; } catch { return "en"; } })();
   const s = String(msg || "");
   if (/[\u0980-\u09FF]/.test(s) && s.includes(" / ")) {
     const parts = s.split(" / ");

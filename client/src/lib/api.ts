@@ -60,12 +60,12 @@ export function refreshSession(): Promise<boolean> {
   return refreshInFlight;
 }
 // Server messages are bilingual "বাংলা / English": show only the side matching
-// the selected language (localStorage "firoza-lang", Bangla by default).
+// the selected language (localStorage "firoza-lang", English by default).
 // Messages without Bengali + " / " are returned unchanged.
 export function localizeMessage(message: string): string {
   if (!message) return message;
-  let en = false;
-  try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
+  let en = true;
+  try { en = localStorage.getItem("firoza-lang") !== "bn"; } catch {}
   return localizeSystemText(message, en);
 }
 // King: EN selected = all English, Bangla selected = all Bangla — including
@@ -127,8 +127,8 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     } finally { timer?.done(); }
   };
   const fail = (): never => {
-    let en = false;
-    try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
+    let en = true;
+    try { en = localStorage.getItem("firoza-lang") !== "bn"; } catch {}
     throw new Error(en ? "Network error — please check your connection and try again." : "নেটওয়ার্কে সমস্যা — সংযোগ যাচাই করে আবার চেষ্টা করুন।");
   };
   try {
@@ -158,8 +158,8 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
       throw new Error(localizeMessage(
         "সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again"));
     }
-    let en = false;
-    try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
+    let en = true;
+    try { en = localStorage.getItem("firoza-lang") !== "bn"; } catch {}
     throw new Error(data.message ? localizeMessage(data.message) : en ? "Request failed" : "অনুরোধ ব্যর্থ হয়েছে");
   }
   return data;

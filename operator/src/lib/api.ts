@@ -31,7 +31,7 @@ export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN"
 // King rule: English = ALL English, Bangla = ALL Bangla (default).
 // LANG_KEY in lib/i18n.tsx is "firoza-lang".
 export function currentLang(): "bn" | "en" {
-  try { return localStorage.getItem("firoza-lang") === "en" ? "en" : "bn"; } catch { return "bn"; }
+  try { return localStorage.getItem("firoza-lang") === "bn" ? "bn" : "en"; } catch { return "en"; }
 }
 export const pick = (bn: string, en: string) => (currentLang() === "en" ? en : bn);
 // Server errors arrive bilingual "বাংলা / English" — show only the chosen side.

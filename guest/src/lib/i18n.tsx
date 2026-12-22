@@ -152,7 +152,7 @@ const dict = {
 export type TKey = keyof typeof dict.bn;
 
 export function getLang(): Lang {
-  try { return localStorage.getItem(KEY) === "en" ? "en" : "bn"; } catch { return "bn"; }
+  try { return localStorage.getItem(KEY) === "bn" ? "bn" : "en"; } catch { return "en"; }
 }
 export function setLang(l: Lang) {
   try { localStorage.setItem(KEY, l); } catch {}
@@ -160,7 +160,7 @@ export function setLang(l: Lang) {
   window.dispatchEvent(new CustomEvent(EVENT, { detail: l }));
 }
 export function useLang() {
-  const [lang, setLangState] = useState<Lang>("bn"); // default khanti Bangla
+  const [lang, setLangState] = useState<Lang>("en"); // King: default English, Bangla only if user saved it
   useEffect(() => {
     const sync = () => { const l = getLang(); setLangState(l); document.documentElement.lang = l; };
     sync();
@@ -168,7 +168,7 @@ export function useLang() {
     window.addEventListener("storage", sync);
     return () => { window.removeEventListener(EVENT, sync); window.removeEventListener("storage", sync); };
   }, []);
-  const t = useCallback((k: TKey) => dict[lang][k] || dict.bn[k] || k, [lang]);
+  const t = useCallback((k: TKey) => dict[lang][k] || dict.en[k] || k, [lang]);
   return { lang, t, setLang };
 }
 
