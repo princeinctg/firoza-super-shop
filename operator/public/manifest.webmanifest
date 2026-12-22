@@ -34,5 +34,9 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
-  ]
+  ],
+  "id": "/",
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  }
 }

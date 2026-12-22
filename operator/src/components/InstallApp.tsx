@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useLang } from "@/lib/i18n";
+import { initPwaAutoUpdate } from "@/lib/pwa-update";
 
 const APP_BN = "ফিরোজা অপারেটর অ্যাপ";
 const APP_EN = "Firoza Operator App";
@@ -20,7 +21,7 @@ export default function InstallApp() {
   const [iosHelp, setIosHelp] = useState(false);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    initPwaAutoUpdate();
     const standalone = window.matchMedia("(display-mode: standalone)").matches
       || (navigator as any).standalone === true;
     if (standalone) return;

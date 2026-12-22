@@ -1,19 +1,71 @@
+// King: fully automatic PWA update (v3). Versioned caches, old cache
+// cleanup, network-first HTML (never stale), hashed assets cache-first,
+// offline fallback. Push handlers below are preserved per panel.
+const PWA_VERSION = "firoza-pwa-v3";
+const PAGE_CACHE = PWA_VERSION + "-pages";
+const ASSET_CACHE = PWA_VERSION + "-assets";
+self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
 // Firoza PWA service worker — makes the panel installable as an app.
 // Network-first so prices/stock/orders are never stale; offline shows a
 // friendly message instead of a browser error.
-self.addEventListener("install", (e) => { self.skipWaiting(); });
-self.addEventListener("activate", (e) => { e.waitUntil(self.clients.claim()); });
+self.addEventListener("install", (e) => {
+  e.waitUntil((async () => {
+    try {
+      const c = await caches.open(PAGE_CACHE);
+      await Promise.allSettled(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"].map((u) => c.add(u)));
+    } catch {}
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener("activate", (e) => {
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith("firoza-") && !k.startsWith(PWA_VERSION)).map((k) => caches.delete(k)));
+    if (self.registration.navigationPreload) { try { await self.registration.navigationPreload.enable(); } catch {} }
+    await self.clients.claim();
+  })());
+});
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  e.respondWith(
-    fetch(e.request).catch(() =>
-      e.request.mode === "navigate"
-        ? new Response(
-            "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" +
-            "<body style='font-family:sans-serif;text-align:center;padding:48px 20px;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;min-height:100vh;margin:0'>" +
-            "<h1>🛍️ Firoza Super Shop</h1><p>ইন্টারনেট নেই — সংযোগ ফিরলেই আবার চেষ্টা করুন।<br>No internet — please reconnect and try again.</p></body>",
-            { headers: { "Content-Type": "text/html; charset=utf-8" } })
-        : Response.error()
-    )
-  );
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // API/media: network only
+  if (url.pathname.startsWith("/api/")) return;
+  if (req.mode === "navigate") {
+    e.respondWith((async () => {
+      try {
+        const preload = e.preloadResponse ? await e.preloadResponse : null;
+        const res = preload || await fetch(req, { cache: "no-store" });
+        if (res && res.ok) { const c = await caches.open(PAGE_CACHE); c.put(req, res.clone()).catch(() => {}); }
+        return res;
+      } catch {
+        const c = await caches.open(PAGE_CACHE);
+        return (await c.match(req)) || (await c.match("/")) || new Response(
+          "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" +
+          "<body style='font-family:sans-serif;text-align:center;padding:48px 20px;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;min-height:100vh;margin:0'>" +
+          "<h1>🛍️ Firoza Super Shop</h1><p>ইন্টারনেট নেই — সংযোগ ফিরলেই আবার চেষ্টা করুন।<br>No internet — please reconnect and try again.</p></body>",
+          { headers: { "Content-Type": "text/html; charset=utf-8" } });
+      }
+    })());
+    return;
+  }
+  if (url.pathname.startsWith("/_next/static/")) {
+    e.respondWith((async () => {
+      const c = await caches.open(ASSET_CACHE);
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok) c.put(req, res.clone()).catch(() => {});
+      return res;
+    })());
+    return;
+  }
+  if (req.destination === "image" || req.destination === "font" || req.destination === "style" || req.destination === "script") {
+    e.respondWith((async () => {
+      const c = await caches.open(ASSET_CACHE);
+      const hit = await c.match(req);
+      const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit);
+      return hit || net;
+    })());
+  }
 });
