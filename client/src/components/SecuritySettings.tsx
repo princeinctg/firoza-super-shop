@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import FaceVerify from "@/components/FaceVerify";
 
 export default function SecuritySettings() {
   const { lang } = useLang();
@@ -173,10 +174,8 @@ export default function SecuritySettings() {
       <div className="bg-slate-50 rounded-2xl p-4 mt-4">
         <p className="font-black">😊 {L("ফেস যাচাই (ঐচ্ছিক)", "Face verification (optional)")}</p>
         <p className="text-sm text-slate-500 mt-1">
-          {data.face?.configured
-            ? L("সম্মতি দিলে ফেস যাচাই চালু করা যাবে।", "With your consent, face verification can be enabled.")
-            : L("এখনো চালু হয়নি — কোনো ফেস-যাচাই প্রোভাইডার যুক্ত নেই। কোনো ছবি নেওয়া বা সংরক্ষণ করা হয় না, ভুয়া যাচাই দেখানো হয় না।",
-                "Not available yet — no face-verification provider is configured. No photo is taken or stored, and no fake check is shown.")}
+{L("ফ্রি ওপেন-সোর্স লাইভ ক্যামেরা ফেস যাচাই — পলক ও মাথা ঘোরানো লাগবে। ছবি সংরক্ষণ হয় না, শুধু encrypted descriptor থাকে। ব্যাংক-মানের নয়; ইমেইল/TOTP বিকল্প আছে।",
+            "Free open-source live-camera face check — blink + head turn required. No photo stored, only an encrypted descriptor. Not bank-grade; email/TOTP alternative available.")}
         </p>
         <label className="flex items-start gap-2 mt-3 text-sm font-bold cursor-pointer">
           <input type="checkbox" checked={faceConsent} disabled={busy} className="mt-1"
@@ -189,11 +188,16 @@ export default function SecuritySettings() {
           <span>{L("আমি সম্মতি দিচ্ছি — প্রোভাইডার চালু হলে আমার ফেস যাচাইয়ের জন্য ব্যবহার করা যাবে। যেকোনো সময় সম্মতি তুলে নিতে পারব।",
             "I consent to face verification being used for my account once a provider is active. I can withdraw consent anytime.")}</span>
         </label>
-        <button type="button" disabled={busy || !faceConsent}
-          className="mt-3 border-2 border-purple-200 text-purple-700 font-black px-5 py-2 rounded-full disabled:opacity-40"
-          onClick={() => run(() => api("/api/auth/security/face/enroll", { method: "POST", body: "{}" }))}>
-          {L("ফেস নিবন্ধন করুন", "Enroll face")}
-        </button>
+{faceConsent && <FaceVerify mode="enroll" lang={lang} onDone={load} />}
+        {faceConsent && data.faceEnrolled && <FaceVerify mode="verify" lang={lang} onDone={load} />}
+        {data.faceEnabled && (
+          <button type="button" disabled={busy}
+            className="mt-3 border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full disabled:opacity-40"
+            onClick={() => run(() => api("/api/auth/security/face", { method: "PATCH",
+              body: JSON.stringify({ enabled: false }) }), L("ফেস যাচাই বন্ধ হয়েছে", "Face verification turned off"))}>
+            {L("ফেস যাচাই বন্ধ করুন", "Turn off face verification")}
+          </button>
+        )}
       </div>
 
       {Array.isArray(data.knownDevices) && data.knownDevices.length > 0 && (

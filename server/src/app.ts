@@ -21,7 +21,7 @@ import {
   isSecurityRole, requestContext, dhakaTime, hashSecurityToken, newSecurityToken,
   encryptSecret, decryptSecret, generateTotpSecret, verifyTotp, totpAuthUrl,
   generateRecoveryCodes, hashRecoveryCode, isRecoveryCodeShape,
-  safeInternalPath, safeAllowlistedOrigin, faceProvider, faceStatus,
+  safeInternalPath, safeAllowlistedOrigin, faceProvider, faceStatus, validFaceDescriptor, faceDistance, FACE_MATCH_THRESHOLD,
   type RequestContext,
 } from "./security";
 import QRCode from "qrcode";
@@ -714,7 +714,7 @@ export function createApp() {
       loginAlertsEnabled: !!s.loginAlertsEnabled,
       newDeviceAlertsEnabled: s.newDeviceAlertsEnabled !== false,
       faceEnabled: !!s.faceEnabled, faceConsentAt: s.faceConsentAt || null,
-      faceEnrolled: !!s.faceEnrollmentId, face: faceStatus(),
+      faceEnrolled: !!(s.faceDescriptorEnc || s.faceEnrollmentId), face: faceStatus(),
       hasEmail: !!user.email, hasPassword: !!user.passwordHash,
       knownDevices: (s.knownDevices || []).map((d: any) => ({
         id: String(d.fingerprintHash || "").slice(0, 16), label: d.label || "",
@@ -1662,9 +1662,13 @@ export function createApp() {
     await recordSecurityEvent(req.user, "known-device-removed", "low", requestContext(req));
     res.json({ success: true, data: securitySummary(req.user) });
   });
-  // Face verification: optional, default off, explicit consent. Provider is
-  // not configured, so enrollment is refused honestly — no image is
-  // accepted or stored, no liveness/matching is faked. See security.ts.
+  // Face verification: optional, default off, explicit consent, free
+  // open-source face-api.js on-device. Only an AES-256-GCM encrypted
+  // 128-d descriptor is stored — never a photo. Blink + head-turn
+  // liveness challenge must pass live on camera. Convenience-grade,
+  // not bank-grade; email/TOTP alternative always available.
+  const livenessOk = (b: any) => b?.liveness?.blink === true && b?.liveness?.headTurn === true
+    && Number(b?.liveness?.frames) >= 8;
   app.patch("/api/auth/security/face", auth, securityRoleOnly, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
     if (req.body.consent === true && !s.faceConsentAt) {
@@ -1674,41 +1678,47 @@ export function createApp() {
     if (req.body.consent === false) {
       s.faceConsentAt = undefined; s.faceEnabled = false;
       if (s.faceEnrollmentId) await faceProvider.deleteEnrollment(String(user._id), s.faceEnrollmentId).catch(() => {});
-      s.faceEnrollmentId = ""; s.faceEnrolledAt = undefined; s.faceProvider = "";
+      s.faceEnrollmentId = ""; s.faceDescriptorEnc = ""; s.faceEnrolledAt = undefined; s.faceProvider = "";
       await recordSecurityEvent(user, "face-consent-withdrawn", "medium", ctx);
     }
     if (req.body.enabled !== undefined) {
       if (req.body.enabled === true && !s.faceConsentAt)
         return res.status(400).json({ success: false, message: "Face verification needs your explicit consent first / আগে সম্মতি দিন" });
-      if (req.body.enabled === true && !faceProvider.configured)
-        return res.status(501).json({ success: false, code: "FACE_PROVIDER_NOT_CONFIGURED",
-          message: "Face verification is not available yet — no provider is configured. Nothing was enrolled. / ফেস যাচাই এখনো চালু হয়নি" });
-      s.faceEnabled = req.body.enabled === true && !!s.faceEnrollmentId;
+      if (req.body.enabled === true && !s.faceDescriptorEnc && !s.faceEnrollmentId)
+        return res.status(400).json({ success: false, code: "FACE_NOT_ENROLLED",
+          message: "Enroll your face first / আগে ফেস নিবন্ধন করুন" });
+      s.faceEnabled = req.body.enabled === true;
     }
     await user.save();
     res.json({ success: true, data: securitySummary(user) });
   });
-  app.post("/api/auth/security/face/enroll", auth, securityRoleOnly, async (req, res) => {
+  app.post("/api/auth/security/face/enroll", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const s = secOf(req.user);
     if (!s.faceConsentAt)
       return res.status(400).json({ success: false, message: "Face verification needs your explicit consent first / আগে সম্মতি দিন" });
-    if (!faceProvider.configured) {
-      await recordSecurityEvent(req.user, "face-enroll-blocked", "low", requestContext(req),
-        "provider not configured");
-      return res.status(501).json({ success: false, code: "FACE_PROVIDER_NOT_CONFIGURED",
-        message: "Face verification is not available yet — no provider is configured. No photo was accepted or stored. / ফেস যাচাই এখনো চালু হয়নি, কোনো ছবি নেওয়া হয়নি",
-        face: faceStatus() });
-    }
-    // Real provider path (unreachable until configured + implemented).
-    const image = String(req.body?.imageDataUrl || "");
-    if (!image.startsWith("data:image/") || image.length > 3_000_000)
-      return res.status(400).json({ success: false, message: "A face photo is required" });
-    const enrolled = await faceProvider.enroll(String(req.user._id), image);
-    s.faceEnrollmentId = enrolled.enrollmentId; s.faceProvider = enrolled.provider;
-    s.faceEnrolledAt = new Date(); s.faceEnabled = true;
+    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body))
+      return res.status(400).json({ success: false, code: "FACE_LIVENESS_REQUIRED",
+        message: "Live camera face with blink + head turn is required / লাইভ ক্যামেরায় চোখের পলক ও মাথা ঘোরানো লাগবে" });
+    s.faceDescriptorEnc = encryptSecret(JSON.stringify(req.body.descriptor));
+    s.faceProvider = "open-source-face-api"; s.faceEnrolledAt = new Date(); s.faceEnabled = true;
     await req.user.save();
     await recordSecurityEvent(req.user, "face-enrolled", "medium", requestContext(req));
     res.json({ success: true, data: securitySummary(req.user) });
+  });
+  app.post("/api/auth/security/face/verify", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    const s = secOf(req.user);
+    if (!s.faceEnabled || !s.faceDescriptorEnc)
+      return res.status(400).json({ success: false, code: "FACE_NOT_ENROLLED", message: "Face verification is off / ফেস যাচাই বন্ধ" });
+    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body))
+      return res.status(400).json({ success: false, code: "FACE_LIVENESS_REQUIRED",
+        message: "Live camera face with blink + head turn is required / লাইভ ক্যামেরা লাগবে" });
+    let stored: number[] = [];
+    try { stored = JSON.parse(decryptSecret(s.faceDescriptorEnc) || "[]"); } catch { stored = []; }
+    const ok = validFaceDescriptor(stored) && faceDistance(stored, req.body.descriptor) <= FACE_MATCH_THRESHOLD;
+    await recordSecurityEvent(req.user, ok ? "face-verified" : "face-verify-failed", ok ? "low" : "high", requestContext(req));
+    if (!ok) return res.status(401).json({ success: false, code: "FACE_MISMATCH",
+      message: "Face did not match. Use email/TOTP instead. / ফেস মেলেনি, ইমেইল/TOTP ব্যবহার করুন" });
+    res.json({ success: true, data: { verified: true } });
   });
 
   // Admin security dashboard: risk events, alerts, audit, 2FA adoption.

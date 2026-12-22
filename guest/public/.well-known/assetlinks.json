@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.firoza.supershop",
+      "sha256_cert_fingerprints": [
+        "61:AA:61:FF:DA:BE:C1:52:2F:A8:37:B3:CA:A4:28:22:CE:9C:8F:1A:52:1C:11:3D:D2:F3:24:4C:3B:35:67:94"
+      ]
+    }
+  }
+]

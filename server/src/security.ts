@@ -211,25 +211,135 @@ export interface FaceVerificationProvider {
   deleteEnrollment(userId: string, enrollmentId: string): Promise<void>;
 }
 /**
- * Default provider: nothing configured. It never pretends to enroll or
- * match — callers must surface the blocker to the user. To go live, set
- * FACE_PROVIDER + provider credentials in env and implement this interface
- * against that vendor (liveness + template storage on the vendor side;
- * raw face images must never be stored in our DB).
+ * AWS Rekognition provider. King fills these in the host dashboard only
+ * (never in chat / never committed):
+ *   AWS_ACCESS_KEY_ID=
+ *   AWS_SECRET_ACCESS_KEY=
+ *   AWS_REGION=            e.g. ap-southeast-1
+ * Optional: AWS_REKOGNITION_COLLECTION_ID=firoza-face-users
+ * Until all three are set, configured=false, face stays OFF and enrollment
+ * is refused — nothing is faked. Enrollment indexes the face vector in an
+ * AWS Rekognition collection (ExternalImageId = user id); raw images are
+ * never stored in our DB. Note: Rekognition Face Liveness is a separate
+ * session flow; Compare/Search matching here does not claim liveness.
  */
+const awsEnv = () => ({
+  accessKeyId: (process.env.AWS_ACCESS_KEY_ID || "").trim(),
+  secretAccessKey: (process.env.AWS_SECRET_ACCESS_KEY || "").trim(),
+  region: (process.env.AWS_REGION || "").trim(),
+  collectionId: (process.env.AWS_REKOGNITION_COLLECTION_ID || "firoza-face-users").trim(),
+});
+export const awsFaceConfigured = () => {
+  const e = awsEnv();
+  return !!(e.accessKeyId && e.secretAccessKey && e.region);
+};
+const sha256hex = (s: string | Buffer) => crypto.createHash("sha256").update(s).digest("hex");
+const hmac = (key: Buffer | string, s: string) => crypto.createHmac("sha256", key).update(s).digest();
+async function rekognition(action: string, payload: any): Promise<any> {
+  const { accessKeyId, secretAccessKey, region } = awsEnv();
+  if (!accessKeyId || !secretAccessKey || !region)
+    throw new Error("AWS face verification is not configured");
+  const host = `rekognition.${region}.amazonaws.com`;
+  const body = JSON.stringify(payload);
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const headers: Record<string, string> = {
+    "content-type": "application/x-amz-json-1.1",
+    host,
+    "x-amz-date": amzDate,
+    "x-amz-target": `RekognitionService.${action}`,
+  };
+  const signedHeaders = Object.keys(headers).sort().join(";");
+  const canonicalHeaders = Object.keys(headers).sort().map(k => `${k}:${headers[k]}\n`).join("");
+  const canonicalRequest = ["POST", "/", "", canonicalHeaders, signedHeaders, sha256hex(body)].join("\n");
+  const scope = `${dateStamp}/${region}/rekognition/aws4_request`;
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256hex(canonicalRequest)].join("\n");
+  const kSigning = hmac(hmac(hmac(hmac(`AWS4${secretAccessKey}`, dateStamp), region), "rekognition"), "aws4_request");
+  const signature = crypto.createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+  const res = await fetch(`https://${host}/`, {
+    method: "POST",
+    headers: { ...headers, Authorization:
+      `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}` },
+    body,
+  });
+  const text = await res.text();
+  let data: any = {};
+  try { data = text ? JSON.parse(text) : {}; } catch { /* keep {} */ }
+  if (!res.ok) throw new Error(`AWS Rekognition ${action} failed (${res.status}): ${data?.message || data?.__type || "error"}`);
+  return data;
+}
+const imageBytes = (imageDataUrl: string) => {
+  const m = /^data:image\/(?:jpeg|jpg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(imageDataUrl || "").trim());
+  if (!m) throw new Error("A JPEG/PNG face photo is required");
+  const buf = Buffer.from(m[1], "base64");
+  if (buf.length < 1024 || buf.length > 5 * 1024 * 1024) throw new Error("Face photo size is invalid");
+  return buf.toString("base64");
+};
+export class AwsRekognitionFaceProvider implements FaceVerificationProvider {
+  readonly name = "aws-rekognition";
+  get configured() { return awsFaceConfigured(); }
+  async enroll(userId: string, imageDataUrl: string): Promise<FaceEnrollmentResult> {
+    const { collectionId } = awsEnv();
+    try { await rekognition("CreateCollection", { CollectionId: collectionId }); }
+    catch (e: any) { if (!/ResourceAlreadyExists/.test(String(e?.message))) throw e; }
+    const out = await rekognition("IndexFaces", {
+      CollectionId: collectionId,
+      Image: { Bytes: imageBytes(imageDataUrl) },
+      ExternalImageId: userId,
+      DetectionAttributes: [],
+      MaxFaces: 1,
+      QualityFilter: "AUTO",
+    });
+    const faceId = out?.FaceRecords?.[0]?.Face?.FaceId;
+    if (!faceId) throw new Error("No clear face detected — try again in good light");
+    return { enrollmentId: String(faceId), provider: this.name };
+  }
+  async verify(userId: string, enrollmentId: string, imageDataUrl: string): Promise<boolean> {
+    if (!this.configured || !enrollmentId) return false;
+    const { collectionId } = awsEnv();
+    const out = await rekognition("SearchFacesByImage", {
+      CollectionId: collectionId,
+      Image: { Bytes: imageBytes(imageDataUrl) },
+      FaceMatchThreshold: 90,
+      MaxFaces: 5,
+      QualityFilter: "AUTO",
+    });
+    return (out?.FaceMatches || []).some((m: any) =>
+      m?.Face?.FaceId === enrollmentId && m?.Face?.ExternalImageId === userId && Number(m?.Similarity) >= 90);
+  }
+  async deleteEnrollment(_userId: string, enrollmentId: string): Promise<void> {
+    if (!this.configured || !enrollmentId) return;
+    await rekognition("DeleteFaces", { CollectionId: awsEnv().collectionId, FaceIds: [enrollmentId] });
+  }
+}
 export class UnconfiguredFaceProvider implements FaceVerificationProvider {
-  readonly name = process.env.FACE_PROVIDER || "none";
+  readonly name = "aws-rekognition";
   readonly configured = false;
   async enroll(): Promise<FaceEnrollmentResult> {
-    throw new Error("Face verification provider is not configured");
+    throw new Error("AWS face verification is not configured");
   }
   async verify(): Promise<boolean> { return false; }
   async deleteEnrollment(): Promise<void> { /* nothing was ever stored */ }
 }
-export const faceProvider: FaceVerificationProvider = new UnconfiguredFaceProvider();
+export const faceProvider: FaceVerificationProvider = new AwsRekognitionFaceProvider();
+// Free open-source face verification (face-api.js in the browser):
+// descriptor is computed on-device, only the encrypted 128-d descriptor is
+// stored. Blink + head-turn liveness challenge runs live on camera.
+// Honest limit: this is convenience-grade, NOT bank-grade biometrics;
+// email/TOTP remain the strong alternative. AWS Rekognition above stays
+// available if King later fills AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY /
+// AWS_REGION in the host dashboard (empty by default, never in chat).
+export const validFaceDescriptor = (d: any): d is number[] =>
+  Array.isArray(d) && d.length === 128 && d.every((n: any) => Number.isFinite(n) && Math.abs(n) < 2);
+export const faceDistance = (a: number[], b: number[]) =>
+  Math.sqrt(a.reduce((sum, n, i) => sum + (n - b[i]) ** 2, 0));
+export const FACE_MATCH_THRESHOLD = 0.55;
 export const faceStatus = () => ({
-  configured: faceProvider.configured,
-  provider: faceProvider.name,
-  blocker: faceProvider.configured ? null
-    : "Face-verification provider is not configured (FACE_PROVIDER + vendor credentials + liveness implementation required). Enrollment is disabled; nothing is faked.",
+  configured: true,
+  provider: "open-source-face-api",
+  awsConfigured: awsFaceConfigured(),
+  env: ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION"],
+  blocker: null,
+  note: "Free open-source face check with blink/head-turn liveness. Convenience-grade, not bank-grade; email/TOTP alternative always available.",
 });

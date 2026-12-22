@@ -54,8 +54,8 @@ describe("security primitives", () => {
     expect(safeInternalPath("/\\evil.example")).toBe("/orders");
     expect(safeInternalPath("%2f%2fevil.example")).toBe("/orders");
     expect(parseUserAgent(UA2)).toEqual({ device: "Computer", browser: "Microsoft Edge", os: "Windows" });
-    expect(faceStatus().configured).toBe(false);
-    expect(faceStatus().blocker).toContain("not configured");
+    expect(faceStatus().configured).toBe(true); expect(faceStatus().provider).toBe("open-source-face-api"); expect(faceStatus().awsConfigured).toBe(false);
+    expect(faceStatus().blocker).toBeNull(); expect(faceStatus().env).toEqual(["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_REGION"]);
   });
 });
 
@@ -183,7 +183,7 @@ describe("operator/manager exclusion + admin dashboard", () => {
     expect(dash.body.data.events7d).toBeGreaterThan(0);
     expect(Array.isArray(dash.body.data.recent)).toBe(true);
     expect(Array.isArray(dash.body.data.alerts)).toBe(true);
-    expect(dash.body.data.face.configured).toBe(false);
+    expect(dash.body.data.face.configured).toBe(true);
     const alert = dash.body.data.alerts[0];
     if (alert) {
       const ack = await request(app).post(`/api/admin/security/events/${alert._id}/ack`)
@@ -269,29 +269,40 @@ describe("password reset approve/reject email (single-use POST tokens)", () => {
   });
 });
 
-describe("face verification (consented, default off, provider blocker)", () => {
-  it("consent is recorded but enrollment is refused honestly, nothing stored", async () => {
+describe("face verification (consented, default off, open-source)", () => {
+  it("enrolls encrypted descriptor with liveness, verifies match, rejects mismatch, withdraw deletes", async () => {
     const token = (await request(app).post("/api/auth/login").set("User-Agent", UA1)
       .send({ email: "customer@firoza.shop", password: "Customer123" })).body.token;
-    const noConsent = await request(app).post("/api/auth/security/face/enroll").set(auth(token)).send({});
+    const descriptor = Array.from({ length: 128 }, (_, i) => Math.sin(i) / 10);
+    const liveness = { blink: true, headTurn: true, frames: 12 };
+    const noConsent = await request(app).post("/api/auth/security/face/enroll").set(auth(token))
+      .send({ descriptor, liveness });
     expect(noConsent.status).toBe(400);
     const consent = await request(app).patch("/api/auth/security/face").set(auth(token))
       .send({ consent: true });
-    expect(consent.status).toBe(200); expect(consent.body.data.faceConsentAt).toBeTruthy();
-    expect(consent.body.data.faceEnabled).toBe(false);
+    expect(consent.status).toBe(200); expect(consent.body.data.faceEnabled).toBe(false);
+    const noLiveness = await request(app).post("/api/auth/security/face/enroll").set(auth(token))
+      .send({ descriptor });
+    expect(noLiveness.status).toBe(400); expect(noLiveness.body.code).toBe("FACE_LIVENESS_REQUIRED");
     const enroll = await request(app).post("/api/auth/security/face/enroll").set(auth(token))
-      .send({ imageDataUrl: "data:image/png;base64,iVBORw0KGgo=" });
-    expect(enroll.status).toBe(501);
-    expect(enroll.body.code).toBe("FACE_PROVIDER_NOT_CONFIGURED");
-    const enable = await request(app).patch("/api/auth/security/face").set(auth(token))
-      .send({ enabled: true });
-    expect(enable.status).toBe(501);
+      .send({ descriptor, liveness });
+    expect(enroll.status).toBe(200); expect(enroll.body.data.faceEnabled).toBe(true);
+    expect(enroll.body.data.faceEnrolled).toBe(true);
     const stored: any = await User.findOne({ email: "customer@firoza.shop" });
-    expect(stored.security.faceEnrollmentId || "").toBe("");
-    expect(stored.security.faceEnabled).toBe(false);
+    expect(stored.security.faceDescriptorEnc).toBeTruthy();
+    expect(stored.security.faceDescriptorEnc).not.toContain(JSON.stringify(descriptor).slice(0, 30));
+    const ok = await request(app).post("/api/auth/security/face/verify").set(auth(token))
+      .send({ descriptor: descriptor.map(n => n + 0.01), liveness });
+    expect(ok.status).toBe(200); expect(ok.body.data.verified).toBe(true);
+    const bad = await request(app).post("/api/auth/security/face/verify").set(auth(token))
+      .send({ descriptor: descriptor.map(n => n + 0.5), liveness });
+    expect(bad.status).toBe(401); expect(bad.body.code).toBe("FACE_MISMATCH");
     const withdraw = await request(app).patch("/api/auth/security/face").set(auth(token))
       .send({ consent: false });
     expect(withdraw.body.data.faceConsentAt).toBeNull();
+    const after: any = await User.findOne({ email: "customer@firoza.shop" });
+    expect(after.security.faceDescriptorEnc || "").toBe("");
+    expect(after.security.faceEnabled).toBe(false);
   });
 });
 

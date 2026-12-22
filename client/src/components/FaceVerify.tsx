@@ -1,0 +1,116 @@
+"use client";
+// Free open-source face verification (face-api.js, runs on-device).
+// Live camera only after the user taps; blink + head-turn liveness
+// challenge; only the 128-d descriptor leaves the device, no photo.
+// Convenience-grade, not bank-grade — email/TOTP alternative stays.
+import { useEffect, useRef, useState } from "react";
+import { api } from "@/lib/api";
+
+declare global { interface Window { faceapi?: any } }
+const SCRIPT = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
+const MODELS = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
+
+async function loadFaceApi() {
+  if (!window.faceapi) {
+    await new Promise<void>((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = SCRIPT; s.onload = () => resolve(); s.onerror = () => reject(new Error("Face library failed to load"));
+      document.head.appendChild(s);
+    });
+  }
+  const f = window.faceapi;
+  if (!f.nets.tinyFaceDetector.isLoaded) {
+    await Promise.all([
+      f.nets.tinyFaceDetector.loadFromUri(MODELS),
+      f.nets.faceLandmark68Net.loadFromUri(MODELS),
+      f.nets.faceRecognitionNet.loadFromUri(MODELS),
+    ]);
+  }
+  return f;
+}
+const dist = (a: any, b: any) => Math.hypot(a.x - b.x, a.y - b.y);
+function ear(eye: any[]) { // eye aspect ratio, drops on blink
+  return (dist(eye[1], eye[5]) + dist(eye[2], eye[4])) / (2 * Math.max(1, dist(eye[0], eye[3])));
+}
+
+export default function FaceVerify({ mode, lang, onDone }: {
+  mode: "enroll" | "verify"; lang: string; onDone?: () => void;
+}) {
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const stop = () => { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setOpen(false); };
+  useEffect(() => () => stop(), []);
+
+  async function start() {
+    if (busy) return;
+    setBusy(true); setOpen(true);
+    setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
+    try {
+      const faceapi = await loadFaceApi();
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      streamRef.current = stream;
+      const video = videoRef.current!;
+      video.srcObject = stream;
+      await video.play();
+      let blink = false, headTurn = false, frames = 0, earLow = false;
+      let descriptor: number[] | null = null;
+      const deadline = Date.now() + 30000;
+      setStatus(L("মুখ দেখান, চোখের পলক ফেলুন, তারপর মাথা দুই পাশে ঘোরান",
+        "Show your face, blink, then turn your head side to side"));
+      while (Date.now() < deadline && !(blink && headTurn && descriptor)) {
+        const det = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+          .withFaceLandmarks().withFaceDescriptor();
+        if (det) {
+          frames++;
+          descriptor = Array.from(det.descriptor as Float32Array);
+          const lm = det.landmarks;
+          const e = (ear(lm.getLeftEye()) + ear(lm.getRightEye())) / 2;
+          if (e < 0.18) earLow = true;
+          if (earLow && e > 0.24) blink = true;
+          const nose = lm.getNose()[3], left = lm.getLeftEye()[0], right = lm.getRightEye()[3];
+          const ratio = (nose.x - left.x) / Math.max(1, right.x - left.x);
+          if (ratio < 0.32 || ratio > 0.68) headTurn = true;
+          setStatus(`${blink ? "✅" : "👁️"} ${L("পলক", "Blink")}  ${headTurn ? "✅" : "↔️"} ${L("মাথা ঘোরানো", "Head turn")}`);
+        }
+        await new Promise(r => setTimeout(r, 180));
+      }
+      if (!descriptor || !blink || !headTurn || frames < 8)
+        throw new Error(L("লাইভ ফেস ধরা যায়নি — ভালো আলোতে আবার চেষ্টা করুন",
+          "Live face not detected — retry in good light"));
+      await api(`/api/auth/security/face/${mode}`, {
+        method: "POST",
+        body: JSON.stringify({ descriptor, liveness: { blink, headTurn, frames } }),
+      });
+      setStatus("✅ " + (mode === "enroll"
+        ? L("ফেস নিবন্ধন হয়েছে", "Face enrolled")
+        : L("ফেস মিলেছে", "Face verified")));
+      stop(); onDone?.();
+    } catch (e: any) {
+      setStatus("❌ " + (e?.message || "Face verification failed"));
+      stop();
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="mt-3">
+      <button type="button" disabled={busy} onClick={start}
+        className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40">
+        📷 {mode === "enroll" ? L("লাইভ ক্যামেরায় ফেস নিবন্ধন", "Enroll face with live camera")
+          : L("লাইভ ক্যামেরায় ফেস যাচাই", "Verify face with live camera")}
+      </button>
+      {open && (
+        <video ref={videoRef} playsInline muted
+          className="mt-3 w-full max-w-xs aspect-[3/4] object-cover rounded-3xl bg-black mx-auto block" />
+      )}
+      {status && <p role="status" className="text-sm font-bold mt-2">{status}</p>}
+      <p className="text-xs text-slate-500 mt-1">
+        {L("ছবি সংরক্ষণ হয় না। এটি সুবিধার জন্য, ব্যাংক-মানের নয় — ইমেইল/TOTP বিকল্প সবসময় আছে।",
+          "No photo is stored. Convenience-grade, not bank-grade — email/TOTP alternative always available.")}
+      </p>
+    </div>
+  );
+}
