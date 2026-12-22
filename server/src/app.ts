@@ -307,6 +307,10 @@ export function createApp() {
     "https://firoza-super-shop-admin.onrender.com",
     "https://firoza-super-shop-guest.onrender.com",
     "https://firoza-super-shop-operator.onrender.com",
+    // Owner's Vercel customer deployments (King) — signup/login/checkout
+    // from Vercel must reach this API, CORS blocked them before.
+    "https://firoza-super-shop-wv57.vercel.app",
+    "https://firoza-super-shop-ezj6.vercel.app",
   ];
   const origins = [...new Set([
     ...(process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim()).filter(Boolean),
