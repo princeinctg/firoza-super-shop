@@ -427,15 +427,126 @@ export function createApp() {
     res.json({ success: true, user: publicUser(user), token: await signToken(user) });
   });
 
-  app.get("/api/auth/google", (_req, res) => {
-    if (!process.env.GOOGLE_CLIENT_ID)
-      return res.status(501).json({ success: false, message: "Google sign-in not configured yet. Set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET and register redirect URI." });
-    const redirect = `${process.env.API_URL || "http://localhost:4000"}/api/auth/google/callback`;
-    const url = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${process.env.GOOGLE_CLIENT_ID}&redirect_uri=${encodeURIComponent(redirect)}&response_type=code&scope=${encodeURIComponent("openid email profile")}`;
-    res.redirect(url);
+  // ---------- Google sign-in (customer only) ----------
+  // King approved 2026-12-22. Flow: customer site -> /api/auth/google ->
+  // Google -> callback here -> back to the customer site with our normal
+  // JWT in the URL fragment (never sent to a server / logged). Return
+  // origins are an allowlist (no open redirect); state is a signed,
+  // short-lived token tied to an httpOnly cookie (CSRF protection).
+  const GOOGLE_RETURN_ORIGINS = [
+    "https://firoza-super-shop.onrender.com",
+    "https://firoza-super-shop-wv57.vercel.app",
+    "http://localhost:3000",
+  ];
+  const googleRedirectUri = () =>
+    `${(process.env.API_URL || "http://localhost:4000").replace(/\/+$/, "")}/api/auth/google/callback`;
+  const safeNextPath = (v: any) => {
+    const n = String(v || "");
+    return n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n.slice(0, 200) : "/orders";
+  };
+  const safeReturnOrigin = (v: any) => {
+    try { const o = new URL(String(v || "")).origin; return GOOGLE_RETURN_ORIGINS.includes(o) ? o : GOOGLE_RETURN_ORIGINS[0]; }
+    catch { return GOOGLE_RETURN_ORIGINS[0]; }
+  };
+  const googleErrorRedirect = (res: Response, origin: string, code: string) =>
+    res.redirect(`${origin}/login?error=${encodeURIComponent(code)}`);
+  const cookieValue = (req: Request, name: string) => {
+    for (const part of String(req.headers.cookie || "").split(";")) {
+      const i = part.indexOf("=");
+      if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    }
+    return "";
+  };
+
+  app.get("/api/auth/google", async (req, res) => {
+    const origin = safeReturnOrigin(req.query.return_to);
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
+      return googleErrorRedirect(res, origin, "google_not_configured");
+    const nonce = crypto.randomBytes(24).toString("base64url");
+    const state = await new SignJWT({ origin, next: safeNextPath(req.query.next), nonce })
+      .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").sign(secret());
+    const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
+    res.setHeader("Set-Cookie",
+      `firoza_oauth_state=${encodeURIComponent(nonce)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? "; Secure" : ""}`);
+    const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    url.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID);
+    url.searchParams.set("redirect_uri", googleRedirectUri());
+    url.searchParams.set("response_type", "code");
+    url.searchParams.set("scope", "openid email profile");
+    url.searchParams.set("state", state);
+    url.searchParams.set("prompt", "select_account");
+    res.redirect(url.toString());
   });
-  app.get("/api/auth/google/callback", (_req, res) =>
-    res.status(501).json({ success: false, message: "Google callback exchange pending provider credentials (Phase 2)." }));
+
+  app.get("/api/auth/google/callback", async (req, res) => {
+    let origin = GOOGLE_RETURN_ORIGINS[0], next = "/orders";
+    // Clear the one-time state cookie whatever happens.
+    const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
+    res.setHeader("Set-Cookie",
+      `firoza_oauth_state=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
+    try {
+      const { payload }: any = await jwtVerify(String(req.query.state || ""), secret());
+      origin = safeReturnOrigin(payload.origin);
+      next = safeNextPath(payload.next);
+      if (!payload.nonce || cookieValue(req, "firoza_oauth_state") !== payload.nonce)
+        return googleErrorRedirect(res, origin, "google_failed");
+    } catch { return googleErrorRedirect(res, origin, "google_failed"); }
+    if (req.query.error || !req.query.code)
+      return googleErrorRedirect(res, origin, "google_cancelled");
+    if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
+      return googleErrorRedirect(res, origin, "google_not_configured");
+    try {
+      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          code: String(req.query.code),
+          client_id: process.env.GOOGLE_CLIENT_ID,
+          client_secret: process.env.GOOGLE_CLIENT_SECRET,
+          redirect_uri: googleRedirectUri(),
+          grant_type: "authorization_code",
+        }),
+        signal: AbortSignal.timeout(10000),
+      });
+      const tokenData: any = await tokenRes.json().catch(() => ({}));
+      if (!tokenRes.ok || !tokenData.access_token) throw new Error("token exchange failed");
+      const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      const profile: any = await profileRes.json().catch(() => ({}));
+      const email = String(profile.email || "").trim().toLowerCase();
+      if (!profileRes.ok || !profile.sub || !email || profile.email_verified !== true)
+        return googleErrorRedirect(res, origin, "google_failed");
+
+      let user: any = await User.findOne({ googleId: String(profile.sub) })
+        || await User.findOne({ email });
+      // Google sign-in is for customers only — never staff/admin/operator,
+      // and never take over a staff account that shares the email.
+      if (user && user.role !== "customer")
+        return googleErrorRedirect(res, origin, "google_failed");
+      if (user?.isBlocked) return googleErrorRedirect(res, origin, "google_blocked");
+      if (!user) {
+        user = await User.create({
+          name: String(profile.name || email.split("@")[0]).slice(0, 80),
+          email, googleId: String(profile.sub),
+          avatar: profile.picture || "", role: "customer", emailVerified: true,
+        });
+      } else {
+        let changed = false;
+        if (!user.googleId) { user.googleId = String(profile.sub); changed = true; }
+        if (!user.emailVerified) { user.emailVerified = true; changed = true; }
+        if (!user.avatar && profile.picture) { user.avatar = profile.picture; changed = true; }
+        if (changed) await user.save();
+      }
+      const token = await signToken(user);
+      const frag = new URLSearchParams({ token, next });
+      return res.redirect(`${origin}/auth/google/callback#${frag.toString()}`);
+    } catch (e: any) {
+      console.error("Google sign-in failed:", e?.message || e);
+      return googleErrorRedirect(res, origin, "google_failed");
+    }
+  });
 
   app.post("/api/auth/forgot-password", async (req, res) => {
     const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
