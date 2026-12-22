@@ -17,13 +17,14 @@ export default function GoogleCallback() {
       try {
         const frag = new URLSearchParams(location.hash.replace(/^#/, ""));
         const token = frag.get("token") || "";
+        const refresh = frag.get("refreshToken") || "";
         const nextRaw = frag.get("next") || "";
         const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/orders";
         history.replaceState(null, "", location.pathname);
         if (!token) throw new Error("no token");
-        localStorage.setItem("firoza-token", token); // temp, for /me; setSession scopes user data next
+        localStorage.setItem("firoza-token", token); if (refresh) localStorage.setItem("firoza-refresh-token", refresh);
         const d = await api("/api/auth/me");
-        setSession(token, d.user);
+        setSession(token, d.user, refresh);
         router.replace(next); router.refresh();
       } catch {
         clearSession();

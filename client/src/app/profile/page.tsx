@@ -72,7 +72,7 @@ export default function Profile() {
         <div className="flex justify-center gap-3 mt-5 text-sm font-bold">
           <Link href="/orders" className="text-purple-700">{L("আমার অর্ডার ও খরচের হিসাব", "My Orders & Cost History")}</Link>
           <Link href="/wishlist" className="text-pink-600">❤️ {t("wishlist")}</Link>
-          <button className="text-red-600" onClick={() => { clearSession(); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>
+          <button className="text-red-600" onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>
         </div>
       </div>
       <AddressBookManager />

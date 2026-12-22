@@ -50,7 +50,7 @@ export default function Register() {
     busyRef.current = true; setBusy(true);
     try {
       const d = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone, code: otp }) });
-      setSession(d.token, d.user);
+      setSession(d.token, d.user, d.refreshToken);
       router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })());
     } catch (err: any) { setMsg(err.message); }
     finally { busyRef.current = false; setBusy(false); }

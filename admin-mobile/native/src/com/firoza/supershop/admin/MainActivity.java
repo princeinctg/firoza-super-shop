@@ -1,0 +1,255 @@
+package com.firoza.supershop.admin;
+
+import android.app.Activity;
+import android.Manifest;
+import android.app.AlertDialog;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.os.Build;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
+
+public class MainActivity extends Activity {
+    private static final String START_URL = "https://firoza-super-shop.vercel.app";
+    private static final String ALLOWED_HOST = "firoza-super-shop.vercel.app";
+    private static final int FILE_CHOOSER = 1001;
+    private WebView web;
+    private ProgressBar bar;
+    private long lastUpdateCheckAt = 0;
+    private ValueCallback<Uri[]> fileCallback;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        // FLAG_SECURE: screenshots, screen recording, casting and the
+        // recent-apps preview all show black / no protected content.
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.WHITE);
+        web = new WebView(this);
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        root.addView(bar, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 8));
+        setContentView(root);
+        createNotificationChannels();
+        askNotificationPermissionOnce();
+
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setSupportZoom(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(true);
+        // Vercel is the live app: respect HTTP caching (HTML revalidates,
+        // hashed assets cache), never serve a stale shell aggressively.
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+
+        web.addJavascriptInterface(new NativeBridge(), "FirozaNative");
+        web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
+                Uri u = req.getUrl();
+                String scheme = u.getScheme();
+                String host = u.getHost();
+                if ("tel".equals(scheme) || "sms".equals(scheme) || "mailto".equals(scheme)
+                        || "wa.me".equals(host)
+                        || (host != null && host.endsWith("whatsapp.com"))) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+                    return true;
+                }
+                // Stay inside the app for our panel and Google sign-in pages.
+                return !(ALLOWED_HOST.equals(host) || "accounts.google.com".equals(host));
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onProgressChanged(WebView v, int p) {
+                bar.setProgress(p);
+                bar.setVisibility(p >= 100 ? android.view.View.GONE : android.view.View.VISIBLE);
+            }
+            @Override public void onPermissionRequest(PermissionRequest req) {
+                req.grant(req.getResources());
+            }
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb,
+                    FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                try {
+                    startActivityForResult(params.createIntent(), FILE_CHOOSER);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        String deep = deepLinkUrl(getIntent());
+        if (deep != null) web.loadUrl(deep);
+        else if (saved != null) web.restoreState(saved); else web.loadUrl(START_URL);
+    }
+
+
+    // ---- King notification permission/channels/deep-link -------------------
+    private static final String APP_ROLE = "admin";
+    private void createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < 26) return;
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        String[][] channels = {
+            {"firoza_orders", "Orders / অর্ডার"}, {"firoza_delivery", "Delivery / ডেলিভারি"},
+            {"firoza_offers", "Offers / অফার"}, {"firoza_mega", "Mega Deals / ধামাকা"},
+            {"firoza_products", "New Products / নতুন পণ্য"},
+            {"firoza_admin", "Shop Alerts / দোকানের সতর্কতা"},
+            {"firoza_security", "Security / নিরাপত্তা"}};
+        for (String[] c : channels) {
+            NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
+            ch.enableVibration(true);
+            ch.setVibrationPattern(new long[]{0, 500, 150, 500, 150, 800});
+            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
+            nm.createNotificationChannel(ch);
+        }
+    }
+    private void askNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        SharedPreferences prefs = getSharedPreferences("firoza", MODE_PRIVATE);
+        if (prefs.getBoolean("notif_permission_asked", false)) return;
+        prefs.edit().putBoolean("notif_permission_asked", true).apply();
+        new AlertDialog.Builder(this)
+            .setTitle("🔔 বিজ্ঞপ্তি চালু করুন / Enable notifications")
+            .setMessage("অর্ডারের খবর অ্যাপ বন্ধ থাকলেও সঙ্গে সঙ্গে পাবেন। / Get order updates instantly, even when the app is closed.")
+            .setPositiveButton("অনুমতি দিন / Allow", (d, w) ->
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001))
+            .setNegativeButton("পরে / Later", null)
+            .show();
+    }
+    public class NativeBridge {
+        @JavascriptInterface public String getAppRole() { return APP_ROLE; }
+        @JavascriptInterface public String getDeviceName() { return Build.MANUFACTURER + " " + Build.MODEL; }
+        // Filled by FirebaseMessagingService once owner google-services.json
+        // is added (see FIREBASE-SETUP.md); empty until then — never faked.
+        @JavascriptInterface public String getFcmToken() {
+            return getSharedPreferences("firoza", MODE_PRIVATE).getString("fcm_token", "");
+        }
+        @JavascriptInterface public void requestNotificationPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001);
+            });
+        }
+        @JavascriptInterface public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            });
+        }
+    }
+    private String deepLinkUrl(Intent intent) {
+        if (intent == null) return null;
+        String url = intent.getStringExtra("url");
+        if (url == null || url.isEmpty()) return null;
+        if (url.startsWith("/") && !url.startsWith("//")) return START_URL + url;
+        try {
+            Uri u = Uri.parse(url);
+            if ("https".equals(u.getScheme()) && ALLOWED_HOST.equals(u.getHost())) return url;
+        } catch (Exception ignored) {}
+        return null;
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String url = deepLinkUrl(intent);
+        if (url != null && web != null) web.loadUrl(url);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER && fileCallback != null) {
+            Uri[] result = null;
+            if (resultCode == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    result = new Uri[n];
+                    for (int i = 0; i < n; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    result = new Uri[]{ data.getData() };
+                }
+            }
+            fileCallback.onReceiveValue(result);
+            fileCallback = null;
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override public void onBackPressed() {
+        if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+
+    // King: Vercel update hole app update hobe. On every resume (throttled)
+    // ask the live site for its Next.js buildId with no-store; if Vercel
+    // deployed a new build, reload once so the app shows the new version
+    // without reinstalling the APK. Also nudge the service worker update.
+    private void checkForWebUpdate() {
+        long now = System.currentTimeMillis();
+        if (web == null || now - lastUpdateCheckAt < 30_000) return;
+        lastUpdateCheckAt = now;
+        web.evaluateJavascript(
+          "(function(){try{" +
+          "if(navigator.serviceWorker&&navigator.serviceWorker.getRegistration)" +
+          "navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});" +
+          "var cur=(window.__NEXT_DATA__&&window.__NEXT_DATA__.buildId)||'';" +
+          "fetch('/?__firoza_update='+Date.now(),{cache:'no-store',credentials:'same-origin'})" +
+          ".then(function(r){return r.text();})" +
+          ".then(function(h){var m=h.match(/\"buildId\":\"([^\"]+)\"/);" +
+          "if(m&&cur&&m[1]!==cur)location.reload();})" +
+          ".catch(function(){});" +
+          "}catch(e){}})()", null);
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        checkForWebUpdate();
+    }
+
+    @Override protected void onPause() {
+        CookieManager.getInstance().flush();
+        super.onPause();
+    }
+}

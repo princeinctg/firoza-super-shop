@@ -765,7 +765,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         ))}
         <LangToggle full />
         {themeBtn(true)}
-        <button onClick={() => { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); router.push("/login"); }}
+        <button onClick={async () => { try { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-admin-refresh-token") || "" }) }); } catch {} localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); router.push("/login"); }}
           className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-red-600 hover:bg-red-50 w-full"><LogOut size={18} /> {t("nav.logout")}</button>
       </div>
     </div>

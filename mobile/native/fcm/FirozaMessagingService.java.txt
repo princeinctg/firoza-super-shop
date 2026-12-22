@@ -1,0 +1,39 @@
+// Template — compiled only after owner google-services.json + Firebase
+// Messaging AAR are added to the native build (see FIREBASE-SETUP.md).
+// Stores the FCM token where MainActivity's JS bridge reads it, and shows
+// closed-app notifications on the pre-created category channels.
+package com.firoza.supershop;
+
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import androidx.core.app.NotificationCompat;
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+
+public class FirozaMessagingService extends FirebaseMessagingService {
+    @Override public void onNewToken(String token) {
+        getSharedPreferences("firoza", MODE_PRIVATE).edit()
+            .putString("fcm_token", token).apply();
+    }
+    @Override public void onMessageReceived(RemoteMessage msg) {
+        String title = msg.getNotification() != null ? msg.getNotification().getTitle() : "Firoza Super Shop";
+        String body = msg.getNotification() != null ? msg.getNotification().getBody() : "";
+        String category = msg.getData().getOrDefault("category", "orders");
+        String url = msg.getData().getOrDefault("url", "/orders");
+        Intent open = new Intent(this, MainActivity.class)
+            .putExtra("url", url)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent pi = PendingIntent.getActivity(this, url.hashCode(), open,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        NotificationCompat.Builder b = new NotificationCompat.Builder(this, "firoza_" + category)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title).setContentText(body)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true).setContentIntent(pi);
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.notify((int) System.currentTimeMillis(), b.build());
+    }
+}

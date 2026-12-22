@@ -39,7 +39,7 @@ export default function AdminLogin() {
       if (mode === "login") {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
         if (d.user.role === "customer") { setMsg(t("login.notAdmin")); return; }
-        localStorage.setItem("firoza-admin-token", d.token);
+        localStorage.setItem("firoza-admin-token", d.token); if (d.refreshToken) localStorage.setItem("firoza-admin-refresh-token", d.refreshToken);
         localStorage.setItem("firoza-admin-role", d.user.role);
         router.push(d.user.role === "operator" ? "/operator" : "/");
       } else if (mode === "forgot") {

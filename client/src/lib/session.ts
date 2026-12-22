@@ -26,6 +26,7 @@ export function clearUserData() {
 export function clearSession() {
   try {
     localStorage.removeItem("firoza-token");
+    localStorage.removeItem("firoza-refresh-token");
     localStorage.removeItem("firoza-user");
   } catch {}
   clearUserData();
@@ -35,7 +36,7 @@ export function clearSession() {
 // Sign in / sign up / Google: if a different account was on this device,
 // its cart/wishlist/last-order must not carry over. Same account re-login
 // (or first login after guest browsing) keeps the cart.
-export function setSession(tokenValue: string, user: any) {
+export function setSession(tokenValue: string, user: any, refreshValue?: string) {
   const prevId = currentUserId();
   const nextId = String(user?._id || user?.id || "");
   if (prevId && nextId && prevId !== nextId) clearUserData();
@@ -49,6 +50,7 @@ export function setSession(tokenValue: string, user: any) {
   } catch {}
   try {
     localStorage.setItem("firoza-token", tokenValue);
+    if (refreshValue) localStorage.setItem("firoza-refresh-token", refreshValue);
     localStorage.setItem("firoza-user", JSON.stringify(user));
     window.dispatchEvent(new Event("firoza-user"));
   } catch {}

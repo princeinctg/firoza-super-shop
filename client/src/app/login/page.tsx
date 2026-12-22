@@ -46,7 +46,7 @@ export default function Login() {
     try {
       if (mode === "login") {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-        setSession(d.token, d.user);
+        setSession(d.token, d.user, d.refreshToken);
         router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
         await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });

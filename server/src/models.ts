@@ -310,6 +310,45 @@ export function publicProduct(p: any) {
 export const PushSubscription = mongoose.model("PushSubscription", new Schema({
   endpoint: { type: String, required: true, unique: true },
   keys: { p256dh: String, auth: String },
-  user: { type: Schema.Types.ObjectId, ref: "User" },
+  user: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  role: { type: String, index: true },
+  categories: [{ type: String }],
+  enabled: { type: Boolean, default: true },
   userAgent: String,
 }, { timestamps: true }));
+
+// King persistent login: refresh tokens are opaque, only their SHA-256 hash
+// is stored. Each device gets its own session family; rotation revokes the
+// previous token in that family, reuse of a rotated token revokes the family.
+const AuthSessionSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  familyId: { type: String, required: true, index: true },
+  refreshHash: { type: String, required: true },
+  tokenVersion: { type: Number, default: 0 },
+  deviceName: { type: String, default: "", maxlength: 120 },
+  userAgent: { type: String, default: "", maxlength: 300 },
+  ip: { type: String, default: "", maxlength: 80 },
+  expiresAt: { type: Date, required: true },
+  lastUsedAt: { type: Date, default: Date.now },
+  revokedAt: Date,
+  replacedBy: { type: Schema.Types.ObjectId, ref: "AuthSession" },
+}, { timestamps: true });
+AuthSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const AuthSession = mongoose.model("AuthSession", AuthSessionSchema);
+
+// Native FCM device registrations (customer/operator/admin). A token moves
+// to the account that most recently proved login on that device; category
+// preferences are per device and enforced before any send.
+export const NOTIFICATION_CATEGORIES = ["orders", "delivery", "offers", "mega", "products", "admin", "security"] as const;
+const DeviceTokenSchema = new Schema({
+  token: { type: String, required: true, unique: true, maxlength: 4096 },
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  role: { type: String, required: true, index: true },
+  platform: { type: String, default: "android", maxlength: 30 },
+  app: { type: String, default: "", maxlength: 40 },
+  deviceName: { type: String, default: "", maxlength: 120 },
+  categories: [{ type: String }],
+  enabled: { type: Boolean, default: true },
+  lastSeenAt: { type: Date, default: Date.now },
+}, { timestamps: true });
+export const DeviceToken = mongoose.model("DeviceToken", DeviceTokenSchema);

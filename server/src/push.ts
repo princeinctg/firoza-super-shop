@@ -3,9 +3,11 @@
 // ring when closed — Web Push is the real route: phone shows a notification
 // with system sound + vibration even when the admin site is closed.
 // VAPID keys are generated once and stored in the Setting doc (no env needed).
-import webpush from "web-push";
 import { Setting, PushSubscription, User } from "./models";
 import { sendWhatsApp } from "./whatsapp-agent";
+import { sendFcmToRoles, fcmConfigured } from "./fcm";
+import { createRequire } from "module";
+const webpush: any = createRequire(__filename)("web-push");
 
 let vapid: { publicKey: string; privateKey: string } | null = null;
 
@@ -29,7 +31,7 @@ export async function getVapid() {
   return vapid;
 }
 
-export interface PushPayload { title: string; body: string; url?: string; tag?: string }
+export interface PushPayload { title: string; body: string; url?: string; tag?: string; category?: string; orderNumber?: string; image?: string }
 
 /**
  * Send to subscribed staff devices. Dead subscriptions are removed.
@@ -66,6 +68,37 @@ export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: bo
   }
 }
 
+const categoryAllowed = (sub: any, category: string) =>
+  sub.enabled !== false &&
+  (!Array.isArray(sub.categories) || sub.categories.length === 0 || sub.categories.includes(category));
+
+/** Web Push to specific accounts (customer order updates + staff alerts). */
+export async function sendPushToUsers(userIds: string[], payload: PushPayload) {
+  try {
+    await getVapid();
+    const ids = new Set(userIds.filter(Boolean));
+    const category = payload.category || "orders";
+    const subs: any[] = (await PushSubscription.find({ user: { $in: [...ids] } }))
+      .filter(sub => categoryAllowed(sub, category));
+    let sent = 0, failed = 0;
+    await Promise.allSettled(subs.map(async (sub) => {
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: sub.keys },
+          JSON.stringify({ ...payload, url: payload.url || "/orders" }),
+          { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },
+        );
+        sent++;
+      } catch (e: any) {
+        failed++;
+        if (e?.statusCode === 404 || e?.statusCode === 410)
+          await PushSubscription.deleteOne({ _id: sub._id }).catch(() => {});
+      }
+    }));
+    return { sent, failed, subscriptions: subs.length };
+  } catch { return { sent: 0, failed: 0, subscriptions: 0 }; }
+}
+
 export type WhatsAppAlertType = "order" | "reminder" | "stock-out" | "low-stock" | "cancelled";
 
 /**
@@ -86,14 +119,19 @@ export async function whatsappOwnerAlert(
   return { whatsapp, whatsappLink: owner ? `https://wa.me/${owner}?text=${encodeURIComponent(msg)}` : "" };
 }
 
-/** Push + WhatsApp together for admin alerts (order/reminder/stock/cancel). */
+/** Web Push + native FCM + WhatsApp together for staff alerts. FCM is the
+ *  closed/terminated-app route; without owner Firebase credentials it
+ *  honestly reports configured:false and sends nothing. */
 export async function alertAdminEverywhere(type: WhatsAppAlertType, title: string, body: string, url = "/orders") {
-  const [push, wa] = await Promise.allSettled([
-    sendAdminPush({ title, body, url, tag: `firoza-${type}` }),
+  const category = type === "order" || type === "cancelled" ? "orders" : "admin";
+  const [push, fcm, wa] = await Promise.allSettled([
+    sendAdminPush({ title, body, url, tag: `firoza-${type}`, category }),
+    sendFcmToRoles(["admin", "manager", "operator"], { title, body, url, tag: `firoza-${type}`, category }),
     whatsappOwnerAlert(type, title, body),
   ]);
   return {
     push: push.status === "fulfilled" ? push.value : { sent: 0, failed: 0, subscriptions: 0 },
+    fcm: fcm.status === "fulfilled" ? fcm.value : { configured: fcmConfigured(), sent: 0, failed: 0, devices: 0 },
     whatsapp: wa.status === "fulfilled" ? wa.value.whatsapp : "failed" as const,
   };
 }

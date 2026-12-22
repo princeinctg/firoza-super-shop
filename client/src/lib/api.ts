@@ -29,6 +29,36 @@ export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => v
 }
 export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 export function token() { return typeof window !== "undefined" ? localStorage.getItem("firoza-token") : null; }
+export function refreshToken() { return typeof window !== "undefined" ? localStorage.getItem("firoza-refresh-token") : null; }
+export function storeTokens(data: any) {
+  try {
+    if (data?.token) localStorage.setItem("firoza-token", data.token);
+    if (data?.refreshToken) localStorage.setItem("firoza-refresh-token", data.refreshToken);
+    if (data?.user) localStorage.setItem("firoza-user", JSON.stringify(data.user));
+  } catch {}
+}
+let refreshInFlight: Promise<boolean> | null = null;
+// Persistent login: expired access token silently rotates the refresh
+// session once; only a revoked/expired refresh session asks for login.
+export function refreshSession(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const rt = refreshToken();
+    const path = rt ? "/api/auth/refresh" : "/api/auth/session/bootstrap";
+    const timer = timeoutSignal(25_000);
+    try {
+      const r = await fetch(API + path, { method: "POST", cache: "no-store", signal: timer.signal,
+        headers: { "Content-Type": "application/json", ...(rt ? {} : { Authorization: `Bearer ${token() || ""}` }) },
+        body: JSON.stringify(rt ? { refreshToken: rt } : {}) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data?.token) return false;
+      storeTokens(data);
+      window.dispatchEvent(new Event("firoza-user"));
+      return true;
+    } catch { return false; } finally { timer.done(); }
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
 // Server messages are bilingual "বাংলা / English": show only the side matching
 // the selected language (localStorage "firoza-lang", Bangla by default).
 // Messages without Bengali + " / " are returned unchanged.
@@ -79,7 +109,10 @@ export function localizeSystemText(message: string, en: boolean): string {
   }
   return m;
 }
-async function apiOnce(path: string, opts: RequestInit = {}) {
+async function apiOnce(path: string, opts: RequestInit = {}, retried = false): Promise<any> {
+  // Legacy token without refresh session: bootstrap persistence once.
+  if (!retried && token() && !refreshToken() && !path.startsWith("/api/auth/"))
+    await refreshSession().catch(() => false);
   const t = token();
   let r: Response;
   // King: app hang fix — a sleeping free server must not hang the app
@@ -113,9 +146,12 @@ async function apiOnce(path: string, opts: RequestInit = {}) {
     // user (cart stays, so re-login continues the same checkout). Wrong
     // password/OTP on auth endpoints and guest endpoints never clear it.
     if (r.status === 401 && t && typeof window !== "undefined" &&
-        !/^\/api\/(auth\/(login|register|forgot-password|reset-password|verify-otp|resend-otp|google)|guest\/)/.test(path)) {
+        !/^\/api\/(auth\/(login|register|forgot-password|reset-password|verify-otp|resend-otp|google|refresh)|guest\/)/.test(path)) {
+      if (!retried && refreshToken() && await refreshSession())
+        return apiOnce(path, opts, true);
       try {
         localStorage.removeItem("firoza-token");
+        localStorage.removeItem("firoza-refresh-token");
         localStorage.removeItem("firoza-user");
         window.dispatchEvent(new Event("firoza-user"));
       } catch {}

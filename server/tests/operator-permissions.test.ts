@@ -397,17 +397,19 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(cancelCall.body.data.phone).toBe(phone);
   });
 
-  it("operator single-session: new login revokes old token; logout revokes token", async () => {
+  it("operator persistent multi-device: new login keeps old device; logout revokes this device", async () => {
     const first = await request(app).post("/api/auth/login").send({ email: "op2@test.shop", password: "NewPass123" });
-    expect(first.status).toBe(200);
+    expect(first.status).toBe(200); expect(first.body.refreshToken).toBeTruthy();
     const second = await request(app).post("/api/auth/login").send({ email: "op2@test.shop", password: "NewPass123" });
-    expect(second.status).toBe(200);
-    // first (concurrent) session is dead, second works
-    expect((await request(app).get("/api/auth/me").set(auth(first.body.token))).status).toBe(401);
+    expect(second.status).toBe(200); expect(second.body.refreshToken).toBeTruthy();
+    // both devices stay logged in (King persistent login)
+    expect((await request(app).get("/api/auth/me").set(auth(first.body.token))).status).toBe(200);
     expect((await request(app).get("/api/auth/me").set(auth(second.body.token))).status).toBe(200);
-    // secure logout revokes the token server-side
-    expect((await request(app).post("/api/auth/logout-all").set(auth(second.body.token))).status).toBe(200);
+    // manual logout revokes only this device session
+    expect((await request(app).post("/api/auth/logout").set(auth(second.body.token))
+      .send({ refreshToken: second.body.refreshToken })).status).toBe(200);
     expect((await request(app).get("/api/auth/me").set(auth(second.body.token))).status).toBe(401);
+    expect((await request(app).get("/api/auth/me").set(auth(first.body.token))).status).toBe(200);
   });
 
   it("admin changes own password with current password; old sessions die", async () => {

@@ -10,6 +10,31 @@ function urlBase64ToUint8Array(base64: string) {
   return arr;
 }
 
+
+// Native APK bridge (King): Android shell exposes permission/settings and,
+// once owner Firebase config is added, the FCM token. Web/PWA uses Web Push.
+export function nativeBridge(): any {
+  return typeof window !== "undefined" ? (window as any).FirozaNative : null;
+}
+export async function registerNativeDevice(categories?: string[]): Promise<boolean> {
+  const bridge = nativeBridge();
+  if (!bridge?.getFcmToken) return false;
+  try {
+    const token = String(bridge.getFcmToken() || "");
+    if (!token) return false;
+    await api("/api/notifications/devices", { method: "POST", body: JSON.stringify({
+      token, platform: "android", app: String(bridge.getAppRole?.() || ""),
+      deviceName: String(bridge.getDeviceName?.() || ""), categories }) });
+    return true;
+  } catch { return false; }
+}
+export function requestNativePermission() {
+  try { nativeBridge()?.requestNotificationPermission?.(); } catch {}
+}
+export function openNativeNotificationSettings() {
+  try { nativeBridge()?.openNotificationSettings?.(); } catch {}
+}
+
 export function pushSupported() {
   return typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 }
@@ -22,6 +47,13 @@ export async function currentPushSubscription() {
 
 /** Register SW, ask permission, subscribe, save on server. Returns status text key. */
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
+  if (nativeBridge()) {
+    requestNativePermission();
+    const registered = await registerNativeDevice();
+    return registered
+      ? { ok: true, message: pick("✅ অ্যাপ বিজ্ঞপ্তি চালু — অ্যাপ বন্ধ থাকলেও অর্ডার আসবে", "✅ App notifications on — orders arrive even when the app is closed") }
+      : { ok: false, message: pick("অনুমতি দেওয়া হয়েছে; Firebase চালু হলেই বন্ধ অ্যাপেও বিজ্ঞপ্তি আসবে", "Permission requested; closed-app alerts start once Firebase is configured") };
+  }
   if (!pushSupported())
     return { ok: false, message: pick("এই ব্রাউজারে পুশ বিজ্ঞপ্তি চলে না", "Push not supported in this browser") };
   const perm = await Notification.requestPermission();
@@ -52,6 +84,7 @@ export async function disablePush(): Promise<void> {
  *  silently ensure SW + subscription exist and are synced to the server.
  *  This is what keeps screen-off order notifications working. */
 export async function ensurePushSubscription(): Promise<boolean> {
+  if (nativeBridge()) return registerNativeDevice();
   if (!pushSupported()) return false;
   const wasEnabled = (() => { try { return localStorage.getItem("firoza-push-enabled") === "1"; } catch { return false; } })();
   if (Notification.permission !== "granted" && !wasEnabled) return false;

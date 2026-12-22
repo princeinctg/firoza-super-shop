@@ -1,0 +1,139 @@
+// Firebase Cloud Messaging HTTP v1 sender (King: order alert must arrive
+// with the admin/operator app closed). Credentials come ONLY from the
+// server environment — FIREBASE_SERVICE_ACCOUNT_JSON (raw JSON or base64)
+// set in Render by the owner. Without it this module reports
+// not-configured and sends nothing; it never fakes delivery.
+import { SignJWT, importPKCS8 } from "jose";
+import { DeviceToken, User } from "./models";
+
+export interface NativePushPayload {
+  title: string; body: string; url?: string; tag?: string;
+  category?: string; orderNumber?: string; image?: string;
+}
+
+interface ServiceAccount { project_id?: string; client_email?: string; private_key?: string }
+
+export function parseServiceAccount(raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON || process.env.FCM_SERVICE_ACCOUNT_JSON || ""): ServiceAccount | null {
+  const v = String(raw || "").trim();
+  if (!v) return null;
+  try {
+    const json = v.startsWith("{") ? v : Buffer.from(v, "base64").toString("utf8");
+    const parsed = JSON.parse(json);
+    if (!parsed?.client_email || !parsed?.private_key) return null;
+    return parsed;
+  } catch { return null; }
+}
+
+export const fcmConfigured = () => {
+  const sa = parseServiceAccount();
+  return !!(sa && (process.env.FIREBASE_PROJECT_ID || sa.project_id));
+};
+
+export const channelForCategory = (category = "orders") =>
+  ["orders", "delivery", "offers", "mega", "products", "admin", "security"].includes(category)
+    ? `firoza_${category}` : "firoza_orders";
+
+export function buildFcmMessage(token: string, payload: NativePushPayload) {
+  const category = payload.category || "orders";
+  return {
+    message: {
+      token,
+      notification: { title: payload.title, body: payload.body, ...(payload.image ? { image: payload.image } : {}) },
+      data: {
+        category,
+        url: payload.url || "/orders",
+        tag: payload.tag || "firoza-alert",
+        ...(payload.orderNumber ? { orderNumber: payload.orderNumber } : {}),
+      },
+      android: {
+        priority: "HIGH",
+        ttl: "3600s",
+        collapse_key: (payload.tag || "firoza-alert").slice(0, 64),
+        notification: {
+          channel_id: channelForCategory(category),
+          sound: "default",
+          default_vibrate_timings: true,
+          notification_priority: "PRIORITY_HIGH",
+          visibility: "PUBLIC",
+          tag: payload.tag || "firoza-alert",
+        },
+      },
+    },
+  };
+}
+
+let cachedToken: { value: string; expiresAt: number } | null = null;
+async function accessToken(sa: ServiceAccount): Promise<string> {
+  if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
+  const key = await importPKCS8(String(sa.private_key).replace(/\\n/g, "\n"), "RS256");
+  const now = Math.floor(Date.now() / 1000);
+  const jwt = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
+    .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+    .setIssuer(String(sa.client_email)).setSubject(String(sa.client_email))
+    .setAudience("https://oauth2.googleapis.com/token")
+    .setIssuedAt(now).setExpirationTime(now + 3600).sign(key);
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const data: any = await r.json().catch(() => ({}));
+  if (!r.ok || !data.access_token) throw new Error(`FCM OAuth failed (${r.status})`);
+  cachedToken = { value: data.access_token, expiresAt: Date.now() + (Number(data.expires_in || 3600) * 1000) };
+  return cachedToken.value;
+}
+
+const categoryAllowed = (device: any, category: string) =>
+  device.enabled !== false &&
+  (!Array.isArray(device.categories) || device.categories.length === 0 || device.categories.includes(category));
+
+async function sendToDevices(devices: any[], payload: NativePushPayload) {
+  const sa = parseServiceAccount();
+  const projectId = process.env.FIREBASE_PROJECT_ID || sa?.project_id || "";
+  if (!sa || !projectId)
+    return { configured: false, sent: 0, failed: 0, devices: devices.length };
+  const category = payload.category || "orders";
+  const targets = devices.filter(d => categoryAllowed(d, category));
+  if (!targets.length) return { configured: true, sent: 0, failed: 0, devices: 0 };
+  let bearer = "";
+  try { bearer = await accessToken(sa); }
+  catch { return { configured: true, sent: 0, failed: targets.length, devices: targets.length }; }
+  let sent = 0, failed = 0;
+  await Promise.allSettled(targets.map(async (d) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${bearer}`, "Content-Type": "application/json" },
+          body: JSON.stringify(buildFcmMessage(d.token, payload)),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (r.ok) { sent++; return; }
+        const data: any = await r.json().catch(() => ({}));
+        const status = String(data?.error?.status || "");
+        // Dead/unregistered token: remove it so it is never retried forever.
+        if (r.status === 404 || status === "UNREGISTERED" || status === "INVALID_ARGUMENT") {
+          await DeviceToken.deleteOne({ _id: d._id }).catch(() => {});
+          failed++; return;
+        }
+        if (r.status !== 429 && r.status < 500) { failed++; return; }
+      } catch { /* transient network error: retry below */ }
+      if (attempt < 2) await new Promise(res => setTimeout(res, 500 * (attempt + 1)));
+    }
+    failed++;
+  }));
+  return { configured: true, sent, failed, devices: targets.length };
+}
+
+export async function sendFcmToUsers(userIds: string[], payload: NativePushPayload) {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  if (!ids.length) return { configured: fcmConfigured(), sent: 0, failed: 0, devices: 0 };
+  const devices: any[] = await DeviceToken.find({ user: { $in: ids }, enabled: true });
+  return sendToDevices(devices, payload);
+}
+
+export async function sendFcmToRoles(roles: string[], payload: NativePushPayload) {
+  const users: any[] = await User.find({ role: { $in: roles }, isBlocked: { $ne: true } }).select("_id").lean();
+  return sendFcmToUsers(users.map(u => String(u._id)), payload);
+}

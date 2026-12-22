@@ -7,7 +7,7 @@ import { Volume2 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast } from "@/lib/alerts";
-import { enablePush, currentPushSubscription } from "@/lib/push";
+import { enablePush, currentPushSubscription, nativeBridge, openNativeNotificationSettings } from "@/lib/push";
 
 export default function AlertControls() {
   const { lang } = useLang();
@@ -56,6 +56,11 @@ export default function AlertControls() {
           📲 {pushOn ? L("পুশ চালু আছে — পরীক্ষা পাঠান", "Push is on — send a test") : L("পুশ চালু করুন (ওয়েবসাইটের বাইরেও অ্যালার্ম)", "Enable Push (alarm outside the website too)")}
         </button>
       </div>
+      <p className="text-xs text-slate-500">{L("বিজ্ঞপ্তির ধরন: নতুন অর্ডার, বাতিল, পেমেন্ট, স্টক ও নিরাপত্তা — প্রতিটির আলাদা শব্দ/কম্পন channel আছে। অনুমতি বন্ধ থাকলে ফোনের Settings থেকে চালু করুন; বারবার অনুমতি চাওয়া হবে না।",
+        "Categories: new orders, cancellations, payments, stock and security — each with its own sound/vibration channel. If permission is off, enable it in phone Settings; you will not be asked repeatedly.")}</p>
+      {!!nativeBridge() && <button type="button" onClick={openNativeNotificationSettings}
+        className="px-4 py-2.5 rounded-full font-bold text-sm bg-purple-50 text-purple-700 border-2 border-purple-200">
+        ⚙️ {L("বিজ্ঞপ্তি Settings খুলুন", "Open notification Settings")}</button>}
       {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 break-words">{msg}</p>}
     </div>
   );

@@ -246,36 +246,17 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [path, router]);
 
-  // ---- operator session security (King) ------------------------------------
-  // Secure logout revokes the token server-side (logout-all bumps
-  // tokenVersion), so a copied token dies too — not just localStorage.
+  // ---- operator persistent session (King) ----------------------------------
+  // No idle logout: operator stays logged in across app/device restarts via
+  // rotating refresh session. Manual logout revokes THIS device only.
   const secureLogout = useCallback(async () => {
-    try { await api("/api/auth/logout-all", { method: "POST" }); } catch {}
-    try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+    try {
+      await api("/api/auth/logout", { method: "POST",
+        body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-admin-refresh-token") || "" }) });
+    } catch {}
+    try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
     router.push("/login");
   }, [router]);
-  // Inactivity auto-logout, configurable at build time
-  // (NEXT_PUBLIC_OPERATOR_IDLE_MINUTES, default 15, 0 disables).
-  useEffect(() => {
-    if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
-    const mins = Number(process.env.NEXT_PUBLIC_OPERATOR_IDLE_MINUTES ?? 15);
-    if (!Number.isFinite(mins) || mins <= 0) return;
-    let timer: any = null;
-    // Idle timeout clears THIS origin only. Calling logout-all here bumped
-    // tokenVersion and killed the operator session on every other
-    // origin/device (Render vs Vercel vs app) — "Invalid or expired token"
-    // everywhere. Manual logout still revokes server-side.
-    const idleLogout = () => {
-      try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
-      router.push("/login?expired=idle");
-    };
-    const arm = () => { if (timer) clearTimeout(timer); timer = setTimeout(idleLogout, mins * 60_000); };
-    const events = ["pointerdown", "keydown", "touchstart", "scroll"] as const;
-    events.forEach(e => window.addEventListener(e, arm, { passive: true }));
-    arm();
-    return () => { if (timer) clearTimeout(timer); events.forEach(e => window.removeEventListener(e, arm)); };
-  }, [path, router]);
-
   // Offline security-alert queue flusher (King): queued screenshot alerts
   // are sent on load / back-online / visible until admin server confirms.
   useEffect(() => startSecurityQueueFlusher(), []);

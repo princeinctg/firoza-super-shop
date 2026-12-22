@@ -80,8 +80,55 @@ export function localizeSystemText(message: string, en: boolean): string {
   return m;
 }
 export const adminRole = () => { try { return localStorage.getItem("firoza-admin-role") || ""; } catch { return ""; } };
+export function storeStaffSession(data: any) {
+  try {
+    if (data?.token) localStorage.setItem("firoza-admin-token", data.token);
+    if (data?.refreshToken) localStorage.setItem("firoza-admin-refresh-token", data.refreshToken);
+    if (data?.user?.role) localStorage.setItem("firoza-admin-role", data.user.role);
+  } catch {}
+}
+export function clearStaffSession() {
+  try {
+    localStorage.removeItem("firoza-admin-token");
+    localStorage.removeItem("firoza-admin-refresh-token");
+    localStorage.removeItem("firoza-admin-role");
+  } catch {}
+}
+let refreshInFlight: Promise<boolean> | null = null;
+// King persistent login: admin/operator never idle-logout; an expired
+// access token silently rotates the refresh session. Only manual logout,
+// admin revoke, block/password change or refresh expiry ends the login.
+export function refreshStaffSession(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    let rt = "", at = "";
+    try { rt = localStorage.getItem("firoza-admin-refresh-token") || ""; at = localStorage.getItem("firoza-admin-token") || ""; } catch {}
+    if (!rt && !at) return false;
+    const timer = timeoutSignal(25_000);
+    try {
+      const r = await fetch(API + (rt ? "/api/auth/refresh" : "/api/auth/session/bootstrap"), {
+        method: "POST", cache: "no-store", signal: timer.signal,
+        headers: { "Content-Type": "application/json", ...(rt ? {} : { Authorization: `Bearer ${at}` }) },
+        body: JSON.stringify(rt ? { refreshToken: rt } : {}) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data?.token) return false;
+      storeStaffSession(data);
+      return true;
+    } catch { return false; } finally { timer.done(); }
+  })().finally(() => { refreshInFlight = null; });
+  return refreshInFlight;
+}
+export async function logoutCurrentDevice() {
+  let rt = "";
+  try { rt = localStorage.getItem("firoza-admin-refresh-token") || ""; } catch {}
+  await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: rt }) }).catch(() => {});
+  clearStaffSession();
+}
 export const isOperator = () => adminRole() === "operator";
-async function apiOnce(path: string, opts: RequestInit = {}) {
+async function apiOnce(path: string, opts: RequestInit = {}, retried = false): Promise<any> {
+  if (!retried && typeof window !== "undefined" && localStorage.getItem("firoza-admin-token") &&
+      !localStorage.getItem("firoza-admin-refresh-token") && !path.startsWith("/api/auth/"))
+    await refreshStaffSession().catch(() => false);
   const t = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-token") : null;
   let r: Response;
   // King: app hang fix — 25s timeout so a sleeping free server cannot
@@ -113,9 +160,11 @@ async function apiOnce(path: string, opts: RequestInit = {}) {
     // login on another origin/device, password change) stayed in
     // localStorage, so every page + poll showed "Invalid or expired token"
     // forever. Clear it once and go to login with a friendly note instead.
-    const authEndpoint = path.startsWith("/api/auth/login") || path.startsWith("/api/auth/forgot") || path.startsWith("/api/auth/reset");
+    const authEndpoint = path.startsWith("/api/auth/login") || path.startsWith("/api/auth/forgot") || path.startsWith("/api/auth/reset") || path.startsWith("/api/auth/refresh");
     if (r.status === 401 && t && !authEndpoint && typeof window !== "undefined") {
-      try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+      if (!retried && localStorage.getItem("firoza-admin-refresh-token") && await refreshStaffSession())
+        return apiOnce(path, opts, true);
+      try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
       if (!window.location.pathname.startsWith("/login"))
         window.location.replace("/login?expired=1");
       throw new Error(pick("সেশন শেষ হয়ে গেছে — আবার লগইন করুন", "Session expired — please login again"));
@@ -148,7 +197,15 @@ export function api(path: string, opts: RequestInit = {}): Promise<any> {
 // the same stale-token treatment instead of a silent "download failed".
 export function handleUnauthorized(status: number): boolean {
   if (status !== 401 || typeof window === "undefined") return false;
-  try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+  // A download 401 may just be an expired access token: rotate in the
+  // background so the next attempt works; only clear when refresh is gone.
+  if (localStorage.getItem("firoza-admin-refresh-token")) {
+    void refreshStaffSession().then(ok => {
+      if (!ok) { clearStaffSession(); if (!window.location.pathname.startsWith("/login")) window.location.replace("/login?expired=1"); }
+    });
+    return true;
+  }
+  try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
   if (!window.location.pathname.startsWith("/login"))
     window.location.replace("/login?expired=1");
   return true;

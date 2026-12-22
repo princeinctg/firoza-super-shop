@@ -8,6 +8,7 @@ import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, St
 import { taka, api, token } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import NotificationBell from "@/components/NotificationBell";
+import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
 import { LangToggle, useLang } from "@/lib/i18n";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
@@ -186,11 +187,12 @@ export function Header() {
           {!user && <Link href="/register" className="py-2 font-black text-pink-600" onClick={() => setOpen(false)}>✨ {t("signup")} — {t("createAccount")}</Link>}
           <Link href="/profile" className="py-2" onClick={() => setOpen(false)}>{t("profile")}</Link>
           <Link href="/wishlist" className="py-2" onClick={() => setOpen(false)}>❤️ {t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
-          {user && <button className="py-2 text-left font-bold text-red-600" onClick={() => { clearSession(); setOpen(false); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>}
+          {user && <button className="py-2 text-left font-bold text-red-600" onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); setOpen(false); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>}
         </nav>
       )}
 
     </header>
+    <NotificationPermissionBanner />
     <div className="lg:hidden flex px-3 py-3 items-center gap-2 bg-white">
       <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
         <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
