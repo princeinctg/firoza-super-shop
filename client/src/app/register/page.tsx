@@ -66,7 +66,7 @@ export default function Register() {
           <form onSubmit={verify} className="bg-white rounded-3xl shadow p-7 space-y-3 text-center">
             <p className="text-5xl">📩</p>
             <h1 className="text-2xl font-black">{L("ওটিপি যাচাই করুন", "Verify OTP")}</h1>
-            <p className="text-sm text-slate-500">{L("৬ সংখ্যার কোড, ৫ মিনিটের মধ্যে ব্যবহার করুন।", "6-digit code, use within 5 minutes.")}</p>
+            <p className="text-sm text-slate-500">{L("৬ সংখ্যার কোড, মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন।", "6-digit code, use within 1 minute only.")}</p>
             {msg && <p className="bg-purple-50 text-purple-800 text-sm rounded-xl p-3">{msg}</p>}
             <input required inputMode="numeric" value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="------" maxLength={6} autoComplete="one-time-code"
               className="w-full min-w-0 border-2 rounded-xl px-2 py-3 text-center text-2xl tracking-[0.35em] indent-[0.35em] outline-none focus:border-purple-500" />

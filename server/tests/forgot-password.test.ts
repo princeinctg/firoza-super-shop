@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
-import { User } from "../src/models";
+import { User, Otp } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any;
 beforeAll(async () => {
@@ -75,6 +75,15 @@ describe("Forgot password OTP reset", () => {
       expect(url).toContain("api.brevo.com");
       expect(JSON.parse(opts.body).to[0].email).toBe("admin@firoza.shop");
       expect(JSON.parse(opts.body).subject).toMatch(/\d{6}/);
+      // King: OTP expiry is 1 minute and the mail must say so beautifully.
+      const mail = JSON.parse(opts.body);
+      expect(mail.htmlContent).toContain("মাত্র ১ মিনিট");
+      expect(mail.htmlContent).toContain("linear-gradient");
+      expect(mail.htmlContent).not.toContain("৫ মিনিট");
+      expect(mail.textContent).toContain("১ মিনিট");
+      const otp: any = await Otp.findOne({ target: "admin@firoza.shop", purpose: "reset" }).sort({ createdAt: -1 });
+      const ttl = new Date(otp.expiresAt).getTime() - new Date(otp.createdAt).getTime();
+      expect(ttl).toBeGreaterThan(55_000); expect(ttl).toBeLessThanOrEqual(60_500);
     } finally {
       vi.unstubAllGlobals();
       process.env.NODE_ENV = prevEnv; delete process.env.BREVO_API_KEY; delete process.env.EMAIL_FROM;

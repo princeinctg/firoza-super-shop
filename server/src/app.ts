@@ -126,23 +126,51 @@ const blockOperatorDownload = (label: string) => (req: Request, res: Response, n
 
 const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
-async function sendEmailOtp(email: string, code: string): Promise<boolean> {
+// King (2026-12-22): OTP validity is 1 minute (not 5). The expiry text in
+// the email and on the website must always match this constant.
+export const OTP_EXPIRY_MS = 60_000;
+
+async function sendEmailOtp(email: string, code: string, purpose: "verify" | "reset" = "verify"): Promise<boolean> {
   const key = process.env.BREVO_API_KEY, from = process.env.EMAIL_FROM;
   const logOtp = (status: string, error?: string) =>
     EmailLog.create({ to: email, subject: "Firoza Super Shop verification code", type: "otp-email", status, error }).catch(() => {});
   if (!key || !from) { await logOtp("not-configured", "BREVO_API_KEY + EMAIL_FROM not set"); return false; }
   const m = from.match(/<([^>]+)>/);
   const senderEmail = (m ? m[1] : from).trim();
-  // King: OTP email was not arriving. Brevo accepted it, so improve inbox
-  // placement: full HTML + plain text, reply-to, tags; log every attempt
-  // (without the code) so failures are visible in Admin email logs.
-  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px 24px;border:1px solid #ede9fe;border-radius:18px">
-    <h2 style="margin:0 0 6px;color:#6d28d9">Firoza Super Shop</h2>
-    <p style="margin:0 0 18px;color:#334155">আসসালামু আলাইকুম! আপনার যাচাই কোড / Your verification code:</p>
-    <div style="font-size:38px;font-weight:900;letter-spacing:10px;text-align:center;background:#f5f3ff;color:#4c1d95;border-radius:14px;padding:18px 8px">${code}</div>
-    <p style="color:#475569">কোডটি <b>৫ মিনিটের</b> মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।<br>Use this code within <b>5 minutes</b>. Do not share it with anyone.</p>
-    <p style="color:#94a3b8;font-size:13px">আপনি এই কোড না চাইলে এই ইমেইল উপেক্ষা করুন। / If you did not request this code, ignore this email.</p>
-    <p style="color:#94a3b8;font-size:13px">Firoza Super Shop — https://firoza-super-shop.onrender.com</p></div>`;
+  // Beautiful, mobile-responsive OTP mail (King, 2026-12-22). The template
+  // lives in this code, NOT in Brevo — switching the Brevo account/sender
+  // (e.g. to the shop Gmail) will not delete or change this design; only
+  // BREVO_API_KEY + EMAIL_FROM env values change.
+  const titleBn = purpose === "reset" ? "পাসওয়ার্ড ফিরে পাওয়ার কোড" : "আপনার যাচাই কোড";
+  const titleEn = purpose === "reset" ? "Your password reset code" : "Your verification code";
+  const digits = code.split("").map(d =>
+    `<td style="width:44px;height:56px;text-align:center;vertical-align:middle;background:#f5f3ff;border:2px solid #ddd6fe;border-radius:12px;font-size:30px;font-weight:900;color:#4c1d95;font-family:Arial,sans-serif">${d}</td><td style="width:6px"></td>`).join("");
+  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:#f1f0fb;font-family:Arial,'Noto Sans Bengali',sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f0fb;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:22px;overflow:hidden;box-shadow:0 10px 34px rgba(76,29,149,.16)">
+<tr><td style="background:linear-gradient(120deg,#6d28d9,#2563eb 55%,#db2777);background-color:#6d28d9;padding:28px 26px;text-align:center">
+<div style="font-size:30px;font-weight:900;letter-spacing:2px;color:#ffffff">FIROZA</div>
+<div style="font-size:13px;font-weight:700;letter-spacing:6px;color:#e0e7ff;margin-top:2px">SUPER SHOP</div>
+<div style="font-size:15px;color:#ffffff;margin-top:14px">🛍️ আসসালামু আলাইকুম!</div>
+</td></tr>
+<tr><td style="padding:28px 26px 8px;text-align:center">
+<div style="font-size:21px;font-weight:900;color:#1e1b4b">${titleBn}</div>
+<div style="font-size:14px;color:#64748b;margin-top:4px">${titleEn}</div>
+<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:22px auto 6px"><tr>${digits}</tr></table>
+<div style="display:inline-block;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:15px;font-weight:900;border-radius:999px;padding:8px 18px;margin-top:14px">⏱ মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন</div>
+<div style="font-size:13px;color:#b91c1c;font-weight:700;margin-top:8px">Use within 1 minute only</div>
+<p style="font-size:14px;line-height:1.7;color:#475569;margin:18px 0 0">কোডটি কারো সাথে শেয়ার করবেন না। দোকানের কেউ ফোনে কোড চাইবে না।<br>Do not share this code with anyone.</p>
+<p style="font-size:13px;line-height:1.7;color:#94a3b8;margin:12px 0 0">সময় শেষ হয়ে গেলে ওয়েবসাইটে “আবার ওটিপি পাঠান” চাপলেই নতুন কোড আসবে।<br>If it expires, tap “Resend OTP” on the website for a new code.</p>
+</td></tr>
+<tr><td style="padding:18px 26px 26px;text-align:center">
+<div style="border-top:1px dashed #e2e8f0;padding-top:16px;font-size:13px;color:#94a3b8;line-height:1.7">
+আপনি এই কোড না চাইলে এই ইমেইল উপেক্ষা করুন। / If you did not request this code, ignore this email.<br>
+<a href="https://firoza-super-shop.onrender.com" style="color:#6d28d9;font-weight:900;text-decoration:none">Firoza Super Shop</a> — হালিশহর এল ব্লকে ডেলিভারি ফ্রি 🎉
+</div></td></tr>
+</table>
+<div style="font-size:12px;color:#a5b4fc;margin-top:14px">Firoza Super Shop • এই মেইলটি স্বয়ংক্রিয়ভাবে পাঠানো হয়েছে</div>
+</td></tr></table></body></html>`;
   try {
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST", signal: AbortSignal.timeout(10_000),
@@ -151,9 +179,9 @@ async function sendEmailOtp(email: string, code: string): Promise<boolean> {
         sender: { name: "Firoza Super Shop", email: senderEmail },
         replyTo: { name: "Firoza Super Shop", email: senderEmail },
         to: [{ email }],
-        subject: `Firoza Super Shop যাচাই কোড: ${code}`,
+        subject: `Firoza Super Shop যাচাই কোড: ${code} (১ মিনিট)`,
         htmlContent: html,
-        textContent: `Firoza Super Shop\nআপনার যাচাই কোড / Your verification code: ${code}\nকোডটি ৫ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 5 minutes. Do not share.`,
+        textContent: `Firoza Super Shop\nআসসালামু আলাইকুম! ${titleBn} / ${titleEn}: ${code}\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.`,
         tags: ["otp", "firoza"],
       }),
     });
@@ -176,9 +204,9 @@ async function issueOtp(target: string, channel: "email" | "sms", purpose: "veri
     return { error: "Please wait 60 seconds before resending", status: 429 as const };
   await Otp.deleteMany({ target, channel, purpose });
   const code = String(crypto.randomInt(100000, 1000000));
-  await Otp.create({ target, channel, purpose, codeHash: hashCode(code), expiresAt: new Date(Date.now() + 5 * 60_000), lastSentAt: new Date() });
+  await Otp.create({ target, channel, purpose, codeHash: hashCode(code), expiresAt: new Date(Date.now() + OTP_EXPIRY_MS), lastSentAt: new Date() });
   let delivered = false;
-  if (channel === "email") delivered = await sendEmailOtp(target, code).catch(() => false);
+  if (channel === "email") delivered = await sendEmailOtp(target, code, purpose).catch(() => false);
   // SMS: provider not configured in Phase 1 — never fake delivery.
   if (!delivered && (process.env.NODE_ENV === "production" || process.env.RENDER)) {
     // Drop the undelivered code so the customer can retry immediately
