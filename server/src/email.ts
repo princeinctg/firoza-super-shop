@@ -22,13 +22,29 @@ export const dhakaDate = (d: any) => new Date(d || Date.now()).toLocaleString("e
   hour: "2-digit", minute: "2-digit", hour12: true,
 });
 
-export interface MailResult { to: string; status: "sent" | "failed" | "not-configured" | "no-recipient"; error?: string }
+export interface MailResult { to: string; status: "sent" | "failed" | "not-configured" | "no-recipient" | "duplicate"; error?: string }
 
 export async function sendMail(to: string, subject: string, html: string, text: string,
-  meta: { type: string; orderNumber?: string } = { type: "general" }): Promise<MailResult> {
+  meta: { type: string; orderNumber?: string; dedupeKey?: string } = { type: "general" }): Promise<MailResult> {
   const recipient = String(to || "").trim().toLowerCase();
-  const log = async (status: MailResult["status"], error?: string) => {
-    await EmailLog.create({ to: recipient, subject, type: meta.type, orderNumber: meta.orderNumber, status, error }).catch(() => {});
+  // Dedupe claim first (unique dedupeKey): only the claim winner may call
+  // Brevo; a concurrent/repeated attempt for the same event+recipient
+  // returns "duplicate" without sending or writing a second log row.
+  let claim: any = null;
+  if (meta.dedupeKey) {
+    try {
+      claim = await EmailLog.create({ to: recipient, subject, type: meta.type,
+        orderNumber: meta.orderNumber, dedupeKey: meta.dedupeKey, status: "pending" });
+    } catch (e: any) {
+      if (e?.code === 11000)
+        return { to: recipient, status: "duplicate", error: "Already emailed for this event" };
+      claim = null; // DB hiccup: still try to deliver; final log below retries the record.
+    }
+  }
+  const log = async (status: Exclude<MailResult["status"], "duplicate">, error?: string) => {
+    if (claim) await EmailLog.updateOne({ _id: claim._id }, { $set: { status, error } }).catch(() => {});
+    else await EmailLog.create({ to: recipient, subject, type: meta.type, orderNumber: meta.orderNumber,
+      ...(meta.dedupeKey ? { dedupeKey: meta.dedupeKey } : {}), status, error }).catch(() => {});
     return { to: recipient, status, error };
   };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return log("no-recipient", "Invalid or missing email");
@@ -278,6 +294,167 @@ export async function emailAdminOrder(order: any, event: string, actor?: any): P
   return Promise.all(recipients.map(to => sendMail(to,
     `Firoza Admin — ${event}: ${order.orderNumber} ${taka(order.total)} (${order.paymentStatus})`,
     html, text, { type: `admin-order-${event}`, orderNumber: order.orderNumber })));
+}
+
+// ---------- Operator order emails ----------
+// King: operators also get EMAIL (existing Brevo infra) for new
+// customer/guest orders, cancellations, due/paid/payment changes and order
+// status changes — in-app/push alone is easy to miss. Recipient rule:
+// the assigned operator only when one is assigned (and still active);
+// otherwise every active (non-blocked) operator. An operator never emails
+// themselves about their own action; other operators still hear it.
+// Privacy mirrors the operator panel: customer name + order id clear,
+// mobile/email masked, and NO extra PII — no delivery address/instructions,
+// no transaction id, no purchase price, no actor email/phone.
+export const maskPhoneForOperator = (raw: any) => {
+  const d = String(raw || "").replace(/[^\d]/g, "");
+  if (!d) return raw ? "****" : "";
+  const local = d.startsWith("880") && d.length === 13 ? "0" + d.slice(3) : d;
+  if (local.length >= 7) return `${local.slice(0, 3)}****${local.slice(-3)}`;
+  if (local.length >= 5) return `${local.slice(0, 2)}****${local.slice(-2)}`;
+  return "****";
+};
+export const maskEmailForOperator = (raw: any) => {
+  const v = String(raw || "").trim();
+  const at = v.indexOf("@");
+  if (at < 1) return v ? "****" : "";
+  const local = v.slice(0, at), domain = v.slice(at + 1);
+  return `${local.slice(0, local.length <= 2 ? 1 : 2)}****@${domain}`;
+};
+// Free-text fields (cancellation reason, names) must not smuggle a full
+// phone/email into an operator inbox.
+export const scrubPiiForOperator = (raw: any) => String(raw ?? "")
+  .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, m => maskEmailForOperator(m))
+  .replace(/(?:\+?880|0)[\s\-().]*1[\s\-().]*[3-9](?:[\s\-().]*[0-9\u09E6-\u09EF]){8}/g,
+    m => maskPhoneForOperator(m.replace(/[\u09E6-\u09EF]/g, d => String(d.charCodeAt(0) - 0x09E6))));
+
+export type OperatorOrderEventKind = "new-order" | "cancelled" | "payment" | "status";
+export interface OperatorOrderEvent {
+  kind: OperatorOrderEventKind;
+  /** Stable identity of THIS transition (caller-built, includes order id). */
+  eventKey: string;
+  actor?: any;
+  previousStatus?: string;
+  previousPaymentStatus?: string;
+  previousPaidAmount?: number;
+  previousDueAmount?: number;
+  reason?: string;
+}
+
+const OPERATOR_EVENT_LABELS: Record<OperatorOrderEventKind, string> = {
+  "new-order": "নতুন অর্ডার / New order",
+  "cancelled": "অর্ডার বাতিল / Order cancelled",
+  "payment": "পেমেন্ট আপডেট / Payment update",
+  "status": "অর্ডার অবস্থা আপডেট / Order status update",
+};
+
+export function operatorOrderEmail(order: any, event: OperatorOrderEvent,
+  contact: { phone?: string; email?: string; assigned?: boolean } = {}) {
+  const o = order.toObject ? order.toObject() : order;
+  const { paid, due } = amounts(o);
+  const label = OPERATOR_EVENT_LABELS[event.kind];
+  const subject = `Firoza Operator — ${label}: ${o.orderNumber} ${taka(o.total)} (${o.status} / ${o.paymentStatus})`;
+  const actorName = scrubPiiForOperator(event.actor?.name || "").trim();
+  const actorRole = String(event.actor?.role || (o.isGuest || !o.user ? "guest" : "customer"));
+  const lines: string[] = [
+    `Event: ${label}`,
+    `Order: ${o.orderNumber}  Date: ${dhakaDate(o.createdAt)}  Time: ${dhakaDate(new Date())}`,
+    `Customer: ${scrubPiiForOperator(customerName(o))} (${o.isGuest || !o.user ? "Guest" : "Customer"})`,
+  ];
+  const maskedPhone = maskPhoneForOperator(contact.phone || customerPhone(o));
+  const maskedEmail = maskEmailForOperator(contact.email || o.address?.email || o.user?.email || "");
+  if (maskedPhone) lines.push(`Mobile: ${maskedPhone}`);
+  if (maskedEmail) lines.push(`Email: ${maskedEmail}`);
+  if (event.kind === "status" || event.kind === "cancelled")
+    lines.push(`Status: ${event.previousStatus || "—"} -> ${o.status}`);
+  else lines.push(`Status: ${o.status}`);
+  if (event.kind === "payment" && event.previousPaymentStatus)
+    lines.push(`Payment: ${event.previousPaymentStatus} -> ${o.paymentStatus} (${o.paymentMethod})` +
+      `  Paid: ${taka(event.previousPaidAmount ?? paid)} -> ${taka(paid)}` +
+      `  Due: ${taka(event.previousDueAmount ?? due)} -> ${taka(due)}`);
+  else lines.push(`Payment: ${o.paymentMethod} / ${o.paymentStatus}  Paid: ${taka(paid)}  Due: ${taka(due)}`);
+  lines.push(`Total: ${taka(o.total)}`);
+  if (event.reason) lines.push(`Reason: ${scrubPiiForOperator(event.reason).slice(0, 300)}`);
+  lines.push(`Changed by: ${actorName ? `${actorName} ` : ""}(${actorRole})`);
+  lines.push(contact.assigned
+    ? "Assignment: assigned operator (you)"
+    : "Assignment: unassigned — all active operators notified");
+  const items: string[] = (o.items || []).map((i: any) =>
+    `- ${scrubPiiForOperator(i.name)} x${i.quantity} @ ${taka(i.price)} = ${taka(Number(i.price || 0) * Number(i.quantity || 0))}`);
+  const panel = (process.env.OPERATOR_PANEL_URL || "https://firoza-super-shop-operator.onrender.com").replace(/\/$/, "");
+  const link = `${panel}/orders?search=${encodeURIComponent(o.orderNumber)}`;
+  const text = [`FIROZA SUPER SHOP — Operator alert`, ...lines, "Items:", ...items,
+    `Operator panel: ${link}`,
+    "Customer mobile/email are masked here — open the operator panel for order work."].join("\n");
+  const html = `<!doctype html><html lang="bn">${emailHead}<body style="margin:0;padding:10px;background:#f8f5ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Hind Siliguri',Arial,sans-serif;color:#1E1B4B;">
+  <div class="fss-wrap" style="width:100%;max-width:680px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid rgba(219,39,119,0.12);">
+    <div class="fss-head" style="background:linear-gradient(135deg,#6D28D9 0%,#9333EA 50%,#DB2777 100%);background-color:#9333EA;color:#ffffff;padding:24px 20px;text-align:center;">
+      <div class="fss-title" style="font-size:24px;font-weight:800;letter-spacing:.5px;">FIROZA SUPER SHOP</div>
+      <div style="font-size:13px;opacity:.95;margin-top:4px;">অপারেটর সতর্কতা / Operator alert — ${esc(label)}</div>
+    </div>
+    <div class="fss-pad" style="padding:20px 14px;font-size:14px;line-height:1.7;">
+      ${lines.map(l => `<div>${esc(l)}</div>`).join("")}
+      <div style="margin-top:12px;font-weight:700;">Items:</div>
+      ${items.map(l => `<div>${esc(l)}</div>`).join("")}
+      <p style="margin:18px 0 0;"><a href="${esc(link)}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:999px;">Operator panel-এ অর্ডার খুলুন / Open order</a></p>
+      <p style="color:#64748B;font-size:13px;">Customer mobile/email are masked in this email. No delivery address is included — open the operator panel for order work.</p>
+    </div>
+  </div></body></html>`;
+  return { subject, html, text };
+}
+
+/** Assigned active operator only; else all active operators. Falls back to
+ *  all active when the assignee was blocked/deleted/has no usable email, so
+ *  an order event is never silently dropped. Actor-operator is excluded. */
+export async function operatorEmailRecipients(order: any, actor?: any): Promise<{ recipients: any[]; assigned: boolean }> {
+  const validEmail = (v: any) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v || "").trim());
+  const assignedId = String(order?.assignedOperator?._id || order?.assignedOperator || "");
+  let recipients: any[] = [], assigned = false;
+  if (/^[a-f\d]{24}$/i.test(assignedId)) {
+    const op: any = await User.findOne({ _id: assignedId, role: "operator", isBlocked: { $ne: true } })
+      .select("name email role").lean().catch(() => null);
+    if (op && validEmail(op.email)) { recipients = [op]; assigned = true; }
+  }
+  if (!recipients.length)
+    recipients = await User.find({ role: "operator", isBlocked: { $ne: true } })
+      .select("name email role").sort({ createdAt: 1, _id: 1 }).lean().catch(() => []);
+  const seen = new Set<string>();
+  recipients = recipients.filter((u: any) => {
+    const email = String(u.email || "").trim().toLowerCase();
+    if (!validEmail(email) || seen.has(email)) return false;
+    seen.add(email);
+    return !(actor?.role === "operator" && String(actor?._id || actor?.id || "") === String(u._id));
+  });
+  return { recipients, assigned };
+}
+
+/** Operator email for one order event. Deduped per event + recipient via
+ *  EmailLog.dedupeKey (claim-before-send in sendMail). Never throws: an
+ *  email failure must not fail the order operation itself. */
+export async function emailOperatorOrder(order: any, event: OperatorOrderEvent): Promise<MailResult[]> {
+  try {
+    const { recipients, assigned } = await operatorEmailRecipients(order, event.actor);
+    let phone = customerPhone(order);
+    if (!phone && order?.user) {
+      const u: any = await User.findById(order.user._id || order.user).select("phone").lean().catch(() => null);
+      phone = u?.phone || "";
+    }
+    const { subject, html, text } = operatorOrderEmail(order, event,
+      { phone, email: await customerEmailOf(order), assigned });
+    const type = `operator-order-${event.kind}`;
+    if (!recipients.length) {
+      // Assigned operator acting on their own order: intentionally no mail.
+      if (assigned) return [];
+      return [await sendMail("", subject, html, text,
+        { type, orderNumber: order.orderNumber, dedupeKey: `operator-email:${event.eventKey}:no-operator` })];
+    }
+    return await Promise.all(recipients.map((u: any) => sendMail(u.email, subject, html, text,
+      { type, orderNumber: order.orderNumber,
+        dedupeKey: `operator-email:${event.eventKey}:${u._id}` })));
+  } catch (e: any) {
+    console.error("Operator order email failed:", e?.message);
+    return [];
+  }
 }
 
 /**

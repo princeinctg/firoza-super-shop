@@ -288,14 +288,21 @@ export const Setting = mongoose.model("Setting", new Schema({
 
 // Audit trail for every transactional email / owner alert attempt.
 // Delivered/cancelled admin emails land here too (anti-theft record).
-export const EmailLog = mongoose.model("EmailLog", new Schema({
+// dedupeKey (operator order emails) is claimed as "pending" BEFORE the
+// Brevo call and then updated to the real outcome, so a retried/concurrent
+// event can never email the same operator twice for the same event.
+const EmailLogSchema = new Schema({
   to: { type: String, default: "", index: true },
   subject: String,
-  type: { type: String, index: true }, // customer-slip-*, admin-order-*, statement-*, owner-alert
+  type: { type: String, index: true }, // customer-slip-*, admin-order-*, operator-order-*, statement-*, owner-alert
   orderNumber: { type: String, index: true },
-  status: { type: String, enum: ["sent", "failed", "not-configured", "no-recipient"], required: true },
+  dedupeKey: { type: String },
+  status: { type: String, enum: ["pending", "sent", "failed", "not-configured", "no-recipient"], required: true },
   error: String,
-}, { timestamps: true }));
+}, { timestamps: true });
+EmailLogSchema.index({ dedupeKey: 1 },
+  { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
+export const EmailLog = mongoose.model("EmailLog", EmailLogSchema);
 
 // Staff activity / security audit trail (King): who did what, when, from
 // where. Written for logins, operator control, order/payment/product/coupon/

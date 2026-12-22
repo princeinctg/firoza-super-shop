@@ -9,7 +9,7 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, SupportRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
-import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc } from "./email";
+import { emailCustomerSlip, emailAdminOrder, emailOperatorOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc } from "./email";
 import { EmailLog, PushSubscription, ActivityLog, AuthSession, DeviceToken, NOTIFICATION_CATEGORIES } from "./models";
 import { getVapid, sendAdminPush, alertAdminEverywhere, sendPushToUsers } from "./push";
 import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
@@ -1951,6 +1951,9 @@ export function createApp() {
         name: opts.guestName || opts.addr?.fullName, consented: !!opts.marketingConsent }),
       emailCustomerSlip(order, "placed"),
       emailAdminOrder(order, "new order placed"),
+      // New customer/guest order: unassigned at birth -> all active operators.
+      emailOperatorOrder(order, { kind: "new-order", eventKey: `new-order:${order._id}`,
+        actor: { role: isGuest ? "guest" : "customer", name: opts.guestName || opts.addr?.fullName } }),
       alertOwnerNewOrder(order),
       ...(opts.userId ? [
         sendPushToUsers([String(opts.userId)], { title: "অর্ডার দেওয়া হয়েছে / Order placed", body: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, url: "/orders", tag: `firoza-order-${orderNumber}`, category: "orders", orderNumber }),
@@ -2174,7 +2177,10 @@ export function createApp() {
     await releaseOrderStock(o); await releaseCoupon(o);
     await notifyCancellation(o, { role: "customer", name: o.guestName || o.address?.fullName }, prevGuestStatus, guestReason);
     logActivity(req, "order-cancelled", `${o.orderNumber}: ${prevGuestStatus} -> Cancelled (guest)`, { _id: o.user || o._id, name: o.guestName || "Guest", role: "customer" });
-    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled")]);
+    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled"),
+      emailOperatorOrder(o, { kind: "cancelled", eventKey: `cancel:${o._id}`,
+        actor: { role: "guest", name: o.guestName || o.address?.fullName },
+        previousStatus: prevGuestStatus, reason: guestReason })]);
     res.json({ success: true, data: publicOrder(o) });
   });
   app.post("/api/guest/orders/history", guestTrackLimiter, async (req, res) => {
@@ -2258,7 +2264,9 @@ export function createApp() {
     await notifyCancellation(o, req.user, prevCustStatus, custReason);
     await notifyOrderOwner(o, "Cancelled");
     logActivity(req, "order-cancelled", `${o.orderNumber}: ${prevCustStatus} -> Cancelled`);
-    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", req.user), emailCustomerSlip(o, "cancelled")]);
+    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", req.user), emailCustomerSlip(o, "cancelled"),
+      emailOperatorOrder(o, { kind: "cancelled", eventKey: `cancel:${o._id}`, actor: req.user,
+        previousStatus: prevCustStatus, reason: custReason })]);
     res.json({ success: true, data: publicOrder(o) });
   });
   app.post("/api/orders/:id/return", auth, async (req, res) => {
@@ -2289,6 +2297,10 @@ export function createApp() {
       throw e;
     }
     await notifyStaff({ title: "↩️ রিটার্নের অনুরোধ / Return request", message: orderSummary(o).text, type: "return", category: "support", link: "/orders?search=" + encodeURIComponent(o.orderNumber), roles: ["admin", "manager", "operator"], order: o, dedupeKey: `return:${r._id}` });
+    // Order status changed Delivered -> ReturnRequested: operator email too.
+    await emailOperatorOrder(claimed, { kind: "status",
+      eventKey: `status:${claimed._id}:Delivered->ReturnRequested:${(claimed.statusHistory || []).length}`,
+      actor: req.user, previousStatus: "Delivered" });
     res.status(201).json({ success: true, data: r });
   });
   // ---------- NOTIFICATIONS (Daraz-style, King) ----------
@@ -3432,11 +3444,23 @@ export function createApp() {
         `/orders?search=${encodeURIComponent(o.orderNumber)}`);
     }
     // King anti-theft: delivered/cancelled -> automatic admin email (+ customer slip).
-    if (["Delivered", "Cancelled"].includes(status))
-      await Promise.allSettled([
+    // Every real status change also emails the assigned operator (else all
+    // active operators; actor-operator excluded), in parallel. Cancel shares
+    // the cancel:<order> dedupe identity with customer/guest cancel paths.
+    // Auto payment side effects (COD Delivered -> Paid, Refunded) ride in
+    // this same email's payment line — no second duplicate mail.
+    await Promise.allSettled([
+      ...(["Delivered", "Cancelled"].includes(status) ? [
         emailAdminOrder(o, status.toLowerCase(), req.user),
         emailCustomerSlip(o, status === "Delivered" ? "delivered" : "cancelled"),
-      ]);
+      ] : []),
+      emailOperatorOrder(o, status === "Cancelled"
+        ? { kind: "cancelled", eventKey: `cancel:${o._id}`, actor: req.user,
+            previousStatus: prevStatus, reason: note || "" }
+        : { kind: "status",
+            eventKey: `status:${o._id}:${prevStatus}->${status}:${(o.statusHistory || []).length}`,
+            actor: req.user, previousStatus: prevStatus }),
+    ]);
     res.json({ success: true, data: forOperator(req, o) });
   });
   app.patch("/api/admin/orders/:id/payment", auth, operatorAllowed, async (req, res) => {
@@ -3454,6 +3478,13 @@ export function createApp() {
     const set: any = { paymentStatus: status, paidAmount: paid, dueAmount: total - paid };
     if (typeof req.body?.transactionId === "string" && req.body.transactionId)
       set.transactionId = req.body.transactionId.slice(0, 120);
+    // Snapshot before the claim: operator email fires only on a REAL
+    // due/paid/payment change, not a re-submit of identical values.
+    const prevPayment = { status: o.paymentStatus, paid: Number(o.paidAmount || 0),
+      due: Number(o.dueAmount ?? (total - Number(o.paidAmount || 0))), transactionId: o.transactionId || "" };
+    const paymentChanged = prevPayment.status !== status || prevPayment.paid !== paid
+      || prevPayment.due !== total - paid
+      || (!!set.transactionId && set.transactionId !== prevPayment.transactionId);
     // Optimistic concurrency on __v: two staff editing payment at once
     // cannot silently overwrite each other's history entry.
     const claimed: any = await Order.findOneAndUpdate(
@@ -3486,7 +3517,14 @@ export function createApp() {
     // Delivered earlier + Paid now (e.g. Due cleared) also unlocks reviews.
     if (status === "Paid") await notifyReviewRequests(o);
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
-    await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user)]);
+    // Operator copy only when payment actually changed (Due/Paid/any status);
+    // paymentHistory length makes each real transition a distinct event,
+    // while EmailLog dedupe stops a repeated delivery of the same one.
+    await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user),
+      ...(paymentChanged ? [emailOperatorOrder(o, { kind: "payment" as const,
+        eventKey: `payment:${o._id}:${(o.paymentHistory || []).length}:${status}:${paid}:${total - paid}`,
+        actor: req.user, previousPaymentStatus: prevPayment.status,
+        previousPaidAmount: prevPayment.paid, previousDueAmount: prevPayment.due })] : [])]);
     res.json({ success: true, data: forOperator(req, publicOrder(o)), slip: forOperator(req, slipData(o)) });
   });
   app.patch("/api/admin/orders/:id/assign", auth, managerOnly, async (req, res) => {
