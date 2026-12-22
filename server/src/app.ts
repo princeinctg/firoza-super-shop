@@ -157,12 +157,12 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     if (!who || !["operator", "admin", "manager"].includes(who.role)) return false;
     const isOperator = who.role === "operator";
     logActivity(req, "security-attempt", `${action}${detail ? ` (${detail})` : ""}`);
-    const key = `${who._id}:${action}:${detail}`;
+    const key = `${who._id}:${action}:${detail}:${queued ? Math.floor((eventAt || Date.now()) / 60_000) : ""}`;
     const now = Date.now();
     // 30s anti-spam (was 120s — King retested within 2 minutes and saw no
     // new alert, so it looked broken). Queued offline reports always pass:
     // they may arrive together after reconnecting and must not be dropped.
-    if (!queued && now - (securityAlertAt.get(key) || 0) < 30_000) return false;
+    if (now - (securityAlertAt.get(key) || 0) < 30_000) return false;
     securityAlertAt.set(key, now);
     // Offline queue: show when the attempt actually happened, not delivery.
     const atMs = eventAt && Number.isFinite(eventAt) && eventAt > 0 && eventAt <= now + 60_000 ? eventAt : now;
@@ -175,8 +175,11 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     const whoBn = isOperator ? "অপারেটর" : "অ্যাডমিন";
     const whoEn = isOperator ? "Operator" : "Admin";
     const message = `${whoBn} ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / ${whoEn} ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
-    await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security" });
-    await sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security" }, { adminOnly: true }).catch(() => {});
+    await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security", category: "security", recipientRoles: ["admin", "manager"] });
+    await Promise.allSettled([
+      sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security", category: "security" }, { adminOnly: true }),
+      sendFcmToRoles(["admin", "manager"], { title, body: message, url: "/operators", tag: "firoza-security", category: "security" }),
+    ]);
     const recipients = await adminEmails().catch(() => [] as string[]);
     await Promise.allSettled(recipients.map(to => sendMail(to,
       isOperator ? "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert" : "🚨 Firoza Super Shop — Admin panel security alert",
@@ -2173,8 +2176,10 @@ export function createApp() {
     const now = new Date();
     const base: any = { audience: "customer", $or: [{ user: null }, { user: { $exists: false } }], ...publishedNow(now) };
     if (req.query.since) {
-      const since = new Date(String(req.query.since));
+      let since = new Date(String(req.query.since));
       if (isNaN(since.getTime())) return res.status(400).json({ success: false, message: "Invalid since timestamp" });
+      const floor = new Date(Date.now() - 30 * 86400_000);
+      if (since < floor) since = floor;
       base.$and = [...publishedNow(now).$and, { $or: [
         { publishAt: { $gt: since } },
         { publishAt: { $exists: false }, createdAt: { $gt: since } },
@@ -2590,7 +2595,8 @@ export function createApp() {
   // One-file JSON backup of all business data, super-admin only. Password
   // hashes, Google IDs and OTPs are never exported. Hosting/database loss
   // then means re-importing this file, not losing the shop's records.
-  app.get("/api/admin/backup", auth, superAdmin, async (_req, res) => {
+  app.get("/api/admin/backup", auth, superAdmin, async (req, res) => {
+    logActivity(req, "backup-download", "Full business backup downloaded");
     const [users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings] =
       await Promise.all([
         User.find().select("-passwordHash -googleId").lean(),
@@ -3010,9 +3016,10 @@ export function createApp() {
   app.get("/api/admin/coupons", ...A, blockOperator("Coupon"), async (_req, res) =>
     res.json({ success: true, data: await Coupon.find().populate("products", "name price discountPrice").sort({ createdAt: -1 }) }));
   for (const [path, Model] of [["categories", Category], ["brands", Brand], ["coupons", Coupon], ["suppliers", Supplier]] as const) {
+    const guard = path === "suppliers" ? [auth, managerOnly] : A;
     if (path !== "coupons")
-      app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
-    app.post(`/api/admin/${path}`, ...A, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
+      app.get(`/api/admin/${path}`, ...guard, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
+    app.post(`/api/admin/${path}`, ...guard, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       const { data: b, error } = path === "coupons" ? cleanCoupon(req.body || {}) : cleanCrud(path, req.body || {});
       if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid data" });
       if (path === "coupons") await validateCouponProducts(b);
@@ -3022,7 +3029,7 @@ export function createApp() {
       if (path === "coupons") await notifyCouponOffer(created);
       res.status(201).json({ success: true, data: created });
     });
-    app.patch(`/api/admin/${path}/:id`, ...A, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
+    app.patch(`/api/admin/${path}/:id`, ...(path === "suppliers" ? [auth, managerOnly] : A), ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
       const existing: any = await (Model as any).findById(req.params.id);
       if (!existing) return res.status(404).json({ success: false, message: "Not found" });
@@ -3036,7 +3043,7 @@ export function createApp() {
       if (path === "coupons") await notifyCouponOffer(d);
       res.json({ success: true, data: d });
     });
-    app.delete(`/api/admin/${path}/:id`, auth, adminOrOperator, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
+    app.delete(`/api/admin/${path}/:id`, auth, ...(path === "suppliers" ? [managerOnly] : [adminOrOperator]), ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id))
         return res.status(404).json({ success: false, message: "Not found" });
       // King: coupon delete means permanently gone (dustbin), not just off.
@@ -3064,6 +3071,8 @@ export function createApp() {
       return obj;
     });
     const out: any = forOperator(req, data);
+    if (req.user?.role === "operator") out.forEach((row: any) =>
+      (row.items || []).forEach((i: any) => delete i.purchasePrice));
     // King (2026-12-22, corrected): operator call button in ANY order
     // state — Pending/Shipped/Delivered/Cancelled, Paid/Unpaid/Due alike.
     // Displayed phone/email stay masked ****; only callPhone (used solely
@@ -3101,10 +3110,12 @@ export function createApp() {
       // Customer number stays masked in the alert/log; admin already has it clear.
       const message = `অপারেটর ${who.name || ""} (${who.email || ""}${opPhones ? ` • 📱 ${opPhones}` : ""}) অর্ডার ${o.orderNumber}-এর কাস্টমার ${custName} (${maskPhone(phone)})-কে কল করেছেন • ${when} / Operator ${who.name || ""} (${who.email || ""}) called customer ${custName} (${maskPhone(phone)}) for order ${o.orderNumber} • ${when}`;
       logActivity(req, "operator-call", `${o.orderNumber}: ${custName} ${maskPhone(phone)}`);
-      await Notification.create({ audience: "admin", adminOnly: true,
+      await Notification.create({ audience: "admin", adminOnly: true, category: "security",
+        recipientRoles: ["admin", "manager"],
         title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" });
       await Promise.allSettled([
-        sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call" }, { adminOnly: true }),
+        sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }, { adminOnly: true }),
+        sendFcmToRoles(["admin", "manager"], { title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }),
         (async () => {
           const recipients = await adminEmails().catch(() => [] as string[]);
           await Promise.allSettled(recipients.map(to => sendMail(to,
@@ -3811,8 +3822,10 @@ export function createApp() {
     if (token.length < 20 || token.length > 4096)
       return res.status(400).json({ success: false, message: "Invalid device token" });
     const existing: any = await DeviceToken.findOne({ token });
-    // A device token belongs to whoever last logged in on that device;
-    // moving it requires the new account's authenticated request (here).
+    if (existing && String(existing.user) !== String(req.user._id)
+      && ["admin", "manager", "operator"].includes(existing.role)
+      && !["admin", "manager"].includes(req.user.role))
+      return res.status(409).json({ success: false, message: "Device token belongs to another staff account" });
     await DeviceToken.findOneAndUpdate({ token }, { $set: {
       user: req.user._id, role: req.user.role,
       platform: String(req.body?.platform || "android").slice(0, 30),
@@ -3846,9 +3859,18 @@ export function createApp() {
     const sub = req.body?.subscription || req.body;
     const endpoint = typeof sub?.endpoint === "string" ? sub.endpoint : "";
     let ok = false;
-    try { ok = new URL(endpoint).protocol === "https:" && endpoint.length <= 1000; } catch {}
-    if (!ok || typeof sub?.keys?.p256dh !== "string" || typeof sub?.keys?.auth !== "string")
+    try { const u = new URL(endpoint);
+      ok = u.protocol === "https:" && endpoint.length <= 1000
+        && /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/.test(u.hostname);
+    } catch {}
+    if (!ok || typeof sub?.keys?.p256dh !== "string" || typeof sub?.keys?.auth !== "string"
+      || sub.keys.p256dh.length > 200 || sub.keys.auth.length > 100)
       return res.status(400).json({ success: false, message: "Invalid push subscription" });
+    const existingSub: any = await PushSubscription.findOne({ endpoint });
+    if (existingSub?.user && String(existingSub.user) !== String(req.user._id)
+      && ["admin", "manager", "operator"].includes(existingSub.role)
+      && !["admin", "manager"].includes(req.user.role))
+      return res.status(409).json({ success: false, message: "Push subscription belongs to another staff account" });
     await PushSubscription.findOneAndUpdate({ endpoint }, { $set: {
       keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, user: req.user._id, role: req.user.role,
       ...(cleanCategories(req.body?.categories) ? { categories: cleanCategories(req.body.categories) } : {}),
