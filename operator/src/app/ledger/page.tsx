@@ -24,12 +24,11 @@ export default function Ledger() {
   // King: ledger shows ALL customers — email (registered) + guest.
   // King: customer NAME must always show in the ledger — never blank/truncated.
   const displayName = (c: any) =>
-    String(c?.name || "").trim() || String(c?.email || "").split("@")[0] || c?.phone
+    String(c?.name || "").trim()
     || (c?.isGuest ? L("অতিথি কাস্টমার", "Guest Customer") : L("কাস্টমার", "Customer"));
   const customers = d.customers.filter((c: any) =>
     (tab === "all" || (tab === "guest" ? c.isGuest : !c.isGuest)) &&
-    (!q || displayName(c).toLowerCase().includes(q.toLowerCase()) || (c.phone || "").includes(q)
-      || (c.email || "").toLowerCase().includes(q.toLowerCase())));
+    (!q || displayName(c).toLowerCase().includes(q.toLowerCase())));
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমার হিসাব", "Customer Ledger")} 🧾</h1>
@@ -77,11 +76,11 @@ export default function Ledger() {
             className={`px-4 py-2 rounded-full text-sm font-black ${tab === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}>{label}</button>
         ))}
       </div>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম / মোবাইল / ইমেইল খুঁজুন", "Search customer name / mobile / email")}
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম খুঁজুন", "Search customer name")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       <div className="space-y-3">
         {customers.map((c: any) => (
-            <Link key={c.key} href={`/customers/${encodeURIComponent(c.isGuest ? `guest-${c.phone || c.key}` : c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
+            <Link key={c.key} href={`/customers/${encodeURIComponent(c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
               <div className="flex gap-3 items-start">
                 {c.avatar
                   ? <img src={c.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />

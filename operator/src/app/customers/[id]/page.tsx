@@ -28,7 +28,7 @@ export default function CustomerDetail() {
   if (msg) return <div className="bg-white rounded-3xl p-8 text-center text-red-600">{msg}<br /><Link className="text-purple-700 font-bold" href="/customers">← {L("কাস্টমার তালিকা", "Customer list")}</Link></div>;
   if (!d) return <div className="bg-white rounded-3xl h-40 animate-pulse" />;
   const c = d.customer, s = d.summary;
-  const wa = c.phone ? `https://wa.me/880${String(c.phone).replace(/\D/g, "").replace(/^880/, "").replace(/^0/, "")}` : "";
+  const wa = !isOperator() && c.phone ? `https://wa.me/880${String(c.phone).replace(/\D/g, "").replace(/^880/, "").replace(/^0/, "")}` : "";
   const info: [string, any][] = [
     [L("নাম", "Name"), c.name], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
     [L("মোবাইল", "Phone"), c.phone || L("দেওয়া নেই", "Not given")], [L("এলাকা", "Area"), c.area || L("দেওয়া নেই", "Not given")],
@@ -53,9 +53,10 @@ export default function CustomerDetail() {
             <p className="text-slate-500 break-words">📍 {c.area || L("এলাকা দেওয়া নেই", "No area given")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 {L("কল করুন", "Call")}</a>}
+            {!isOperator() && c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 {L("কল করুন", "Call")}</a>}
+            {isOperator() && <span className="bg-amber-50 text-amber-800 font-bold px-4 py-2 rounded-full text-sm">🔒 {L("নম্বর/ইমেইল **** — কলে দরকার হলে অ্যাডমিনকে বলুন", "Phone/email masked **** — ask admin if a call is needed")}</span>}
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-2 rounded-full text-sm">💬 WhatsApp</a>}
-            {c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ {L("ইমেইল", "Email")}</a>}
+            {!isOperator() && c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ {L("ইমেইল", "Email")}</a>}
             {!isOperator() && <><button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
               className="grad text-white font-bold px-4 py-2 rounded-full text-sm">⬇️ {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
             <button onClick={() => printCustomerPdf(String(id), d).catch(e => setMsg(e.message))}

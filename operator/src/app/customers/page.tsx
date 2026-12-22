@@ -22,7 +22,7 @@ export default function Customers() {
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমারসমূহ", "Customers")} 👥</h1>
-      <p className="text-sm text-slate-500 mb-4">{L("রেজিস্ট্রেশনে যা যা দিয়েছে সব দেখুন — নাম, ইমেইল, মোবাইল, এলাকা, ঠিকানা, অর্ডার ও বাকি। কাস্টমারকে সাহায্য করতে নামে চাপুন।", "See everything given at registration — name, email, mobile, area, address, orders and due. Tap a name to help the customer.")}</p>
+      <p className="text-sm text-slate-500 mb-4">{L("কাস্টমারের নাম পরিষ্কার দেখা যাবে; মোবাইল/ইমেইলের মাঝখানে **** থাকবে। এলাকা, ঠিকানা, অর্ডার ও বাকি দেখতে নামে চাপুন।", "Customer name is clear; phone/email middle is masked with ****. Tap a name for area, address, orders and due.")}</p>
       {isOperator() ? (
         <p className="bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold">🔒 {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
       ) : (
@@ -33,7 +33,7 @@ export default function Customers() {
           className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
         <span className="text-xs text-slate-400 self-center">{L("PDF চাপলে ছাপার জানালা খুলবে — সেখান থেকে PDF হিসেবে সংরক্ষণ করুন", "PDF opens the print window — save as PDF from there")}</span>
       </div>)}
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / ইমেইল / মোবাইল / এলাকা খুঁজুন", "Search name / email / mobile / area")}
+      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / এলাকা খুঁজুন", "Search name / area")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
       {!rows && !msg && <div className="bg-white rounded-3xl h-40 animate-pulse" />}

@@ -124,6 +124,56 @@ const blockOperatorDownload = (label: string) => (req: Request, res: Response, n
     : res.status(403).json({ success: false, message: "Admin/manager access required" });
 };
 
+// King (2026-12-22): operator sees customer NAME + ORDER ID clear, but the
+// customer phone/email middle is masked (017****789 / ab****@gmail.com).
+// Masking happens server-side on every customer-bearing response, so the
+// full number never reaches the operator browser/app at all. Admin/manager
+// responses are untouched.
+export const maskPhone = (raw: any) => {
+  const d = String(raw || "").replace(/[^\d]/g, "");
+  if (!d) return raw ? "****" : "";
+  const local = d.startsWith("880") && d.length === 13 ? "0" + d.slice(3) : d;
+  if (local.length >= 7) return `${local.slice(0, 3)}****${local.slice(-3)}`;
+  if (local.length >= 5) return `${local.slice(0, 2)}****${local.slice(-2)}`;
+  return "****";
+};
+export const maskEmail = (raw: any) => {
+  const v = String(raw || "").trim();
+  const at = v.indexOf("@");
+  if (at < 1) return v ? "****" : "";
+  const local = v.slice(0, at), domain = v.slice(at + 1);
+  return `${local.slice(0, local.length <= 2 ? 1 : 2)}****@${domain}`;
+};
+export const maskPiiText = (raw: any) => String(raw ?? "")
+  .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, m => maskEmail(m))
+  .replace(/(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})/g, m => maskPhone(m));
+const PHONE_KEYS = new Set(["phone", "guestPhone", "mobile", "whatsapp", "customerPhone", "contactPhone"]);
+const EMAIL_KEYS = new Set(["email", "guestEmail", "customerEmail", "contactEmail"]);
+const NO_SCRUB_KEYS = new Set(["_id", "id", "key", "customerKey", "orderNumber", "avatar", "image", "images", "url", "slug", "sku", "barcode"]);
+export const maskCustomerPii = (value: any): any => {
+  if (value === null || value === undefined) return value;
+  if (value instanceof Date) return value;
+  // ObjectIds must survive masking as their hex string (order _id etc.).
+  if (value instanceof mongoose.Types.ObjectId || value?._bsontype === "ObjectId") return String(value);
+  if (Array.isArray(value)) return value.map(maskCustomerPii);
+  if (typeof value === "object") {
+    const obj = value.toObject ? value.toObject() : value;
+    if (obj instanceof Date) return obj;
+    const out: any = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (PHONE_KEYS.has(k) && typeof v === "string") out[k] = maskPhone(v);
+      else if (EMAIL_KEYS.has(k) && typeof v === "string") out[k] = maskEmail(v);
+      else if ((k === "phones" || k === "usedByPhones") && Array.isArray(v)) out[k] = v.map(maskPhone);
+      else if (typeof v === "string" && !NO_SCRUB_KEYS.has(k)) out[k] = maskPiiText(v);
+      else out[k] = maskCustomerPii(v);
+    }
+    return out;
+  }
+  return value;
+};
+const forOperator = (req: Request, data: any) =>
+  req.user?.role === "operator" ? maskCustomerPii(data) : data;
+
 const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
 // King (2026-12-22): OTP validity is 1 minute (not 5). The expiry text in
@@ -641,6 +691,16 @@ export function createApp() {
     else if (d.startsWith("1") && d.length === 10) d = "0" + d;
     return /^01[3-9]\d{8}$/.test(d) ? d : "";
   };
+  // Guest customer link key must never carry the phone/email itself (the
+  // operator would read the full number from the URL/key). Opaque HMAC key;
+  // the detail route resolves it back by scanning guest orders.
+  const guestCustomerKey = (phone: any, email: any, orderNumber: any) => {
+    const identity = normalizeBdPhone(phone) || String(email || "").trim().toLowerCase();
+    if (!identity) return `guest-${orderNumber}`;
+    const h = crypto.createHmac("sha256", process.env.JWT_SECRET || "dev-only-change-me")
+      .update(identity).digest("hex").slice(0, 20);
+    return `guest-${h}`;
+  };
   const paymentAmounts = (o: any) => {
     const total = Number(o.total || 0);
     let paid = Number(o.paidAmount || 0);
@@ -1126,14 +1186,15 @@ export function createApp() {
     : req.user.role === "operator" ? { audience: "admin", adminOnly: { $ne: true } }
     : { audience: "admin" };
   app.get("/api/notifications", auth, async (req, res) => {
-    res.json({ success: true, data: await Notification.find(notificationScope(req)).sort({ createdAt: -1 }).limit(50) });
+    const data = await Notification.find(notificationScope(req)).sort({ createdAt: -1 }).limit(50);
+    res.json({ success: true, data: forOperator(req, data) });
   });
   app.patch("/api/notifications/:id/read", auth, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Notification not found" });
     const n = await Notification.findOneAndUpdate(
       { _id: req.params.id, ...notificationScope(req) }, { isRead: true }, { new: true });
     if (!n) return res.status(404).json({ success: false, message: "Notification not found" });
-    res.json({ success: true, data: n });
+    res.json({ success: true, data: forOperator(req, n) });
   });
   app.post("/api/notifications/read-all", auth, async (req, res) => {
     const r = await Notification.updateMany({ ...notificationScope(req), isRead: false }, { isRead: true });
@@ -1627,8 +1688,14 @@ export function createApp() {
     const q: any = {};
     if (req.query.status) q.status = req.query.status;
     if (req.query.search) q.orderNumber = { $regex: escapeRegex(req.query.search), $options: "i" };
-    const data = await Order.find(q).populate("user", "name email phone").sort({ createdAt: -1 }).limit(200);
-    res.json({ success: true, data });
+    const rows: any[] = await Order.find(q).populate("user", "name email phone").sort({ createdAt: -1 }).limit(200);
+    const data = rows.map((o: any) => {
+      const obj = o.toObject();
+      obj.customerKey = o.user ? String(o.user._id || o.user)
+        : guestCustomerKey(o.guestPhone || o.address?.phone, o.address?.email, o.orderNumber);
+      return obj;
+    });
+    res.json({ success: true, data: forOperator(req, data) });
   });
   app.patch("/api/admin/orders/:id/status", ...A, async (req, res) => {
     const { status, note } = req.body || {};
@@ -1664,7 +1731,7 @@ export function createApp() {
         emailAdminOrder(o, status.toLowerCase(), req.user),
         emailCustomerSlip(o, status === "Delivered" ? "delivered" : "cancelled"),
       ]);
-    res.json({ success: true, data: o });
+    res.json({ success: true, data: forOperator(req, o) });
   });
   app.patch("/api/admin/orders/:id/payment", auth, operatorAllowed, async (req, res) => {
     const status = String(req.body?.paymentStatus || "");
@@ -1684,12 +1751,12 @@ export function createApp() {
     if (o.user) await Notification.create({ user: o.user, audience: "customer", title: status === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : status === "Due" ? "বাকি আছে / Due" : "Payment update", message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`, type: "payment" });
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
     await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user)]);
-    res.json({ success: true, data: publicOrder(o), slip: slipData(o) });
+    res.json({ success: true, data: forOperator(req, publicOrder(o)), slip: forOperator(req, slipData(o)) });
   });
   app.get("/api/admin/orders/:id/slip", ...A, async (req, res) => {
     const o = await Order.findById(req.params.id);
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    res.json({ success: true, data: slipData(o) });
+    res.json({ success: true, data: forOperator(req, slipData(o)) });
   });
 
   // ---------- OPERATOR accounts (King) ----------
@@ -1810,7 +1877,7 @@ export function createApp() {
   // (even with no order yet) + guest customers — paid/due/unpaid + %.
   // A guest order with the same phone/email as a registered customer
   // merges into that customer instead of showing twice.
-  app.get("/api/admin/ledger", auth, operatorAllowed, async (_req, res) => {
+  app.get("/api/admin/ledger", auth, operatorAllowed, async (req, res) => {
     const [users, orders]: any[] = await Promise.all([
       User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(1000),
       Order.find({ status: { $ne: "Cancelled" } }).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
@@ -1831,7 +1898,8 @@ export function createApp() {
       const phone = normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone) || normalizeBdPhone(o.user?.phone) || "";
       const email = String(o.user?.email || o.address?.email || o.guestEmail || "").toLowerCase();
       let key = o.user ? String(o.user._id)
-        : (phone && byPhone.get(phone)) || (email && byEmail.get(email)) || phone || email || o.orderNumber;
+        : (phone && byPhone.get(phone)) || (email && byEmail.get(email))
+          || guestCustomerKey(phone, email, o.orderNumber);
       if (!map.has(key)) {
         map.set(key, blank({ key, name: o.guestName || o.address?.fullName || "Guest Customer",
           phone, email, avatar: "", isGuest: true, registeredAt: null }));
@@ -1855,10 +1923,10 @@ export function createApp() {
       || String(a.name).localeCompare(String(b.name)));
     const totals = customers.reduce((a, c) => ({ total: a.total + c.total, paid: a.paid + c.paid, due: a.due + c.due, unpaid: a.unpaid + c.unpaid, orders: a.orders + c.orders }), { total: 0, paid: 0, due: 0, unpaid: 0, orders: 0 });
     const pct = (v: number) => totals.total ? Math.round(v / totals.total * 1000) / 10 : 0;
-    res.json({ success: true, data: { customers, totals: { ...totals, customers: customers.length,
+    res.json({ success: true, data: forOperator(req, { customers, totals: { ...totals, customers: customers.length,
       registeredCustomers: customers.filter(c => !c.isGuest).length,
       guestCustomers: customers.filter(c => c.isGuest).length,
-      paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } } });
+      paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } }) });
   });
 
   // Admin customer directory + detail: everything the customer gave at
@@ -1886,7 +1954,7 @@ export function createApp() {
     };
   };
 
-  const buildAdminCustomers = async (searchRaw = "") => {
+  const buildAdminCustomers = async (searchRaw = "", operator = false) => {
     const search = String(searchRaw || "").trim().toLowerCase();
     const [users, orders]: any[] = await Promise.all([
       User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(500),
@@ -1918,8 +1986,9 @@ export function createApp() {
         ...summarizeOrders(all),
       };
     });
-    const guestRows = [...guests.entries()].map(([key, list]) => {
+    const guestRows = [...guests.entries()].map(([_internalKey, list]) => {
       const latest = list[0];
+      const key = guestCustomerKey(orderPhoneOf(latest), latest.address?.email, latest.orderNumber);
       return {
         id: key, key, isGuest: true,
         name: latest.guestName || latest.address?.fullName || "Guest customer",
@@ -1934,7 +2003,10 @@ export function createApp() {
     let data = [...registered, ...guestRows].sort((a, b) =>
       +new Date(b.lastOrderAt || b.registeredAt || 0) - +new Date(a.lastOrderAt || a.registeredAt || 0));
     if (search) data = data.filter(c =>
-      [c.name, c.email, c.phone, c.area].join(" ").toLowerCase().includes(search));
+      // Operator: name/area only — searching by phone/email would let them
+      // reconstruct the masked number digit by digit.
+      (operator ? [c.name, c.area] : [c.name, c.email, c.phone, c.area])
+        .join(" ").toLowerCase().includes(search));
     return data;
   };
 
@@ -1953,14 +2025,26 @@ export function createApp() {
       orders = all.filter(o => String(o.user || "") === key || (phone && !o.user && orderPhoneOf(o) === phone));
       returns = await ReturnRequest.find({ user: u._id }).populate("order product", "orderNumber name").sort({ createdAt: -1 });
     } else if (key.startsWith("guest-")) {
-      const phone = normalizeBdPhone(key.slice(6));
+      const legacyPhone = normalizeBdPhone(key.slice(6));
       const all: any[] = await Order.find({ user: null }).sort({ createdAt: -1 }).limit(2000);
-      orders = phone ? all.filter(o => orderPhoneOf(o) === phone)
-        : all.filter(o => o.orderNumber === key.slice(6));
+      if (legacyPhone) {
+        orders = all.filter(o => orderPhoneOf(o) === legacyPhone);
+      } else {
+        // Opaque key: find the identity it was minted for, then all its orders.
+        const match = all.find(o => guestCustomerKey(orderPhoneOf(o), o.address?.email, o.orderNumber) === key);
+        if (match) {
+          const mp = orderPhoneOf(match), me = String(match.address?.email || "").toLowerCase();
+          orders = all.filter(o => mp ? orderPhoneOf(o) === mp
+            : me && String(o.address?.email || "").toLowerCase() === me);
+        } else {
+          orders = all.filter(o => o.orderNumber === key.slice(6));
+        }
+      }
       if (!orders.length) return null;
       const latest = orders[0];
       profile = {
-        id: key, key, isGuest: true,
+        id: guestCustomerKey(orderPhoneOf(latest), latest.address?.email, latest.orderNumber),
+        key: guestCustomerKey(orderPhoneOf(latest), latest.address?.email, latest.orderNumber), isGuest: true,
         name: latest.guestName || latest.address?.fullName || "Guest customer",
         email: latest.address?.email || "", phone: orderPhoneOf(latest),
         avatar: "", role: "customer", emailVerified: false, phoneVerified: false, isBlocked: false,
@@ -2014,7 +2098,8 @@ export function createApp() {
   };
 
   app.get("/api/admin/customers", auth, operatorAllowed, async (req, res) => {
-    res.json({ success: true, data: await buildAdminCustomers(String(req.query.search || "")) });
+    const data = await buildAdminCustomers(String(req.query.search || ""), req.user.role === "operator");
+    res.json({ success: true, data: forOperator(req, data) });
   });
   app.get("/api/admin/customers/export.csv", auth, blockOperatorDownload("সব কাস্টমার তথ্য শিট / All customers info sheet"), async (req, res) => {
     const rows = await buildAdminCustomers(String(req.query.search || ""));
@@ -2028,7 +2113,7 @@ export function createApp() {
   app.get("/api/admin/customers/:key", auth, operatorAllowed, async (req, res) => {
     const data = await buildAdminCustomerDetail(String(req.params.key));
     if (!data) return res.status(404).json({ success: false, message: "Customer not found" });
-    res.json({ success: true, data });
+    res.json({ success: true, data: forOperator(req, data) });
   });
   app.get("/api/admin/customers/:key/export.csv", auth, blockOperatorDownload("কাস্টমার তথ্য শিট / Customer info sheet"), async (req, res) => {
     const data: any = await buildAdminCustomerDetail(String(req.params.key));
@@ -2055,8 +2140,8 @@ export function createApp() {
     logActivity(req, "download", `customer-sheet ${c.name} (${c.phone || c.email || ""})`);
     sendCsv(res, `firoza-customer-${safe}-info-sheet.csv`, lines);
   });
-  app.get("/api/admin/returns", ...A, async (_req, res) =>
-    res.json({ success: true, data: await ReturnRequest.find().populate("order user product", "orderNumber name email").sort({ createdAt: -1 }) }));
+  app.get("/api/admin/returns", ...A, async (req, res) =>
+    res.json({ success: true, data: forOperator(req, await ReturnRequest.find().populate("order user product", "orderNumber name email").sort({ createdAt: -1 })) }));
   app.patch("/api/admin/returns/:id", ...A, async (req, res) => {
     const r: any = await ReturnRequest.findById(req.params.id);
     if (!r) return res.status(404).json({ success: false, message: "Return not found" });
@@ -2082,15 +2167,19 @@ export function createApp() {
     const q = String(req.query.q || "").trim().slice(0, 80);
     if (q.length < 2) return res.json({ success: true, data: { products: [], orders: [], customers: [] } });
     const rx = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    const isOp = req.user?.role === "operator";
     const [products, orders, customers] = await Promise.all([
       Product.find({ $or: [{ name: rx }, { sku: rx }, { barcode: rx }, { tags: rx }] })
         .populate("category brand", "name").sort({ createdAt: -1 }).limit(10),
-      Order.find({ $or: [{ orderNumber: rx }, { guestName: rx }, { guestPhone: rx }, { "address.fullName": rx }, { "address.phone": rx }] })
-        .sort({ createdAt: -1 }).limit(10),
-      User.find({ role: "customer", $or: [{ name: rx }, { email: rx }, { phone: rx }] })
+      // Operator search: order number + customer name only (no phone oracle).
+      Order.find({ $or: isOp
+          ? [{ orderNumber: rx }, { guestName: rx }, { "address.fullName": rx }]
+          : [{ orderNumber: rx }, { guestName: rx }, { guestPhone: rx }, { "address.fullName": rx }, { "address.phone": rx }] })
+        .populate("user", "name").sort({ createdAt: -1 }).limit(10),
+      User.find({ role: "customer", $or: isOp ? [{ name: rx }] : [{ name: rx }, { email: rx }, { phone: rx }] })
         .select("name email phone avatar").limit(10),
     ]);
-    res.json({ success: true, data: {
+    res.json({ success: true, data: forOperator(req, {
       products: products.map((p: any) => ({
         id: String(p._id), name: p.name, sku: p.sku || "", price: p.price,
         discountPrice: p.discountPrice || null, effectivePrice: effectivePrice(p),
@@ -2100,11 +2189,11 @@ export function createApp() {
       orders: orders.map((o: any) => ({
         id: String(o._id), orderNumber: o.orderNumber, total: o.total, status: o.status,
         paymentStatus: o.paymentStatus, paymentMethod: o.paymentMethod,
-        customer: o.guestName || o.address?.fullName || "", phone: o.guestPhone || o.address?.phone || "",
+        customer: o.user?.name || o.guestName || o.address?.fullName || "", phone: o.guestPhone || o.address?.phone || o.user?.phone || "",
         createdAt: o.createdAt,
       })),
       customers: customers.map((u: any) => ({ id: String(u._id), name: u.name, email: u.email || "", phone: u.phone || "", avatar: u.avatar || "" })),
-    } });
+    }) });
   });
 
   // ---------- ADMIN NOTIFICATION EMAIL + STATEMENTS + EMAIL LOG ----------

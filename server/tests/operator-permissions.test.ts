@@ -189,6 +189,72 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(dup.status).toBe(409);
   });
 
+  it("operator sees customer name + order id clear, phone/email middle masked everywhere", async () => {
+    opToken = (await request(app).post("/api/auth/login")
+      .send({ email: "op2@test.shop", password: "NewPass123" })).body.token;
+    const p: any = await Product.findOne({ isActive: true, physicalStock: { $gt: 2 } });
+    const order = await request(app).post("/api/guest/orders").send({
+      address: { fullName: "Mask Guest", phone: "01712345678", email: "maskguest@gmail.com",
+        area: "Halishahar L Block", details: "House 9, Road 2" },
+      paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }],
+    });
+    expect(order.status).toBe(201);
+    const orderNumber = order.body.data.orderNumber;
+    const secrets = ["01712345678", "maskguest@gmail.com", "customer@firoza.shop", "01800000000"];
+    const noSecrets = (body: any, label: string) => {
+      const text = JSON.stringify(body);
+      for (const secret of secrets) expect(text, `${label} leaked ${secret}`).not.toContain(secret);
+      return text;
+    };
+    // Orders list: name + order id clear, masked phone/email, opaque key
+    const opOrders = await request(app).get("/api/admin/orders").set(auth(opToken));
+    const opText = noSecrets(opOrders.body, "operator orders");
+    expect(opText).toContain("Mask Guest");
+    expect(opText).toContain(orderNumber);
+    expect(opText).toContain("017****678");
+    expect(opText).toContain("ma****@gmail.com");
+    const mine = opOrders.body.data.find((o: any) => o.orderNumber === orderNumber);
+    expect(mine.customerKey).toMatch(/^guest-[a-f0-9]{20}$/);
+    // Admin still sees everything clear
+    const adminOrders = await request(app).get("/api/admin/orders").set(auth(adminToken));
+    expect(JSON.stringify(adminOrders.body)).toContain("01712345678");
+    expect(JSON.stringify(adminOrders.body)).toContain("maskguest@gmail.com");
+    // Customers list + detail (via opaque key) + ledger
+    const opCustomers = await request(app).get("/api/admin/customers").set(auth(opToken));
+    const custText = noSecrets(opCustomers.body, "operator customers");
+    expect(custText).toContain("Demo Customer");
+    expect(custText).toContain("cu****@firoza.shop");
+    expect(custText).toContain("018****000");
+    const detail = await request(app).get(`/api/admin/customers/${mine.customerKey}`).set(auth(opToken));
+    expect(detail.status).toBe(200);
+    noSecrets(detail.body, "operator customer detail");
+    expect(detail.body.data.customer.name).toBe("Mask Guest");
+    expect(detail.body.data.orders[0].orderNumber).toBe(orderNumber);
+    const ledger = await request(app).get("/api/admin/ledger").set(auth(opToken));
+    noSecrets(ledger.body, "operator ledger");
+    // Slip + payment response + notifications masked
+    const slip = await request(app).get(`/api/admin/orders/${mine._id}/slip`).set(auth(opToken));
+    noSecrets(slip.body, "operator slip");
+    expect(slip.body.data.orderNumber).toBe(orderNumber);
+    const pay = await request(app).patch(`/api/admin/orders/${mine._id}/payment`)
+      .set(auth(opToken)).send({ paymentStatus: "Due", paidAmount: 0 });
+    expect(pay.status).toBe(200);
+    noSecrets(pay.body, "operator payment");
+    const notifs = await request(app).get("/api/notifications").set(auth(opToken));
+    noSecrets(notifs.body, "operator notifications");
+    // Search: name/order id work, phone/email cannot be used as an oracle
+    const byName = await request(app).get("/api/admin/search?q=Mask").set(auth(opToken));
+    noSecrets(byName.body, "operator search by name");
+    expect(byName.body.data.orders.some((o: any) => o.orderNumber === orderNumber)).toBe(true);
+    const byPhone = await request(app).get("/api/admin/search?q=0171234").set(auth(opToken));
+    expect(byPhone.body.data.orders).toHaveLength(0);
+    expect(byPhone.body.data.customers).toHaveLength(0);
+    const custSearch = await request(app).get("/api/admin/customers?search=01800000000").set(auth(opToken));
+    expect(custSearch.body.data).toHaveLength(0);
+    const adminSearch = await request(app).get("/api/admin/search?q=0171234").set(auth(adminToken));
+    expect(adminSearch.body.data.orders.length).toBeGreaterThan(0);
+  });
+
   it("operator single-session: new login revokes old token; logout revokes token", async () => {
     const first = await request(app).post("/api/auth/login").send({ email: "op2@test.shop", password: "NewPass123" });
     expect(first.status).toBe(200);

@@ -81,7 +81,7 @@ export default function Ledger() {
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       <div className="space-y-3">
         {customers.map((c: any) => (
-            <Link key={c.key} href={`/customers/${encodeURIComponent(c.isGuest ? `guest-${c.phone || c.key}` : c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
+            <Link key={c.key} href={`/customers/${encodeURIComponent(c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
               <div className="flex gap-3 items-start">
                 {c.avatar
                   ? <img src={c.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
