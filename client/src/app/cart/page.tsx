@@ -15,7 +15,7 @@ export default function CartPage() {
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const delivery = subtotal >= 1500 || subtotal === 0 ? 0 : 60;
   return (
-    <div className="pt-6 max-w-4xl mx-auto">
+    <div className="pt-6 w-full min-w-0 max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <h1 className="text-3xl font-black">{t("shoppingCart")} <span className="text-base text-purple-700">({cart.reduce((s, i) => s + i.quantity, 0)})</span></h1>
         {cart.length > 0 && (
@@ -26,26 +26,26 @@ export default function CartPage() {
       {cart.length === 0 ? (
         <Reveal><div className="bg-white rounded-3xl p-10 text-center"><p className="text-6xl mb-3">🛒</p><p className="text-slate-500 mb-4">{t("cartEmpty")}</p><Link href="/shop" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">{t("startShopping")}</Link></div></Reveal>
       ) : (
-        <div className="grid lg:grid-cols-[1fr_320px] gap-5 items-start">
-          <div className="space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5 items-start w-full min-w-0">
+          <div className="space-y-3 min-w-0 w-full">
             {cart.map((i, idx) => (
-              <Reveal key={i._id} delay={idx * 0.05}>
-                <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-4 flex gap-3 sm:gap-4 items-center">
-                  <div className="w-16 h-16 rounded-xl bg-purple-50 grid place-items-center text-3xl shrink-0 overflow-hidden">{i.image ? <img src={i.image} alt="" className="w-full h-full object-cover" /> : "🛍️"}</div>
-                  <div className="flex-1 min-w-0"><b className="block truncate">{i.name}</b><span className="text-purple-700 font-bold">{taka(i.price)}</span></div>
-                  <div className="flex items-center border rounded-full shrink-0">
+              <Reveal key={i._id} delay={idx * 0.05} className="min-w-0 w-full">
+                <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-4 flex flex-wrap sm:flex-nowrap gap-3 sm:gap-4 items-center w-full min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-purple-50 grid place-items-center text-3xl shrink-0 overflow-hidden">{i.image ? <img src={i.image} alt="" className="w-full h-full object-cover" /> : "🛍️"}</div>
+                  <div className="flex-1 min-w-0 basis-[calc(100%-4.25rem)] sm:basis-auto"><b className="block break-words leading-snug">{i.name}</b><span className="text-purple-700 font-bold">{taka(i.price)}</span></div>
+                  <div className="flex items-center border rounded-full shrink-0 ml-auto sm:ml-0">
                     <button className="px-3 py-1" aria-label={t("decrease")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}>−</button>
                     <span className="w-6 text-center">{i.quantity}</span>
                     <button className="px-3 py-1" aria-label={t("increase")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock || 999, x.quantity + 1) } : x))}>+</button>
                   </div>
-                  <b className="w-20 text-right hidden sm:block">{taka(i.price * i.quantity)}</b>
+                  <b className="min-w-0 text-right whitespace-nowrap sm:w-20">{taka(i.price * i.quantity)}</b>
                   <button className="text-red-500 font-bold shrink-0 px-1" onClick={() => save(cart.filter(x => x._id !== i._id))} aria-label={t("remove")}>✕</button>
                 </div>
               </Reveal>
             ))}
           </div>
-          <Reveal delay={0.1}>
-            <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36">
+          <Reveal delay={0.1} className="min-w-0 w-full">
+            <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36 w-full min-w-0">
               <h2 className="font-black text-lg mb-3">{t("orderSummary")}</h2>
               <div className="space-y-2 text-sm">
                 <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(subtotal)}</b></p>

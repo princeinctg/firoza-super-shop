@@ -101,16 +101,11 @@ export function Header() {
   const [wishCount, setWishCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  // King: mobile hamburger stays sticky while scrolling — header is sticky
-  // and compacts on scroll (banner/search hide) so the menu button is
-  // always visible without eating the screen.
-  const [scrolled, setScrolled] = useState(false);
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+  // King: mobile hamburger stays sticky while scrolling. The banner and
+  // mobile search row live OUTSIDE the sticky header (below), so they
+  // scroll away naturally and the sticky header height never changes.
+  // (Hiding them on scroll shrank the in-flow header, shifted the page
+  // and toggled repeatedly near the threshold — navbar lafa-lafi.)
   const [user, setUser] = useState<any>(null);
   useEffect(() => {
     const sync = () => setCount(cartCount());
@@ -130,8 +125,7 @@ export function Header() {
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
     <>
-    <header className={`sticky top-0 z-50 bg-white/95 backdrop-blur ${scrolled ? "shadow-md" : "shadow-sm"}`}>
-      <div className={`grad text-white text-xs sm:text-sm ${scrolled ? "hidden md:block" : ""}`}>
+    <div className="grad text-white text-xs sm:text-sm">
         <div className="max-w-7xl mx-auto px-3 py-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[11px] sm:text-sm">
           <span>{t("freeDelivery")}</span>
           <span className="hidden sm:inline">{t("authentic")}</span>
@@ -140,11 +134,13 @@ export function Header() {
           )}
         </div>
       </div>
+    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur shadow-sm">
       <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
         <button className="md:hidden p-2 -ml-1 shrink-0 rounded-full hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(!open)} aria-label={t("menu")} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
-        <Link href="/" className="shrink-0 leading-none">
-          <span className="text-lg min-[400px]:text-xl sm:text-3xl font-black grad-text">FIROZA</span>
-          <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span>
+        <Link href="/" className="shrink-0 flex items-center gap-1.5 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
+          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
+          <span><span className="text-lg min-[400px]:text-xl sm:text-3xl font-black grad-text">FIROZA</span>
+          <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span></span>
         </Link>
         <form className="flex-1 hidden lg:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
           <div className="flex w-full border-2 border-purple-200 rounded-full overflow-hidden focus-within:border-purple-500">
@@ -179,15 +175,6 @@ export function Header() {
           </Link>
         </div>
       </div>
-      <div className={`lg:hidden px-3 pb-3 items-center gap-2 ${scrolled ? "hidden" : "flex"}`}>
-        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
-          <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
-            <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
-            <button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
-          </div>
-        </form>
-        <LangToggle />
-      </div>
       <nav className="hidden md:block border-t">
         <div className="max-w-7xl mx-auto px-4 flex gap-5 lg:gap-8 py-3 text-[15px] lg:text-base font-semibold overflow-x-auto no-scrollbar">
           {nav.map(([label, href]) => <Link key={label} href={href} className="hover:text-purple-700 whitespace-nowrap">{label}</Link>)}
@@ -209,6 +196,15 @@ export function Header() {
       )}
 
     </header>
+    <div className="lg:hidden flex px-3 py-3 items-center gap-2 bg-white">
+      <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
+        <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
+          <button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
+        </div>
+      </form>
+      <LangToggle />
+    </div>
       {/* Mobile bottom navbar (King): Home Shop Cart Wishlist only; profile only when logged in, signup stays on top */}
       <nav className={`md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid ${user ? "grid-cols-5" : "grid-cols-4"} text-slate-700 pb-[env(safe-area-inset-bottom)]`} aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
         <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
@@ -232,7 +228,7 @@ export function Footer() {
     <footer className="mt-16 bg-[#17102e] text-purple-100">
       <div className="max-w-7xl mx-auto px-4 py-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-sm">
         <div>
-          <div className="text-2xl font-black text-white">FIROZA <span className="text-pink-400 text-sm tracking-widest">SUPER SHOP</span></div>
+          <div className="flex items-center gap-3"><img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-12 h-12 rounded-2xl object-cover shadow" /><div className="text-2xl font-black text-white">FIROZA <span className="block text-pink-400 text-sm tracking-[0.3em]">SUPER SHOP</span></div></div>
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
           <p className="mt-3">{t("weAccept")}</p>
         </div>

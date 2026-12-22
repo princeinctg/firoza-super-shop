@@ -116,7 +116,7 @@ export default function Checkout() {
     </div>
   );
   return (
-    <div className="pt-6 max-w-5xl mx-auto">
+    <div className="pt-6 w-full min-w-0 max-w-5xl mx-auto">
       <h1 className="text-3xl font-black mb-2">{t("checkout")}</h1>
       <p className="bg-green-50 text-green-800 text-sm font-medium rounded-2xl px-4 py-3 mb-5">{L("✅ আপনি লগইন করা আছেন — এখন অর্ডার করতে পারবেন।", "✅ You are logged in — you can order now.")}</p>
       {isBuyNow && (
@@ -128,9 +128,9 @@ export default function Checkout() {
           </button>
         </p>
       )}
-      <form onSubmit={placeOrder} className="grid lg:grid-cols-[1fr_340px] gap-5 items-start">
-        <Reveal>
-          <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+      <form onSubmit={placeOrder} className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-5 items-start w-full min-w-0">
+        <Reveal className="min-w-0 w-full">
+          <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3 w-full min-w-0">
             <h2 className="font-black text-lg">{t("deliveryAddress")}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
               <input required placeholder={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
@@ -174,10 +174,10 @@ export default function Checkout() {
             {payment !== "COD" && payment !== "bKash" && payment !== "BanglaQR" && payment !== "Visa" && payment !== "Mastercard" && <p className="text-sm text-amber-600 bg-amber-50 rounded-xl p-3">{t("paymentPending")}</p>}
           </div>
         </Reveal>
-        <Reveal delay={0.1}>
-          <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36">
+        <Reveal delay={0.1} className="min-w-0 w-full">
+          <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-36 w-full min-w-0">
             <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
-            {cart.map(i => <p key={i._id} className="flex justify-between text-sm py-1"><span className="truncate mr-2">{i.name} ×{i.quantity}</span><b>{taka(i.price * i.quantity)}</b></p>)}
+            {cart.map(i => <p key={i._id} className="flex justify-between gap-2 text-sm py-1 min-w-0"><span className="min-w-0 break-words mr-2">{i.name} ×{i.quantity}</span><b className="shrink-0 whitespace-nowrap">{taka(i.price * i.quantity)}</b></p>)}
             {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < i.price) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).length > 0 && (
             <div className="mt-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
               <p className="text-sm font-black text-purple-800">{L("🎟️ কুপন — চাপলেই ছাড়!", "🎟️ Coupon — tap to apply!")}</p>
