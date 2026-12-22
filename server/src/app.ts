@@ -1134,7 +1134,18 @@ export function createApp() {
                   ...(maxPrice && Number.isFinite(maxP) ? { $lte: Math.max(0, maxP) } : {}) };
     const sortMap: any = { newest: { createdAt: -1 }, priceAsc: { price: 1 }, priceDesc: { price: -1 }, popular: { soldCount: -1 }, rating: { rating: -1 } };
     const total = await Product.countDocuments(q);
-    const data = await Product.find(q).populate("category brand", "name slug").sort(sortMap[sort] || { createdAt: -1 }).skip((page - 1) * limit).limit(limit);
+    let data: any[];
+    if (sort === "discount") {
+      // King shop template sort: biggest % off first (computed, small catalog)
+      const rows: any[] = await Product.find(q).populate("category brand", "name slug");
+      data = rows
+        .map((x: any) => ({ x, pct: x.discountPrice > 0 && x.discountPrice < x.price ? (1 - x.discountPrice / x.price) * 100 : 0 }))
+        .sort((a, b) => b.pct - a.pct || b.x.price - a.x.price)
+        .slice((page - 1) * limit, page * limit)
+        .map(r => r.x);
+    } else {
+      data = await Product.find(q).populate("category brand", "name slug").sort(sortMap[sort] || { createdAt: -1 }).skip((page - 1) * limit).limit(limit);
+    }
     res.json({ success: true, data: data.map(publicProduct), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
   });
 

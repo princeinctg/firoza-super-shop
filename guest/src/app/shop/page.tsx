@@ -1,29 +1,30 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ProductCard, Reveal } from "@/components/ui";
+import { Search } from "lucide-react";
+import { ProductCard } from "@/components/ui";
 import ShareButton from "@/components/ShareButton";
-import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
+import { api, FALLBACK_CATEGORIES } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
 
 function ShopInner() {
   const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const params = useSearchParams();
   const [products, setProducts] = useState<any[]>([]);
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [sort, setSort] = useState("newest");
   const category = params.get("category") || "";
-  const [search, setSearch] = useState(params.get("search") || "");
+  const search = params.get("search") || "";
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState(false);
-  useEffect(() => { setSearch(params.get("search") || ""); }, [params.get("search")]);
   useEffect(() => { setPage(1); }, [category, sort, search]);
   useEffect(() => { api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {}); }, []);
   useEffect(() => {
     let stale = false;
-    const timer = setTimeout(() => {
     setLoading(true); setLoadError(false);
     const q = new URLSearchParams();
     if (category) q.set("category", category);
@@ -34,47 +35,79 @@ function ShopInner() {
     if (search) q.set("search", search);
     q.set("sort", sort); q.set("limit", "48"); q.set("page", String(page));
     api("/api/products?" + q.toString())
-      .then(d => { if (stale) return; setProducts(prev => page > 1 ? [...prev, ...(d.data || [])] : (d.data || [])); setTotalPages(d.totalPages || d.pages || 1); })
-      .catch(() => { if (!stale) { setLoadError(true); if (page === 1) setProducts([]); } })
+      .then(d => {
+        if (stale) return;
+        setProducts(prev => page > 1 ? [...prev, ...(d.data || [])] : (d.data || []));
+        setTotalPages(d.pagination?.pages || d.totalPages || d.pages || 1);
+        setTotal(d.pagination?.total ?? (d.data || []).length);
+      })
+      .catch(() => { if (!stale) { setLoadError(true); if (page === 1) { setProducts([]); setTotal(0); } } })
       .finally(() => { if (!stale) setLoading(false); });
-    }, search ? 300 : 0);
-    return () => { stale = true; clearTimeout(timer); };
+    return () => { stale = true; };
   }, [category, sort, search, params, page]);
 
+  const pill = (active: boolean) =>
+    `px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 ${active ? "grad text-white shadow-sm" : "bg-white text-slate-700 border border-slate-200/80 hover:border-purple-300"}`;
+
   return (
-    <div className="pt-6 grid lg:grid-cols-[230px_minmax(0,1fr)] gap-6">
-      <aside className="lg:sticky lg:top-36 h-fit min-w-0">
-        <Reveal>
-          <div className="bg-white rounded-2xl shadow-sm p-4">
-            <h2 className="font-black mb-3">{t("categories")}</h2>
-            <div className="flex lg:flex-col gap-2 overflow-x-auto no-scrollbar">
-              <a href="/shop" className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${!category ? "grad text-white" : "bg-purple-50"}`}>{t("allProducts")}</a>
-              {cats.map(c => (
-                <a key={c._id} href={`/shop?category=${c.slug}`} className={`whitespace-nowrap px-3 py-2 rounded-full text-sm font-medium ${category === c.slug ? "grad text-white" : "bg-purple-50 hover:bg-purple-100"}`}>{c.icon} {categoryLabel(c.name, lang)}</a>
-              ))}
-            </div>
-          </div>
-        </Reveal>
-      </aside>
-      <section className="min-w-0">
-        <Reveal>
-          <div className="flex flex-wrap gap-3 items-center mb-4">
-            <ShareButton title="Firoza Super Shop — সব পণ্য" text="🛍️ Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি" path="/shop" />
-            <h1 className="text-2xl font-black capitalize break-words min-w-0">{category ? categoryLabel(category, lang) : params.get("flash") ? `⚡ ${t("flashSale")}` : t("shop")}</h1>
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchProducts")} className="border rounded-full px-4 py-2 flex-1 min-w-[160px] outline-none focus:border-purple-500" />
-            <select value={sort} onChange={e => setSort(e.target.value)} className="border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
-              <option value="newest">{t("sortNewest")}</option><option value="popular">{t("sortPopular")}</option>
-              <option value="priceAsc">{t("sortPriceAsc")}</option><option value="priceDesc">{t("sortPriceDesc")}</option>
-              <option value="rating">{t("sortRating")}</option>
-            </select>
-          </div>
-        </Reveal>
-        {loading
-          ? <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-2xl aspect-[3/4] animate-pulse" />)}</div>
-          : products.length === 0
-            ? <div className="bg-white rounded-3xl p-10 text-center text-slate-500"><p>{loadError ? (lang === "en" ? "Could not load products. Please retry." : "পণ্য লোড হয়নি। আবার চেষ্টা করুন।") : t("noProducts")}</p>{loadError ? <button onClick={() => location.reload()} className="mt-4 grad text-white font-bold px-5 min-h-11 rounded-full">{lang === "en" ? "Retry" : "আবার চেষ্টা করুন"}</button> : <a href="/shop" className="mt-4 inline-flex items-center grad text-white font-bold px-5 min-h-11 rounded-full">{t("allProducts")}</a>}</div>
-            : <><div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">{products.map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 4) * 0.06} />)}</div>{page < totalPages && <div className="text-center mt-6"><button disabled={loading} onClick={() => setPage(p => p + 1)} className="grad text-white font-bold px-6 min-h-11 rounded-full">{lang === "en" ? "Load more" : "আরো পণ্য দেখুন"}</button></div>}</>}
+    <div className="pt-4 space-y-4 min-w-0">
+      {/* King shop template: horizontal category pills (real categories) */}
+      <section aria-label={t("categories")} className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
+        <a href="/shop" className={pill(!category && !params.get("flash") && !params.get("imported"))}>{t("allProducts")}</a>
+        {cats.map(c => (
+          <a key={c._id} href={`/shop?category=${c.slug}`} className={pill(category === c.slug)}>{c.icon} {categoryLabel(c.name, lang)}</a>
+        ))}
       </section>
+
+      {/* Toolbar: Shop + count | Share + Sort */}
+      <section className="flex items-center justify-between gap-2 min-w-0">
+        <div className="flex items-baseline gap-2 min-w-0">
+          <h1 className="text-lg sm:text-xl font-black tracking-tight capitalize break-words min-w-0">
+            {category ? categoryLabel(category, lang) : params.get("flash") ? `⚡ ${t("flashSale")}` : params.get("imported") ? t("importedProducts") : search ? `“${search}”` : t("shop")}
+          </h1>
+          <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">{total} {t("items")}</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <ShareButton title="Firoza Super Shop — সব পণ্য" text="🛍️ Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি" path="/shop" />
+          <select value={sort} onChange={e => setSort(e.target.value)} aria-label={L("সাজান", "Sort products")}
+            className="h-9 pl-3 pr-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/40 shadow-sm cursor-pointer max-w-[46vw]">
+            <option value="newest">{t("sortNewest")}</option>
+            <option value="priceAsc">{t("sortPriceAsc")}</option>
+            <option value="priceDesc">{t("sortPriceDesc")}</option>
+            <option value="discount">{L("ছাড়", "Discount")}</option>
+            <option value="popular">{t("sortPopular")}</option>
+            <option value="rating">{t("sortRating")}</option>
+          </select>
+        </div>
+      </section>
+
+      {loading && page === 1
+        ? <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-2xl aspect-[3/4] animate-pulse" />)}</div>
+        : products.length === 0
+          ? (
+            <div className="py-14 text-center">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-purple-100 text-purple-700 grid place-items-center mb-3"><Search size={22} /></div>
+              <p className="text-sm font-bold">{loadError ? L("পণ্য লোড হয়নি। আবার চেষ্টা করুন।", "Could not load products. Please retry.") : t("noProducts")}</p>
+              <p className="text-xs text-slate-500 mt-1">{L("অন্য সার্চ বা ক্যাটাগরি চেষ্টা করুন।", "Try another search or category.")}</p>
+              {loadError
+                ? <button onClick={() => location.reload()} className="mt-4 grad text-white font-bold px-5 min-h-11 rounded-full">{L("আবার চেষ্টা করুন", "Retry")}</button>
+                : <a href="/shop" className="mt-4 inline-flex items-center grad text-white font-bold px-5 min-h-11 rounded-full">{t("allProducts")}</a>}
+            </div>
+          )
+          : (
+            <>
+              <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">
+                {products.map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 4) * 0.06} />)}
+              </div>
+              {page < totalPages && (
+                <div className="text-center mt-6">
+                  <button disabled={loading} onClick={() => setPage(p => p + 1)} className="grad text-white font-bold px-6 min-h-11 rounded-full disabled:opacity-50">
+                    {loading ? t("loading") : L("আরো পণ্য দেখুন", "Load more")}
+                  </button>
+                </div>
+              )}
+            </>
+          )}
     </div>
   );
 }

@@ -30,9 +30,10 @@ describe("customer template UI (client + guest)", () => {
       expect(ui, app).toContain("ShareButton floating");
       expect(ui, app).toContain("absolute top-2.5 right-2.5");
       expect(ui, app).toContain("absolute top-2.5 left-2.5");
-      expect(ui, app).toContain("flex flex-col gap-1.5");
-      expect(ui, app).toContain("w-full h-10 whitespace-nowrap grad");
-      expect(ui, app).toContain("w-full h-10 whitespace-nowrap bg-slate-900");
+      // King 2026-12-23 shop template superseded stacked full-width
+      // Add/Buy with compact qty + Add row (Buy Now stays on details)
+      expect(ui, app).toContain("h-8 w-[68px] shrink-0");
+      expect(ui, app).toContain("flex-1 min-w-0 h-8 whitespace-nowrap grad");
       expect(ui, app).not.toContain("min-w-0 truncate grad");
       expect(ui, app).toContain('role="status"'); // added toast
     });

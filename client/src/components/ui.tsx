@@ -5,11 +5,11 @@ import ShareButton from "@/components/ShareButton";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store } from "lucide-react";
-import { taka, api, token } from "@/lib/api";
+import { taka, api, token, FALLBACK_CATEGORIES } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import NotificationBell from "@/components/NotificationBell";
 import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
-import { LangToggle, useLang } from "@/lib/i18n";
+import { LangToggle, useLang, categoryLabel } from "@/lib/i18n";
 import VisualSearchButton from "@/components/VisualSearch";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
@@ -49,7 +49,7 @@ export function toggleWishlist(p: any) {
   try { if (localStorage.getItem("firoza-token")) api(`/api/wishlist/${p._id}`, { method: "POST" }).catch(() => {}); } catch {}
   return !has;
 }
-export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
+export function WishlistButton({ p, big = false, floating = false }: { p: any; big?: boolean; floating?: boolean }) {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [active, setActive] = useState(false);
@@ -64,8 +64,10 @@ export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
       onClick={() => setActive(toggleWishlist(p))}
       className={big
         ? `flex items-center gap-2 border-2 rounded-full px-5 py-3 font-bold ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-300 text-pink-600 hover:bg-pink-50"}`
-        : `shrink-0 grid place-items-center w-10 h-10 rounded-full border-2 transition active:scale-90 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
-      <Heart size={big ? 20 : 18} fill={active ? "currentColor" : "none"} />
+        : floating
+          ? `shrink-0 grid place-items-center w-10 h-10 rounded-full bg-white/85 backdrop-blur-md border border-white/70 shadow-sm transition active:scale-90 ${active ? "text-pink-600" : "text-slate-500 hover:text-pink-600"}`
+          : `shrink-0 grid place-items-center w-10 h-10 rounded-full border-2 transition active:scale-90 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
+      <Heart size={big ? 20 : floating ? 16 : 18} fill={active ? "currentColor" : "none"} />
       {big && <span>{active ? L("পছন্দে আছে ❤️", "In Wishlist ❤️") : t("wishlist")}</span>}
     </button>
   );
@@ -107,11 +109,7 @@ export function Header() {
   const [wishCount, setWishCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  // King: mobile hamburger stays sticky while scrolling. The banner and
-  // mobile search row live OUTSIDE the sticky header (below), so they
-  // scroll away naturally and the sticky header height never changes.
-  // (Hiding them on scroll shrank the in-flow header, shifted the page
-  // and toggled repeatedly near the threshold — navbar lafa-lafi.)
+  const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
   const [user, setUser] = useState<any>(null);
   useEffect(() => {
     const sync = () => setCount(cartCount());
@@ -128,26 +126,28 @@ export function Header() {
     syncUser(); window.addEventListener("firoza-user", syncUser);
     return () => { window.removeEventListener("firoza-cart", sync); window.removeEventListener("firoza-wishlist", syncWish); window.removeEventListener("firoza-user", syncUser); };
   }, []);
+  useEffect(() => { api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [open]);
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
     <>
-    <header className="sticky top-0 z-50 bg-white shadow-sm transform-gpu">
-      <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
-        <button className="md:hidden p-2 -ml-1 shrink-0 rounded-full hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(!open)} aria-label={t("menu")} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
+    <header className="sticky top-0 z-50 bg-white/95 shadow-sm transform-gpu">
+      <div className="max-w-7xl mx-auto px-2 sm:px-3 pt-2.5 pb-1 flex items-center gap-1.5 sm:gap-3">
+        <button type="button" className="md:hidden p-2 -ml-1 shrink-0 rounded-xl hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(true)} aria-label={t("menu")} aria-expanded={open}><Menu size={20} /></button>
         <Link href="/" className="shrink-0 flex items-center gap-2 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
           <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
           <span><span className="text-[15px] min-[400px]:text-lg sm:text-3xl font-black grad-text">FIROZA</span>
           <span className="block text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span></span>
         </Link>
-        <form className="flex-1 hidden lg:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
-          <div className="flex w-full border-2 border-purple-200 rounded-full overflow-hidden focus-within:border-purple-500">
-            <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchPlaceholder")} className="flex-1 px-4 py-2 outline-none min-w-0" />
-            <VisualSearchButton /><button className="grad text-white px-5" aria-label={t("search")}><Search size={18} /></button>
-          </div>
-        </form>
-        <div className="ml-auto flex items-center gap-0.5 sm:gap-3 text-sm shrink-0">
-          <span className="hidden lg:flex items-center gap-1"><LangToggle /></span><ThemeToggle />
-          <NotificationBell />
+        <div className="ml-auto flex items-center gap-0.5 sm:gap-2 text-sm shrink-0">
+          <NotificationBell /><ThemeToggle />
           {user ? (
             <Link href="/profile" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
               {user?.avatar
@@ -166,11 +166,23 @@ export function Header() {
             </>
           )}
           <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden lg:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
-          <Link href="/cart" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+          <Link href="/cart" aria-label={t("cart")} className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <ShoppingCart size={20} /><span className="hidden lg:inline text-xs">{t("cart")}</span>
             {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}
           </Link>
         </div>
+      </div>
+      {/* King shop template: ONE search bar (camera inside) + EN/BN pill */}
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 pb-2.5 flex items-center gap-2">
+        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
+          <div className="flex items-center h-10 rounded-full bg-slate-100/90 border border-slate-200/80 focus-within:ring-2 focus-within:ring-purple-500/40 focus-within:bg-white transition pl-3.5 pr-1">
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} aria-label={t("search")}
+              className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder-slate-400" />
+            <VisualSearchButton />
+            <button className="grad text-white w-8 h-8 shrink-0 rounded-full grid place-items-center shadow-sm active:scale-95 transition" aria-label={t("search")}><Search size={16} /></button>
+          </div>
+        </form>
+        <LangToggle />
       </div>
       <nav className="hidden md:block border-t">
         <div className="max-w-7xl mx-auto px-4 flex gap-5 lg:gap-8 py-3 text-[15px] lg:text-base font-semibold overflow-x-auto no-scrollbar">
@@ -178,43 +190,79 @@ export function Header() {
           <Link href="/shop?flash=1" className="ml-auto text-pink-600 font-bold whitespace-nowrap">⚡ {t("flashSale")}</Link>
         </div>
       </nav>
-      {open && (
-        <nav className="md:hidden border-t bg-white px-4 py-3 grid grid-cols-2 gap-2 text-sm font-medium max-h-[calc(100dvh-64px)] overflow-y-auto">
-          <span className="col-span-2 flex items-center gap-3 pb-1 border-b"><LangToggle /><ThemeToggle /></span>
-          {nav.map(([label, href]) => <Link key={label} href={href} onClick={() => setOpen(false)} className="py-2">{label}</Link>)}
-          <Link href="/shop?flash=1" className="py-2 text-pink-600 font-bold" onClick={() => setOpen(false)}>⚡ {t("flashSale")}</Link>
-          <Link href="/orders" className="py-2" onClick={() => setOpen(false)}>{t("myOrders")}</Link>
-          {!user && <Link href="/login" className="py-2 font-black text-purple-700" onClick={() => setOpen(false)}>👤 {t("login")}</Link>}
-          {!user && <Link href="/register" className="py-2 font-black text-pink-600" onClick={() => setOpen(false)}>✨ {t("signup")} — {t("createAccount")}</Link>}
-          <Link href="/profile" className="py-2" onClick={() => setOpen(false)}>{t("profile")}</Link>
-          <Link href="/wishlist" className="py-2" onClick={() => setOpen(false)}>❤️ {t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
-          {user && <button className="py-2 text-left font-bold text-red-600" onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); setOpen(false); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>}
-        </nav>
-      )}
-
     </header>
     <NotificationPermissionBanner />
-    <div className="lg:hidden flex px-3 py-3 items-center gap-2 bg-white">
-      <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
-        <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
-          <VisualSearchButton /><button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
-        </div>
-      </form>
-      <LangToggle />
-    </div>
-      {/* Mobile bottom navbar (King): Home Shop Cart Wishlist only; profile only when logged in, signup stays on top */}
-      <nav className={`md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white transform-gpu will-change-transform border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid ${user ? "grid-cols-5" : "grid-cols-4"} text-slate-700 pb-[env(safe-area-inset-bottom)]`} aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
-        <Link href="/" aria-current={pathname === "/" ? "page" : undefined} className={`flex flex-col items-center gap-0.5 py-2 min-h-11 ${pathname === "/" ? "text-purple-700" : ""}`}><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
-        <Link href="/shop" aria-current={pathname === "/shop" ? "page" : undefined} className={`flex flex-col items-center gap-0.5 py-2 min-h-11 ${pathname === "/shop" ? "text-purple-700" : ""}`}><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
-        <Link href="/cart" aria-current={pathname === "/cart" ? "page" : undefined} className={`relative flex flex-col items-center gap-0.5 py-2 min-h-11 ${pathname === "/cart" ? "text-purple-700" : ""}`}><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>
-        <Link href="/wishlist" className="relative flex flex-col items-center gap-0.5 py-2 text-pink-600"><Heart size={22} /><span className="text-[11px] leading-none font-bold">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute top-1 right-1/2 translate-x-5 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
-        {user && (
-          <Link href="/profile" className="flex flex-col items-center gap-0.5 py-2 font-black text-purple-700">
-            {user?.avatar ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />}
-            <span className="text-[11px] leading-none">{t("profile")}</span>
-          </Link>
-        )}
+      {/* King shop template: slide-out drawer, real categories/account */}
+      <div className={`fixed inset-0 z-[80] ${open ? "" : "pointer-events-none"}`} role="dialog" aria-modal="true" aria-label={t("menu")} aria-hidden={!open}>
+        <div onClick={() => setOpen(false)} className={`absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
+        <aside className={`absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl flex flex-col border-r border-slate-200/70 transition-transform duration-300 ${open ? "translate-x-0" : "-translate-x-full"}`}>
+          <div className="px-4 h-16 flex items-center justify-between border-b border-slate-100 shrink-0">
+            <span className="flex items-center gap-2.5">
+              <img src="/logo-mark.svg" alt="" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
+              <span className="leading-tight"><span className="block text-sm font-black grad-text">FIROZA</span>
+              <span className="block text-[9px] font-bold tracking-[0.16em] text-slate-400">SUPER SHOP</span></span>
+            </span>
+            <button type="button" onClick={() => setOpen(false)} aria-label={L("মেনু বন্ধ করুন", "Close menu")} className="p-2 rounded-xl text-slate-500 hover:bg-slate-100"><X size={20} /></button>
+          </div>
+          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 text-sm font-medium">
+            <div>
+              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{L("মূল মেনু", "Main Menu")}</p>
+              <Link href="/" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/" ? "bg-purple-50 text-purple-700 font-semibold" : "text-slate-700 hover:bg-slate-100"}`}><Home size={16} className="text-slate-400" />{t("home")}</Link>
+              <Link href="/shop" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/shop" ? "bg-purple-50 text-purple-700 font-semibold border border-purple-200/70" : "text-slate-700 hover:bg-slate-100"}`}><Store size={16} className="text-purple-600" />{t("shop")}</Link>
+              <Link href="/shop?flash=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><span aria-hidden="true">⚡</span>{t("flashSale")}</Link>
+              <Link href="/shop?imported=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><span aria-hidden="true">🌍</span>{t("importedProducts")}</Link>
+            </div>
+            <div>
+              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("categories")}</p>
+              {cats.map(c => (
+                <Link key={c._id} href={`/shop?category=${c.slug}`} onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100">
+                  <span aria-hidden="true">{c.icon || "🏷️"}</span><span className="min-w-0 break-words">{categoryLabel(c.name, lang)}</span>
+                </Link>
+              ))}
+            </div>
+            <div>
+              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{L("অ্যাকাউন্ট", "Account")}</p>
+              <Link href="/orders" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><span aria-hidden="true">📦</span>{t("myOrders")}</Link>
+              <Link href="/wishlist" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Heart size={16} className="text-slate-400" />{t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
+              <Link href="/profile" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><User size={16} className="text-slate-400" />{t("profile")}</Link>
+            </div>
+          </nav>
+          {user ? (
+            <div className="p-4 border-t border-slate-100 shrink-0">
+              <button type="button" className="w-full h-10 rounded-full border border-red-300 text-red-600 text-xs font-bold hover:bg-red-50 transition"
+                onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); setOpen(false); location.href = "/login"; }}>
+                {L("লগআউট", "Logout")}
+              </button>
+            </div>
+          ) : (
+            <div className="p-4 border-t border-slate-100 grid grid-cols-2 gap-2.5 shrink-0">
+              <Link href="/login" onClick={() => setOpen(false)} className="h-10 rounded-full border border-purple-300 text-purple-700 text-xs font-bold grid place-items-center hover:bg-purple-50 transition whitespace-nowrap">👤 {t("login")}</Link>
+              <Link href="/register" onClick={() => setOpen(false)} className="h-10 rounded-full grad text-white text-xs font-bold grid place-items-center shadow-sm transition whitespace-nowrap">{t("signup")}</Link>
+            </div>
+          )}
+        </aside>
+      </div>
+      {/* King shop template: 5-item bottom nav, badges, active bar */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 transform-gpu will-change-transform border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-5 text-slate-500 pb-[env(safe-area-inset-bottom)]" aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
+        {[
+          { href: "/", label: t("home"), icon: <Home size={22} />, badge: 0 },
+          { href: "/shop", label: t("shop"), icon: <Store size={22} />, badge: 0 },
+          { href: "/cart", label: t("cart"), icon: <ShoppingCart size={22} />, badge: count },
+          { href: "/wishlist", label: t("wishlist"), icon: <Heart size={22} />, badge: wishCount },
+          { href: user ? "/profile" : "/login", label: t("profile"), icon: user?.avatar ? <img src={user.avatar} alt="" className="w-[22px] h-[22px] rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />, badge: 0 },
+        ].map(item => {
+          const active = pathname === item.href;
+          return (
+            <Link key={item.label} href={item.href} aria-current={active ? "page" : undefined}
+              className={`relative flex flex-col items-center gap-0.5 py-2 min-h-11 ${active ? "text-purple-700 font-semibold" : ""}`}>
+              {active && <span className="absolute top-0 w-9 h-0.5 rounded-full grad" />}
+              <span className="relative">{item.icon}
+                {item.badge > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 grad text-white text-[9px] font-bold rounded-full grid place-items-center ring-2 ring-white">{item.badge}</span>}
+              </span>
+              <span className="text-[10px] leading-none font-bold">{item.label}</span>
+            </Link>
+          );
+        })}
       </nav>
     </>
   );
@@ -247,7 +295,7 @@ export function Footer() {
 }
 
 export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const out = p.availableStock === 0;
@@ -263,8 +311,9 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
           </Link>
           {p.discountPercent > 0 && <span className="absolute top-2.5 left-2.5 grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">-{p.discountPercent}%</span>}
-          <span className="absolute top-2.5 right-2.5 z-10">
+          <span className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
             <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={`🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
+            <WishlistButton p={p} floating />
           </span>
         </div>
         <div className="p-3 flex flex-col gap-1 flex-1">
@@ -276,24 +325,16 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             <span className="text-base sm:text-lg font-black text-purple-700">{taka(p.effectivePrice ?? p.price)}</span>{" "}
             {p.discountPrice && p.discountPrice < p.price && <span className="text-sm text-slate-400 line-through">{taka(p.price)}</span>}
           </div>
-          {/* Template zero-overflow: quantity pill + wishlist row, then
-              full-width Add to Cart and Buy Now stacked — no truncation */}
-          <div className="flex items-center gap-1.5 mt-2">
-            <div className="flex flex-1 items-center justify-between h-10 rounded-full border border-slate-200 bg-slate-50/70 px-1">
-              <button className="grid h-8 w-8 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={14} /></button>
+          {/* King shop template: compact qty stepper + Add row, zero overflow */}
+          <div className="flex items-center gap-1.5 mt-2 min-w-0">
+            <div className="h-8 w-[68px] shrink-0 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-between px-0.5">
+              <button className="grid h-6 w-6 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={12} /></button>
               <span className="text-xs font-bold tabular-nums">{qty}</span>
-              <button className="grid h-8 w-8 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={14} /></button>
+              <button className="grid h-6 w-6 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={12} /></button>
             </div>
-            <WishlistButton p={p} />
-          </div>
-          <div className="flex flex-col gap-1.5 mt-2">
             <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); setTimeout(() => setAdded(false), 2200); }}
-              className="w-full h-10 whitespace-nowrap grad text-white rounded-full px-2 text-[13px] sm:text-sm font-bold shadow-sm transition active:scale-[0.98] disabled:opacity-40">
-              {added ? t("added") : t("addToCart")}
-            </button>
-            <button disabled={out} onClick={() => buyNow(p, qty)}
-              className="w-full h-10 whitespace-nowrap bg-slate-900 text-white rounded-full px-2 text-[13px] sm:text-sm font-bold transition active:scale-[0.98] disabled:opacity-40">
-              ⚡ {t("buyNow")}
+              className="flex-1 min-w-0 h-8 whitespace-nowrap grad text-white rounded-full px-2 text-xs font-bold shadow-sm transition active:scale-95 disabled:opacity-40 inline-flex items-center justify-center gap-1">
+              <ShoppingCart size={14} className="shrink-0" />{added ? t("added") : (lang === "en" ? "Add" : "যোগ করুন")}
             </button>
           </div>
           {added && (
