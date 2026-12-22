@@ -1176,12 +1176,12 @@ export function createApp() {
   const guestItemSchema = z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(999) });
   const guestOrderSchema = z.object({
     address: z.object({
-      fullName: z.string().trim().min(2, "আপনার পুরো নাম দিন / Please enter your full name").max(80),
-      phone: z.string().trim().min(6, "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)").max(20),
+      fullName: z.string({ required_error: "আপনার পুরো নাম দিন / Please enter your full name" }).trim().min(2, "আপনার পুরো নাম দিন / Please enter your full name").max(80),
+      phone: z.string({ required_error: "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" }).trim().min(6, "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)").max(20),
       division: z.string().trim().max(60).optional(),
       district: z.string().trim().max(60).optional(), // local-area shop: no division/district/thana needed
-      area: z.string().trim().min(2, "আপনার এলাকা দিন / Please enter your area").max(80),
-      details: z.string().trim().min(5, "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)").max(300),
+      area: z.string({ required_error: "আপনার এলাকা দিন / Please enter your area" }).trim().min(2, "আপনার এলাকা দিন / Please enter your area").max(80),
+      details: z.string({ required_error: "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)" }).trim().min(5, "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)").max(300),
       instructions: z.string().trim().max(200).optional(),
       email: z.string().trim().email("Please enter a valid email for your slip").max(120).optional().or(z.literal("")),
     }),
