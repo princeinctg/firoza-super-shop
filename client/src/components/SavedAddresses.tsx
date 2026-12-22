@@ -68,6 +68,56 @@ export function SavedAddressPicker({ addresses, selectedId, onSelect, onNew, onD
   );
 }
 
+
+// King: label/area chip pickers — no overlay list, no free-text area.
+export const LABELS = ["Home", "Office", "Other"];
+export const AREAS = ["Halishahar L Block", "Halishahar", "Other Area"];
+export function LabelChips({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const isOther = value !== "Home" && value !== "Office";
+  const chip = (active: boolean) =>
+    `text-sm font-black px-4 py-2 rounded-full border-2 min-h-[44px] ${active ? "border-purple-600 bg-purple-600 text-white" : "border-slate-200 bg-white text-slate-600"}`;
+  return (
+    <div className="min-w-0 space-y-2">
+      <p className="text-xs font-bold text-slate-500">{L("তথ্যের নাম", "Info label")}</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={L("তথ্যের নাম", "Info label")}>
+        <button type="button" aria-pressed={value === "Home"} onClick={() => onChange("Home")} className={chip(value === "Home")}>🏠 {L("বাসা", "Home")}</button>
+        <button type="button" aria-pressed={value === "Office"} onClick={() => onChange("Office")} className={chip(value === "Office")}>🏢 {L("অফিস", "Office")}</button>
+        <button type="button" aria-pressed={isOther} onClick={() => onChange("Other")} className={chip(isOther)}>📍 {L("অন্য", "Other")}</button>
+      </div>
+      {isOther && (
+        <input placeholder={L("নিজের নাম লিখুন (যেমন: মামার বাসা)", "Custom name (e.g. Uncle's house)")}
+          value={value === "Other" ? "" : value}
+          onChange={e => onChange(e.target.value.trim() ? e.target.value : "Other")}
+          className="w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0" />
+      )}
+    </div>
+  );
+}
+export function AreaChips({ value, onChange, showCharge }: { value: string; onChange: (v: string) => void; showCharge?: boolean }) {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const label = (a: string) => a === "Halishahar L Block"
+    ? L("হালিশহর এল ব্লক", a) + (showCharge ? L(" • ডেলিভারি ফ্রি 🎉", " • Free delivery 🎉") : "")
+    : a === "Halishahar" ? L("হালিশহর", a) + (showCharge ? L(" • ডেলিভারি ৳৪০", " • Delivery ৳40") : "")
+    : L("অন্য এলাকা", a) + (showCharge ? L(" • ডেলিভারি ৳৬০", " • Delivery ৳60") : "");
+  return (
+    <div className="min-w-0 space-y-2">
+      <p className="text-xs font-bold text-slate-500">{L("এলাকা *", "Area *")}</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={L("এলাকা", "Area")}>
+        {AREAS.map(a => (
+          <button type="button" key={a} aria-pressed={value === a} onClick={() => onChange(a)}
+            className={`text-sm font-black px-3.5 py-2 rounded-full border-2 min-h-[44px] ${value === a ? "border-purple-600 bg-purple-600 text-white" : "border-slate-200 bg-white text-slate-600"}`}>{label(a)}</button>
+        ))}
+      </div>
+      {value && !AREAS.includes(value) && (
+        <p className="text-xs text-amber-600">{L(`আগের এলাকা: ${value} — উপরে থেকে বেছে নিন`, `Previous area: ${value} — choose above`)}</p>
+      )}
+    </div>
+  );
+}
+
 const EMPTY = { label: "Home", fullName: "", phone: "", email: "", area: "", details: "", instructions: "", isDefault: false };
 
 export function AddressBookManager() {
@@ -94,7 +144,9 @@ export function AddressBookManager() {
     setShowForm(true); setMsg("");
   }
   async function save(e: any) {
-    e.preventDefault(); setBusy(true); setMsg("");
+    e.preventDefault();
+    if (!AREAS.includes(form.area)) { setMsg(L("এলাকা বেছে নিন — হালিশহর এল ব্লক / হালিশহর / অন্য এলাকা", "Choose an area — Halishahar L Block / Halishahar / Other Area")); return; }
+    setBusy(true); setMsg("");
     try {
       const d = editingId
         ? await api(`/api/addresses/${editingId}`, { method: "PATCH", body: JSON.stringify(form) })
@@ -159,12 +211,11 @@ export function AddressBookManager() {
         <form onSubmit={save} className="mt-5 border-t pt-4 space-y-3">
           <h3 className="font-black">{editingId ? L("✏️ তথ্য বদলান", "✏️ Edit Info") : L("➕ নতুন তথ্য", "➕ New Info")}</h3>
           <div className="grid sm:grid-cols-2 gap-3">
-            <span className="min-w-0"><input list="firoza-address-labels" placeholder={L("নাম দিন (Home / Office / Other)", "Label (Home / Office / Other)")} value={form.label} onChange={set("label")} className={input} />
-            <datalist id="firoza-address-labels"><option value="Home" /><option value="Office" /><option value="Other" /></datalist></span>
+            <LabelChips value={form.label} onChange={v => setForm({ ...form, label: v })} />
             <input required minLength={2} placeholder={L("পুরো নাম *", "Full name *")} value={form.fullName} onChange={set("fullName")} className={input} />
             <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={L("মোবাইল নম্বর *", "Mobile number *")} value={form.phone} onChange={set("phone")} className={input} />
             <input type="email" inputMode="email" placeholder={L("ইমেইল (ঐচ্ছিক)", "Email (optional)")} value={form.email} onChange={set("email")} className={input} />
-            <input required minLength={2} placeholder={L("এলাকা *", "Area *")} value={form.area} onChange={set("area")} className={input} />
+            <AreaChips value={form.area} onChange={v => setForm({ ...form, area: v })} />
             <input placeholder={L("ডেলিভারির নির্দেশনা (ঐচ্ছিক)", "Delivery note (optional)")} value={form.instructions} onChange={set("instructions")} className={input} />
           </div>
           <textarea required minLength={5} placeholder={L("বাসা, রাস্তা, ফ্ল্যাট — পুরো ঠিকানা *", "House, road, flat — full address *")} value={form.details} onChange={set("details")} className={input} rows={2} />

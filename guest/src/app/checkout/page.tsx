@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { SlipModal } from "@/components/Slip";
 import { BanglaQrPanel } from "@/components/BanglaQr";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { useLang, paymentLabel } from "@/lib/i18n";
 import { api, taka } from "@/lib/api";
+import { LabelChips, AreaChips, AREAS } from "@/components/SavedInfoPickers";
 
 const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"], ["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"], ["OKWallet", "👛 OK Wallet"]];
 export default function Checkout() {
@@ -59,6 +60,8 @@ export default function Checkout() {
   const [done, setDone] = useState<any>(null);
   const [showSlip, setShowSlip] = useState(false);
   const [busy, setBusy] = useState(false);
+  const placingRef = useRef(false); // synchronous duplicate-order guard
+  const idemRef = useRef<{key:string;payload:string}|null>(null); // server idempotency: retry of same attempt reuses key
   const [isBuyNow, setIsBuyNow] = useState(false);
   useEffect(() => {
     try {
@@ -102,19 +105,24 @@ export default function Checkout() {
   }, [pendingCoupon, cart.length]);
   async function placeOrder(e: any) {
     e.preventDefault();
+    if (placingRef.current || done) return; // double-tap must not order twice
+    placingRef.current = true;
     // Guest checkout: no account/password — just name + phone + address.
-    if (!items().length) { setMsg(L("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন।", "Your cart is empty — add a product first.")); return; }
-    if (!updateConsent) { setMsg(L("অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the order updates and terms box to place your order.")); return; }
+    if (!items().length) { placingRef.current = false; setMsg(L("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন।", "Your cart is empty — add a product first.")); return; }
+    if (!AREAS.includes(form.area)) { placingRef.current = false; setMsg(L("এলাকা বেছে নিন — হালিশহর এল ব্লক / হালিশহর / অন্য এলাকা", "Choose an area — Halishahar L Block / Halishahar / Other Area")); return; }
+    if (!updateConsent) { placingRef.current = false; setMsg(L("অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the order updates and terms box to place your order.")); return; }
     setBusy(true); setMsg("");
     try {
-      const d = await api("/api/guest/orders", {
-        method: "POST",
-        body: JSON.stringify({
+      const payload = JSON.stringify({
           address: { fullName: form.fullName, phone: form.phone, email: form.email || undefined, area: form.area, details: form.details, instructions: form.instructions },
           items: items(),
           paymentMethod: payment,
           couponCode: discount ? coupon : undefined, marketingConsent, updateConsent,
-        }),
+        });
+      if (!idemRef.current || idemRef.current.payload !== payload)
+        idemRef.current = { key: (crypto.randomUUID?.() || `o-${Date.now()}-${Math.random().toString(36).slice(2)}`), payload };
+      const d = await api("/api/guest/orders", {
+        method: "POST", headers: { "Idempotency-Key": idemRef.current.key }, body: payload,
       });
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
@@ -127,7 +135,7 @@ export default function Checkout() {
         persistInfos([entry, ...rest].slice(0, 10));
       }
       setDone(d.data); setShowSlip(true); // slip immediately after order placed
-    } catch (err: any) { setMsg(err.message); }
+    } catch (err: any) { setMsg(err.message); placingRef.current = false; }
     setBusy(false);
   }
   if (done) return (
@@ -194,21 +202,13 @@ export default function Checkout() {
               <input required minLength={2} placeholder={t("fullName") + " *"} value={form.fullName} onChange={set("fullName")} className={input} />
               <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} value={form.phone} onChange={set("phone")} className={input} />
               <input type="email" inputMode="email" placeholder={L("📧 ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "📧 Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
-              <input required minLength={2} placeholder={t("area") + " *"} value={form.area} onChange={set("area")} className={input} />
             </div>
             <textarea required minLength={5} placeholder={t("addressDetails") + " *"} value={form.details} onChange={set("details")} className={input} rows={2} />
-            <div className="flex flex-wrap gap-1.5 items-center">
-              <span className="text-xs font-bold text-slate-500">{L("এলাকা:", "Area:")}</span>
-              {["Halishahar L Block", "Halishahar", "Other Area"].map(a => (
-                <button type="button" key={a} onClick={() => setForm({ ...form, area: a })}
-                  className={`text-xs font-black px-2.5 py-1 rounded-full border-2 ${form.area === a ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-200"}`}>{a === "Halishahar L Block" ? L("হালিশহর এল ব্লক", a) : a === "Halishahar" ? L("হালিশহর", a) : L("অন্য এলাকা", a)}{a === "Halishahar L Block" ? L(" • ডেলিভারি ফ্রি 🎉", " • Free delivery 🎉") : a === "Halishahar" ? L(" • ডেলিভারি ৳40", " • Delivery ৳40") : L(" • ডেলিভারি ৳60", " • Delivery ৳60")}</button>
-              ))}
-            </div>
+            <AreaChips value={form.area} onChange={v => setForm({ ...form, area: v })} showCharge />
             {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3">{L("🎉 হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!", "🎉 Halishahar L Block — your delivery charge is completely free (৳0), for L Block only!")}</p>}
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             <div className="grid sm:grid-cols-2 gap-3 items-center">
-              <input placeholder={L("তথ্যের নাম (যেমন: বাসা / অফিস)", "Info label (e.g. Home / Office)")}
-                value={infoLabel} onChange={e => setInfoLabel(e.target.value)} className={input} />
+              <LabelChips value={infoLabel} onChange={setInfoLabel} />
               <label className="flex items-center gap-2 text-sm cursor-pointer">
                 <input type="checkbox" checked={saveInfo} onChange={e => setSaveInfo(e.target.checked)} className="w-4 h-4 accent-purple-700" />
                 {L("💾 এই তথ্য এই ফোনে save থাকবে", "💾 Save this info on this phone")}

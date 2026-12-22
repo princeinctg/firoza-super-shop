@@ -128,5 +128,14 @@ describe("King: saved delivery info multiple, update, default", () => {
     expect(comp).toMatch(/method: "PATCH"/); expect(comp).toMatch(/method: "DELETE"/);
     const guest = readFileSync("../guest/src/app/checkout/page.tsx", "utf8");
     expect(guest).toMatch(/firoza-guest-addresses/);
+    // King: label/area chips, no datalist overlay, no free-text area
+    const guestPickers = readFileSync("../guest/src/components/SavedInfoPickers.tsx", "utf8");
+    for (const src of [checkout, comp, guest, guestPickers]) expect(src).not.toMatch(/<datalist/);
+    for (const src of [comp, guestPickers]) {
+      expect(src).toMatch(/LabelChips/); expect(src).toMatch(/AreaChips/);
+      expect(src).toMatch(/Halishahar L Block/); expect(src).toMatch(/Other Area/);
+    }
+    expect(checkout).toMatch(/<LabelChips/); expect(checkout).toMatch(/<AreaChips/);
+    expect(guest).toMatch(/<LabelChips/); expect(guest).toMatch(/<AreaChips/);
   });
 });
