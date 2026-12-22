@@ -509,7 +509,13 @@ export function createApp() {
         signal: AbortSignal.timeout(10000),
       });
       const tokenData: any = await tokenRes.json().catch(() => ({}));
-      if (!tokenRes.ok || !tokenData.access_token) throw new Error("token exchange failed");
+      if (!tokenRes.ok || !tokenData.access_token) {
+        // Log Google's error code only (never code/secret) so a mismatched
+        // client ID/secret pair (invalid_client) is distinguishable from an
+        // expired/reused code (invalid_grant) in server logs.
+        const gErr = String(tokenData.error || "unknown").replace(/[^\w.-]/g, "").slice(0, 60);
+        throw new Error(`token exchange failed: ${gErr} (HTTP ${tokenRes.status})`);
+      }
       const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
         signal: AbortSignal.timeout(10000),
