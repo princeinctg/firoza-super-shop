@@ -14,6 +14,30 @@ export default function Checkout() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [cart, setCart] = useState<any[]>([]);
   const [form, setForm] = useState({ fullName: "", phone: "", email: "", area: "", details: "", instructions: "" });
+  // King: guest saved info — local device only (no account), multiple, select/update/delete.
+  const [savedInfos, setSavedInfos] = useState<any[]>([]);
+  const [selectedInfoId, setSelectedInfoId] = useState("");
+  const [infoLabel, setInfoLabel] = useState("Home");
+  const [saveInfo, setSaveInfo] = useState(true);
+  const persistInfos = (list: any[]) => { setSavedInfos(list); try { localStorage.setItem("firoza-guest-addresses", JSON.stringify(list)); } catch {} };
+  function selectInfo(a: any) {
+    setSelectedInfoId(a.id); setInfoLabel(a.label || "Home"); setSaveInfo(true);
+    setForm({ fullName: a.fullName || "", phone: a.phone || "", email: a.email || "", area: a.area || "", details: a.details || "", instructions: a.instructions || "" });
+  }
+  function newInfo() {
+    setSelectedInfoId(""); setInfoLabel("Home"); setSaveInfo(true);
+    setForm({ fullName: "", phone: "", email: "", area: "", details: "", instructions: "" });
+  }
+  useEffect(() => {
+    try {
+      const list = JSON.parse(localStorage.getItem("firoza-guest-addresses") || "[]");
+      if (Array.isArray(list) && list.length) {
+        const sorted = [...list].sort((x, y) => Number(!!y.isDefault) - Number(!!x.isDefault));
+        setSavedInfos(sorted); selectInfo(sorted[0]);
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [payment, setPayment] = useState("COD");
   const [enabledPayments, setEnabledPayments] = useState<Record<string, boolean> | null>(null);
   useEffect(() => {
@@ -95,6 +119,13 @@ export default function Checkout() {
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
       localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone, guest: true }));
+      if (saveInfo) {
+        const entry = { id: selectedInfoId || `g-${Date.now()}`, label: infoLabel || "Home", ...form,
+          isDefault: savedInfos.length === 0 || !!savedInfos.find((x: any) => x.id === selectedInfoId)?.isDefault };
+        const rest = savedInfos.filter((x: any) => x.id !== entry.id &&
+          !(x.phone === entry.phone && x.area === entry.area && x.details === entry.details));
+        persistInfos([entry, ...rest].slice(0, 10));
+      }
       setDone(d.data); setShowSlip(true); // slip immediately after order placed
     } catch (err: any) { setMsg(err.message); }
     setBusy(false);
@@ -133,6 +164,32 @@ export default function Checkout() {
         <Reveal className="min-w-0 w-full">
           <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3 w-full min-w-0">
             <h2 className="font-black text-lg">{t("deliveryAddress")}</h2>
+            {savedInfos.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-black">{L("💾 Save করা তথ্য — একটা বেছে নিন", "💾 Saved info — choose one")}</p>
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {savedInfos.map((a: any) => (
+                    <div key={a.id} className={`border-2 rounded-2xl p-3 min-w-0 ${selectedInfoId === a.id ? "border-purple-600 bg-purple-50" : "border-slate-200 bg-white"}`}>
+                      <button type="button" onClick={() => selectInfo(a)} className="w-full text-left min-w-0">
+                        <span className="font-black text-sm">{selectedInfoId === a.id ? "✅" : "📍"} {a.label || L("ঠিকানা", "Address")}{a.isDefault ? ` • ${L("ডিফল্ট", "Default")}` : ""}</span>
+                        <span className="block text-sm font-bold mt-1 break-words">{a.fullName} • {a.phone}</span>
+                        <span className="block text-xs text-slate-500 break-words">{a.area} — {a.details}</span>
+                      </button>
+                      <span className="flex flex-wrap gap-2 mt-2 text-xs font-bold">
+                        {!a.isDefault && <button type="button" className="text-purple-700 underline"
+                          onClick={() => persistInfos(savedInfos.map((x: any) => ({ ...x, isDefault: x.id === a.id })))}>{L("ডিফল্ট করুন", "Make default")}</button>}
+                        <button type="button" className="text-red-600 underline"
+                          onClick={() => { const list = savedInfos.filter((x: any) => x.id !== a.id); persistInfos(list); if (selectedInfoId === a.id) newInfo(); }}>{L("মুছুন", "Delete")}</button>
+                      </span>
+                    </div>
+                  ))}
+                  <button type="button" onClick={newInfo}
+                    className={`border-2 border-dashed rounded-2xl p-3 font-black text-sm min-h-[76px] ${!selectedInfoId ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-300 text-slate-600"}`}>
+                    ➕ {L("নতুন তথ্য যোগ করুন", "Add new info")}
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="grid sm:grid-cols-2 gap-3">
               <input required minLength={2} placeholder={t("fullName") + " *"} value={form.fullName} onChange={set("fullName")} className={input} />
               <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} value={form.phone} onChange={set("phone")} className={input} />
@@ -149,6 +206,14 @@ export default function Checkout() {
             </div>
             {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3">{L("🎉 হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!", "🎉 Halishahar L Block — your delivery charge is completely free (৳0), for L Block only!")}</p>}
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
+            <div className="grid sm:grid-cols-2 gap-3 items-center">
+              <input placeholder={L("তথ্যের নাম (যেমন: বাসা / অফিস)", "Info label (e.g. Home / Office)")}
+                value={infoLabel} onChange={e => setInfoLabel(e.target.value)} className={input} />
+              <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <input type="checkbox" checked={saveInfo} onChange={e => setSaveInfo(e.target.checked)} className="w-4 h-4 accent-purple-700" />
+                {L("💾 এই তথ্য এই ফোনে save থাকবে", "💾 Save this info on this phone")}
+              </label>
+            </div>
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
             {[
               { title: t("cashSection"), methods: ["COD"], tint: "from-green-50 to-emerald-50 border-green-100" },

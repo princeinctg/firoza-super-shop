@@ -12,12 +12,19 @@ export interface IUser extends Document {
   marketingConsent: boolean; marketingConsentAt?: Date;
   updateConsent: boolean; updateConsentAt?: Date;
 }
+// King: saved delivery info (multiple per customer) — name/mobile/email/area/address/note.
 const AddressSchema = new Schema({
-  label: { type: String, default: "Home" }, fullName: String, phone: String,
-  division: String, district: String, upazila: String, area: String, postalCode: String,
-  house: String, road: String, flat: String, details: String, instructions: String,
+  label: { type: String, default: "Home", trim: true, maxlength: 40 },
+  fullName: { type: String, trim: true, maxlength: 80 },
+  phone: { type: String, trim: true, maxlength: 20 },
+  email: { type: String, trim: true, lowercase: true, maxlength: 120 },
+  division: String, district: String, upazila: String,
+  area: { type: String, trim: true, maxlength: 80 }, postalCode: String,
+  house: String, road: String, flat: String,
+  details: { type: String, trim: true, maxlength: 300 },
+  instructions: { type: String, trim: true, maxlength: 200 },
   isDefault: { type: Boolean, default: false },
-}, { _id: true });
+}, { _id: true, timestamps: true });
 
 export const User = mongoose.model<IUser>("User", new Schema({
   name: { type: String, required: true, trim: true },

@@ -721,22 +721,74 @@ export function createApp() {
     res.json({ success: true, user: publicUser(req.user) });
   });
 
-  // Addresses
+  // King: saved delivery addresses — multiple per customer, user-scoped CRUD.
+  // Order time info save thakbe; abar order dile select/update/delete/default.
+  const MAX_SAVED_ADDRESSES = 10;
+  const normalizeSavedPhone = (raw: any) => {
+    let d = String(raw || "").replace(/[^\d]/g, "");
+    if (d.startsWith("880") && d.length === 13) d = "0" + d.slice(3);
+    else if (d.startsWith("1") && d.length === 10) d = "0" + d;
+    return /^01[3-9]\d{8}$/.test(d) ? d : "";
+  };
+  const sanitizeSavedAddress = (body: any, base: any = {}) => {
+    const pick = (k: string, max: number) => String(body?.[k] ?? base?.[k] ?? "").trim().slice(0, max);
+    const a: any = {
+      label: pick("label", 40) || "Home",
+      fullName: pick("fullName", 80),
+      phone: normalizeSavedPhone(body?.phone ?? base?.phone),
+      email: pick("email", 120).toLowerCase(),
+      area: pick("area", 80),
+      details: String(body?.details ?? body?.address ?? base?.details ?? base?.address ?? "").trim().slice(0, 300),
+      instructions: pick("instructions", 200),
+      isDefault: body?.isDefault !== undefined ? body.isDefault === true : !!base?.isDefault,
+    };
+    if (a.fullName.length < 2) return { error: "আপনার পুরো নাম দিন / Please enter your full name" };
+    if (!a.phone) return { error: "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" };
+    if (a.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email)) return { error: "সঠিক ইমেইল দিন / Please enter a valid email" };
+    if (a.area.length < 2) return { error: "আপনার এলাকা দিন / Please enter your area" };
+    if (a.details.length < 5) return { error: "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)" };
+    return { address: a };
+  };
+  const savedAddressKey = (a: any) => [normalizeSavedPhone(a?.phone), String(a?.area || "").trim().toLowerCase(),
+    String(a?.details || a?.address || "").trim().toLowerCase()].join("|");
+  const applySavedAddress = (user: any, clean: any, existing?: any) => {
+    if (clean.isDefault || !user.addresses.length) {
+      user.addresses.forEach((x: any) => { x.isDefault = false; });
+      clean.isDefault = true;
+    }
+    if (existing) { Object.assign(existing, clean); return existing; }
+    user.addresses.push(clean);
+    return user.addresses[user.addresses.length - 1];
+  };
+  app.get("/api/addresses", auth, async (req, res) => {
+    res.json({ success: true, addresses: req.user.addresses });
+  });
   app.post("/api/addresses", auth, async (req, res) => {
-    const a = { ...req.body };
-    if (a.isDefault) req.user.addresses.forEach((x: any) => x.isDefault = false);
-    req.user.addresses.push(a); await req.user.save();
-    res.status(201).json({ success: true, addresses: req.user.addresses });
+    const { address: clean, error } = sanitizeSavedAddress(req.body || {});
+    if (error) return res.status(400).json({ success: false, message: error });
+    const dup = req.user.addresses.find((x: any) => savedAddressKey(x) === savedAddressKey(clean));
+    if (dup && req.body?.isDefault === undefined) clean.isDefault = !!dup.isDefault;
+    if (!dup && req.user.addresses.length >= MAX_SAVED_ADDRESSES)
+      return res.status(400).json({ success: false, message: `সর্বোচ্চ ${MAX_SAVED_ADDRESSES}টি ঠিকানা save করা যাবে / You can save up to ${MAX_SAVED_ADDRESSES} addresses` });
+    const saved = applySavedAddress(req.user, clean, dup);
+    await req.user.save();
+    res.status(dup ? 200 : 201).json({ success: true, address: saved, addresses: req.user.addresses });
   });
   app.patch("/api/addresses/:id", auth, async (req, res) => {
     const a = req.user.addresses.id(req.params.id);
     if (!a) return res.status(404).json({ success: false, message: "Address not found" });
-    if (req.body.isDefault) req.user.addresses.forEach((x: any) => x.isDefault = false);
-    Object.assign(a, req.body); await req.user.save();
-    res.json({ success: true, addresses: req.user.addresses });
+    const { address: clean, error } = sanitizeSavedAddress(req.body || {}, a.toObject ? a.toObject() : a);
+    if (error) return res.status(400).json({ success: false, message: error });
+    applySavedAddress(req.user, clean, a);
+    await req.user.save();
+    res.json({ success: true, address: a, addresses: req.user.addresses });
   });
   app.delete("/api/addresses/:id", auth, async (req, res) => {
-    req.user.addresses = req.user.addresses.filter((x: any) => String(x._id) !== req.params.id);
+    const target = req.user.addresses.id(req.params.id);
+    if (!target) return res.status(404).json({ success: false, message: "Address not found" });
+    const wasDefault = !!target.isDefault;
+    req.user.addresses.pull(req.params.id);
+    if (wasDefault && req.user.addresses.length) req.user.addresses[0].isDefault = true;
     await req.user.save(); res.json({ success: true, addresses: req.user.addresses });
   });
 
@@ -1133,14 +1185,16 @@ export function createApp() {
   }
 
   app.post("/api/orders", auth, async (req, res) => {
-    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems, marketingConsent, updateConsent } = req.body || {};
+    const { address, addressId, paymentMethod = "COD", couponCode, items: directItems, marketingConsent, updateConsent,
+      saveAddress, addressLabel, addressIsDefault } = req.body || {};
     let addr = address;
     if (!addr && addressId) addr = req.user.addresses.id(addressId)?.toObject();
     if (!addr && req.user.addresses.length) addr = (req.user.addresses.find((a: any) => a.isDefault) || req.user.addresses[0]).toObject();
     if (!addr) return res.status(400).json({ success: false, message: "ডেলিভারির ঠিকানা দিন / Delivery address required" });
     const addrError = validateDeliveryAddress(addr);
     if (addrError) return res.status(400).json({ success: false, message: addrError });
-    addr = { ...addr, phone: normalizeBdPhone(addr.phone), details: addr.details || addr.address };
+    addr = { ...addr, label: String(addressLabel || addr.label || "Home").trim().slice(0, 40) || "Home",
+      phone: normalizeBdPhone(addr.phone), details: addr.details || addr.address };
     let lines: { productId: string; quantity: number }[] = directItems || [];
     if (!lines.length) {
       const cart: any = await Cart.findOne({ user: req.user._id });
@@ -1153,7 +1207,27 @@ export function createApp() {
       const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode,
         marketingConsent: marketingConsent === true, updateConsent: true });
       await Cart.updateOne({ user: req.user._id }, { items: [] });
-      res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
+      // King: order-time info save thakbe — next order e select korei hobe.
+      // Selected saved address edit kore order dile setai update hoy; notun
+      // info hole multiple list-e add hoy (same info duplicate hoy na).
+      let savedAddress: any = null;
+      if (saveAddress !== false) {
+        try {
+          const { address: clean } = sanitizeSavedAddress(
+            { ...addr, label: addr.label, isDefault: addressIsDefault === true });
+          if (clean) {
+            const existing = (addressId && req.user.addresses.id(addressId)) ||
+              req.user.addresses.find((x: any) => savedAddressKey(x) === savedAddressKey(clean));
+            if (existing || req.user.addresses.length < MAX_SAVED_ADDRESSES) {
+              if (addressIsDefault === undefined && existing?.isDefault) clean.isDefault = true;
+              savedAddress = applySavedAddress(req.user, clean, existing || undefined);
+              await req.user.save();
+            }
+          }
+        } catch { /* address save must never fail a placed order */ }
+      }
+      res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order),
+        savedAddress, addresses: req.user.addresses });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
   });
 

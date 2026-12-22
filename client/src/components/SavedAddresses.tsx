@@ -1,0 +1,182 @@
+"use client";
+// King: saved delivery info — multiple addresses per customer.
+// Checkout-e select, profile-e add/edit/delete/default manage.
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+
+export type SavedAddress = {
+  _id: string; label?: string; fullName?: string; phone?: string; email?: string;
+  area?: string; details?: string; address?: string; instructions?: string; isDefault?: boolean;
+};
+export const addressToForm = (a: SavedAddress) => ({
+  fullName: a.fullName || "", phone: a.phone || "", email: a.email || "",
+  area: a.area || "", details: a.details || a.address || "", instructions: a.instructions || "",
+});
+export const sortAddresses = (list: SavedAddress[]) =>
+  [...(list || [])].sort((x, y) => Number(!!y.isDefault) - Number(!!x.isDefault));
+
+export function SavedAddressPicker({ addresses, selectedId, onSelect, onNew, onDelete, onMakeDefault }: {
+  addresses: SavedAddress[]; selectedId: string;
+  onSelect: (a: SavedAddress) => void; onNew: () => void;
+  onDelete: (a: SavedAddress) => void; onMakeDefault: (a: SavedAddress) => void;
+}) {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  if (!addresses.length) return null;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-black">{L("💾 Save করা তথ্য — একটা বেছে নিন", "💾 Saved info — choose one")}</p>
+      <div className="grid sm:grid-cols-2 gap-2">
+        {sortAddresses(addresses).map(a => (
+          <div key={a._id}
+            className={`border-2 rounded-2xl p-3 text-left min-w-0 ${selectedId === a._id ? "border-purple-600 bg-purple-50" : "border-slate-200 bg-white"}`}>
+            <button type="button" onClick={() => onSelect(a)} className="w-full text-left min-w-0">
+              <span className="font-black text-sm flex flex-wrap items-center gap-1.5">
+                {selectedId === a._id ? "✅" : "📍"} {a.label || L("ঠিকানা", "Address")}
+                {a.isDefault && <span className="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">{L("ডিফল্ট", "Default")}</span>}
+              </span>
+              <span className="block text-sm font-bold mt-1 break-words">{a.fullName} • {a.phone}</span>
+              <span className="block text-xs text-slate-500 break-words">{a.area} — {a.details || a.address}</span>
+              {a.email && <span className="block text-xs text-slate-500 break-all">{a.email}</span>}
+            </button>
+            <span className="flex flex-wrap gap-2 mt-2 text-xs font-bold">
+              {!a.isDefault && (
+                <button type="button" onClick={() => onMakeDefault(a)} className="text-purple-700 underline">
+                  {L("ডিফল্ট করুন", "Make default")}
+                </button>)}
+              <button type="button" onClick={() => onDelete(a)} className="text-red-600 underline">
+                {L("মুছুন", "Delete")}
+              </button>
+            </span>
+          </div>
+        ))}
+        <button type="button" onClick={onNew}
+          className={`border-2 border-dashed rounded-2xl p-3 font-black text-sm min-h-[76px] ${!selectedId ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-300 text-slate-600"}`}>
+          ➕ {L("নতুন তথ্য যোগ করুন", "Add new info")}
+        </button>
+      </div>
+      <p className="text-xs text-slate-500">
+        {L("নিচের তথ্য বদলে অর্ডার দিলে save করা তথ্যও update হয়ে যাবে।", "Edit the info below and order — the saved info updates too.")}
+      </p>
+    </div>
+  );
+}
+
+const EMPTY = { label: "Home", fullName: "", phone: "", email: "", area: "", details: "", instructions: "", isDefault: false };
+
+export function AddressBookManager() {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const [addresses, setAddresses] = useState<SavedAddress[]>([]);
+  const [form, setForm] = useState({ ...EMPTY });
+  const [editingId, setEditingId] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0";
+
+  useEffect(() => {
+    api("/api/addresses").then(d => setAddresses(d.addresses || [])).catch(() => {});
+  }, []);
+  const set = (k: string) => (e: any) =>
+    setForm({ ...form, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+
+  function startAdd() { setEditingId(""); setForm({ ...EMPTY, isDefault: addresses.length === 0 }); setShowForm(true); setMsg(""); }
+  function startEdit(a: SavedAddress) {
+    setEditingId(a._id);
+    setForm({ label: a.label || "Home", ...addressToForm(a), isDefault: !!a.isDefault });
+    setShowForm(true); setMsg("");
+  }
+  async function save(e: any) {
+    e.preventDefault(); setBusy(true); setMsg("");
+    try {
+      const d = editingId
+        ? await api(`/api/addresses/${editingId}`, { method: "PATCH", body: JSON.stringify(form) })
+        : await api("/api/addresses", { method: "POST", body: JSON.stringify(form) });
+      setAddresses(d.addresses || []);
+      setShowForm(false); setEditingId("");
+      setMsg(L("✅ তথ্য save হয়েছে", "✅ Info saved"));
+    } catch (err: any) { setMsg(err.message); }
+    setBusy(false);
+  }
+  async function remove(a: SavedAddress) {
+    if (!confirm(L("এই save করা তথ্য মুছবেন?", "Delete this saved info?"))) return;
+    try {
+      const d = await api(`/api/addresses/${a._id}`, { method: "DELETE" });
+      setAddresses(d.addresses || []);
+      if (editingId === a._id) { setShowForm(false); setEditingId(""); }
+    } catch (err: any) { setMsg(err.message); }
+  }
+  async function makeDefault(a: SavedAddress) {
+    try {
+      const d = await api(`/api/addresses/${a._id}`, { method: "PATCH", body: JSON.stringify({ isDefault: true }) });
+      setAddresses(d.addresses || []);
+    } catch (err: any) { setMsg(err.message); }
+  }
+
+  return (
+    <div className="bg-white rounded-3xl shadow-sm p-5 sm:p-6 mt-5 text-left">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-black text-lg">{L("💾 আমার save করা ডেলিভারির তথ্য", "💾 My Saved Delivery Info")}</h2>
+        <button type="button" onClick={startAdd} className="grad text-white font-black px-4 py-2 rounded-full text-sm">
+          ➕ {L("নতুন যোগ করুন", "Add New")}
+        </button>
+      </div>
+      <p className="text-sm text-slate-500 mt-1">
+        {L("একাধিক নাম/ঠিকানা save রাখুন — অর্ডারের সময় বেছে নিলেই হবে, আবার লিখতে হবে না।",
+           "Save multiple names/addresses — just choose one at order time, no typing again.")}
+      </p>
+      {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
+      {!addresses.length && !showForm && (
+        <p className="text-sm text-slate-500 mt-4">{L("এখনো কোনো তথ্য save নেই। অর্ডার দিলে তথ্য নিজে থেকেই save হবে।", "No saved info yet. It saves automatically when you order.")}</p>
+      )}
+      <div className="grid sm:grid-cols-2 gap-3 mt-4">
+        {sortAddresses(addresses).map(a => (
+          <div key={a._id} className="border-2 border-slate-200 rounded-2xl p-3 min-w-0">
+            <p className="font-black text-sm flex flex-wrap items-center gap-1.5">
+              📍 {a.label || L("ঠিকানা", "Address")}
+              {a.isDefault && <span className="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">{L("ডিফল্ট", "Default")}</span>}
+            </p>
+            <p className="text-sm font-bold mt-1 break-words">{a.fullName} • {a.phone}</p>
+            <p className="text-xs text-slate-500 break-words">{a.area} — {a.details || a.address}</p>
+            {a.email && <p className="text-xs text-slate-500 break-all">{a.email}</p>}
+            {a.instructions && <p className="text-xs text-slate-500 break-words">📝 {a.instructions}</p>}
+            <div className="flex flex-wrap gap-3 mt-2 text-xs font-bold">
+              <button type="button" onClick={() => startEdit(a)} className="text-purple-700 underline">{L("✏️ বদলান", "✏️ Edit")}</button>
+              {!a.isDefault && <button type="button" onClick={() => makeDefault(a)} className="text-purple-700 underline">{L("ডিফল্ট করুন", "Make default")}</button>}
+              <button type="button" onClick={() => remove(a)} className="text-red-600 underline">{L("মুছুন", "Delete")}</button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {showForm && (
+        <form onSubmit={save} className="mt-5 border-t pt-4 space-y-3">
+          <h3 className="font-black">{editingId ? L("✏️ তথ্য বদলান", "✏️ Edit Info") : L("➕ নতুন তথ্য", "➕ New Info")}</h3>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <span className="min-w-0"><input list="firoza-address-labels" placeholder={L("নাম দিন (Home / Office / Other)", "Label (Home / Office / Other)")} value={form.label} onChange={set("label")} className={input} />
+            <datalist id="firoza-address-labels"><option value="Home" /><option value="Office" /><option value="Other" /></datalist></span>
+            <input required minLength={2} placeholder={L("পুরো নাম *", "Full name *")} value={form.fullName} onChange={set("fullName")} className={input} />
+            <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={L("মোবাইল নম্বর *", "Mobile number *")} value={form.phone} onChange={set("phone")} className={input} />
+            <input type="email" inputMode="email" placeholder={L("ইমেইল (ঐচ্ছিক)", "Email (optional)")} value={form.email} onChange={set("email")} className={input} />
+            <input required minLength={2} placeholder={L("এলাকা *", "Area *")} value={form.area} onChange={set("area")} className={input} />
+            <input placeholder={L("ডেলিভারির নির্দেশনা (ঐচ্ছিক)", "Delivery note (optional)")} value={form.instructions} onChange={set("instructions")} className={input} />
+          </div>
+          <textarea required minLength={5} placeholder={L("বাসা, রাস্তা, ফ্ল্যাট — পুরো ঠিকানা *", "House, road, flat — full address *")} value={form.details} onChange={set("details")} className={input} rows={2} />
+          <label className="flex items-center gap-2 text-sm cursor-pointer">
+            <input type="checkbox" checked={form.isDefault} onChange={set("isDefault")} className="w-4 h-4 accent-purple-700" />
+            {L("এটাই ডিফল্ট তথ্য (অর্ডারে আগে আসবে)", "Make this the default (comes first at checkout)")}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40">
+              {busy ? L("Save হচ্ছে...", "Saving...") : L("💾 Save করুন", "💾 Save")}
+            </button>
+            <button type="button" onClick={() => { setShowForm(false); setEditingId(""); }} className="border-2 border-slate-200 font-bold px-6 py-2.5 rounded-full">
+              {L("বাতিল", "Cancel")}
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

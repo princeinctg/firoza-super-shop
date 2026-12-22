@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, token } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
+import { AddressBookManager } from "@/components/SavedAddresses";
 
 export default function Profile() {
   const { lang, t } = useLang();
@@ -55,9 +56,9 @@ export default function Profile() {
     </div>
   );
   return (
-    <div className="pt-6 max-w-md mx-auto">
+    <div className="pt-6 max-w-2xl mx-auto w-full min-w-0">
       <h1 className="text-3xl font-black mb-5">{L("আমার প্রোফাইল", "My Profile")} 👤</h1>
-      <div className="bg-white rounded-3xl shadow-sm p-6 text-center">
+      <div className="bg-white rounded-3xl shadow-sm p-6 text-center max-w-md mx-auto">
         {user?.avatar
           ? <img src={user.avatar} alt={t("profile")} className="w-32 h-32 rounded-full object-cover mx-auto border-4 border-purple-200" />
           : <div className="w-32 h-32 rounded-full grad text-white text-5xl font-black flex items-center justify-center mx-auto">{(user?.name || "?")[0]}</div>}
@@ -74,6 +75,7 @@ export default function Profile() {
           <button className="text-red-600" onClick={() => { clearSession(); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>
         </div>
       </div>
+      <AddressBookManager />
     </div>
   );
 }

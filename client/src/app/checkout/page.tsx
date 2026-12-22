@@ -8,6 +8,7 @@ import { PaymentLogo } from "@/components/PaymentLogo";
 import { paymentMethodLabel, useLang } from "@/lib/i18n";
 import { api, taka, token } from "@/lib/api";
 import { saveLastOrder } from "@/lib/session";
+import { SavedAddressPicker, addressToForm, sortAddresses, type SavedAddress } from "@/components/SavedAddresses";
 
 const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"], ["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"], ["OKWallet", "👛 OK Wallet"]];
 export default function Checkout() {
@@ -39,6 +40,49 @@ export default function Checkout() {
   const [isBuyNow, setIsBuyNow] = useState(false);
   const [authed, setAuthed] = useState<boolean | null>(null);
   useEffect(() => { setAuthed(!!token()); }, []);
+  // King: saved delivery info — order time save, next order select/update/multiple.
+  const [addresses, setAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [addressLabel, setAddressLabel] = useState("Home");
+  const [saveAddress, setSaveAddress] = useState(true);
+  const [addressIsDefault, setAddressIsDefault] = useState(false);
+  function selectAddress(a: SavedAddress) {
+    setSelectedAddressId(a._id); setForm(addressToForm(a));
+    setAddressLabel(a.label || "Home"); setAddressIsDefault(!!a.isDefault); setSaveAddress(true);
+  }
+  function newAddress() {
+    setSelectedAddressId("");
+    setForm({ fullName: "", phone: "", email: "", area: "", details: "", instructions: "" });
+    setAddressLabel("Home"); setAddressIsDefault(addresses.length === 0); setSaveAddress(true);
+  }
+  useEffect(() => {
+    if (!token()) return;
+    api("/api/addresses").then(d => {
+      const list: SavedAddress[] = d.addresses || [];
+      setAddresses(list);
+      const first = sortAddresses(list)[0];
+      if (first) selectAddress(first); else setAddressIsDefault(true);
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  async function deleteAddress(a: SavedAddress) {
+    if (!confirm(L("এই save করা তথ্য মুছবেন?", "Delete this saved info?"))) return;
+    try {
+      const d = await api(`/api/addresses/${a._id}`, { method: "DELETE" });
+      const list: SavedAddress[] = d.addresses || [];
+      setAddresses(list);
+      if (selectedAddressId === a._id) {
+        const first = sortAddresses(list)[0];
+        if (first) selectAddress(first); else newAddress();
+      }
+    } catch (e: any) { setMsg(e.message); }
+  }
+  async function makeDefaultAddress(a: SavedAddress) {
+    try {
+      const d = await api(`/api/addresses/${a._id}`, { method: "PATCH", body: JSON.stringify({ isDefault: true }) });
+      setAddresses(d.addresses || []); setAddressIsDefault(selectedAddressId === a._id);
+    } catch (e: any) { setMsg(e.message); }
+  }
   useEffect(() => {
     try {
       const bn = JSON.parse(localStorage.getItem("firoza-buynow") || "[]");
@@ -83,7 +127,11 @@ export default function Checkout() {
     if (!updateConsent) { setMsg(L("অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the order updates and terms box to place your order.")); return; }
     setBusy(true); setMsg("");
     try {
-      const d: any = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent, updateConsent }) });
+      const d: any = await api("/api/orders", { method: "POST", body: JSON.stringify({
+        address: { ...form, label: addressLabel }, addressId: selectedAddressId || undefined,
+        saveAddress, addressLabel, addressIsDefault,
+        items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent, updateConsent }) });
+      if (d.addresses) setAddresses(d.addresses);
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
       saveLastOrder(d.data.orderNumber, form.phone);
@@ -135,6 +183,8 @@ export default function Checkout() {
         <Reveal className="min-w-0 w-full">
           <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3 w-full min-w-0">
             <h2 className="font-black text-lg">{t("deliveryAddress")}</h2>
+            <SavedAddressPicker addresses={addresses} selectedId={selectedAddressId}
+              onSelect={selectAddress} onNew={newAddress} onDelete={deleteAddress} onMakeDefault={makeDefaultAddress} />
             <div className="grid sm:grid-cols-2 gap-3">
               <input required minLength={2} placeholder={t("fullName") + " *"} value={form.fullName} onChange={set("fullName")} className={input} />
               <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} value={form.phone} onChange={set("phone")} className={input} />
@@ -143,6 +193,21 @@ export default function Checkout() {
               <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             </div>
             <textarea required minLength={5} placeholder={t("addressDetails") + " *"} value={form.details} onChange={set("details")} className={input} rows={2} />
+            <div className="grid sm:grid-cols-2 gap-3 items-center">
+              <span className="min-w-0"><input list="firoza-checkout-labels" placeholder={L("তথ্যের নাম (Home / Office / Other)", "Info label (Home / Office / Other)")}
+                value={addressLabel} onChange={e => setAddressLabel(e.target.value)} className={input} />
+              <datalist id="firoza-checkout-labels"><option value="Home" /><option value="Office" /><option value="Other" /></datalist></span>
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" checked={saveAddress} onChange={e => setSaveAddress(e.target.checked)} className="w-4 h-4 accent-purple-700" />
+                  {L("💾 এই তথ্য save থাকবে (পরের অর্ডারে আবার লিখতে হবে না)", "💾 Save this info (no typing again next order)")}
+                </label>
+                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                  <input type="checkbox" checked={addressIsDefault} onChange={e => setAddressIsDefault(e.target.checked)} className="w-4 h-4 accent-purple-700" />
+                  {L("এটাই ডিফল্ট তথ্য", "Make this the default")}
+                </label>
+              </div>
+            </div>
             <div className="flex flex-wrap gap-1.5 items-center">
               <span className="text-xs font-bold text-slate-500">{t("area")}:</span>
               {["Halishahar L Block", "Halishahar", "Other Area"].map(a => (
