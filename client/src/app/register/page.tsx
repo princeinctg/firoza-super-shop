@@ -40,7 +40,7 @@ export default function Register() {
     try {
       const d = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone, code: otp }) });
       localStorage.setItem("firoza-token", d.token);
-      localStorage.setItem("firoza-user", JSON.stringify(d.user));
+      localStorage.setItem("firoza-user", JSON.stringify(d.user)); window.dispatchEvent(new Event("firoza-user"));
       router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })());
     } catch (err: any) { setMsg(err.message); }
   }

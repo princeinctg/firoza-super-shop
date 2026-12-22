@@ -146,7 +146,7 @@ export const maskEmail = (raw: any) => {
 };
 export const maskPiiText = (raw: any) => String(raw ?? "")
   .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, m => maskEmail(m))
-  .replace(/(?:\+?8801[3-9]\d{8}|01[3-9]\d{8})/g, m => maskPhone(m));
+  .replace(/(?:\+?880|0)[\s\-().]*1[\s\-().]*[3-9](?:[\s\-().]*[0-9\u09E6-\u09EF]){8}/g, m => maskPhone(m.replace(/[\u09E6-\u09EF]/g, d => String(d.charCodeAt(0) - 0x09E6))));
 const PHONE_KEYS = new Set(["phone", "guestPhone", "mobile", "whatsapp", "customerPhone", "contactPhone"]);
 const EMAIL_KEYS = new Set(["email", "guestEmail", "customerEmail", "contactEmail"]);
 const NO_SCRUB_KEYS = new Set(["_id", "id", "key", "customerKey", "orderNumber", "avatar", "image", "images", "url", "slug", "sku", "barcode"]);
@@ -368,7 +368,7 @@ export function createApp() {
   const registerSchema = z.object({
     name: z.string().min(2), email: z.string().email().optional(), phone: z.string().min(10).optional(),
     password: z.string().min(6), confirmPassword: z.string().optional(),
-    marketingConsent: z.boolean().optional(),
+    marketingConsent: z.literal(true, { message: "সাইন আপ করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন / Please tick the offers consent box to sign up" }),
   }).refine(d => d.email || d.phone, { message: "Email or phone required" })
     .refine(d => !d.confirmPassword || d.confirmPassword === d.password, { message: "Passwords do not match" });
 
@@ -1747,6 +1747,9 @@ export function createApp() {
 
   const sanitizeCoupon = (b: any) => {
     if (b.isSpecial !== undefined) b.isSpecial = !!b.isSpecial;
+    if (b.discountValue !== undefined) b.discountValue = Math.max(0, Math.min(b.discountType === "percent" ? 100 : 1000000, Number(b.discountValue) || 0));
+    if (b.minOrder !== undefined) b.minOrder = Math.max(0, Number(b.minOrder) || 0);
+    if (b.usageLimit !== undefined) b.usageLimit = Math.max(0, Math.floor(Number(b.usageLimit) || 0));
     if (Array.isArray(b.products)) {
       b.products = [...new Set(b.products.map(String).filter((x: string) => mongoose.isValidObjectId(x)))].slice(0, 100);
       // King: admin adds product coupon -> customer sees it and click applies.

@@ -36,7 +36,7 @@ export default function CartPage() {
                   <div className="flex items-center border rounded-full shrink-0 ml-auto sm:ml-0">
                     <button className="px-3 py-1" aria-label={t("decrease")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}>−</button>
                     <span className="w-6 text-center">{i.quantity}</span>
-                    <button className="px-3 py-1" aria-label={t("increase")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock || 999, x.quantity + 1) } : x))}>+</button>
+                    <button className="px-3 py-1" aria-label={t("increase")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock ?? 999, x.quantity + 1) } : x))}>+</button>
                   </div>
                   <b className="min-w-0 text-right whitespace-nowrap sm:w-20">{taka(i.price * i.quantity)}</b>
                   <button className="text-red-500 font-bold shrink-0 px-1" onClick={() => save(cart.filter(x => x._id !== i._id))} aria-label={t("remove")}>✕</button>

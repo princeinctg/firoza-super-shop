@@ -42,14 +42,14 @@ export default function AdminProfile() {
         const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
       });
       const d = await api("/api/auth/profile/picture", { method: "POST", body: JSON.stringify({ dataUrl }) });
-      fill(d.user); setMsg("✅ " + L("প্রোফাইল ছবি সেভ হয়েছে", "Profile picture saved"));
+      setMe(d.user); setMsg("✅ " + L("প্রোফাইল ছবি সেভ হয়েছে", "Profile picture saved"));
     } catch (e: any) { setMsg("❌ " + e.message); }
     setBusy(false);
   }
   async function removePic() {
     if (!confirm(L("প্রোফাইল ছবি মুছে ফেলবেন?", "Remove profile picture?"))) return;
     setBusy(true);
-    try { const d = await api("/api/auth/profile/picture", { method: "DELETE" }); fill(d.user); setMsg("✅ " + L("ছবি মুছে ফেলা হয়েছে", "Picture removed")); }
+    try { const d = await api("/api/auth/profile/picture", { method: "DELETE" }); setMe(d.user); setMsg("✅ " + L("ছবি মুছে ফেলা হয়েছে", "Picture removed")); }
     catch (e: any) { setMsg("❌ " + e.message); }
     setBusy(false);
   }

@@ -156,7 +156,7 @@ export function Header() {
               {user?.avatar
                 ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
                 : <User size={20} />}
-              <span className="text-[11px] sm:text-xs font-bold">{user.name.split(" ")[0]}</span>
+              <span className="text-[11px] sm:text-xs font-bold">{(user.name || "").split(" ")[0]}</span>
             </Link>
           ) : (
             <>

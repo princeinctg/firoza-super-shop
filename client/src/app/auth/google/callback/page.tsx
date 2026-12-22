@@ -22,7 +22,7 @@ export default function GoogleCallback() {
         if (!token) throw new Error("no token");
         localStorage.setItem("firoza-token", token);
         const d = await api("/api/auth/me");
-        localStorage.setItem("firoza-user", JSON.stringify(d.user));
+        localStorage.setItem("firoza-user", JSON.stringify(d.user)); window.dispatchEvent(new Event("firoza-user"));
         router.replace(next); router.refresh();
       } catch {
         localStorage.removeItem("firoza-token");

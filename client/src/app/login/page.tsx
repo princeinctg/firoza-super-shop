@@ -44,7 +44,7 @@ export default function Login() {
       if (mode === "login") {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
         localStorage.setItem("firoza-token", d.token);
-        localStorage.setItem("firoza-user", JSON.stringify(d.user));
+        localStorage.setItem("firoza-user", JSON.stringify(d.user)); window.dispatchEvent(new Event("firoza-user"));
         router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
         await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });

@@ -33,22 +33,23 @@ describe("Firoza Super Shop API", () => {
     expect(s.body.data.length).toBeGreaterThanOrEqual(1);
   });
   it("register + dev OTP verify + login", async () => {
-    const r = await request(app).post("/api/auth/register").send({ name: "Test User", email: "test@firoza.shop", password: "secret123", confirmPassword: "secret123" });
+    const r = await request(app).post("/api/auth/register").send({ name: "Test User", email: "test@firoza.shop", password: "secret123", confirmPassword: "secret123", marketingConsent: true });
     expect(r.status).toBe(201); expect(r.body.devOtp).toMatch(/^\d{6}$/);
     const bad = await request(app).post("/api/auth/verify-otp").send({ email: "test@firoza.shop", code: "000000" });
     expect(bad.status).toBe(400);
     const v = await request(app).post("/api/auth/verify-otp").send({ email: "test@firoza.shop", code: r.body.devOtp });
     expect(v.status).toBe(200); expect(v.body.user.emailVerified).toBe(true);
-    const dup = await request(app).post("/api/auth/register").send({ name: "X Y", email: "test@firoza.shop", password: "secret123" });
+    const dup = await request(app).post("/api/auth/register").send({ name: "X Y", email: "test@firoza.shop", password: "secret123", marketingConsent: true });
     expect(dup.status).toBe(409);
     const login = await request(app).post("/api/auth/login").send({ email: "customer@firoza.shop", password: "Customer123" });
     expect(login.status).toBe(200); customerToken = login.body.token;
     const admin = await request(app).post("/api/auth/login").send({ email: "admin@firoza.shop", password: "Admin123" });
     adminToken = admin.body.token; expect(admin.body.user.role).toBe("admin");
   });
-  it("google placeholder honest 501 without keys", async () => {
+  it("google without keys redirects with honest error, not 501", async () => {
     const g = await request(app).get("/api/auth/google");
-    expect(g.status).toBe(501);
+    expect(g.status).toBe(302);
+    expect(g.headers.location).toContain("error=google_not_configured");
   });
   it("cart + coupon + COD checkout reserves stock", async () => {
     const before: any = await Product.findById(productId);

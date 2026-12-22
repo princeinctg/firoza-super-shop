@@ -26,7 +26,7 @@ beforeAll(async () => {
     return { ok: true, json: async () => profile } as any;
   }) as any;
 }, 120000);
-afterAll(async () => { global.fetch = realFetch; await mongoose.disconnect(); await mongo.stop(); });
+afterAll(async () => { global.fetch = realFetch; delete process.env.GOOGLE_CLIENT_ID; delete process.env.GOOGLE_CLIENT_SECRET; delete process.env.API_URL; await mongoose.disconnect(); await mongo.stop(); });
 
 async function startFlow(returnTo = "https://firoza-super-shop-wv57.vercel.app") {
   const r = await request(app).get(`/api/auth/google?return_to=${encodeURIComponent(returnTo)}&next=/orders`);
@@ -35,7 +35,7 @@ async function startFlow(returnTo = "https://firoza-super-shop-wv57.vercel.app")
   expect(loc.host).toBe("accounts.google.com");
   expect(loc.searchParams.get("redirect_uri"))
     .toBe("https://firoza-super-shop-server.onrender.com/api/auth/google/callback");
-  const cookie = (r.headers["set-cookie"] as any[]).join(";").split(";")[0];
+  const cookie = (r.headers["set-cookie"] as unknown as any[]).join(";").split(";")[0];
   return { state: loc.searchParams.get("state")!, cookie };
 }
 
