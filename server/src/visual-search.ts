@@ -23,9 +23,9 @@ Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand"
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25_000);
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY!)}`, {
       method: "POST", signal: ctrl.signal,
-      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ contents: [{ parts: [
         { text: prompt }, { inlineData: { mimeType: mime, data: base64 } }] }],
         generationConfig: { temperature: 0, maxOutputTokens: 400 } }),
