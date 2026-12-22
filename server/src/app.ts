@@ -824,6 +824,20 @@ export function createApp() {
     else if (d.startsWith("1") && d.length === 10) d = "0" + d;
     return /^01[3-9]\d{8}$/.test(d) ? d : "";
   };
+
+  // King: customer MUST give name, mobile number, area and full address —
+  // no order without them (logged-in + guest, server enforced).
+  const validateDeliveryAddress = (addr: any): string => {
+    if (!addr || String(addr.fullName || "").trim().length < 2)
+      return "আপনার পুরো নাম দিন / Please enter your full name";
+    if (!normalizeBdPhone(addr.phone))
+      return "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)";
+    if (String(addr.area || "").trim().length < 2)
+      return "আপনার এলাকা দিন / Please enter your area";
+    if (String(addr.details || addr.address || "").trim().length < 5)
+      return "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)";
+    return "";
+  };
   // Guest customer link key must never carry the phone/email itself (the
   // operator would read the full number from the URL/key). Opaque HMAC key;
   // the detail route resolves it back by scanning guest orders.
@@ -1088,7 +1102,10 @@ export function createApp() {
     let addr = address;
     if (!addr && addressId) addr = req.user.addresses.id(addressId)?.toObject();
     if (!addr && req.user.addresses.length) addr = (req.user.addresses.find((a: any) => a.isDefault) || req.user.addresses[0]).toObject();
-    if (!addr) return res.status(400).json({ success: false, message: "Delivery address required" });
+    if (!addr) return res.status(400).json({ success: false, message: "ডেলিভারির ঠিকানা দিন / Delivery address required" });
+    const addrError = validateDeliveryAddress(addr);
+    if (addrError) return res.status(400).json({ success: false, message: addrError });
+    addr = { ...addr, phone: normalizeBdPhone(addr.phone), details: addr.details || addr.address };
     let lines: { productId: string; quantity: number }[] = directItems || [];
     if (!lines.length) {
       const cart: any = await Cart.findOne({ user: req.user._id });
@@ -1137,12 +1154,12 @@ export function createApp() {
   const guestItemSchema = z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(999) });
   const guestOrderSchema = z.object({
     address: z.object({
-      fullName: z.string().trim().min(2, "Please enter your full name").max(80),
-      phone: z.string().trim().min(6, "Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)").max(20),
+      fullName: z.string().trim().min(2, "আপনার পুরো নাম দিন / Please enter your full name").max(80),
+      phone: z.string().trim().min(6, "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)").max(20),
       division: z.string().trim().max(60).optional(),
       district: z.string().trim().max(60).optional(), // local-area shop: no division/district/thana needed
-      area: z.string().trim().max(80).optional(),
-      details: z.string().trim().min(5, "Please enter your full address (house, road, flat)").max(300),
+      area: z.string().trim().min(2, "আপনার এলাকা দিন / Please enter your area").max(80),
+      details: z.string().trim().min(5, "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)").max(300),
       instructions: z.string().trim().max(200).optional(),
       email: z.string().trim().email("Please enter a valid email for your slip").max(120).optional().or(z.literal("")),
     }),

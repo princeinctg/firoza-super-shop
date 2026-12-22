@@ -2,6 +2,7 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ProductCard, Reveal } from "@/components/ui";
+import ShareButton from "@/components/ShareButton";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
 
@@ -49,6 +50,7 @@ function ShopInner() {
       <section className="min-w-0">
         <Reveal>
           <div className="flex flex-wrap gap-3 items-center mb-4">
+            <ShareButton title="Firoza Super Shop — সব পণ্য" text="🛍️ Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি" path="/shop" />
             <h1 className="text-2xl font-black capitalize break-words min-w-0">{category ? categoryLabel(category, lang) : params.get("flash") ? `⚡ ${t("flashSale")}` : t("shop")}</h1>
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchProducts")} className="border rounded-full px-4 py-2 flex-1 min-w-[160px] outline-none focus:border-purple-500" />
             <select value={sort} onChange={e => setSort(e.target.value)} className="border rounded-full px-3 py-2 bg-white max-w-full min-w-0">

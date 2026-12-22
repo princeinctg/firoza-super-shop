@@ -8,7 +8,7 @@ import { Category, Product, Notification, Reminder } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any, adminToken = "", customerToken = "";
 const PNG_1PX = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
-const guestAddr = { fullName: "Guest Rahim", phone: "01712345678", district: "Dhaka", details: "House 1, Road 2" };
+const guestAddr = { fullName: "Guest Rahim", phone: "01712345678", area: "Dhanmondi", details: "House 1, Road 2" };
 
 async function makeProduct(name: string, physicalStock: number, lowStockThreshold = 5) {
   const cat: any = await Category.findOne();

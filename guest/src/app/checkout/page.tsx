@@ -134,12 +134,12 @@ export default function Checkout() {
           <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3 w-full min-w-0">
             <h2 className="font-black text-lg">{t("deliveryAddress")}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <input required placeholder={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
-              <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone} onChange={set("phone")} className={input} />
+              <input required minLength={2} placeholder={t("fullName") + " *"} value={form.fullName} onChange={set("fullName")} className={input} />
+              <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} value={form.phone} onChange={set("phone")} className={input} />
               <input type="email" inputMode="email" placeholder={L("📧 ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "📧 Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
-              <input placeholder={t("area")} value={form.area} onChange={set("area")} className={input} />
+              <input required minLength={2} placeholder={t("area") + " *"} value={form.area} onChange={set("area")} className={input} />
             </div>
-            <textarea required placeholder={t("addressDetails")} value={form.details} onChange={set("details")} className={input} rows={2} />
+            <textarea required minLength={5} placeholder={t("addressDetails") + " *"} value={form.details} onChange={set("details")} className={input} rows={2} />
             <div className="flex flex-wrap gap-1.5 items-center">
               <span className="text-xs font-bold text-slate-500">{L("এলাকা:", "Area:")}</span>
               {["Halishahar L Block", "Halishahar", "Other Area"].map(a => (

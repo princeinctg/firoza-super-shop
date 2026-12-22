@@ -56,7 +56,7 @@ describe("Firoza Super Shop API", () => {
     const cart = await request(app).post("/api/cart").set("Authorization", `Bearer ${customerToken}`).send({ productId, quantity: 2 });
     expect(cart.status).toBe(200); expect(cart.body.data.subtotal).toBeGreaterThan(0);
     const order = await request(app).post("/api/orders").set("Authorization", `Bearer ${customerToken}`)
-      .send({ updateConsent: true, marketingConsent: true, address: { fullName: "Demo", phone: "01800000000", district: "Dhaka", details: "Dhanmondi" }, paymentMethod: "COD" });
+      .send({ updateConsent: true, marketingConsent: true, address: { fullName: "Demo", phone: "01800000000", area: "Dhanmondi", details: "House 1, Road 2" }, paymentMethod: "COD" });
     expect(order.status).toBe(201); orderId = order.body.data._id;
     expect(order.body.data.status).toBe("Pending");
     const after: any = await Product.findById(productId);
@@ -105,7 +105,7 @@ describe("Firoza Super Shop API", () => {
   });
   it("admin order flow to Delivered deducts physical stock", async () => {
     const order = await request(app).post("/api/orders").set("Authorization", `Bearer ${customerToken}`)
-      .send({ updateConsent: true, marketingConsent: true, address: { fullName: "Demo", phone: "018", details: "Dhaka" }, items: [{ productId, quantity: 1 }] });
+      .send({ updateConsent: true, marketingConsent: true, address: { fullName: "Demo", phone: "01812345678", area: "Dhanmondi", details: "House 1, Road 2" }, items: [{ productId, quantity: 1 }] });
     const before: any = await Product.findById(productId);
     const upd = await request(app).patch(`/api/admin/orders/${order.body.data._id}/status`).set("Authorization", `Bearer ${adminToken}`).send({ status: "Delivered" });
     expect(upd.status).toBe(200); expect(upd.body.data.paymentStatus).toBe("Paid");

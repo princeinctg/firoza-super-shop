@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import ShareButton from "@/components/ShareButton";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store } from "lucide-react";
@@ -247,7 +248,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
   return (
     <Reveal delay={delay}>
       <motion.div whileHover={{ y: -5 }} className="bg-white rounded-2xl shadow-sm hover:shadow-xl transition overflow-hidden h-full flex flex-col min-w-0">
-        <Link href={`/product/${p._id}`} className="relative block w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
+        <Link href={`/product/${p.slug || p._id}`} className="relative block w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
           {p.images?.[0]
             ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
             : <div className="absolute inset-0 grid place-items-center text-5xl sm:text-6xl">🛍️</div>}
@@ -256,7 +257,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
         </Link>
         <div className="p-3 flex flex-col gap-1 flex-1">
           <span className="text-[11px] uppercase tracking-wide text-purple-600 font-bold">{p.brand?.name || "Firoza"}</span>
-          <Link href={`/product/${p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 hover:text-purple-700 break-words">{p.name}</Link>
+          <Link href={`/product/${p.slug || p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 hover:text-purple-700 break-words">{p.name}</Link>
           <span className="text-xs text-slate-500">{p.packageSize} {out ? "" : `• ${p.availableStock} ${t("inStock")}`}</span>
           <span className="flex items-center gap-1 text-xs text-amber-500"><Star size={13} fill="currentColor" /> {Number(p.rating || 0).toFixed(1)} <span className="text-slate-400">({p.reviewCount || 0})</span></span>
           <div className="mt-auto pt-1">
@@ -280,6 +281,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
               ⚡ {t("buyNow")}
             </button>
             <WishlistButton p={p} />
+            <ShareButton title={`${p.name} — Firoza Super Shop`} text={`🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
           </div>
         </div>
       </motion.div>
