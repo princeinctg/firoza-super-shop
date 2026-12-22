@@ -67,12 +67,12 @@ export default function AdminSettings() {
       setMethodMsg("❌ " + L("অন্তত একটি পেমেন্ট মাধ্যম চালু রাখতে হবে", "At least one payment method must stay active"));
       return;
     }
-    setMethods(next); setMethodMsg("");
+    const prev = methods; setMethods(next); setMethodMsg("");
     try {
       const d = await api("/api/admin/settings/payment-methods", { method: "POST", body: JSON.stringify({ methods: next }) });
       setMethods(d.data);
       setMethodMsg("✅ " + L("সেভ হয়েছে — বন্ধ মাধ্যম চেকআউটে দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
-    } catch (e: any) { setMethodMsg("❌ " + e.message); }
+    } catch (e: any) { setMethods(prev); setMethodMsg("❌ " + e.message); }
   }
 
   function onFile(files: FileList | null) {
@@ -159,7 +159,16 @@ export default function AdminSettings() {
           </button>
         </div>
       </Reveal>
-      <Reveal><AlertControls /></Reveal>
+      <Reveal><div id="alerts" className="scroll-mt-32"><AlertControls /></div></Reveal>
+      <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+        <h2 className="font-black text-lg">💾 {L("ডেটাবেস ব্যাকআপ", "Database backup")}</h2>
+        <p className="text-sm text-slate-500">{L("সব ডেটার JSON ব্যাকআপ ডাউনলোড করুন। ফাইলে কাস্টমার তথ্য থাকে — নিরাপদ জায়গায় রাখুন, কারো কাছে পাঠাবেন না।", "Download a JSON backup of all data. It contains customer data — keep it somewhere safe, never share it.")}</p>
+        {backupMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{backupMsg}</p>}
+        <button type="button" disabled={backupBusy} onClick={downloadBackup}
+          className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
+          {backupBusy ? L("তৈরি হচ্ছে…", "Preparing…") : "💾 " + L("ব্যাকআপ ডাউনলোড", "Download backup")}
+        </button>
+      </div></Reveal>
       <Reveal><OperatorControl /></Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">

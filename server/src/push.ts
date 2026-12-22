@@ -41,12 +41,16 @@ export interface PushPayload { title: string; body: string; url?: string; tag?: 
 export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: boolean } = {}): Promise<{ sent: number; failed: number; subscriptions: number }> {
   try {
     await getVapid();
-    let subs: any[] = await PushSubscription.find({});
-    if (opts.adminOnly) {
-      const admins: any[] = await User.find({ role: { $in: ["admin", "manager"] } }).select("_id").lean();
-      const ids = new Set(admins.map(a => String(a._id)));
-      subs = subs.filter(sub => sub.user && ids.has(String(sub.user)));
-    }
+    // Staff only: customer subscriptions now share this collection and must
+    // never receive admin/operator alerts. Category opt-outs are honoured.
+    const roles = opts.adminOnly ? ["admin", "manager"] : ["admin", "manager", "operator"];
+    const staff: any[] = await User.find({ role: { $in: roles }, isBlocked: { $ne: true } })
+      .select("_id notificationPreferences").lean();
+    const allowed = new Map(staff.map(a => [String(a._id), a]));
+    const category = payload.category || "orders";
+    let subs: any[] = (await PushSubscription.find({ user: { $in: [...allowed.keys()] } }))
+      .filter(sub => categoryAllowed(sub, category)
+        && (category === "security" || allowed.get(String(sub.user))?.notificationPreferences?.[category] !== false));
     let sent = 0, failed = 0;
     await Promise.allSettled(subs.map(async (s) => {
       try {

@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import mongoose from "mongoose";
-import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
+import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, SupportRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
 import { emailCustomerSlip, emailAdminOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc } from "./email";
 import { EmailLog, PushSubscription, ActivityLog, AuthSession, DeviceToken, NOTIFICATION_CATEGORIES } from "./models";
@@ -15,6 +15,7 @@ import { getVapid, sendAdminPush, alertAdminEverywhere, sendPushToUsers } from "
 import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 import { analyzeImage, rankProducts } from "./visual-search";
+import { notifyStaff, orderSummary } from "./staff-notifications";
 
 const secret = () => {
   if (!process.env.JWT_SECRET && (process.env.NODE_ENV === "production" || process.env.RENDER))
@@ -456,16 +457,11 @@ export function createApp() {
         createdAt: { $gte: new Date(Date.now() - 60 * 60_000) },
       });
       if (dupe) return;
-      await Notification.create({
-        audience: "admin", title, type,
+      await notifyStaff({ title, type, category: "stock", link: "/products",
+        roles: ["admin", "manager", "operator"],
         message: available === 0
-          ? `${p.name} এর stock শেষ হয়ে গেছে। নতুন stock আনুন।`
-          : `${p.name} এর মাত্র ${available}টি বাকি আছে।`,
-      });
-      // King: stock-out/low also on WhatsApp + push (outside website).
-      await alertAdminEverywhere(available === 0 ? "stock-out" : "low-stock", title,
-        available === 0 ? `${p.name} — প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।` : `${p.name} — মাত্র ${available}টি বাকি, প্রোডাক্ট যোগ করুন।`,
-        "/products");
+          ? `${p.name} এর stock শেষ হয়ে গেছে। নতুন stock আনুন। / ${p.name} is out of stock.`
+          : `${p.name} এর মাত্র ${available}টি বাকি আছে। / Only ${available} left of ${p.name}.` });
     } catch (e: any) { console.error("Stock notification failed:", e?.message); }
   }
 
@@ -525,6 +521,38 @@ export function createApp() {
     } catch (e: any) { console.error("Order notification failed:", e?.message); }
   }
 
+  // Cancellation: customer -> admin+operator, operator -> admin,
+  // admin -> operator. Full detail, deduped, audit-logged, deep-linked.
+  async function notifyCancellation(o: any, actor: any, previousStatus: string, reason = "") {
+    const byRole = actor?.role || "customer";
+    const byName = actor?.name || o.guestName || o.address?.fullName || "Customer";
+    const roles = byRole === "operator" ? ["admin", "manager"]
+      : ["admin", "manager"].includes(byRole) ? ["operator"]
+      : ["admin", "manager", "operator"];
+    const sum = orderSummary(o);
+    const when = new Date().toLocaleString("en-GB", { timeZone: "Asia/Dhaka" });
+    const message = `${sum.text} • আগের অবস্থা ${previousStatus} → Cancelled • বাতিল করেছেন ${byName} (${byRole})${reason ? ` • কারণ: ${reason}` : ""} • ${when} / ${sum.text} • ${previousStatus} -> Cancelled • Cancelled by ${byName} (${byRole})${reason ? ` • Reason: ${reason}` : ""} • ${when}`;
+    await notifyStaff({ title: "❌ অর্ডার বাতিল / Order cancelled", message,
+      type: "order-cancelled", category: "orders",
+      link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
+      roles: roles as any, actor, order: o,
+      dedupeKey: `cancel:${o._id}`,
+      meta: { customer: sum.customer, items: sum.items, amount: o.total,
+        previousStatus, status: "Cancelled", cancelledBy: byName, cancelledByRole: byRole, reason } });
+    // Assigned operator always hears it (unless they cancelled it).
+    if (o.assignedOperator && byRole !== "operator")
+      await notifyStaff({ title: "❌ Assigned order cancelled", message, type: "order-cancelled",
+        category: "orders", link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
+        roles: [], userIds: [String(o.assignedOperator)], actor, order: o,
+        dedupeKey: `cancel-assigned:${o._id}` });
+  }
+  async function notifyOperatorActivity(req: Request, action: string, detail: string, link = "/orders", dedupeKey?: string) {
+    if (req.user?.role !== "operator") return;
+    await notifyStaff({ title: `👷 অপারেটর কাজ / Operator activity: ${action}`,
+      message: `${req.user.name || "Operator"} (${req.user.email || ""}): ${detail}`,
+      type: "operator-activity", category: "admin", link,
+      roles: ["admin", "manager"], actor: req.user, dedupeKey });
+  }
   app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
   // ---------- AUTH ----------
@@ -551,6 +579,10 @@ export function createApp() {
       addresses: (area || address) ? [{ label: "Home", fullName: name, phone, area: area || "", details: address || "", isDefault: true }] : [],
       marketingConsent: !!marketingConsent, marketingConsentAt: marketingConsent ? new Date() : undefined,
       updateConsent: !!updateConsent, updateConsentAt: new Date() });
+    await notifyStaff({ title: "👤 নতুন কাস্টমার / New customer registration",
+      message: `${name}${email ? ` • ${email}` : ""}${phone ? ` • ${phone}` : ""}`,
+      type: "registration", category: "admin", link: "/customers",
+      roles: ["admin", "manager"], dedupeKey: `registration:${user._id}` }).catch(() => {});
     // Meta Conversions API (only with consent + configured pixel/token).
     void sendCapiEvent({ eventName: "CompleteRegistration", email, phone, name, consented: !!marketingConsent });
     let otpInfo: any = null;
@@ -717,6 +749,7 @@ export function createApp() {
         ? profile.picture.slice(0, 500) : "";
       let user: any = await User.findOne({ googleId: sub })
         || await User.findOne({ email });
+      const googleWasNew = !user;
       // Google sign-in is for customers only — never staff/admin/operator,
       // and never take over a staff account that shares the email.
       if (user && user.role !== "customer")
@@ -742,6 +775,11 @@ export function createApp() {
             return googleErrorRedirect(res, origin, "google_failed");
         }
       }
+      if (googleWasNew && user)
+        await notifyStaff({ title: "👤 নতুন কাস্টমার (Google) / New customer registration",
+          message: `${user.name} • ${user.email}`, type: "registration", category: "admin",
+          link: "/customers", roles: ["admin", "manager"],
+          dedupeKey: `registration:${user._id}` }).catch(() => {});
       {
         let changed = false;
         if (!user.googleId) { user.googleId = sub; changed = true; }
@@ -1270,8 +1308,10 @@ export function createApp() {
       return res.json({ success: true, alreadyReported: true });
     review.reports.push({ user: req.user._id, reason: String(req.body?.reason || "").trim().slice(0, 300), at: new Date() });
     await review.save();
-    try { await Notification.create({ audience: "admin", adminOnly: true, type: "review-report",
-      title: "রিভিউ রিপোর্ট / Review reported", message: `একটি রিভিউ রিপোর্ট হয়েছে (${review.reports.length})। Admin Reviews পেজে দেখুন।` }); } catch {}
+    try { await notifyStaff({ type: "review-report", category: "support", link: "/reviews",
+      title: "রিভিউ রিপোর্ট / Review reported", roles: ["admin", "manager"],
+      message: `একটি রিভিউ রিপোর্ট হয়েছে (${review.reports.length})। Admin Reviews পেজে দেখুন।`,
+      dedupeKey: `review-report:${review._id}:${review.reports.length}` }); } catch {}
     res.json({ success: true, reported: true });
   });
 
@@ -1696,9 +1736,14 @@ export function createApp() {
       throw e;
     }
     for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
-    const notifs: any[] = [{ audience: "admin", title: "নতুন অর্ডার / New order", message: `অর্ডার ${orderNumber} ৳${order.total}${isGuest ? ` (অতিথি: ${opts.guestName} ${opts.guestPhone})` : ""} / Order ${orderNumber} ৳${order.total}${isGuest ? ` (Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`, type: "order" }];
-    if (opts.userId) notifs.push({ user: opts.userId, audience: "customer", title: "অর্ডার দেওয়া হয়েছে / Order placed", message: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, type: "order" });
-    await Notification.create(notifs);
+    const sum = orderSummary(order);
+    await notifyStaff({ title: "নতুন অর্ডার / New order",
+      message: `${sum.text}${isGuest ? ` (অতিথি/Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`,
+      type: "new-order", category: "orders",
+      link: `/orders?search=${encodeURIComponent(orderNumber)}`,
+      roles: ["admin", "manager", "operator"], order,
+      dedupeKey: `new-order:${order._id}` });
+    if (opts.userId) await Notification.create({ user: opts.userId, audience: "customer", title: "অর্ডার দেওয়া হয়েছে / Order placed", message: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, type: "order", category: "orders", link: "/orders", publishAt: new Date() });
     for (const r of reserved) await notifyStockLevel(r.p._id);
     // King: customer slip email + admin email + owner WhatsApp/call alert.
     // Awaited (with timeouts inside) but never blocks/fails the order itself.
@@ -1712,8 +1757,6 @@ export function createApp() {
       emailCustomerSlip(order, "placed"),
       emailAdminOrder(order, "new order placed"),
       alertOwnerNewOrder(order),
-      sendAdminPush({ title: "🔔 নতুন অর্ডার / New order", body: `${orderNumber} • ৳${order.total}${isGuest ? ` • Guest ${opts.guestName}` : ""}`, url: "/orders", tag: "firoza-order", category: "orders", orderNumber }),
-      sendFcmToRoles(["admin", "manager", "operator"], { title: "🔔 নতুন অর্ডার / New order", body: `${orderNumber} • ৳${order.total}${isGuest ? ` • Guest ${opts.guestName}` : ""}`, url: "/orders", tag: "firoza-order", category: "orders", orderNumber }),
       ...(opts.userId ? [
         sendPushToUsers([String(opts.userId)], { title: "অর্ডার দেওয়া হয়েছে / Order placed", body: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, url: "/orders", tag: `firoza-order-${orderNumber}`, category: "orders", orderNumber }),
         sendFcmToUsers([String(opts.userId)], { title: "অর্ডার দেওয়া হয়েছে / Order placed", body: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, url: "/orders", tag: `firoza-order-${orderNumber}`, category: "orders", orderNumber }),
@@ -1923,17 +1966,20 @@ export function createApp() {
     if (!["Pending", "Confirmed"].includes(o.status))
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
     // Atomic transition: a racing admin Deliver/Cancel cannot both win.
+    const prevGuestStatus = o.status;
+    const guestReason = String(req.body?.reason || "").slice(0, 300);
     const claimed: any = await Order.findOneAndUpdate(
       { _id: o._id, status: { $in: ["Pending", "Confirmed"] } },
-      { $set: { status: "Cancelled" }, $push: { statusHistory: { status: "Cancelled", note: "Cancelled by customer (guest)" } } },
+      { $set: { status: "Cancelled", cancellation: { byRole: "customer", byName: o.guestName || o.address?.fullName || "Guest", reason: guestReason, previousStatus: prevGuestStatus, at: new Date() } },
+        $push: { statusHistory: { status: "Cancelled", note: guestReason || "Cancelled by customer (guest)" } } },
       { new: true });
     if (!claimed)
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
     Object.assign(o, claimed.toObject());
     await releaseOrderStock(o); await releaseCoupon(o);
-    await Notification.create({ audience: "admin", title: "কাস্টমার অর্ডার বাতিল করেছেন / Order cancelled by customer", message: `${o.orderNumber} বাতিল হয়েছে / ${o.orderNumber} has been cancelled`, type: "order" });
-    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled"),
-      alertAdminEverywhere("cancelled", "অর্ডার বাতিল / Order cancelled", `${o.orderNumber} কাস্টমার বাতিল করেছে`, "/orders")]);
+    await notifyCancellation(o, { role: "customer", name: o.guestName || o.address?.fullName }, prevGuestStatus, guestReason);
+    logActivity(req, "order-cancelled", `${o.orderNumber}: ${prevGuestStatus} -> Cancelled (guest)`, { _id: o.user || o._id, name: o.guestName || "Guest", role: "customer" });
+    await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled")]);
     res.json({ success: true, data: publicOrder(o) });
   });
   app.post("/api/guest/orders/history", guestTrackLimiter, async (req, res) => {
@@ -1992,12 +2038,18 @@ export function createApp() {
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (!["Pending", "Confirmed"].includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
+    const prevCustStatus = o.status;
+    const custReason = String(req.body?.reason || "").slice(0, 300);
     const claimed: any = await Order.findOneAndUpdate(
       { _id: o._id, user: req.user._id, status: { $in: ["Pending", "Confirmed"] } },
-      { $set: { status: "Cancelled" }, $push: { statusHistory: { status: "Cancelled" } } }, { new: true });
+      { $set: { status: "Cancelled", cancellation: { byRole: "customer", byUser: req.user._id, byName: req.user.name, reason: custReason, previousStatus: prevCustStatus, at: new Date() } },
+        $push: { statusHistory: { status: "Cancelled", note: custReason || undefined } } }, { new: true });
     if (!claimed) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
     Object.assign(o, claimed.toObject());
     await releaseOrderStock(o); await releaseCoupon(o);
+    await notifyCancellation(o, req.user, prevCustStatus, custReason);
+    await notifyOrderOwner(o, "Cancelled");
+    logActivity(req, "order-cancelled", `${o.orderNumber}: ${prevCustStatus} -> Cancelled`);
     await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", req.user), emailCustomerSlip(o, "cancelled")]);
     res.json({ success: true, data: publicOrder(o) });
   });
@@ -2027,7 +2079,7 @@ export function createApp() {
       await Order.updateOne({ _id: o._id, status: "ReturnRequested" }, { $set: { status: "Delivered" } }).catch(() => {});
       throw e;
     }
-    await Notification.create({ audience: "admin", title: "রিটার্নের অনুরোধ / Return request", message: `অর্ডার ${o.orderNumber} / Order ${o.orderNumber}`, type: "return" });
+    await notifyStaff({ title: "↩️ রিটার্নের অনুরোধ / Return request", message: orderSummary(o).text, type: "return", category: "support", link: "/orders?search=" + encodeURIComponent(o.orderNumber), roles: ["admin", "manager", "operator"], order: o, dedupeKey: `return:${r._id}` });
     res.status(201).json({ success: true, data: r });
   });
   // ---------- NOTIFICATIONS (Daraz-style, King) ----------
@@ -2037,7 +2089,7 @@ export function createApp() {
   // only gets broadcasts published at/after their registration timestamp,
   // plus explicitly active (unexpired) campaigns. Personal order rows are
   // user-scoped and never leak to anyone else.
-  const NOTIF_CATEGORIES = ["products", "offers", "mega", "orders", "delivery"];
+  const NOTIF_CATEGORIES = ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support"];
   const publishedNow = (now: Date) => ({
     $and: [
       { $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }] },
@@ -2066,12 +2118,34 @@ export function createApp() {
     return { deletedBy: { $ne: req.user._id },
       $or: [{ user: req.user._id }, broadcastEligible(registeredAt, now)] };
   };
-  const notificationScope = (req: Request) =>
-    req.user.role === "customer" ? customerNotificationScope(req)
-    // Security alerts about an operator must never show to that operator.
-    : req.user.role === "operator" ? { audience: "admin", adminOnly: { $ne: true }, deletedBy: { $ne: req.user._id } }
-    : ["admin", "manager"].includes(req.user.role) ? { audience: "admin", deletedBy: { $ne: req.user._id } }
-    : { user: req.user._id, deletedBy: { $ne: req.user._id } }; // legacy staff: own only
+  const STAFF_CATEGORIES = ["orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support"];
+  const notificationScope = (req: Request) => {
+    if (req.user.role === "customer") return customerNotificationScope(req);
+    if (!["admin", "manager", "operator"].includes(req.user.role))
+      return { user: req.user._id, deletedBy: { $ne: req.user._id } };
+    const prefs: any = req.user.notificationPreferences?.toObject ? req.user.notificationPreferences.toObject() : (req.user.notificationPreferences || {});
+    const disabled = STAFF_CATEGORIES.filter(c => c !== "security" && prefs[c] === false);
+    const role = req.user.role;
+    // Explicit recipientRoles/Users win. Legacy audience=admin rows (no
+    // recipientRoles) stay visible to staff, except adminOnly security
+    // rows never reach operators.
+    return { deletedBy: { $ne: req.user._id },
+      ...(disabled.length ? { category: { $nin: disabled } } : {}),
+      $or: [
+        { recipientUsers: req.user._id },
+        { recipientRoles: role },
+        { audience: "admin", adminOnly: { $ne: true },
+          $and: [
+            { $or: [{ recipientRoles: { $exists: false } }, { recipientRoles: { $size: 0 } }] },
+            { $or: [{ recipientUsers: { $exists: false } }, { recipientUsers: { $size: 0 } }] },
+          ] },
+        ...(role !== "operator" ? [{ audience: "admin", adminOnly: true,
+          $and: [
+            { $or: [{ recipientRoles: { $exists: false } }, { recipientRoles: { $size: 0 } }] },
+            { $or: [{ recipientUsers: { $exists: false } }, { recipientUsers: { $size: 0 } }] },
+          ] }] : []),
+      ] };
+  };
   // Shared rows carry per-reader state in readBy/deletedBy: one reader
   // marking read/deleting must not hide it from anyone else.
   const notificationView = (req: Request, rows: any) => {
@@ -2155,6 +2229,98 @@ export function createApp() {
       { $addToSet: { deletedBy: req.user._id } }, { new: true });
     if (!n) return res.status(404).json({ success: false, message: "Notification not found" });
     res.json({ success: true, message: "Notification deleted" });
+  });
+  // Own notification category preferences (all roles; security locked on).
+  app.get("/api/notifications/preferences", auth, async (req, res) => {
+    const prefs: any = req.user.notificationPreferences?.toObject ? req.user.notificationPreferences.toObject() : (req.user.notificationPreferences || {});
+    const categories = (NOTIFICATION_CATEGORIES as readonly string[]).map(c =>
+      ({ category: c, enabled: c === "security" ? true : prefs[c] !== false }));
+    res.json({ success: true, data: { categories, preferences: Object.fromEntries(categories.map(x => [x.category, x.enabled])) } });
+  });
+  app.patch("/api/notifications/preferences", auth, async (req, res) => {
+    const raw = req.body?.preferences || req.body || {};
+    const cur: any = req.user.notificationPreferences?.toObject ? req.user.notificationPreferences.toObject() : (req.user.notificationPreferences || {});
+    const next: Record<string, boolean> = { ...cur };
+    for (const c of NOTIFICATION_CATEGORIES as readonly string[])
+      if (raw[c] !== undefined) next[c] = c === "security" ? true : raw[c] === true;
+    req.user.notificationPreferences = next; await req.user.save();
+    res.json({ success: true, data: { preferences: next } });
+  });
+  // Admin announcement / task to operators (or all staff).
+  app.post("/api/admin/notifications/announce", auth, managerOnly, async (req, res) => {
+    const title = String(req.body?.title || "").trim().slice(0, 160);
+    const message = String(req.body?.message || "").trim().slice(0, 1000);
+    if (!title || !message) return res.status(400).json({ success: false, message: "Title and message required" });
+    const target = ["operator", "staff", "admin"].includes(req.body?.target) ? req.body.target : "operator";
+    const roles = target === "operator" ? ["operator"] : target === "admin" ? ["admin", "manager"] : ["admin", "manager", "operator"];
+    const link = typeof req.body?.link === "string" && /^\/[^\s]*$/.test(req.body.link) ? req.body.link : "/";
+    const r = await notifyStaff({ title: `📢 ${title}`, message, type: "admin-announcement",
+      category: "tasks", link, roles: roles as any, actor: req.user });
+    logActivity(req, "staff-announcement", `${target}: ${title}`);
+    res.status(201).json({ success: true, data: r });
+  });
+  // Customer complaint/support -> admin + operators; staff workflow.
+  app.post("/api/support", rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
+    let user: any = null;
+    const h = req.headers.authorization || "";
+    if (h.startsWith("Bearer ")) {
+      try { const { payload } = await jwtVerify(h.slice(7), secret()); user = await User.findById(payload.sub); } catch {}
+    }
+    const name = String(req.body?.name || user?.name || "").trim().slice(0, 80);
+    const phone = normalizeBdPhone(req.body?.phone || user?.phone || "");
+    const subject = String(req.body?.subject || "").trim().slice(0, 160);
+    const message = String(req.body?.message || "").trim().slice(0, 2000);
+    if (!name || !subject || message.length < 5)
+      return res.status(400).json({ success: false, message: "Name, subject and message required" });
+    let order: any = null;
+    const orderNumber = String(req.body?.orderNumber || "").trim().toUpperCase();
+    if (orderNumber) {
+      order = await Order.findOne({ orderNumber });
+      const orderPhone = order ? (normalizeBdPhone(order.guestPhone) || normalizeBdPhone(order.address?.phone)) : "";
+      if (!order || (user && order.user && String(order.user) !== String(user._id)) || (!user && orderPhone !== phone))
+        return res.status(404).json({ success: false, message: "Order not found for this account/phone" });
+    }
+    const created: any = await SupportRequest.create({ user: user?._id, order: order?._id,
+      orderNumber: order?.orderNumber, name, phone, subject, message });
+    await notifyStaff({ title: "🆘 কাস্টমার অভিযোগ / Customer complaint",
+      message: `${name}${order ? ` • ${order.orderNumber}` : ""}: ${subject} — ${message.slice(0, 300)}`,
+      type: "complaint", category: "support", link: "/support",
+      roles: ["admin", "manager", "operator"], order, dedupeKey: `support:${created._id}` });
+    res.status(201).json({ success: true, data: { id: created._id, status: created.status } });
+  });
+  app.get("/api/admin/support", auth, operatorAllowed, async (req, res) => {
+    const q: any = {};
+    if (["open", "in-progress", "resolved", "closed"].includes(String(req.query.status))) q.status = req.query.status;
+    if (req.user.role === "operator" && req.query.mine === "1") q.assignedOperator = req.user._id;
+    const data = await SupportRequest.find(q).sort({ createdAt: -1 }).limit(200).lean();
+    res.json({ success: true, data: forOperator(req, data) });
+  });
+  app.patch("/api/admin/support/:id", auth, operatorAllowed, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Support request not found" });
+    const set: any = {};
+    if (["open", "in-progress", "resolved", "closed"].includes(req.body?.status)) {
+      set.status = req.body.status;
+      if (["resolved", "closed"].includes(set.status)) set.resolvedAt = new Date();
+    }
+    if (typeof req.body?.resolution === "string") set.resolution = req.body.resolution.slice(0, 1000);
+    if (req.body?.assignedOperator !== undefined) {
+      if (req.user.role === "operator" && String(req.body.assignedOperator) !== String(req.user._id))
+        return res.status(403).json({ success: false, message: "Operator can only assign themselves" });
+      if (req.body.assignedOperator) {
+        const op: any = await User.findOne({ _id: req.body.assignedOperator, role: "operator", isBlocked: { $ne: true } });
+        if (!op) return res.status(400).json({ success: false, message: "Operator not found" });
+        set.assignedOperator = op._id;
+      } else set.assignedOperator = null;
+    }
+    const updated: any = await SupportRequest.findByIdAndUpdate(req.params.id, { $set: set }, { new: true });
+    if (!updated) return res.status(404).json({ success: false, message: "Support request not found" });
+    logActivity(req, "support-update", `${updated.subject}: ${updated.status}`);
+    if (set.assignedOperator && String(set.assignedOperator) !== String(req.user._id))
+      await notifyStaff({ title: "🆘 Support task assigned", message: updated.subject,
+        type: "support-assigned", category: "support", link: "/support", roles: [],
+        userIds: [String(set.assignedOperator)], actor: req.user,
+        dedupeKey: `support-assign:${updated._id}:${set.assignedOperator}` });
+    res.json({ success: true, data: forOperator(req, updated) });
   });
   // Admin promotional campaigns (offers / mega-dhamaka / products):
   // create, publish now or schedule, expire, active-for-new-signups toggle.
@@ -2643,6 +2809,7 @@ export function createApp() {
     b.slug = slugify(b.name) + "-" + crypto.randomBytes(3).toString("hex");
     const p: any = await Product.create(b);
     logActivity(req, "product-create", p.name);
+    await notifyOperatorActivity(req, "product-create", p.name, "/products");
     if (b.physicalStock) await InventoryTx.create({ product: p._id, type: "StockIn", quantity: b.physicalStock, by: req.user._id });
     if (p.isActive !== false)
       await notifyCustomers(
@@ -2718,6 +2885,7 @@ export function createApp() {
     }
     await InventoryTx.create({ product: p._id, type, quantity: qty, note, by: req.user._id });
     logActivity(req, "stock-change", `${p.name}: ${type} ${qty}`);
+    await notifyOperatorActivity(req, "stock-change", `${p.name}: ${type} ${qty}`, "/products");
     await notifyStockLevel(p._id);
     res.json({ success: true, data: { ...p.toObject(), availableStock: availableStock(p) } });
   });
@@ -2972,6 +3140,8 @@ export function createApp() {
     // Deliver/Cancel/payment change cannot both apply side effects
     // (double stock decrement, double coupon release, double emails).
     const set: any = { status };
+    if (status === "Cancelled") set.cancellation = { byRole: req.user.role, byUser: req.user._id,
+      byName: req.user.name, reason: note || "", previousStatus: prevStatus, at: new Date() };
     const push: any = { statusHistory: { status, note } };
     if (status === "Refunded") set.paymentStatus = "Refunded";
     if (status === "Delivered" && o.paymentMethod === "COD" && o.paymentStatus !== "Due") {
@@ -2999,6 +3169,18 @@ export function createApp() {
     }
     logActivity(req, "order-status", `${o.orderNumber}: ${prevStatus} -> ${status}`);
     await notifyOrderOwner(o, status);
+    if (status === "Cancelled") await notifyCancellation(o, req.user, prevStatus, note || "");
+    else {
+      if (o.assignedOperator && String(o.assignedOperator) !== String(req.user._id))
+        await notifyStaff({ title: "📦 Assigned order status changed",
+          message: `${o.orderNumber}: ${prevStatus} -> ${status} (${req.user.name || req.user.role})`,
+          type: "order-status", category: "orders",
+          link: `/orders?search=${encodeURIComponent(o.orderNumber)}`, roles: [],
+          userIds: [String(o.assignedOperator)], actor: req.user, order: o,
+          dedupeKey: `staff-status:${o._id}:${status}` });
+      await notifyOperatorActivity(req, "order-status", `${o.orderNumber}: ${prevStatus} -> ${status}`,
+        `/orders?search=${encodeURIComponent(o.orderNumber)}`);
+    }
     // King anti-theft: delivered/cancelled -> automatic admin email (+ customer slip).
     if (["Delivered", "Cancelled"].includes(status))
       await Promise.allSettled([
@@ -3034,6 +3216,16 @@ export function createApp() {
       return res.status(409).json({ success: false, message: "পেমেন্ট এরই মধ্যে বদলে গেছে — আবার দেখুন / Payment changed meanwhile — please refresh" });
     Object.assign(o, claimed.toObject());
     logActivity(req, "order-payment", `${o.orderNumber}: ${status} paid=${paid} due=${total - paid}`);
+    if (["Paid", "Failed", "Refunded"].includes(status))
+      await notifyStaff({ title: status === "Paid" ? "💰 পেমেন্ট পাওয়া গেছে / Payment received"
+          : status === "Failed" ? "❌ পেমেন্ট ব্যর্থ / Payment failed" : "💸 পেমেন্ট ফেরত / Payment refunded",
+        message: `${orderSummary(o).text} • ${status} • Paid ৳${paid}, Due ৳${total - paid} • ${req.user.name || req.user.role}`,
+        type: `payment-${status.toLowerCase()}`, category: "payments",
+        link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
+        roles: req.user.role === "operator" ? ["admin", "manager"] : ["admin", "manager", "operator"],
+        actor: req.user, order: o, dedupeKey: `staff-payment:${o._id}:${status}:${paid}` });
+    await notifyOperatorActivity(req, "order-payment", `${o.orderNumber}: ${status} paid=${paid}`,
+      `/orders?search=${encodeURIComponent(o.orderNumber)}`);
     if (o.user) await Notification.updateOne(
       { dedupeKey: `payment:${o._id}:${status}:${paid}` },
       { $setOnInsert: { user: o.user, audience: "customer",
@@ -3044,6 +3236,35 @@ export function createApp() {
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
     await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user)]);
     res.json({ success: true, data: forOperator(req, publicOrder(o)), slip: forOperator(req, slipData(o)) });
+  });
+  app.patch("/api/admin/orders/:id/assign", auth, managerOnly, async (req, res) => {
+    const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
+    if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    let op: any = null;
+    if (req.body?.operatorId) {
+      op = await User.findOne({ _id: req.body.operatorId, role: "operator", isBlocked: { $ne: true } });
+      if (!op) return res.status(400).json({ success: false, message: "Operator not found" });
+    }
+    o.assignedOperator = op?._id || null; await o.save();
+    logActivity(req, "order-assign", `${o.orderNumber} -> ${op?.name || "unassigned"}`);
+    if (op) await notifyStaff({ title: "📦 নতুন assigned অর্ডার / New assigned order",
+      message: orderSummary(o).text, type: "order-assigned", category: "tasks",
+      link: `/orders?search=${encodeURIComponent(o.orderNumber)}`, roles: [],
+      userIds: [String(op._id)], actor: req.user, order: o,
+      dedupeKey: `assign:${o._id}:${op._id}:${Date.now()}` });
+    res.json({ success: true, data: forOperator(req, o) });
+  });
+  app.post("/api/admin/stock-requests", auth, operatorAllowed, async (req, res) => {
+    const productName = String(req.body?.productName || "").trim().slice(0, 160);
+    const note = String(req.body?.note || "").trim().slice(0, 500);
+    if (!productName) return res.status(400).json({ success: false, message: "Product name required" });
+    const toOperator = req.user.role !== "operator" && req.body?.target === "operator";
+    await notifyStaff({ title: "📦 Stock update request",
+      message: `${productName}${note ? ` — ${note}` : ""} (${req.user.name || req.user.role})`,
+      type: "stock-request", category: "stock", link: "/products",
+      roles: toOperator ? ["operator"] : ["admin", "manager"], actor: req.user });
+    logActivity(req, "stock-request", productName);
+    res.status(201).json({ success: true });
   });
   app.get("/api/admin/orders/:id/slip", ...A, async (req, res) => {
     const o = await Order.findById(req.params.id);
@@ -3781,8 +4002,16 @@ export function createApp() {
   }));
 
   app.use((_req, res) => res.status(404).json({ success: false, message: "Route not found" }));
+  let lastSystemAlert = 0;
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     console.error(err?.message);
+    if (!err?.status && err?.code !== 11000 && Date.now() - lastSystemAlert > 10 * 60_000) {
+      lastSystemAlert = Date.now();
+      void notifyStaff({ title: "⚠️ System error", type: "system-error", category: "system",
+        message: String(err?.message || "Unknown server error").slice(0, 500),
+        link: "/", roles: ["admin", "manager"], push: false,
+        dedupeKey: `system:${new Date().toISOString().slice(0, 13)}:${String(err?.message || "").slice(0, 80)}` }).catch(() => {});
+    }
     if (err?.status) return res.status(err.status).json({ success: false, message: err.message });
     if (err?.type === "entity.too.large") return res.status(413).json({ success: false, message: "Payload too large" });
     if (err?.type === "entity.parse.failed") return res.status(400).json({ success: false, message: "Invalid JSON" });

@@ -71,7 +71,16 @@ function normalizeNotif(n: any, t: TFunc): Notif {
     productName,
     orderNumber,
     total: total != null ? Number(total) : undefined,
-    href: n.link || n.href || (isOrder ? "/orders" : isStock ? "/products" : "/"),
+    href: (() => { const raw = String(n.link || n.href || "");
+      if (/^\/[^\s]*$/.test(raw) && !raw.startsWith("//")) return raw;
+      if (type.includes("security") || type.includes("operator-call")) return "/operators";
+      if (type.includes("reminder")) return "/reminders";
+      if (type.includes("review")) return "/reviews";
+      if (type.includes("complaint") || type.includes("support") || type.includes("return")) return "/support";
+      if (type.includes("registration")) return "/customers";
+      if (isOrder || type.includes("payment")) return orderNumber ? `/orders?search=${encodeURIComponent(orderNumber)}` : "/orders";
+      if (isStock) return "/products";
+      return "/"; })(),
   };
 }
 const isStockType = (t: string) => t.includes("stock");
@@ -602,19 +611,32 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); };
   }, [path, pollNotifications]);
 
-  const markRead = useCallback((id: string) => {
-    localReadIds.current.add(id);
+  const markRead = useCallback((id: string, isRead = true) => {
+    if (isRead) localReadIds.current.add(id); else localReadIds.current.delete(id);
+    const prevList = notifsRef.current;
     setNotifs(prev => {
-      const next = prev.map(n => (n.id === id ? { ...n, isRead: true } : n));
+      const next = prev.map(n => (n.id === id ? { ...n, isRead } : n));
       notifsRef.current = next;
       return next;
     });
-    api(`/api/notifications/${id}/read`, { method: "PATCH" }).catch(() => {});
+    api(`/api/notifications/${id}/read`, { method: "PATCH", body: JSON.stringify({ isRead }) })
+      .catch(() => { notifsRef.current = prevList; setNotifs(prevList); });
   }, []);
-
+  const deleteNotif = useCallback((id: string) => {
+    const prevList = notifsRef.current;
+    const next = prevList.filter(n => n.id !== id);
+    notifsRef.current = next; setNotifs(next);
+    api(`/api/notifications/${id}`, { method: "DELETE" })
+      .catch(() => { notifsRef.current = prevList; setNotifs(prevList); });
+  }, []);
   const markAllRead = useCallback(() => {
-    notifsRef.current.filter(n => !n.isRead).forEach(n => markRead(n.id));
-  }, [markRead]);
+    const prevList = notifsRef.current;
+    prevList.forEach(n => localReadIds.current.add(n.id));
+    const next = prevList.map(n => ({ ...n, isRead: true }));
+    notifsRef.current = next; setNotifs(next);
+    api("/api/notifications/read-all", { method: "POST" })
+      .catch(() => { notifsRef.current = prevList; setNotifs(prevList); });
+  }, []);
 
   // ---- reminders timer (check every 30s) -----------------------------------------
   const checkReminders = useCallback(async () => {
@@ -685,7 +707,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       stopOrderAlarm();
       try { localStorage.removeItem("firoza-alarmed-order-ids"); } catch {}
       setPendingOrders([]);
-      markAllRead();
+      notifsRef.current.filter(n => n.type.includes("order") && !n.isRead).forEach(n => markRead(n.id));
       pushToast({ kind: "info", title: L("✅ অর্ডার গ্রহণ/নিশ্চিত হয়েছে — অ্যালার্ম বন্ধ", "✅ Order accepted/confirmed — alarm off"), href: "/orders" });
       router.push("/orders");
     } catch (e: any) {
@@ -703,7 +725,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const bell = (align: "left" | "right") => (
     <BellDropdown notifs={notifs} unread={unread} align={align} shakeKey={bellShake}
-      onMarkRead={markRead} onMarkAll={markAllRead}
+      onMarkRead={markRead} onMarkAll={markAllRead} onDelete={deleteNotif}
       onNavigate={(href) => { setOpen(false); router.push(href); }} />
   );
 
@@ -912,15 +934,23 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, onNavigate }: {
+function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, onDelete, onNavigate }: {
   notifs: Notif[]; unread: number; align: "left" | "right"; shakeKey: number;
-  onMarkRead: (id: string) => void; onMarkAll: () => void; onNavigate: (href: string) => void;
+  onMarkRead: (id: string, isRead?: boolean) => void; onMarkAll: () => void;
+  onDelete: (id: string) => void; onNavigate: (href: string) => void;
 }) {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [openDrop, setOpenDrop] = useState(false);
+  const [visible, setVisible] = useState(30);
+  useEffect(() => {
+    if (!openDrop) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenDrop(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [openDrop]);
   return (
     <div className="relative">
-      <button onClick={() => setOpenDrop(o => !o)} aria-label={t("notif.title")}
+      <button onClick={() => setOpenDrop(o => !o)} aria-label={t("notif.title")} aria-expanded={openDrop} aria-haspopup="true"
         className="relative p-2 rounded-xl hover:bg-purple-50 shrink-0">
         <span key={shakeKey} className={shakeKey ? "bell-shake inline-block" : "inline-block"}>
           <Bell size={20} />
@@ -936,7 +966,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
           {/* fixed (not absolute): at 360px the header bell is not at the screen
               edge, and the sidebar copy would be clipped by the aside scroll area */}
-          <div className={`fixed z-50 left-3 right-3 top-[7.5rem] lg:top-[4.25rem] sm:left-auto sm:right-4 sm:w-80 bg-white rounded-2xl shadow-xl border overflow-hidden ${align === "left" ? "lg:left-[15.5rem] lg:right-auto lg:top-4" : ""}`}>
+          <div className={`fixed z-[58] left-3 right-3 max-h-[calc(100dvh-9rem)] flex flex-col top-[7.5rem] lg:top-[4.25rem] sm:left-auto sm:right-4 sm:w-80 bg-white rounded-2xl shadow-xl border overflow-hidden ${align === "left" ? "lg:left-[15.5rem] lg:right-auto lg:top-4" : ""}`}>
             <div className="flex items-center gap-2 px-4 py-3 border-b">
               <b>{t("notif.title")}</b>
               {unread > 0 && <span className="bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{t("notif.new", { count: unread })}</span>}
@@ -946,9 +976,9 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                 </button>
               )}
             </div>
-            <div className="max-h-[60vh] overflow-y-auto">
+            <div className="overflow-y-auto min-h-0">
               {notifs.length === 0 && <p className="p-5 text-center text-sm text-slate-400">{t("notif.empty")}</p>}
-              {notifs.slice(0, 30).map(n => (
+              {notifs.slice(0, visible).map(n => (
                 <button key={n.id}
                   onClick={() => { onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); }}
                   className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 ${n.isRead ? "opacity-60" : ""}`}>
@@ -969,10 +999,30 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                         </span>
                       )}
                     </span>
-                    {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0 mt-1.5" />}
+                    <span className="flex flex-col items-center gap-1 shrink-0">
+                      {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-red-500 mt-1.5" />}
+                      <span role="button" aria-label={n.isRead ? "Mark unread" : "Mark read"}
+                        onClick={(e) => { e.stopPropagation(); onMarkRead(n.id, !n.isRead); }}
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">{n.isRead ? "↩" : "✓"}</span>
+                      <span role="button" aria-label="Delete notification"
+                        onClick={(e) => { e.stopPropagation(); onDelete(n.id); }}
+                        className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold">✕</span>
+                    </span>
                   </span>
                 </button>
               ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-t text-xs font-bold">
+              {notifs.length > visible && (
+                <button onClick={() => setVisible(v => v + 30)} className="text-purple-700">
+                  {lang === "en" ? "Show more" : "আরো দেখুন"} ({notifs.length - visible})
+                </button>)}
+              <button onClick={() => { setOpenDrop(false); onNavigate("/support"); }} className="text-purple-700">
+                🆘 {lang === "en" ? "Support" : "অভিযোগ"}
+              </button>
+              <button onClick={() => { setOpenDrop(false); onNavigate("/settings"); }} className="ml-auto text-purple-700">
+                ⚙️ {lang === "en" ? "Alert settings" : "অ্যালার্ট সেটিংস"}
+              </button>
             </div>
           </div>
         </>

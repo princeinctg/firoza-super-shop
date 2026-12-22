@@ -11,6 +11,7 @@ export interface IUser extends Document {
   tokenVersion: number; // bumped to revoke every existing session
   marketingConsent: boolean; marketingConsentAt?: Date;
   updateConsent: boolean; updateConsentAt?: Date;
+  notificationPreferences?: Record<string, boolean>;
 }
 // King: saved delivery info (multiple per customer) — name/mobile/email/area/address/note.
 const AddressSchema = new Schema({
@@ -52,6 +53,8 @@ export const User = mongoose.model<IUser>("User", new Schema({
   // Required account/order update + terms consent (separate from marketing).
   updateConsent: { type: Boolean, default: false },
   updateConsentAt: Date,
+  // Per-category in-app/push opt-outs (security alerts always remain).
+  notificationPreferences: { type: Object, default: {} },
 }, { timestamps: true }));
 
 const OtpSchema = new Schema({
@@ -162,6 +165,12 @@ const OrderSchema = new Schema({
   status: { type: String, enum: ORDER_STATUSES, default: "Pending" },
   statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],
   stockReserved: { type: Boolean, default: true },
+  assignedOperator: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  cancellation: {
+    byRole: String, byUser: { type: Schema.Types.ObjectId, ref: "User" },
+    byName: String, reason: { type: String, maxlength: 300 },
+    previousStatus: String, at: Date,
+  },
   // Checkout idempotency: client-supplied key, scoped to account/guest
   // phone. A retried/double-submitted checkout returns the same order
   // instead of reserving stock (and claiming a coupon) twice.
@@ -207,9 +216,14 @@ export const Review = mongoose.model("Review", ReviewSchema);
 // state lives in readBy/deletedBy so one customer never affects another.
 const NotificationSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", index: true },
-  audience: { type: String, enum: ["customer", "admin"], default: "customer" },
+  audience: { type: String, enum: ["customer", "admin", "operator", "staff"], default: "customer" },
+  recipientRoles: [{ type: String, enum: ["admin", "manager", "operator"] }],
+  recipientUsers: [{ type: Schema.Types.ObjectId, ref: "User", index: true }],
+  actor: { type: Schema.Types.ObjectId, ref: "User" }, actorRole: String,
+  order: { type: Schema.Types.ObjectId, ref: "Order", index: true }, orderNumber: String,
+  meta: { type: Object },
   title: String, message: String, type: String,
-  category: { type: String, enum: ["products", "offers", "mega", "orders", "delivery", "admin"], index: true },
+  category: { type: String, enum: ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support"], index: true },
   link: String, image: String,
   price: Number, oldPrice: Number, discountPercent: Number,
   publishAt: { type: Date, index: true }, // scheduled campaigns stay hidden until then
@@ -339,7 +353,7 @@ export const AuthSession = mongoose.model("AuthSession", AuthSessionSchema);
 // Native FCM device registrations (customer/operator/admin). A token moves
 // to the account that most recently proved login on that device; category
 // preferences are per device and enforced before any send.
-export const NOTIFICATION_CATEGORIES = ["orders", "delivery", "offers", "mega", "products", "admin", "security"] as const;
+export const NOTIFICATION_CATEGORIES = ["orders", "delivery", "offers", "mega", "products", "admin", "security", "system", "tasks", "payments", "stock", "support"] as const;
 const DeviceTokenSchema = new Schema({
   token: { type: String, required: true, unique: true, maxlength: 4096 },
   user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
@@ -352,3 +366,16 @@ const DeviceTokenSchema = new Schema({
   lastSeenAt: { type: Date, default: Date.now },
 }, { timestamps: true });
 export const DeviceToken = mongoose.model("DeviceToken", DeviceTokenSchema);
+
+// Customer complaint/support request: real DB record, staff workflow.
+export const SupportRequest = mongoose.model("SupportRequest", new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  order: { type: Schema.Types.ObjectId, ref: "Order", index: true }, orderNumber: String,
+  name: { type: String, required: true, trim: true, maxlength: 80 },
+  phone: { type: String, trim: true, maxlength: 20 },
+  subject: { type: String, required: true, trim: true, maxlength: 160 },
+  message: { type: String, required: true, trim: true, maxlength: 2000 },
+  status: { type: String, enum: ["open", "in-progress", "resolved", "closed"], default: "open", index: true },
+  assignedOperator: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  resolution: { type: String, maxlength: 1000 }, resolvedAt: Date,
+}, { timestamps: true }));
