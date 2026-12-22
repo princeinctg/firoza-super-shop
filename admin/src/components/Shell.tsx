@@ -268,9 +268,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // Ledger, Orders and Marketing — every other page is free, no watermark.
   const OPERATOR_PROTECTED = ["/customers", "/ledger", "/orders", "/marketing"];
   const normalizedPath = path === "/" ? "/" : path.replace(/\/+$/, "");
-  const operatorSensitive = (me?.role === "operator"
-    || (typeof window !== "undefined" && localStorage.getItem("firoza-admin-role") === "operator"))
+  const storedRole = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-role") : "";
+  const guardRole = me?.role || storedRole || "";
+  const operatorSensitive = guardRole === "operator"
     && OPERATOR_PROTECTED.some(p => normalizedPath === p || normalizedPath.startsWith(p + "/"));
+  // King (2026-12-22 night): "Admin panel e ss & video dela black hbe" —
+  // admin/manager role gets the same watermark + black overlay + alert on
+  // EVERY admin page (except login). A browser cannot black out the OS
+  // screenshot itself; the APK FLAG_SECURE does that. On web this is the
+  // closest real version: traceable watermark always, black screen the
+  // moment focus/visibility is lost or PrintScreen/print is pressed.
+  const adminSensitive = (guardRole === "admin" || guardRole === "manager")
+    && normalizedPath !== "/login";
+  const guardSensitive = operatorSensitive || adminSensitive;
   const pageName = (() => {
     const names: [string, string, string][] = [
       ["/orders", "অর্ডার", "Orders"], ["/customers", "কাস্টমার", "Customers"],
@@ -280,13 +290,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       ["/settings", "সেটিংস", "Settings"], ["/coupons", "কুপন", "Coupons"],
       ["/operators", "অপারেটর কন্ট্রোল", "Operator Control"], ["/profile", "প্রোফাইল", "Profile"],
     ];
-    if (path === "/" || path === "/operator") return L("অপারেটর হোম", "Operator Home");
+    if (path === "/operator") return L("অপারেটর হোম", "Operator Home");
+    if (path === "/") return guardRole === "operator" ? L("অপারেটর হোম", "Operator Home") : L("অ্যাডমিন হোম", "Admin Home");
     const hit = names.find(([p]) => path === p || path.startsWith(p + "/"));
     return hit ? L(hit[1], hit[2]) : path;
   })();
   const lastSecurityReport = useRef(0);
   useEffect(() => {
-    if (!operatorSensitive) { setPrivacyBlur(false); return; }
+    if (!guardSensitive) { setPrivacyBlur(false); return; }
     const tick = () => setPrivacyClock(new Date().toLocaleString("en-GB"));
     tick(); const clock = setInterval(tick, 30_000);
     const report = (event: string) => {
@@ -334,17 +345,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       }
     };
     const onCopy = (e: Event) => {
+      if (!operatorSensitive) return; // admin keeps copy (number/email buttons)
       const t = e.target as HTMLElement;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       e.preventDefault(); report("copy");
     };
-    const onDrag = (e: Event) => e.preventDefault();
+    const onDrag = (e: Event) => { if (operatorSensitive) e.preventDefault(); };
     const onMouseLeave = () => blackOn();
     const onMouseEnter = () => blurOff();
     const onPageHide = () => { leaving = true; interruptedAt = 0; clearPendingInterrupt(); blackOn(); }; // refresh/navigation must not report a crime
     const onBeforePrint = () => { setPrivacyBlur(true); report("print"); };
     const onAfterPrint = () => setPrivacyBlur(false);
-    const onContext = (e: Event) => { e.preventDefault(); report("contextmenu"); };
+    const onContext = (e: Event) => { if (!operatorSensitive) return; e.preventDefault(); report("contextmenu"); };
     window.addEventListener("blur", blurOn);
     window.addEventListener("focus", blurOff);
     window.addEventListener("pagehide", onPageHide);
@@ -377,7 +389,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("afterprint", onAfterPrint);
       document.removeEventListener("contextmenu", onContext);
     };
-  }, [operatorSensitive, path]);
+  }, [guardSensitive, operatorSensitive, path]);
 
   // ---- sound + push auto-enable on tap (King) ------------------------------
   // Header/sidebar শব্দ/Push buttons removed — controls live in Settings +
@@ -778,15 +790,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
+        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${guardSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
-      {operatorSensitive && (
-        <div aria-hidden data-operator-watermark="customers-ledger-orders-marketing-only" className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
+      {guardSensitive && (
+        <div aria-hidden data-operator-watermark={operatorSensitive ? "customers-ledger-orders-marketing-only" : "admin-all-pages"} className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
           {/* King: ONLY one watermark, roaming all over the screen
               (corners, side middles, centre). */}
           <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-md bg-purple-950/40 text-white/90 px-1.5 py-0.5 text-[8px] sm:text-[9px] font-semibold leading-tight break-all shadow-sm text-left">
-            🔒 {me?.name || "Operator"} • 📄 {pageName}<br />{me?.email || ""}<br />{privacyClock}
+            🔒 {me?.name || (operatorSensitive ? "Operator" : "Admin")} • 📄 {pageName}<br />{me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (
             <div className="fixed inset-0 z-[999] bg-black grid place-items-center p-6">
@@ -795,13 +807,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   so a capture of the black screen still identifies who. */}
               <div className="text-center max-w-full">
                 <p className="inline-block rounded-2xl border-2 border-red-600/70 bg-red-950/40 px-5 py-4 text-red-500 font-black leading-relaxed break-all shadow-[0_0_40px_rgba(220,38,38,0.35)]">
-                  <span className="block text-2xl sm:text-3xl">🔒 {me?.name || "Operator"}</span>
+                  <span className="block text-2xl sm:text-3xl">🔒 {me?.name || (operatorSensitive ? "Operator" : "Admin")}</span>
                   <span className="block text-lg sm:text-xl mt-1">📄 {pageName} ({path})</span>
                   <span className="block text-base sm:text-lg mt-1">ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}</span>
                   <span className="block text-sm sm:text-base mt-1">{privacyClock}</span>
                 </p>
                 <p className="text-red-500 text-center font-black text-lg leading-relaxed mt-5">
-                  🚨 {L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin")}
+                  🚨 {operatorSensitive ? L("গোপন তথ্য — স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে", "Private info — screenshot/print attempts are reported to admin") : L("গোপন তথ্য — স্ক্রিনশট/ভিডিওতে কালো স্ক্রিন, চেষ্টা record হবে", "Private info — screenshot/video shows black, attempts are recorded")}
                 </p>
               </div>
             </div>

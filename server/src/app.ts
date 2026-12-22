@@ -120,7 +120,10 @@ export const operatorPageName = (rawPath: string): string => {
 export async function notifyAdminSecurityAttempt(req: Request, action: string, detail = "", eventAt?: number, queued = false) {
   try {
     const who = req.user;
-    if (!who || who.role !== "operator") return false;
+    // King (2026-12-22 night): admin panel screenshot/video must black out
+    // and be recorded too — admin/manager attempts alert the same way.
+    if (!who || !["operator", "admin", "manager"].includes(who.role)) return false;
+    const isOperator = who.role === "operator";
     logActivity(req, "security-attempt", `${action}${detail ? ` (${detail})` : ""}`);
     const key = `${who._id}:${action}:${detail}`;
     const now = Date.now();
@@ -133,15 +136,19 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     const atMs = eventAt && Number.isFinite(eventAt) && eventAt > 0 && eventAt <= now + 60_000 ? eventAt : now;
     const when = new Date(atMs).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })
       + (queued && now - atMs > 60_000 ? " (offline queue থেকে এসেছে / delivered from offline queue)" : "");
-    const title = "🚨 ক্রিমিনাল পাওয়া গেছে! অপারেটর নিরাপত্তা সতর্কতা / Criminal found — operator security alert";
+    const title = isOperator
+      ? "🚨 ক্রিমিনাল পাওয়া গেছে! অপারেটর নিরাপত্তা সতর্কতা / Criminal found — operator security alert"
+      : "🚨 অ্যাডমিন প্যানেল নিরাপত্তা সতর্কতা / Admin panel security alert";
     const phones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
-    const message = `অপারেটর ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
+    const whoBn = isOperator ? "অপারেটর" : "অ্যাডমিন";
+    const whoEn = isOperator ? "Operator" : "Admin";
+    const message = `${whoBn} ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / ${whoEn} ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
     await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security" });
     await sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security" }, { adminOnly: true }).catch(() => {});
     const recipients = await adminEmails().catch(() => [] as string[]);
     await Promise.allSettled(recipients.map(to => sendMail(to,
-      "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert",
-      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚨 ক্রিমিনাল পাওয়া গেছে! Operator security alert</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
+      isOperator ? "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert" : "🚨 Firoza Super Shop — Admin panel security alert",
+      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>${isOperator ? "🚨 ক্রিমিনাল পাওয়া গেছে! Operator security alert" : "🚨 Admin panel security alert"}</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
       `${title}\n${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/customers`,
       { type: "security-alert" })));
     return true;
@@ -2064,14 +2071,19 @@ export function createApp() {
     const event = ["printscreen", "print", "save", "blur", "contextmenu", "copy", "devtools"].includes(String(req.body?.event))
       ? String(req.body.event) : "screenshot";
     const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
-    // King: only Customers/Ledger/Orders/Marketing are protected — a
-    // screenshot on any other page is free, never alerts admin.
-    if (!isOperatorProtectedPath(path)) return res.json({ success: true, data: { reported: false } });
+    // King: operator — only Customers/Ledger/Orders/Marketing protected,
+    // other pages free. Admin/manager — every admin page protected
+    // (2026-12-22 night: admin panel ss/video black + recorded).
+    const role = req.user?.role;
+    if (role === "operator" && !isOperatorProtectedPath(path))
+      return res.json({ success: true, data: { reported: false } });
+    if ((role === "admin" || role === "manager") && path === "/login")
+      return res.json({ success: true, data: { reported: false } });
     const eventLabel = event === "blur"
       ? "স্ক্রিনশট/ভিডিও রেকর্ডের সম্ভাব্য চেষ্টা / Possible screenshot-video capture"
       : `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`;
     const reported = await notifyAdminSecurityAttempt(req,
-      eventLabel, `📄 ${operatorPageName(path)} • পথ/Path: ${path || "/"}`,
+      eventLabel, `📄 ${path === "/" && role !== "operator" ? "অ্যাডমিন হোম পেজ / Admin Home page" : operatorPageName(path)} • পথ/Path: ${path || "/"}`,
       Number(req.body?.at) || undefined, req.body?.queued === true);
     res.json({ success: true, data: { reported } });
   });
