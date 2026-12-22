@@ -54,7 +54,7 @@ export default function CustomerDetail() {
           </div>
           <div className="flex flex-wrap gap-2">
             {!isOperator() && c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 {L("কল করুন", "Call")}</a>}
-            {isOperator() && <span className="bg-amber-50 text-amber-800 font-bold px-4 py-2 rounded-full text-sm">🔒 {L("নম্বর/ইমেইল **** — অর্ডার Shipped হলে Orders পেজে কল বাটন আসবে", "Phone/email masked **** — call button appears on Orders while Shipped")}</span>}
+            {isOperator() && <span className="bg-amber-50 text-amber-800 font-bold px-4 py-2 rounded-full text-sm">🔒 {L("নম্বর/ইমেইল **** — Orders পেজে যেকোনো অবস্থায় কল বাটন আছে", "Phone/email masked **** — call button on Orders in any state")}</span>}
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-2 rounded-full text-sm">💬 WhatsApp</a>}
             {!isOperator() && c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ {L("ইমেইল", "Email")}</a>}
             {!isOperator() && <><button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}

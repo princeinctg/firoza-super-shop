@@ -1,5 +1,5 @@
-// King (2026-12-22): operator accepts + delivers; while an order is
-// Shipped the panel shows a call button that opens the phone SIM dialer
+// King (2026-12-22): operator accepts + delivers; in any order state
+// the panel shows a call button that opens the phone SIM dialer
 // (tel:) so the call works offline. Every tap must still reach admin as
 // an alert, so the audit report is QUEUED in localStorage first and
 // flushed with retries until the server confirms — an offline tap on the

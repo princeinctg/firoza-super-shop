@@ -208,12 +208,17 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     };
     // Orders list: name + order id clear, masked phone/email, opaque key
     const opOrders = await request(app).get("/api/admin/orders").set(auth(opToken));
-    const opText = noSecrets(opOrders.body, "operator orders");
+    // King: callPhone (tel: button only, any state) is the ONE allowed
+    // place the number appears; every displayed field stays masked.
+    const stripped = JSON.parse(JSON.stringify(opOrders.body));
+    stripped.data.forEach((o: any) => delete o.callPhone);
+    const opText = noSecrets(stripped, "operator orders");
     expect(opText).toContain("Mask Guest");
     expect(opText).toContain(orderNumber);
     expect(opText).toContain("017****678");
     expect(opText).toContain("ma****@gmail.com");
     const mine = opOrders.body.data.find((o: any) => o.orderNumber === orderNumber);
+    expect(mine.callPhone).toBe("01712345678");
     expect(mine.customerKey).toMatch(/^guest-[a-f0-9]{20}$/);
     // Name + delivery address stay clear for the operator (King)
     expect(mine.address.fullName).toBe("Mask Guest");
@@ -261,7 +266,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(adminSearch.body.data.orders.length).toBeGreaterThan(0);
   });
 
-  it("operator accepts + delivers; call number only while Shipped, every tap alerts admin", async () => {
+  it("operator accepts + delivers; call button in ANY state, masked display, every tap alerts admin", async () => {
     opToken = (await request(app).post("/api/auth/login")
       .send({ email: "op2@test.shop", password: "NewPass123" })).body.token;
     expect(opToken).toBeTruthy();
@@ -279,12 +284,13 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     };
     let mine = await mineOf();
     expect(mine.status).toBe("Pending");
-    expect(mine.callPhone).toBeUndefined();
-    expect(JSON.stringify(mine)).not.toContain(phone);
-    // No call before Shipped, and the refusal leaks nothing
+    // King: call button in any state; displayed fields stay masked ****
+    expect(mine.callPhone).toBe(phone);
+    expect(mine.address.phone).toBe("019****321");
     const early = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
-    expect(early.status).toBe(403);
-    expect(JSON.stringify(early.body)).not.toContain(phone);
+    expect(early.status).toBe(200);
+    expect(early.body.data.phone).toBe(phone);
+    expect(early.body.data.reported).toBe(true);
     // Operator accepts and walks the whole delivery chain
     for (const status of ["Confirmed", "Processing", "Packed"]) {
       const r = await request(app).patch(`/api/admin/orders/${mine._id}/status`)
@@ -294,11 +300,11 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
       expect(JSON.stringify(r.body)).not.toContain(phone);
     }
     mine = await mineOf();
-    expect(mine.callPhone).toBeUndefined();
+    expect(mine.callPhone).toBe(phone);
     const shipped = await request(app).patch(`/api/admin/orders/${mine._id}/status`)
       .set(auth(opToken)).send({ status: "Shipped" });
     expect(shipped.status).toBe(200);
-    // While Shipped: only this order carries callPhone; masked fields stay ****
+    // Shipped too: callPhone present; masked fields stay ****
     mine = await mineOf();
     expect(mine.callPhone).toBe(phone);
     expect(mine.address.phone).toBe("019****321");
@@ -321,25 +327,41 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(opNotifs.body.data.some((n: any) => n.type === "operator-call")).toBe(false);
     const adminNotifs = await request(app).get("/api/notifications").set(auth(adminToken));
     expect(adminNotifs.body.data.some((n: any) => n.type === "operator-call")).toBe(true);
-    // Operator delivers; number is masked again immediately
+    // Operator delivers; call button STAYS (King: any state)
     const delivered = await request(app).patch(`/api/admin/orders/${mine._id}/status`)
       .set(auth(opToken)).send({ status: "Delivered" });
     expect(delivered.status).toBe(200);
     mine = await mineOf();
     expect(mine.status).toBe("Delivered");
-    expect(mine.callPhone).toBeUndefined();
-    expect(JSON.stringify(mine)).not.toContain(phone);
+    expect(mine.callPhone).toBe(phone);
+    expect(mine.address.phone).toBe("019****321");
     const late = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
-    expect(late.status).toBe(403);
-    expect(JSON.stringify(late.body)).not.toContain(phone);
-    // Offline tap queued on the road, flushed after delivery: audit is
-    // recorded for admin but no number comes back
+    expect(late.status).toBe(200);
+    expect(late.body.data.phone).toBe(phone);
+    // Offline tap queued, flushed later: audit recorded for admin
     const queued = await request(app).post(`/api/admin/orders/${mine._id}/call`)
       .set(auth(opToken)).send({ queued: true, at: Date.now() - 10 * 60_000 });
     expect(queued.status).toBe(200);
     expect(queued.body.data.reported).toBe(true);
-    expect(queued.body.data.phone).toBeNull();
-    expect(JSON.stringify(queued.body)).not.toContain(phone);
+    expect(queued.body.data.phone).toBe(phone);
+    // Cancelled order: call button still there (King: any state)
+    const order2 = await request(app).post("/api/guest/orders").send({
+      address: { fullName: "Call Guest 2", phone, area: "Halishahar L Block", details: "House 8" },
+      paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }],
+    });
+    expect(order2.status).toBe(201);
+    const list2 = await request(app).get("/api/admin/orders").set(auth(opToken));
+    const mine2 = list2.body.data.find((o: any) => o.orderNumber === order2.body.data.orderNumber);
+    const cancelled = await request(app).patch(`/api/admin/orders/${mine2._id}/status`)
+      .set(auth(opToken)).send({ status: "Cancelled" });
+    expect(cancelled.status).toBe(200);
+    const list3 = await request(app).get("/api/admin/orders").set(auth(opToken));
+    const mine3 = list3.body.data.find((o: any) => o.orderNumber === order2.body.data.orderNumber);
+    expect(mine3.status).toBe("Cancelled");
+    expect(mine3.callPhone).toBe(phone);
+    const cancelCall = await request(app).post(`/api/admin/orders/${mine3._id}/call`).set(auth(opToken)).send({});
+    expect(cancelCall.status).toBe(200);
+    expect(cancelCall.body.data.phone).toBe(phone);
   });
 
   it("operator single-session: new login revokes old token; logout revokes token", async () => {

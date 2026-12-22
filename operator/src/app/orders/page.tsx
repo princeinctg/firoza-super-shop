@@ -44,7 +44,7 @@ export default function AdminOrders() {
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-400 mb-3">🔒 {L("কাস্টমারের নাম, ঠিকানা ও অর্ডার নম্বর পরিষ্কার; মোবাইল/ইমেইলে **** থাকবে। অর্ডার পাঠানো (Shipped) হলেই কল বাটন আসবে — SIM থেকে কল, offline-ও চলবে।", "Customer name, address and order number are clear; phone/email stay masked ****. The call button appears only while Shipped — SIM dialer, works offline.")}</p>
+      <p className="text-xs text-slate-400 mb-3">🔒 {L("কাস্টমারের নাম, ঠিকানা ও অর্ডার নম্বর পরিষ্কার; মোবাইল/ইমেইলে **** থাকবে। যেকোনো অবস্থায় কল বাটন থাকবে — SIM থেকে কল, offline-ও চলবে।", "Customer name, address and order number are clear; phone/email stay masked ****. The call button is always there, in any state — SIM dialer, works offline.")}</p>
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
       <div className="space-y-3">
         {orders.map((o, i) => (
@@ -78,7 +78,7 @@ export default function AdminOrders() {
                     </button>
                   );
                 })()}
-                {o.status === "Shipped" && o.callPhone && (
+                {o.callPhone && (
                   <a href={`tel:${o.callPhone}`} onClick={() => enqueueCallAudit(o._id)}
                     className="bg-green-600 text-white font-black text-sm px-5 py-2.5 rounded-full shadow whitespace-nowrap shrink-0">
                     📞 {L("কাস্টমারকে কল করুন", "Call customer")}

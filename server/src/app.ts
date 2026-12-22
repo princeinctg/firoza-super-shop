@@ -1824,14 +1824,13 @@ export function createApp() {
       return obj;
     });
     const out: any = forOperator(req, data);
-    // King (2026-12-22): operator accepts + delivers the order. Customer
-    // phone stays masked **** EXCEPT while that order is Shipped (on the
-    // way to the address): then only that order carries callPhone so the
-    // operator panel can open the phone SIM dialer (works offline once
-    // the shipped list has loaded). Delivered/Cancelled -> masked again.
+    // King (2026-12-22, corrected): operator call button in ANY order
+    // state — Pending/Shipped/Delivered/Cancelled, Paid/Unpaid/Due alike.
+    // Displayed phone/email stay masked ****; only callPhone (used solely
+    // by the tel: call button) carries the number so the SIM dialer works
+    // offline once the list has loaded.
     if (req.user?.role === "operator") {
       out.forEach((row: any, i: number) => {
-        if (row.status !== "Shipped") return;
         const src: any = data[i];
         const phone = normalizePhone(src.address?.phone || src.guestPhone || src.user?.phone || "");
         if (/^01[3-9]\d{8}$/.test(phone)) row.callPhone = phone;
@@ -1839,10 +1838,9 @@ export function createApp() {
     }
     res.json({ success: true, data: out });
   });
-  // Operator call tap (King): audit + admin alert every time. The number
-  // itself is only returned while the order is Shipped; a queued offline
-  // audit that arrives after Delivered is still recorded (reported:true)
-  // but returns no number. Admin/manager may call any time, no alert.
+  // Operator call tap (King): audit + admin alert every time, in any
+  // order/payment state. Queued offline audits are recorded too.
+  // Admin/manager may call any time, no alert.
   app.post("/api/admin/orders/:id/call", auth, operatorAllowed, async (req, res) => {
     const o: any = mongoose.isValidObjectId(req.params.id)
       ? await Order.findById(req.params.id).populate("user", "name email phone") : null;
@@ -1852,8 +1850,6 @@ export function createApp() {
       return res.status(404).json({ success: false, message: "কাস্টমারের মোবাইল নম্বর নেই / Customer mobile number not available" });
     const isOperator = req.user?.role === "operator";
     const queued = req.body?.queued === true;
-    if (isOperator && o.status !== "Shipped" && !queued)
-      return res.status(403).json({ success: false, message: "নম্বর শুধু অর্ডার পাঠানো (Shipped) হলে কল করা যাবে, অন্য সময় **** থাকবে / Calling is only allowed while the order is Shipped; otherwise the number stays masked ****" });
     if (isOperator) {
       const who = req.user;
       const atMsRaw = Number(req.body?.at) || Date.now();
@@ -1879,7 +1875,7 @@ export function createApp() {
         })(),
       ]);
     }
-    const reveal = !isOperator || o.status === "Shipped";
+    const reveal = true; // King: call allowed in any state
     res.json({ success: true, data: { reported: isOperator, orderNumber: o.orderNumber,
       customerName: o.user?.name || o.guestName || o.address?.fullName || "",
       phone: reveal ? phone : null } });
