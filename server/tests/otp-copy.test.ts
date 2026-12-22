@@ -16,9 +16,12 @@ describe("OTP copy system", () => {
     expect(app).toContain("-webkit-user-select:all");
     expect(app).toContain("Long-press the code below to copy");
     expect(app).toContain("কপি করতে নিচের কোডে চেপে ধরুন");
-    // plain code together in one text node, not only split digit boxes
+    // plain code together in one text node
     expect(app).toMatch(/user-select:all[^>]*>\$\{code\}<\/div>/);
-    // design kept: gradient header + digit boxes still present
+    // King: no separate digit boxes/pic — one large code line is enough
+    expect(app).not.toContain("code.split(\"\")");
+    expect(app).not.toContain("${digits}");
+    // design kept: gradient header still present
     expect(app).toContain("linear-gradient(120deg,#6d28d9,#2563eb 55%,#db2777)");
     expect(app).toContain("মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন");
   });
