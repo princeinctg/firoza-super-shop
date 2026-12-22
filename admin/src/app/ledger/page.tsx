@@ -4,6 +4,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis
 import Link from "next/link";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { CopyNumber } from "@/components/CopyNumber";
 
 export default function Ledger() {
   const { lang } = useLang();
@@ -90,7 +91,7 @@ export default function Ledger() {
                   <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug">👤 {displayName(c)}</b>
                   <span className="block text-xs text-slate-500 break-all mt-0.5">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
                 </div>
-                <b className="shrink-0 text-purple-700">{taka(c.total)}</b>
+                <span className="shrink-0 flex flex-col items-end gap-1"><b className="text-purple-700">{taka(c.total)}</b><CopyNumber phone={c.phone} compact /></span>
               </div>
               <div className="flex h-3 rounded-full overflow-hidden bg-slate-100 mt-3">
                 <div className="bg-green-600" style={{ width: `${c.paidPercent}%` }} />

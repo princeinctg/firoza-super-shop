@@ -8,6 +8,7 @@ import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { downloadCustomerCsv, printCustomerPdf } from "@/lib/customerSheet";
 import { useLang, type TKey } from "@/lib/i18n";
+import { CopyNumber } from "@/components/CopyNumber";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -53,6 +54,7 @@ export default function CustomerDetail() {
             <p className="text-slate-500 break-words">📍 {c.area || L("এলাকা দেওয়া নেই", "No area given")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <CopyNumber phone={c.phone} />
             {c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 {L("কল করুন", "Call")}</a>}
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-2 rounded-full text-sm">💬 WhatsApp</a>}
             {c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ {L("ইমেইল", "Email")}</a>}
@@ -91,7 +93,7 @@ export default function CustomerDetail() {
             {(c.addresses || []).map((a: any, i: number) => (
               <div key={i} className="bg-purple-50 rounded-2xl p-3 text-sm">
                 <b>{a.label || L("ঠিকানা", "Address")} {a.isDefault ? L("⭐ মূল ঠিকানা", "⭐ Default") : ""}</b>
-                <p className="break-words">{a.fullName || c.name} • {a.phone || c.phone}</p>
+                <p className="break-words flex flex-wrap items-center gap-2"><span>{a.fullName || c.name} • {a.phone || c.phone}</span><CopyNumber phone={a.phone || c.phone} compact /></p>
                 <p className="text-slate-600 break-words">{addrLine(a) || "—"}</p>
                 {a.instructions && <p className="text-slate-500 break-words">📝 {a.instructions}</p>}
               </div>))}

@@ -1,6 +1,7 @@
 "use client";
 import { taka } from "@/lib/api";
 import { PaymentLogo } from "@/components/PaymentLogo";
+import { CopyNumber } from "@/components/CopyNumber";
 import { useLang, type TKey } from "@/lib/i18n";
 // Printable customer slip / invoice — design by King (2026-12-21):
 // gradient header, greeting box, info-card grid, bordered item table,
@@ -19,7 +20,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
   const address = [order.address?.area, order.address?.details].filter(Boolean).join(", ");
   const info: [string, React.ReactNode][] = [
     [L("কাস্টমার", "Customer"), name],
-    [L("মোবাইল", "Mobile"), phone],
+    [L("মোবাইল", "Mobile"), (<span key="ph" className="inline-flex flex-wrap items-center gap-2"><span>{phone}</span><span className="print:hidden"><CopyNumber phone={phone} compact /></span></span>)],
     [L("অর্ডার নম্বর", "Order ID"), order.orderNumber],
     [L("তারিখ", "Date"), order.createdAt ? new Date(order.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) : ""],
     ...(address ? [[L("ঠিকানা", "Address"), address] as [string, React.ReactNode]] : []),

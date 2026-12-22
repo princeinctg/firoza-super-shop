@@ -5,6 +5,7 @@ import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator } from "@/lib/api";
 import { downloadCustomerCsv, printAllCustomersPdf, printCustomerPdf } from "@/lib/customerSheet";
 import { useLang } from "@/lib/i18n";
+import { CopyNumber } from "@/components/CopyNumber";
 
 export default function Customers() {
   const { lang } = useLang();
@@ -64,7 +65,8 @@ export default function Customers() {
                 <span className="ml-auto text-purple-700 font-black">{L("বিস্তারিত", "Details")} →</span>
               </div>
               </Link>
-              {!isOperator() && <div className="flex gap-2 mt-3">
+              {!isOperator() && <div className="flex flex-wrap gap-2 mt-3">
+                <CopyNumber phone={c.phone} />
                 <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(c.key)}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
                   className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs">⬇️ {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
                 <button onClick={() => printCustomerPdf(c.key).catch(e => setMsg(e.message))}

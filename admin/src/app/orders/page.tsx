@@ -6,6 +6,7 @@ import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
+import { CopyNumber } from "@/components/CopyNumber";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
 export default function AdminOrders() {
   const { t, lang } = useLang();
@@ -51,6 +52,7 @@ export default function AdminOrders() {
               <div className="flex flex-wrap gap-2 items-center">
                 <b>{o.orderNumber}</b>
                 <Link href={`/customers/${encodeURIComponent(o.customerKey || o.user?._id || o.orderNumber)}`} className="text-sm text-purple-700 font-bold hover:underline">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.user?.email || o.guestPhone || o.address?.phone}</Link>
+                <CopyNumber phone={o.user?.phone || o.guestPhone || o.address?.phone} compact />
                 {o.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-1 rounded-full">{t("orders.guest")}</span>}
                 <span className="inline-flex items-center gap-2 bg-purple-50 rounded-full pl-1 pr-2 py-0.5"><PaymentLogo method={o.paymentMethod} height={26} /><span className="text-xs text-purple-700 font-black">{o.paymentMethod} • {payLabel(o.paymentStatus)}</span></span>
                 <b className="ml-auto text-purple-700">{taka(o.total)}</b>

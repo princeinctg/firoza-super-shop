@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { CopyNumber } from "@/components/CopyNumber";
 
 export default function OperatorControl() {
   const { lang } = useLang();
@@ -125,7 +126,7 @@ export default function OperatorControl() {
                     ? <span className="text-red-600 text-xs">🚫 {L("বন্ধ", "Blocked")}</span>
                     : <span className="text-green-700 text-xs">✅ {L("চালু", "Active")}</span>}</b>
                 <span className="text-sm text-slate-500 break-all block">📧 {o.email}</span>
-                <span className="text-sm font-bold text-slate-600 break-all block">📱 {(o.phones || []).join(", ") || L("নম্বর নেই", "No number")}</span>
+                <span className="text-sm font-bold text-slate-600 break-all flex flex-wrap items-center gap-2">📱 {(o.phones || []).join(", ") || L("নম্বর নেই", "No number")}{(o.phones || []).map((n: string) => <CopyNumber key={n} phone={n} compact />)}</span>
                 {o.createdAt && <span className="text-xs text-slate-400 block">
                   {L("যোগ", "Joined")}: {new Date(o.createdAt).toLocaleDateString(bn ? "bn-BD" : "en-GB")}</span>}
               </div>

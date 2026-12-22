@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Reveal } from "@/components/Shell";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
+import { CopyNumber } from "@/components/CopyNumber";
 import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 
@@ -244,6 +245,7 @@ export default function StatementPage() {
               <div className="flex flex-wrap gap-2 items-center">
                 <b className="break-all">{o.orderNumber}</b>
                 <span className="text-sm text-slate-600 break-words">{o.user?.name || o.guestName || o.address?.fullName} • {o.user?.phone || o.guestPhone || o.address?.phone}</span>
+                <CopyNumber phone={o.user?.phone || o.guestPhone || o.address?.phone} compact />
                 <span className="inline-flex items-center gap-2 bg-purple-50 rounded-full pl-1 pr-2 py-0.5">
                   <PaymentLogo method={o.paymentMethod} height={24} />
                   <span className="text-xs text-purple-700 font-black">{o.paymentMethod} • {statusLabel(o.paymentStatus)}</span>
