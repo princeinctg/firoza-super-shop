@@ -170,6 +170,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [bellShake, setBellShake] = useState(0);
   const [alarmRinging, setAlarmRinging] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [alarmInfo, setAlarmInfo] = useState("");
   const [pendingOrders, setPendingOrders] = useState<any[]>([]);
   const [accepting, setAccepting] = useState(false);
@@ -211,8 +212,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const onAlarm = (e: Event) => setAlarmRinging(!!(e as CustomEvent).detail?.ringing);
+    const onAudio = (e: Event) => setAudioUnlocked(!!(e as CustomEvent).detail?.unlocked);
+    setAudioUnlocked(isAudioUnlocked());
     window.addEventListener("firoza-order-alarm", onAlarm);
-    return () => window.removeEventListener("firoza-order-alarm", onAlarm);
+    window.addEventListener("firoza-audio-state", onAudio);
+    return () => { window.removeEventListener("firoza-order-alarm", onAlarm); window.removeEventListener("firoza-audio-state", onAudio); };
   }, []);
 
   // toast events from any page (reminders page, products page, …)
@@ -461,10 +465,23 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           `${o.orderNumber} • ${o.guestName || o.address?.fullName || ""} • ${taka(o.total)}`).join("  |  "));
       }
       if (isFirstPendingFetch) {
-        // Refresh/load: NEVER ring for orders already pending at load.
+        // Refresh of an already-alarmed order stays silent (King), BUT an
+        // order that arrived while admin was closed/backgrounded and was
+        // never alarmed on this device must ring when admin opens — that
+        // was King's "order dile alarm pai na". Recent (<=60 min) +
+        // never-alarmed only, so old pending orders never storm on load.
+        const recentUnalarmed = pending.filter((o: any) => {
+          const age = Date.now() - (Date.parse(o.createdAt || "") || 0);
+          return !alarmedIds.has(String(o._id)) && age >= -5 * 60_000 && age <= 60 * 60_000;
+        });
         pending.forEach((o: any) => alarmedIds.add(String(o._id)));
-        ringingForFreshOrder.current = false;
-        stopOrderAlarm();
+        if (recentUnalarmed.length > 0) {
+          ringingForFreshOrder.current = true;
+          if (!isOrderAlarmRinging()) startOrderAlarm();
+        } else {
+          ringingForFreshOrder.current = false;
+          stopOrderAlarm();
+        }
       } else if (freshPending.length > 0) {
         freshPending.forEach((o: any) => alarmedIds.add(String(o._id)));
         ringingForFreshOrder.current = true;
@@ -514,6 +531,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           n.message,
         ].filter(Boolean).join(" • ");
         setAlarmInfo(bits || n.title);
+        // Backup: if the pending-orders fetch failed/slow, a fresh order
+        // notification alone must still ring until accepted.
+        ringingForFreshOrder.current = true;
+        if (!isOrderAlarmRinging()) startOrderAlarm();
         pushToast({ kind: "order", title: t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0 });
         notifyBrowser(t("notif.newOrderBrowser"), bits || n.title, "/orders");
       } else if (isStockType(n.type)) {
@@ -540,8 +561,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (path === "/login") return;
     pollNotifications();
-    const t = setInterval(() => { if (!document.hidden) pollNotifications(); }, 20_000); // hang fix: no polling in hidden tab
-    return () => clearInterval(t);
+    // Poll even when tab is backgrounded (browser may throttle, but skipping
+    // hid new orders until return — King got no alarm). Also poll instantly
+    // when admin comes back to the tab.
+    const t = setInterval(() => { pollNotifications(); }, 10_000);
+    const onVis = () => { if (!document.hidden) pollNotifications(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", onVis);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); };
   }, [path, pollNotifications]);
 
   const markRead = useCallback((id: string) => {
@@ -765,6 +792,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <p className="font-black text-lg leading-snug">🔔🔔 {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
             <div className="flex flex-wrap gap-2 mt-3">
+              {!audioUnlocked && (
+                <button onClick={async () => { const ok = await unlockAudio(false); setAudioUnlocked(ok); try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {} if (ok && pendingOrders.length > 0) { ringingForFreshOrder.current = true; stopOrderAlarm(); startOrderAlarm(); } }}
+                  className="bg-yellow-300 text-red-800 font-black px-5 py-2.5 rounded-full animate-pulse">
+                  🔊 {L("শব্দ চালু করুন — জোরে অ্যালার্ম বাজবে", "Enable sound — loud alarm will ring")}
+                </button>
+              )}
               <button disabled={accepting} onClick={acceptPendingOrders}
                 className="bg-white text-red-700 font-black px-5 py-2.5 rounded-full disabled:opacity-50">
                 ✅ {accepting ? L("গ্রহণ হচ্ছে…", "Accepting…") : L(`অর্ডার গ্রহণ/নিশ্চিত করুন (${pendingOrders.length}) — অ্যালার্ম বন্ধ হবে`, `Accept/Confirm order (${pendingOrders.length}) — alarm will stop`)}
