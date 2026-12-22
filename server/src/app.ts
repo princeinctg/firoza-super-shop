@@ -847,21 +847,171 @@ export function createApp() {
     const p = await Product.findOne(mongoose.isValidObjectId(req.params.id) ? { _id: req.params.id } : { slug: req.params.id }).populate("category brand", "name slug");
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
     const related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
-    const reviews = await Review.find({ product: p._id }).populate("user", "name").sort({ createdAt: -1 }).limit(20);
+    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
+    const reviewSummary = await reviewSummaryFor(p._id);
     // King: already-discounted product shows NO coupon; max 1 coupon per product.
     const coupons = (p.discountPrice && p.discountPrice < p.price) ? []
       : await Coupon.find({ isActive: true, isVisible: true, products: p._id })
           .select("code discountType discountValue minOrder products").sort({ createdAt: -1 }).limit(1).lean();
-    res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews, coupons });
+    res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews, reviewSummary, coupons });
+  });
+
+  // ---------- VERIFIED REVIEWS (King) ----------
+  // Only an authenticated customer who actually bought the product in a
+  // PAID order can review; one review per order item; own edit/delete;
+  // report + admin moderation. No mock/fake reviews.
+  async function reviewSummaryFor(productId: any) {
+    const all: any[] = await Review.find({ product: productId, status: { $ne: "hidden" } }).select("rating").lean();
+    const distribution: any = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    for (const r of all) if (distribution[r.rating] !== undefined) distribution[r.rating]++;
+    const total = all.length;
+    const average = total ? Math.round((all.reduce((a, r) => a + r.rating, 0) / total) * 10) / 10 : 0;
+    return { average, total, distribution };
+  }
+  async function recomputeProductRating(productId: any) {
+    const sum = await reviewSummaryFor(productId);
+    await Product.findByIdAndUpdate(productId, { rating: sum.average, reviewCount: sum.total });
+    return sum;
+  }
+  const cleanReviewImages = (raw: any): string[] | null => {
+    if (raw === undefined) return [];
+    if (!Array.isArray(raw) || raw.length > 3) return null;
+    for (const img of raw) {
+      if (typeof img !== "string" || img.length > 1_600_000 ||
+        !/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(img)) return null;
+    }
+    return raw;
+  };
+  const findProductBySlugOrId = async (id: string) =>
+    Product.findOne(mongoose.isValidObjectId(id) ? { _id: id } : { slug: id });
+
+  app.get("/api/products/:id/reviews", async (req, res) => {
+    const p: any = await findProductBySlugOrId(req.params.id);
+    if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
+    const sortMap: any = { latest: { createdAt: -1 }, highest: { rating: -1, createdAt: -1 }, lowest: { rating: 1, createdAt: -1 } };
+    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } })
+      .populate("user", "name avatar").sort(sortMap[String(req.query.sort)] || sortMap.latest).limit(100);
+    res.json({ success: true, data: reviews, reviewSummary: await reviewSummaryFor(p._id) });
+  });
+
+  // Which PAID order items of mine can still be reviewed + my own reviews.
+  app.get("/api/products/:id/reviews/eligibility", auth, async (req, res) => {
+    const p: any = await findProductBySlugOrId(req.params.id);
+    if (!p) return res.status(404).json({ success: false, message: "Product not found" });
+    if (req.user.role !== "customer") return res.json({ success: true, eligible: [], myReviews: [] });
+    const orders: any[] = await Order.find({ user: req.user._id, paymentStatus: "Paid", "items.product": p._id })
+      .sort({ createdAt: -1 }).lean();
+    const mine: any[] = await Review.find({ product: p._id, user: req.user._id }).lean();
+    const reviewed = new Set(mine.map(r => `${r.order}:${r.orderItemId}`));
+    const eligible: any[] = [];
+    for (const o of orders) for (const it of o.items || [])
+      if (String(it.product) === String(p._id) && !reviewed.has(`${o._id}:${it._id}`))
+        eligible.push({ orderId: String(o._id), orderNumber: o.orderNumber, orderItemId: String(it._id), purchasedAt: o.createdAt });
+    res.json({ success: true, eligible, myReviews: mine });
   });
 
   app.post("/api/products/:id/reviews", auth, async (req, res) => {
-    const rating = Number(req.body.rating);
-    if (!(rating >= 1 && rating <= 5)) return res.status(400).json({ success: false, message: "Rating 1-5" });
-    const review = await Review.create({ product: req.params.id, user: req.user._id, rating, comment: req.body.comment });
-    const all = await Review.find({ product: req.params.id });
-    await Product.findByIdAndUpdate(req.params.id, { rating: all.reduce((s, r: any) => s + r.rating, 0) / all.length, reviewCount: all.length });
-    res.status(201).json({ success: true, data: review });
+    if (req.user.role !== "customer")
+      return res.status(403).json({ success: false, message: "শুধু কাস্টমার রিভিউ দিতে পারবে / Only customers can review" });
+    const p: any = await findProductBySlugOrId(req.params.id);
+    if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
+    const rating = Number(req.body?.rating);
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5)
+      return res.status(400).json({ success: false, message: "Rating 1-5" });
+    const comment = String(req.body?.comment || "").trim().slice(0, 1000);
+    const images = cleanReviewImages(req.body?.images);
+    if (!images) return res.status(400).json({ success: false, message: "ছবি ঠিক নেই (সর্বোচ্চ ৩টি) / Invalid images (max 3)" });
+    const { orderId, orderItemId } = req.body || {};
+    if (!mongoose.isValidObjectId(orderId) || !orderItemId)
+      return res.status(400).json({ success: false, message: "কেনা অর্ডার বাছুন / Choose your purchased order" });
+    const order: any = await Order.findOne({ _id: orderId, user: req.user._id });
+    if (!order) return res.status(403).json({ success: false, message: "এই অর্ডার আপনার নয় / This order is not yours" });
+    if (order.paymentStatus !== "Paid")
+      return res.status(403).json({ success: false, message: "পেমেন্ট Paid হলেই রিভিউ দেওয়া যাবে / Review allowed only after payment is Paid" });
+    const item = (order.items || []).find((it: any) => String(it._id) === String(orderItemId) && String(it.product) === String(p._id));
+    if (!item) return res.status(403).json({ success: false, message: "এই পণ্য ওই অর্ডারে নেই / Product not in that order" });
+    if (await Review.exists({ order: order._id, orderItemId: String(orderItemId) }))
+      return res.status(409).json({ success: false, message: "এই কেনাকাটার রিভিউ আগেই দেওয়া হয়েছে / Already reviewed this purchase" });
+    try {
+      const review = await Review.create({ product: p._id, user: req.user._id, order: order._id,
+        orderItemId: String(orderItemId), rating, comment, images, verifiedPurchase: true });
+      const reviewSummary = await recomputeProductRating(p._id);
+      const data = await Review.findById(review._id).populate("user", "name avatar");
+      res.status(201).json({ success: true, data, reviewSummary });
+    } catch (e: any) {
+      if (e?.code === 11000) return res.status(409).json({ success: false, message: "এই কেনাকাটার রিভিউ আগেই দেওয়া হয়েছে / Already reviewed this purchase" });
+      throw e;
+    }
+  });
+
+  app.patch("/api/reviews/:id", auth, async (req, res) => {
+    const review: any = await Review.findOne({ _id: req.params.id, user: req.user._id });
+    if (!review) return res.status(404).json({ success: false, message: "Review not found" });
+    if (req.body?.rating !== undefined) {
+      const rating = Number(req.body.rating);
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return res.status(400).json({ success: false, message: "Rating 1-5" });
+      review.rating = rating;
+    }
+    if (req.body?.comment !== undefined) review.comment = String(req.body.comment || "").trim().slice(0, 1000);
+    if (req.body?.images !== undefined) {
+      const images = cleanReviewImages(req.body.images);
+      if (!images) return res.status(400).json({ success: false, message: "ছবি ঠিক নেই (সর্বোচ্চ ৩টি) / Invalid images (max 3)" });
+      review.images = images;
+    }
+    review.editedAt = new Date();
+    await review.save();
+    const reviewSummary = await recomputeProductRating(review.product);
+    res.json({ success: true, data: await Review.findById(review._id).populate("user", "name avatar"), reviewSummary });
+  });
+
+  app.delete("/api/reviews/:id", auth, async (req, res) => {
+    const review: any = await Review.findOne({ _id: req.params.id, user: req.user._id });
+    if (!review) return res.status(404).json({ success: false, message: "Review not found" });
+    const productId = review.product;
+    await review.deleteOne();
+    res.json({ success: true, reviewSummary: await recomputeProductRating(productId) });
+  });
+
+  app.post("/api/reviews/:id/report", auth, async (req, res) => {
+    const review: any = await Review.findById(req.params.id);
+    if (!review || review.status === "hidden") return res.status(404).json({ success: false, message: "Review not found" });
+    if (String(review.user) === String(req.user._id))
+      return res.status(400).json({ success: false, message: "নিজের রিভিউ রিপোর্ট করা যাবে না / Cannot report your own review" });
+    if ((review.reports || []).some((r: any) => String(r.user) === String(req.user._id)))
+      return res.json({ success: true, alreadyReported: true });
+    review.reports.push({ user: req.user._id, reason: String(req.body?.reason || "").trim().slice(0, 300), at: new Date() });
+    await review.save();
+    try { await Notification.create({ audience: "admin", adminOnly: true, type: "review-report",
+      title: "রিভিউ রিপোর্ট / Review reported", message: `একটি রিভিউ রিপোর্ট হয়েছে (${review.reports.length})। Admin Reviews পেজে দেখুন।` }); } catch {}
+    res.json({ success: true, reported: true });
+  });
+
+  // Admin moderation (admin/manager only — operator cannot moderate).
+  app.get("/api/admin/reviews", auth, managerOnly, async (req, res) => {
+    const q: any = {};
+    if (req.query.reported === "1") q["reports.0"] = { $exists: true };
+    if (req.query.status === "hidden" || req.query.status === "visible") q.status = req.query.status;
+    const data = await Review.find(q).populate("user", "name email").populate("product", "name slug images")
+      .sort({ createdAt: -1 }).limit(200);
+    res.json({ success: true, data });
+  });
+  app.patch("/api/admin/reviews/:id", auth, managerOnly, async (req, res) => {
+    const status = req.body?.status;
+    if (!["visible", "hidden"].includes(status)) return res.status(400).json({ success: false, message: "status visible/hidden" });
+    const review: any = await Review.findByIdAndUpdate(req.params.id, { status }, { new: true });
+    if (!review) return res.status(404).json({ success: false, message: "Review not found" });
+    await recomputeProductRating(review.product);
+    logActivity(req, "review-moderate", `${status} review ${review._id}`);
+    res.json({ success: true, data: review });
+  });
+  app.delete("/api/admin/reviews/:id", auth, managerOnly, async (req, res) => {
+    const review: any = await Review.findById(req.params.id);
+    if (!review) return res.status(404).json({ success: false, message: "Review not found" });
+    const productId = review.product;
+    await review.deleteOne();
+    await recomputeProductRating(productId);
+    logActivity(req, "review-delete", `review ${req.params.id}`);
+    res.json({ success: true });
   });
 
   // ---------- CART ----------

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog, UserRound,
+  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog, UserRound, Star,
 } from "lucide-react";
 import { api, taka, pickServerMessage } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -34,6 +34,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.statement", "/statement", BarChart3],
   ["nav.categories", "/categories", Layers],
   ["nav.coupons", "/coupons", ShoppingBag],
+  ["nav.reviews", "/reviews", Star],
   ["nav.reminders", "/reminders", AlarmClock],
   ["nav.marketing", "/marketing", BarChart3],
   ["nav.operators", "/operators", UserCog],
@@ -247,7 +248,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // Operator typing a blocked URL goes back to Orders (server also blocks).
     try {
       if (localStorage.getItem("firoza-admin-role") === "operator"
-        && ["/", "/statement", "/settings", "/coupons", "/operators", "/profile"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
+        && ["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
         router.push("/operator");
     } catch {}
   }, [path, router]);
@@ -715,7 +716,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {NAV.filter(([, href]) => {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
-          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/operators", "/profile"].includes(href);
+          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             className={`flex items-center gap-3 px-3 py-3 rounded-xl font-bold text-[15px] ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>

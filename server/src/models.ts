@@ -161,11 +161,23 @@ export const InventoryTx = mongoose.model("InventoryTx", new Schema({
   by: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 
-export const Review = mongoose.model("Review", new Schema({
+// King: verified-purchase reviews only — tied to one PAID order item,
+// one review per order item, images, report + admin moderation.
+const ReviewSchema = new Schema({
   product: { type: Schema.Types.ObjectId, ref: "Product", required: true, index: true },
-  user: { type: Schema.Types.ObjectId, ref: "User", required: true },
-  rating: { type: Number, min: 1, max: 5, required: true }, comment: String,
-}, { timestamps: true }));
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  order: { type: Schema.Types.ObjectId, ref: "Order", index: true },
+  orderItemId: { type: String },
+  rating: { type: Number, min: 1, max: 5, required: true },
+  comment: { type: String, trim: true, maxlength: 1000, default: "" },
+  images: [{ type: String }],
+  verifiedPurchase: { type: Boolean, default: false },
+  status: { type: String, enum: ["visible", "hidden"], default: "visible", index: true },
+  reports: [{ user: { type: Schema.Types.ObjectId, ref: "User" }, reason: { type: String, maxlength: 300 }, at: { type: Date, default: Date.now } }],
+  editedAt: Date,
+}, { timestamps: true });
+ReviewSchema.index({ order: 1, orderItemId: 1 }, { unique: true, partialFilterExpression: { order: { $exists: true, $ne: null }, orderItemId: { $exists: true, $ne: null } } });
+export const Review = mongoose.model("Review", ReviewSchema);
 
 export const Notification = mongoose.model("Notification", new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", index: true },

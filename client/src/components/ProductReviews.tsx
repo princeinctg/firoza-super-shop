@@ -1,0 +1,243 @@
+"use client";
+import { useEffect, useState } from "react";
+import { api, token } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+
+// King: Daraz-style verified reviews. Only a customer whose order payment
+// is PAID can review (server enforces), one per order item, own edit/delete,
+// report others. Guest panel = read-only public reviews.
+const STAR_LABELS_BN = ["", "খুব খারাপ", "খারাপ", "মোটামুটি", "ভালো", "অসাধারণ"];
+const STAR_LABELS_EN = ["", "Very bad", "Bad", "Average", "Good", "Excellent"];
+
+function Stars({ value, size = "text-lg" }: { value: number; size?: string }) {
+  return <span className={`${size} leading-none`} aria-label={`${value}/5`}>
+    {[1, 2, 3, 4, 5].map(i => <span key={i} className={i <= Math.round(value) ? "text-amber-400" : "text-slate-300"}>★</span>)}
+  </span>;
+}
+
+async function fileToDataUrl(file: File): Promise<string> {
+  const raw = await new Promise<string>((res, rej) => {
+    const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file);
+  });
+  // Compress so review photos stay small in DB.
+  try {
+    const img = await new Promise<HTMLImageElement>((res, rej) => {
+      const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = raw;
+    });
+    const scale = Math.min(1, 900 / Math.max(img.width, img.height));
+    if (scale >= 1 && raw.length < 700_000) return raw;
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.82);
+  } catch { return raw; }
+}
+
+export default function ProductReviews({ productId, initialReviews, initialSummary, guest = false }:
+  { productId: string; initialReviews: any[]; initialSummary: any; guest?: boolean }) {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const [reviews, setReviews] = useState<any[]>(initialReviews || []);
+  const [summary, setSummary] = useState<any>(initialSummary || { average: 0, total: 0, distribution: { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 } });
+  const [sort, setSort] = useState("latest");
+  const [eligible, setEligible] = useState<any[]>([]);
+  const [myReviews, setMyReviews] = useState<any[]>([]);
+  const [me, setMe] = useState<any>(null);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [images, setImages] = useState<string[]>([]);
+  const [orderKey, setOrderKey] = useState("");
+  const [editing, setEditing] = useState<any>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function load(nextSort = sort) {
+    try {
+      const d = await api(`/api/products/${productId}/reviews?sort=${nextSort}`);
+      setReviews(d.data || []); if (d.reviewSummary) setSummary(d.reviewSummary);
+    } catch {}
+  }
+  async function loadEligibility() {
+    if (guest || !token()) return;
+    try {
+      const d = await api(`/api/products/${productId}/reviews/eligibility`);
+      setEligible(d.eligible || []); setMyReviews(d.myReviews || []);
+      if (d.eligible?.[0]) setOrderKey(`${d.eligible[0].orderId}:${d.eligible[0].orderItemId}`);
+    } catch {}
+  }
+  useEffect(() => {
+    try { setMe(JSON.parse(localStorage.getItem("firoza-user") || "null")); } catch {}
+    loadEligibility();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId]);
+
+  async function pickImages(files: FileList | null) {
+    if (!files) return;
+    const picked = Array.from(files).slice(0, 3 - images.length);
+    const urls: string[] = [];
+    for (const f of picked) if (f.type.startsWith("image/")) urls.push(await fileToDataUrl(f));
+    setImages(prev => [...prev, ...urls].slice(0, 3));
+  }
+
+  async function submit() {
+    setBusy(true); setMsg("");
+    try {
+      if (editing) {
+        await api(`/api/reviews/${editing._id}`, { method: "PATCH", body: JSON.stringify({ rating, comment, images }) });
+        setMsg(L("রিভিউ আপডেট হয়েছে ✅", "Review updated ✅"));
+      } else {
+        const [orderId, orderItemId] = orderKey.split(":");
+        await api(`/api/products/${productId}/reviews`, { method: "POST", body: JSON.stringify({ rating, comment, images, orderId, orderItemId }) });
+        setMsg(L("ধন্যবাদ! রিভিউ প্রকাশ হয়েছে ✅", "Thank you! Review published ✅"));
+      }
+      setEditing(null); setComment(""); setImages([]); setRating(5);
+      await load(); await loadEligibility();
+    } catch (e: any) { setMsg(e?.message || L("হয়নি, আবার চেষ্টা করুন", "Failed, try again")); }
+    setBusy(false);
+  }
+
+  async function remove(r: any) {
+    if (!confirm(L("নিজের রিভিউ মুছে ফেলবেন?", "Delete your review?"))) return;
+    try { await api(`/api/reviews/${r._id}`, { method: "DELETE" }); await load(); await loadEligibility(); }
+    catch (e: any) { setMsg(e?.message || ""); }
+  }
+  async function report(r: any) {
+    if (guest || !token()) { setMsg(L("রিপোর্ট করতে লগইন করুন", "Login to report")); return; }
+    try { await api(`/api/reviews/${r._id}/report`, { method: "POST", body: JSON.stringify({ reason: "" }) });
+      setMsg(L("রিপোর্ট পাঠানো হয়েছে, অ্যাডমিন দেখবে ✅", "Reported — admin will check ✅")); }
+    catch (e: any) { setMsg(e?.message || ""); }
+  }
+  function startEdit(r: any) {
+    setEditing(r); setRating(r.rating); setComment(r.comment || ""); setImages(r.images || []);
+    document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth" });
+  }
+
+  const dist = summary.distribution || {};
+  const showForm = !guest && token() && (eligible.length > 0 || editing);
+  return (
+    <section className="mt-10 bg-white rounded-3xl shadow-sm p-4 sm:p-6 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl sm:text-2xl font-black">{L("ক্রেতাদের মতামত", "Customer Reviews")}</h2>
+        <select value={sort} onChange={e => { setSort(e.target.value); load(e.target.value); }}
+          className="border-2 border-purple-100 rounded-full px-3 py-2 text-sm font-bold bg-white" aria-label={L("সাজান", "Sort")}>
+          <option value="latest">{L("সর্বশেষ আগে", "Latest first")}</option>
+          <option value="highest">{L("বেশি রেটিং আগে", "Highest rating")}</option>
+          <option value="lowest">{L("কম রেটিং আগে", "Lowest rating")}</option>
+        </select>
+      </div>
+
+      <div className="mt-4 grid sm:grid-cols-[auto_1fr] gap-4 sm:gap-8 items-center bg-gradient-to-r from-purple-50 to-pink-50 rounded-2xl p-4">
+        <div className="text-center">
+          <p className="text-4xl font-black text-purple-700">{Number(summary.average || 0).toFixed(1)}<span className="text-lg text-slate-400">/5</span></p>
+          <Stars value={summary.average || 0} size="text-xl" />
+          <p className="text-sm text-slate-500 mt-1">{summary.total || 0} {L("টি যাচাইকৃত মতামত", "verified reviews")}</p>
+        </div>
+        <div className="space-y-1.5 min-w-0">
+          {[5, 4, 3, 2, 1].map(s => (
+            <div key={s} className="flex items-center gap-2 text-sm">
+              <span className="w-8 shrink-0 font-bold">{s}★</span>
+              <div className="flex-1 h-2.5 bg-white rounded-full overflow-hidden min-w-0">
+                <div className="h-full grad rounded-full" style={{ width: summary.total ? `${((dist[s] || 0) / summary.total) * 100}%` : "0%" }} />
+              </div>
+              <span className="w-8 shrink-0 text-slate-500">{dist[s] || 0}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {msg && <p className="mt-3 bg-purple-50 border border-purple-100 text-purple-800 font-bold rounded-2xl px-4 py-2.5 text-sm">{msg}</p>}
+
+      {showForm && (
+        <div id="review-form" className="mt-5 border-2 border-dashed border-purple-200 rounded-2xl p-4">
+          <h3 className="font-black">{editing ? L("নিজের রিভিউ বদলান", "Edit your review") : L("আপনার মতামত দিন", "Write your review")}</h3>
+          {!editing && eligible.length > 1 && (
+            <select value={orderKey} onChange={e => setOrderKey(e.target.value)} className="mt-2 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 font-bold bg-white">
+              {eligible.map(e => <option key={`${e.orderId}:${e.orderItemId}`} value={`${e.orderId}:${e.orderItemId}`}>
+                {L("অর্ডার", "Order")} {e.orderNumber} — {new Date(e.purchasedAt).toLocaleDateString()}</option>)}
+            </select>
+          )}
+          <div className="mt-3 flex items-center gap-1">
+            {[1, 2, 3, 4, 5].map(s => (
+              <button key={s} type="button" onClick={() => setRating(s)} aria-label={`${s} star`}
+                className={`text-4xl leading-none transition ${s <= rating ? "text-amber-400" : "text-slate-300"}`}>★</button>
+            ))}
+            <span className="ml-2 font-bold text-purple-700">{(lang === "en" ? STAR_LABELS_EN : STAR_LABELS_BN)[rating]}</span>
+          </div>
+          <textarea value={comment} onChange={e => setComment(e.target.value)} rows={3} maxLength={1000}
+            placeholder={L("পণ্যটি কেমন লাগলো লিখুন…", "How was the product?")}
+            className="mt-3 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 outline-none focus:border-purple-400" />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {images.map((src, i) => (
+              <span key={i} className="relative">
+                <img src={src} alt="" className="w-16 h-16 object-cover rounded-xl" />
+                <button type="button" onClick={() => setImages(images.filter((_, j) => j !== i))}
+                  className="absolute -top-2 -right-2 bg-red-600 text-white w-6 h-6 rounded-full text-xs font-black">×</button>
+              </span>
+            ))}
+            {images.length < 3 && (
+              <label className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm">
+                📷 {L("ছবি যোগ করুন", "Add photo")}
+                <input type="file" accept="image/*" multiple className="hidden" onChange={e => pickImages(e.target.files)} />
+              </label>
+            )}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button disabled={busy} onClick={submit} className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-50">
+              {busy ? L("পাঠানো হচ্ছে…", "Sending…") : editing ? L("আপডেট করুন", "Update review") : L("রিভিউ প্রকাশ করুন", "Publish review")}
+            </button>
+            {editing && <button onClick={() => { setEditing(null); setComment(""); setImages([]); setRating(5); }}
+              className="border-2 border-slate-200 font-bold px-5 py-3 rounded-full">{L("বাতিল", "Cancel")}</button>}
+          </div>
+        </div>
+      )}
+      {!guest && !token() && (
+        <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
+          {L("শুধু যারা কিনেছেন ও পেমেন্ট Paid হয়েছে, তারাই রিভিউ দিতে পারবেন।", "Only verified buyers with Paid payment can review.")}{" "}
+          <a href="/login" className="text-purple-700 font-black">{L("লগইন করুন", "Login")}</a>
+        </p>
+      )}
+      {!guest && token() && eligible.length === 0 && myReviews.length === 0 && (
+        <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
+          {L("এই পণ্যটি কিনে পেমেন্ট Paid হলেই এখানে রিভিউ দিতে পারবেন।", "Buy this product and complete payment (Paid) to write a review.")}
+        </p>
+      )}
+
+      <div className="mt-5 space-y-3">
+        {reviews.length === 0
+          ? <p className="text-slate-500 bg-slate-50 rounded-2xl p-5 text-center">{L("এখনো কোনো মতামত নেই।", "No reviews yet.")}</p>
+          : reviews.map((r: any) => {
+            const mine = me && String(r.user?._id || r.user) === String(me._id || me.id);
+            return (
+              <article key={r._id} className="border border-slate-100 rounded-2xl p-4 min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="w-9 h-9 rounded-full grad text-white grid place-items-center font-black shrink-0">
+                    {String(r.user?.name || "?").slice(0, 1).toUpperCase()}</span>
+                  <b className="break-words">{r.user?.name || L("ক্রেতা", "Customer")}</b>
+                  {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
+                  <span className="text-xs text-slate-400 ml-auto">{new Date(r.createdAt).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD")}</span>
+                </div>
+                <div className="mt-2 flex items-center gap-2"><Stars value={r.rating} />
+                  <span className="text-sm font-bold text-slate-500">{(lang === "en" ? STAR_LABELS_EN : STAR_LABELS_BN)[r.rating]}</span></div>
+                {r.comment && <p className="mt-1.5 text-slate-700 leading-relaxed break-words">{r.comment}</p>}
+                {r.images?.length > 0 && (
+                  <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
+                    {r.images.map((src: string, i: number) => (
+                      <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0">
+                        <img src={src} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3 flex flex-wrap gap-2 text-sm font-bold">
+                  {mine && !guest && <>
+                    <button onClick={() => startEdit(r)} className="text-purple-700 bg-purple-50 px-3 py-1.5 rounded-full">✏️ {L("বদলান", "Edit")}</button>
+                    <button onClick={() => remove(r)} className="text-red-600 bg-red-50 px-3 py-1.5 rounded-full">🗑️ {L("মুছুন", "Delete")}</button>
+                  </>}
+                  {!mine && !guest && <button onClick={() => report(r)} className="text-slate-500 bg-slate-50 px-3 py-1.5 rounded-full">🚩 {L("রিপোর্ট", "Report")}</button>}
+                </div>
+              </article>
+            );
+          })}
+      </div>
+    </section>
+  );
+}
