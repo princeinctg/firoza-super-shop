@@ -23,7 +23,12 @@ export function SavedAddressPicker({ addresses, selectedId, onSelect, onNew, onD
 }) {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
-  if (!addresses.length) return null;
+  if (!addresses.length) return (
+    <div className="border-2 border-dashed border-purple-300 bg-purple-50 rounded-2xl p-3 space-y-1">
+      <p className="text-sm font-black">{L("💾 Save করা তথ্য (একাধিক রাখা যায়)", "💾 Saved info (keep multiple)")}</p>
+      <p className="text-xs text-slate-600">{L("নিচে নাম/মোবাইল/ঠিকানা লিখে অর্ডার দিলেই তথ্য save থাকবে — পরের অর্ডারে এখান থেকে বেছে নিতে পারবেন। আরো তথ্য যোগ করতে প্রোফাইল পেজে যান।", "Fill name/mobile/address below and order — it saves here for next time. Add more from your Profile page.")}</p>
+    </div>
+  );
   return (
     <div className="space-y-2">
       <p className="text-sm font-black">{L("💾 Save করা তথ্য — একটা বেছে নিন", "💾 Saved info — choose one")}</p>
