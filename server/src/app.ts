@@ -83,6 +83,15 @@ const blockOperator = (label: string) => (req: Request, res: Response, next: Nex
 // every detected attempt is reported here: admin-only web notification +
 // push + email to the admin-set address. Throttled so it cannot spam.
 const securityAlertAt = new Map<string, number>();
+// King (2026-12-22, latest correction): watermark/black-screen/screenshot
+// alert ONLY on Customers, Customer Ledger, Orders and Marketing. Every
+// other operator page is free — reports from there (e.g. old queued ones)
+// are ignored, no admin alert.
+export const OPERATOR_PROTECTED_PATHS = ["/customers", "/ledger", "/orders", "/marketing"];
+export const isOperatorProtectedPath = (rawPath: string): boolean => {
+  const path = String(rawPath || "").split("?")[0];
+  return OPERATOR_PROTECTED_PATHS.some(p => path === p || path.startsWith(p + "/"));
+};
 // King (2026-12-22): alert must name WHICH webpage the screenshot/video
 // attempt happened on — page name (Bangla + English) plus the path.
 export const operatorPageName = (rawPath: string): string => {
@@ -1387,6 +1396,9 @@ export function createApp() {
     const event = ["printscreen", "print", "save", "blur", "contextmenu", "copy", "devtools"].includes(String(req.body?.event))
       ? String(req.body.event) : "screenshot";
     const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
+    // King: only Customers/Ledger/Orders/Marketing are protected — a
+    // screenshot on any other page is free, never alerts admin.
+    if (!isOperatorProtectedPath(path)) return res.json({ success: true, data: { reported: false } });
     const eventLabel = event === "blur"
       ? "স্ক্রিনশট/ভিডিও রেকর্ডের সম্ভাব্য চেষ্টা / Possible screenshot-video capture"
       : `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`;

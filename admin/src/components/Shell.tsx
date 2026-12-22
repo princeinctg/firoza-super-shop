@@ -262,9 +262,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // photo is traceable, (2) blur when window loses focus / tab hidden,
   // (3) PrintScreen, Ctrl/Cmd+P, Ctrl/Cmd+S and print are blocked/blurred
   // and reported to admin (web notification + push + email, server-side).
+  // King (2026-12-22, latest correction): watermark + black screen +
+  // screenshot alert for the operator role ONLY on Customers, Customer
+  // Ledger, Orders and Marketing — every other page is free, no watermark.
+  const OPERATOR_PROTECTED = ["/customers", "/ledger", "/orders", "/marketing"];
   const operatorSensitive = (me?.role === "operator"
     || (typeof window !== "undefined" && localStorage.getItem("firoza-admin-role") === "operator"))
-    && path !== "/login"; // King: MAX deterrent — every operator page
+    && OPERATOR_PROTECTED.some(p => path === p || path.startsWith(p + "/"));
   const pageName = (() => {
     const names: [string, string, string][] = [
       ["/orders", "অর্ডার", "Orders"], ["/customers", "কাস্টমার", "Customers"],

@@ -130,18 +130,29 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(sec.message).toContain("op@test.shop");
     expect(sec.message).toContain("01711111111");
     expect(sec.message).toContain("01822222222");
-    // King: alert names the webpage — ledger path above, products page too
-    // (screenshot deterrent now covers EVERY operator page).
+    // King (latest): watermark/alert ONLY on Customers, Customer Ledger,
+    // Orders, Marketing — alert names the webpage; other pages are free.
     expect(sec.message).toContain("কাস্টমার হিসাব পেজ");
     expect(sec.message).toContain("/ledger");
-    const shot2 = await request(app).post("/api/admin/security/screenshot-attempt")
-      .set(auth(opToken)).send({ event: "blur", path: "/products", queued: true });
-    expect(shot2.status).toBe(200);
-    expect(shot2.body.data.reported).toBe(true);
-    const sec2: any = await Notification.findOne({ type: "security" }).sort({ createdAt: -1 });
-    expect(sec2.message).toContain("প্রোডাক্ট পেজ");
-    expect(sec2.message).toContain("/products");
-    expect(sec2.message).toContain("Op Test");
+    for (const [p, label] of [["/orders", "অর্ডার পেজ"], ["/customers", "কাস্টমার পেজ"], ["/marketing", "মার্কেটিং পেজ"]] as const) {
+      const s = await request(app).post("/api/admin/security/screenshot-attempt")
+        .set(auth(opToken)).send({ event: "blur", path: p, queued: true });
+      expect(s.status, p).toBe(200);
+      expect(s.body.data.reported, p).toBe(true);
+      const n: any = await Notification.findOne({ type: "security" }).sort({ createdAt: -1 });
+      expect(n.message).toContain(label);
+      expect(n.message).toContain(p);
+      expect(n.message).toContain("Op Test");
+    }
+    // Free pages: no watermark, screenshot report ignored, no new alert.
+    const secCount = await Notification.countDocuments({ type: "security" });
+    for (const p of ["/products", "/categories", "/reminders", "/"]) {
+      const s = await request(app).post("/api/admin/security/screenshot-attempt")
+        .set(auth(opToken)).send({ event: "blur", path: p, queued: true });
+      expect(s.status, p).toBe(200);
+      expect(s.body.data.reported, p).toBe(false);
+    }
+    expect(await Notification.countDocuments({ type: "security" })).toBe(secCount);
     // operator adds own number (multiple), cannot delete/update via admin route
     const addNum = await request(app).post("/api/admin/operator/phones")
       .set(auth(opToken)).send({ phone: "01933333333" });
