@@ -159,11 +159,11 @@ public class MainActivity extends Activity {
         if (prefs.getBoolean("notif_permission_asked", false)) return;
         prefs.edit().putBoolean("notif_permission_asked", true).apply();
         new AlertDialog.Builder(this)
-            .setTitle("🔔 বিজ্ঞপ্তি চালু করুন / Enable notifications")
-            .setMessage("অর্ডারের খবর অ্যাপ বন্ধ থাকলেও সঙ্গে সঙ্গে পাবেন। / Get order updates instantly, even when the app is closed.")
-            .setPositiveButton("অনুমতি দিন / Allow", (d, w) ->
+            .setTitle("Live order alerts")
+            .setMessage("Never miss a delivery.")
+            .setPositiveButton("Allow", (d, w) ->
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001))
-            .setNegativeButton("পরে / Later", null)
+            .setNegativeButton("Not Now", null)
             .show();
     }
     public class NativeBridge {
