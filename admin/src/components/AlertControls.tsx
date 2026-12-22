@@ -66,7 +66,6 @@ export default function AlertControls() {
         <li>🔔 {L("বিজ্ঞপ্তি — নতুন অর্ডার/সতর্কতা", "Notifications — new orders/alerts")}</li>
         <li>📷 {L("ক্যামেরা — প্রোডাক্টের ছবি আপলোডের সময়", "Camera — only for product photo upload")}</li>
         <li>🖼️ {L("ছবি/ভিডিও — প্রতিবার বেছে দিতে হবে", "Photos/videos — you pick each time")}</li>
-        <li>📍 {L("লোকেশন (ঐচ্ছিক) — ডেলিভারি এলাকার জন্য", "Location (optional) — for delivery area")}</li>
       </ul>
       {!!nativeBridge() && <button type="button" onClick={openNativeNotificationSettings}
         className="px-4 py-2.5 rounded-full font-bold text-sm bg-purple-50 text-purple-700 border-2 border-purple-200">

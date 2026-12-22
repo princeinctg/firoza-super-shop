@@ -144,10 +144,19 @@ describe("King: notification devices + FCM preparation", () => {
       expect(s).toContain("deepLinkUrl");
       expect(s).toContain("openNotificationSettings");
     }
+    // King clarification: Daraz permission set (incl. location) is for the
+    // CUSTOMER app; staff apps keep notifications/camera/photos only.
     for (const m of ["mobile/native/AndroidManifest.xml","admin-mobile/native/AndroidManifest.xml","operator-mobile/native/AndroidManifest.xml"]) {
       const manifest = read(m);
-      for (const ok of ["POST_NOTIFICATIONS","CAMERA","ACCESS_COARSE_LOCATION","ACCESS_FINE_LOCATION","READ_MEDIA_VISUAL_USER_SELECTED"])
+      for (const ok of ["POST_NOTIFICATIONS","CAMERA","READ_MEDIA_VISUAL_USER_SELECTED"])
         expect(manifest).toContain(ok);
+      if (m.startsWith("mobile/")) {
+        expect(manifest).toContain("ACCESS_COARSE_LOCATION");
+        expect(manifest).toContain("ACCESS_FINE_LOCATION");
+      } else {
+        expect(manifest).not.toContain("ACCESS_COARSE_LOCATION");
+        expect(manifest).not.toContain("ACCESS_FINE_LOCATION");
+      }
       for (const no of ["READ_CALENDAR","READ_CONTACTS","RECORD_AUDIO","READ_PHONE_STATE","NEARBY_WIFI_DEVICES","READ_MEDIA_AUDIO","BLUETOOTH"])
         expect(manifest).not.toContain(no);
     }
