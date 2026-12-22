@@ -26,6 +26,19 @@ describe("OTP copy system", () => {
     expect(app).toContain("মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন");
   });
 
+  it("code is first in subject, preheader and plain-text first line for Gmail notification copy", () => {
+    const app = read("server/src/app.ts");
+    // subject starts with the code so the notification preview shows it
+    expect(app).toContain("const subject = `${code} — Firoza Super Shop");
+    expect(app).toContain("const preheader = `${code} — ${titleBn}");
+    expect(app).toContain("display:none;max-height:0;overflow:hidden;mso-hide:all");
+    expect(app).toContain("${preheader}</div>");
+    // plain-text first line also starts with the code
+    expect(app).toContain("textContent: `${code} — ${titleBn}");
+    // code is never written into the email log subject
+    expect(app).toContain('subject: "Firoza Super Shop verification code", type: "otp-email"');
+  });
+
   it("OTP inputs accept paste of the full code (client register/login, admin login)", () => {
     for (const p of [
       "client/src/app/register/page.tsx",

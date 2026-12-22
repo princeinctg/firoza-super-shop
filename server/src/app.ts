@@ -215,8 +215,15 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
   // BREVO_API_KEY + EMAIL_FROM env values change.
   const titleBn = purpose === "reset" ? "পাসওয়ার্ড ফিরে পাওয়ার কোড" : "আপনার যাচাই কোড";
   const titleEn = purpose === "reset" ? "Your password reset code" : "Your verification code";
-  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+  // King (2026-12-22): code FIRST in subject + preheader + plain-text first
+  // line, so the Gmail notification preview itself shows the code and it can
+  // be long-pressed/copied without opening the mail. (Gmail app controls the
+  // actual notification copy action; this makes the code visible there.)
+  const subject = `${code} — Firoza Super Shop ${purpose === "reset" ? "পাসওয়ার্ড কোড" : "যাচাই কোড"} (১ মিনিট)`;
+  const preheader = `${code} — ${titleBn} / ${titleEn}. মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন।`;
+  const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${subject}</title></head>
 <body style="margin:0;padding:0;background:#f1f0fb;font-family:Arial,'Noto Sans Bengali',sans-serif">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f1f0fb">${preheader}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f0fb;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:22px;overflow:hidden;box-shadow:0 10px 34px rgba(76,29,149,.16)">
 <tr><td style="background:linear-gradient(120deg,#6d28d9,#2563eb 55%,#db2777);background-color:#6d28d9;padding:28px 26px;text-align:center">
@@ -250,9 +257,9 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
         sender: { name: "Firoza Super Shop", email: senderEmail },
         replyTo: { name: "Firoza Super Shop", email: senderEmail },
         to: [{ email }],
-        subject: `Firoza Super Shop যাচাই কোড: ${code} (১ মিনিট)`,
+        subject,
         htmlContent: html,
-        textContent: `Firoza Super Shop\nআসসালামু আলাইকুম! ${titleBn} / ${titleEn}: ${code}\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.`,
+        textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.`,
         tags: ["otp", "firoza"],
       }),
     });
