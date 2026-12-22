@@ -55,7 +55,6 @@ export default function Register() {
             <input required value={f.name} onChange={set("name")} placeholder={t("fullName")} className={input} />
             <input type="email" value={f.email} onChange={set("email")} placeholder={L("ইমেইল ঠিকানা", "Email address")} className={input} />
             <input value={f.phone} onChange={set("phone")} placeholder={t("mobileNumber")} className={input} />
-            <p className="text-xs text-slate-500">{L("ঠিকানা সাইন আপে লাগবে না — অর্ডারের সময় দিলেই হবে।", "No address needed at sign up — you will give it when ordering.")}</p>
             <input required type="password" value={f.password} onChange={set("password")} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} className={input} />
             <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder={L("পাসওয়ার্ড আবার দিন", "Confirm password")} className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}

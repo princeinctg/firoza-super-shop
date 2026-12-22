@@ -42,7 +42,7 @@ describe("King: customer must give name, number, area, address", () => {
     expect(reg.status).toBe(201);
     const register = readFileSync("../client/src/app/register/page.tsx", "utf8");
     expect(register).not.toMatch(/f\.area|f\.address|বাসার ঠিকানা \(বাসা\/রোড\)/);
-    expect(register).toMatch(/ঠিকানা সাইন আপে লাগবে না/);
+    expect(register).not.toMatch(/ঠিকানা সাইন আপে লাগবে না|No address needed at sign up/);
   });
   it("share button + OG metadata wired in client and guest", () => {
     for (const appDir of ["client", "guest"]) {
