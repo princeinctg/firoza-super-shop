@@ -30,9 +30,10 @@ Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand"
         { text: prompt }, { inlineData: { mimeType: mime, data: base64 } }] }],
         generationConfig: { temperature: 0, maxOutputTokens: 400 } }),
     });
-    if (!r.ok) { console.error("visual-search gemini", model, r.status,
-      (await r.text().catch(() => "")).slice(0, 200));
-      fallback.aiError = `${model} HTTP ${r.status}`; continue; }
+    if (!r.ok) { const body = (await r.text().catch(() => "")).slice(0, 300);
+      console.error("visual-search gemini", model, r.status, body);
+      let msg = ""; try { msg = JSON.parse(body)?.error?.message || ""; } catch {}
+      fallback.aiError = `${model} HTTP ${r.status} ${String(msg).slice(0, 120)}`; continue; }
     const j: any = await r.json().catch(() => null);
     const text = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
     const parsed = JSON.parse(text.replace(/```json|```/g, "").trim());
