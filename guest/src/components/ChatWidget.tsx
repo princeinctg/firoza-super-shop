@@ -15,6 +15,8 @@ export default function ChatWidget() {
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs, open]);
+  // King: product-page sticky Chat button opens this widget.
+  useEffect(() => { const openChat = () => setOpen(true); window.addEventListener("firoza-open-chat", openChat); return () => window.removeEventListener("firoza-open-chat", openChat); }, []);
   const pathname = usePathname();
   if (["/login","/register","/cart","/checkout"].includes(pathname)) return null; // clean auth pages (King)
 

@@ -1183,7 +1183,18 @@ export function createApp() {
     const coupons = (p.discountPrice && p.discountPrice < p.price) ? []
       : await Coupon.find({ isActive: true, isVisible: true, products: p._id })
           .select("code discountType discountValue minOrder products").sort({ createdAt: -1 }).limit(1).lean();
-    res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews, reviewSummary, coupons });
+    // King (Daraz-style product page): flash-sale banner ONLY from a real
+    // published, unexpired admin campaign — never fabricated. Delivery rows
+    // use the real configured areas/charges.
+    const now = new Date();
+    const campaign = await Notification.findOne({
+      isCampaign: true, audience: "customer", category: { $in: ["mega", "offers"] },
+      $and: [
+        { $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }] },
+        { $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: now } }] },
+      ],
+    }).select("title message category discountPercent publishAt expiresAt link").sort({ createdAt: -1 }).lean();
+    res.json({ success: true, data: publicProduct(p), related: related.map(publicProduct), reviews, reviewSummary, coupons, campaign: campaign || null, deliveryAreas: await deliveryAreas() });
   });
 
   // ---------- VERIFIED REVIEWS (King) ----------
