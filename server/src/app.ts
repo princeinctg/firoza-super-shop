@@ -232,7 +232,7 @@ async function verifyOtp(target: string, channel: string, code: string, purpose 
   return null;
 }
 
-const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, phones: [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))], avatar: u.avatar || "", role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
+const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, phones: [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))], avatar: u.avatar || "", title: u.title || "", bio: u.bio || "", whatsapp: u.whatsapp || "", profileAddress: u.profileAddress || "", customFields: (u.customFields || []).map((f: any) => ({ label: f.label || "", value: f.value || "" })), role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
 
 export function createApp() {
   // King: existing special codes become lifetime-unlimited (idempotent).
@@ -424,13 +424,63 @@ export function createApp() {
   app.patch("/api/auth/profile", auth, async (req, res) => {
     // King: operator cannot change own name/email/password (admin controls
     // them) — only profile picture + adding a number. Enforced server-side.
-    if (req.user.role === "operator" && (req.body.name || req.body.phone || req.body.phones || req.body.newPassword || req.body.password || req.body.email))
+    if (req.user.role === "operator" && (req.body.name || req.body.phone || req.body.phones || req.body.newPassword || req.body.password || req.body.email
+      || req.body.title !== undefined || req.body.bio !== undefined || req.body.whatsapp !== undefined
+      || req.body.profileAddress !== undefined || req.body.customFields !== undefined))
       return res.status(403).json({ success: false, message: "অপারেটর নিজের নাম/ইমেইল/পাসওয়ার্ড বদলাতে পারবে না — অ্যাডমিন বদলাবে / Operators cannot change their own name, email or password — admin controls them" });
-    if (req.body.name) req.user.name = req.body.name;
-    if (req.body.phone && normalizePhone(req.body.phone) !== req.user.phone) {
+    // King: admin custom profile — own title/bio/contact + custom fields.
+    const bad = (m: string) => res.status(400).json({ success: false, message: m });
+    if (req.body.name !== undefined) {
+      const name = String(req.body.name).trim();
+      if (!name || name.length > 80) return bad("নাম ১–৮০ অক্ষর হতে হবে / Name must be 1-80 characters");
+      req.user.name = name;
+    }
+    for (const [key, max] of [["title", 80], ["bio", 500], ["profileAddress", 300]] as const) {
+      if (req.body[key] !== undefined) {
+        const v = String(req.body[key] ?? "").trim();
+        if (v.length > max) return bad(`লেখা বেশি বড় (সর্বোচ্চ ${max} অক্ষর) / Text too long (max ${max} characters)`);
+        req.user[key] = v;
+      }
+    }
+    if (req.body.whatsapp !== undefined) {
+      const raw = String(req.body.whatsapp ?? "").trim();
+      const wa = raw ? normalizePhone(raw) : "";
+      if (raw && !/^01[3-9]\d{8}$/.test(wa)) return bad("সঠিক WhatsApp নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid WhatsApp number required (11 digits starting 01)");
+      req.user.whatsapp = wa;
+    }
+    if (req.body.customFields !== undefined) {
+      if (!Array.isArray(req.body.customFields) || req.body.customFields.length > 10)
+        return bad("সর্বোচ্চ ১০টা নিজের তথ্য যোগ করা যাবে / At most 10 custom fields");
+      const fields: { label: string; value: string }[] = [];
+      for (const f of req.body.customFields) {
+        const label = String(f?.label ?? "").trim(), value = String(f?.value ?? "").trim();
+        if (!label && !value) continue;
+        if (!label || !value || label.length > 40 || value.length > 200)
+          return bad("প্রতিটা নিজের তথ্যে নাম ও মান দুটোই লাগবে (নাম সর্বোচ্চ ৪০, মান ২০০ অক্ষর) / Each custom field needs a label (max 40) and a value (max 200)");
+        fields.push({ label, value });
+      }
+      req.user.customFields = fields;
+    }
+    if (req.body.phone !== undefined && String(req.body.phone ?? "").trim() === "") {
+      req.user.phone = undefined; req.user.phoneVerified = false;
+    } else if (req.body.phone && normalizePhone(req.body.phone) !== req.user.phone) {
       const np = normalizePhone(req.body.phone);
-      if (await User.findOne({ phone: np, _id: { $ne: req.user._id } })) return res.status(409).json({ success: false, message: "Phone already registered" });
+      if (!/^01[3-9]\d{8}$/.test(np)) return bad("সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)");
+      if (await User.findOne({ phone: np, _id: { $ne: req.user._id } })) return res.status(409).json({ success: false, message: "এই মোবাইল নম্বর অন্য অ্যাকাউন্টে আছে / Phone already registered" });
       req.user.phone = np; req.user.phoneVerified = false;
+    }
+    // Login email change: current password required, other sessions revoked.
+    let emailChanged = false;
+    if (req.body.email !== undefined) {
+      const email = String(req.body.email ?? "").trim().toLowerCase();
+      if (email !== (req.user.email || "")) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return bad("সঠিক ইমেইল দিন / Valid email required");
+        if (!(await bcrypt.compare(req.body.currentPassword || "", req.user.passwordHash || "")))
+          return bad("ইমেইল বদলাতে বর্তমান পাসওয়ার্ড ঠিক করে দিন / Enter your current password to change email");
+        if (await User.findOne({ email, _id: { $ne: req.user._id } }))
+          return res.status(409).json({ success: false, message: "এই ইমেইল অন্য অ্যাকাউন্টে আছে / Email already registered" });
+        req.user.email = email; req.user.emailVerified = false; emailChanged = true;
+      }
     }
     if (req.body.newPassword) {
       if (String(req.body.newPassword).length < 6) return res.status(400).json({ success: false, message: "Password min 6 characters" });
@@ -442,7 +492,14 @@ export function createApp() {
       logActivity(req, "password-change", req.user.email || "");
       return res.json({ success: true, user: publicUser(req.user), token: await signToken(req.user) });
     }
+    if (emailChanged) {
+      req.user.tokenVersion = (req.user.tokenVersion || 0) + 1; // revoke other sessions
+      await req.user.save();
+      logActivity(req, "email-change", req.user.email || "");
+      return res.json({ success: true, user: publicUser(req.user), token: await signToken(req.user) });
+    }
     await req.user.save();
+    logActivity(req, "profile-update", req.user.email || "");
     res.json({ success: true, user: publicUser(req.user) });
   });
 

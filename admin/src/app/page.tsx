@@ -57,6 +57,12 @@ export default function Dashboard() {
           <p className="mt-2 text-sm sm:text-base font-medium opacity-95 max-w-xl">
             {L("আসসালামু আলাইকুম! আজকের দোকানের সব হিসাব, অর্ডার আর স্টক এক জায়গায়।", "Assalamu Alaikum! Today's sales, orders and stock — all in one place.")}
           </p>
+          <Link href="/profile" className="inline-flex items-center gap-2.5 mt-3 bg-white/20 hover:bg-white/30 rounded-full pl-1.5 pr-4 py-1.5 font-black text-sm max-w-full">
+            {me?.avatar
+              ? <img src={me.avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+              : <span className="w-8 h-8 rounded-full bg-white/30 flex items-center justify-center shrink-0">{String(me?.name || "A")[0]?.toUpperCase()}</span>}
+            <span className="truncate">{me?.title || L("আমার প্রোফাইল সাজান", "Set up my profile")} ✏️</span>
+          </Link>
           <div className="flex flex-wrap gap-2 mt-4">
             <Link href="/orders" className="bg-white text-purple-800 font-black px-4 py-2 rounded-full text-sm shadow">🔔 {L(`অপেক্ষমাণ অর্ডার: ${s.pendingOrders}`, `Pending orders: ${s.pendingOrders}`)}</Link>
             <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm">💰 {L("আজকের বিক্রি", "Today's sales")}: {taka(s.todaySales)}</span>

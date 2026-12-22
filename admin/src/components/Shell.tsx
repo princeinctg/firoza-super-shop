@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog,
+  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog, UserRound,
 } from "lucide-react";
 import { api, taka, pickServerMessage } from "@/lib/api";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -37,6 +37,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.reminders", "/reminders", AlarmClock],
   ["nav.marketing", "/marketing", BarChart3],
   ["nav.operators", "/operators", UserCog],
+  ["nav.profile", "/profile", UserRound],
   ["nav.settings", "/settings", Settings],
 ];
 
@@ -242,7 +243,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // Operator typing a blocked URL goes back to Orders (server also blocks).
     try {
       if (localStorage.getItem("firoza-admin-role") === "operator"
-        && ["/", "/statement", "/settings", "/coupons", "/operators"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
+        && ["/", "/statement", "/settings", "/coupons", "/operators", "/profile"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
         router.push("/operator");
     } catch {}
   }, [path, router]);
@@ -669,7 +670,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {NAV.filter(([, href]) => {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
-          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/operators"].includes(href);
+          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/operators", "/profile"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             className={`flex items-center gap-3 px-3 py-3 rounded-xl font-bold text-[15px] ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
@@ -681,18 +682,29 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
       <div className="mt-auto pt-6 space-y-2">
-        {me && (
+        {me && (me.role === "operator" ? (
           <label className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50 cursor-pointer" title={L("প্রোফাইল ছবি বদলাতে চাপুন", "Tap to change profile picture")}>
             {me.avatar
               ? <img src={me.avatar} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
               : <span className="w-10 h-10 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(me.name || "A")[0]?.toUpperCase()}</span>}
             <span className="min-w-0">
               <b className="block truncate text-sm">{me.name}</b>
-              <span className="block text-[11px] text-slate-500 truncate">{me.role === "operator" ? L("🧑‍💼 অপারেটর", "🧑‍💼 Operator") : me.role} • {me.email} 📷</span>
+              <span className="block text-[11px] text-slate-500 truncate">{L("🧑‍💼 অপারেটর", "🧑‍💼 Operator")} • {me.email} 📷</span>
             </span>
             <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadMyPic(f); e.target.value = ""; }} />
           </label>
-        )}
+        ) : (
+          <Link href="/profile" onClick={() => setOpen(false)} title={L("আমার প্রোফাইল", "My Profile")}
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50">
+            {me.avatar
+              ? <img src={me.avatar} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
+              : <span className="w-10 h-10 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(me.name || "A")[0]?.toUpperCase()}</span>}
+            <span className="min-w-0">
+              <b className="block truncate text-sm">{me.name}</b>
+              <span className="block text-[11px] text-slate-500 truncate">{me.title || me.role} • {me.email} ✏️</span>
+            </span>
+          </Link>
+        ))}
         <LangToggle full />
         {themeBtn(true)}
         <button onClick={() => { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); router.push("/login"); }}

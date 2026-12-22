@@ -4,6 +4,9 @@ export interface IUser extends Document {
   name: string; email?: string; phone?: string; phones?: string[]; passwordHash?: string;
   role: "customer" | "admin" | "manager" | "operator" | "inventory" | "order" | "support";
   emailVerified: boolean; phoneVerified: boolean; googleId?: string; avatar?: string;
+  // King: admin custom profile — title/bio/contact + own label/value fields.
+  title?: string; bio?: string; whatsapp?: string; profileAddress?: string;
+  customFields?: { label: string; value: string }[];
   addresses: any[]; wishlist: mongoose.Types.ObjectId[]; isBlocked: boolean;
   tokenVersion: number; // bumped to revoke every existing session
   marketingConsent: boolean; marketingConsentAt?: Date;
@@ -26,6 +29,11 @@ export const User = mongoose.model<IUser>("User", new Schema({
   phoneVerified: { type: Boolean, default: false },
   googleId: String,
   avatar: String,
+  title: { type: String, trim: true, maxlength: 80 },
+  bio: { type: String, trim: true, maxlength: 500 },
+  whatsapp: { type: String, trim: true },
+  profileAddress: { type: String, trim: true, maxlength: 300 },
+  customFields: [{ _id: false, label: { type: String, trim: true, maxlength: 40 }, value: { type: String, trim: true, maxlength: 200 } }],
   addresses: [AddressSchema],
   wishlist: [{ type: Schema.Types.ObjectId, ref: "Product" }],
   isBlocked: { type: Boolean, default: false },
