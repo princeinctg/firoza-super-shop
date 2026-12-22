@@ -8,6 +8,7 @@ import { Search, ShoppingCart, Heart, Menu, X, Plus, Minus, Star, User, Home, St
 import { taka, api } from "@/lib/api";
 import NotificationBell from "@/components/NotificationBell";
 import { LangToggle, useLang } from "@/lib/i18n";
+import VisualSearchButton from "@/components/VisualSearch";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
   <motion.div className={className} initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
@@ -128,7 +129,7 @@ export function Header() {
         <form className="flex-1 hidden lg:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
           <div className="flex w-full border-2 border-purple-200 rounded-full overflow-hidden focus-within:border-purple-500">
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchPlaceholder")} className="flex-1 px-4 py-2 outline-none min-w-0" />
-            <button className="grad text-white px-5" aria-label={t("search")}><Search size={18} /></button>
+            <VisualSearchButton /><button className="grad text-white px-5" aria-label={t("search")}><Search size={18} /></button>
           </div>
         </form>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-3 text-sm shrink-0">
@@ -168,7 +169,7 @@ export function Header() {
       <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
         <div className="flex border-2 border-purple-200 rounded-full overflow-hidden">
           <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} className="flex-1 px-4 py-2 outline-none min-w-0" />
-          <button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
+          <VisualSearchButton /><button className="grad text-white px-4" aria-label={t("search")}><Search size={18} /></button>
         </div>
       </form>
       <LangToggle />

@@ -53,7 +53,7 @@ describe("King: customer must give name, number, area, address", () => {
       expect(og).toMatch(/generateMetadata/); expect(og).toMatch(/openGraph/);
       expect(og).toMatch(/summary_large_image/); expect(og).toMatch(/ক্যাশ অন ডেলিভারি/);
       const checkout = readFileSync(`../${appDir}/src/app/checkout/page.tsx`, "utf8");
-      expect(checkout).toMatch(/required minLength=\{2\} placeholder=\{t\("area"\)/);
+      expect(checkout).toMatch(/<AreaChips value=\{form\.area\}/); // area chips (King), server still requires area
     }
   });
 });

@@ -14,6 +14,7 @@ import { EmailLog, PushSubscription, ActivityLog, AuthSession, DeviceToken, NOTI
 import { getVapid, sendAdminPush, alertAdminEverywhere, sendPushToUsers } from "./push";
 import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
+import { analyzeImage, rankProducts } from "./visual-search";
 
 const secret = () => {
   if (!process.env.JWT_SECRET && (process.env.NODE_ENV === "production" || process.env.RENDER))
@@ -1109,6 +1110,27 @@ export function createApp() {
     if (top) { delete top._pct; delete top._save; }
     res.json({ success: true, data: top ? publicProduct(top) : null });
   });
+
+  // Daraz-style visual search: photo -> Gemini vision identification ->
+  // deterministic similarity ranking over real DB products. Public
+  // (customer + guest), rate-limited, image never stored.
+  app.post("/api/products/visual-search",
+    rateLimit({ windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false }),
+    async (req, res) => {
+      const image = String(req.body?.image || "");
+      const m = image.match(/^data:image\/(png|jpe?g|webp);base64,([A-Za-z0-9+/=]+)$/);
+      if (!m || image.length > 3_500_000)
+        return res.status(400).json({ success: false, message: "ছবি ঠিক নেই — JPG/PNG/WebP, সর্বোচ্চ ~2.5MB / Invalid image (JPG/PNG/WebP, max ~2.5MB)" });
+      const mime = m[1] === "jpg" ? "image/jpeg" : `image/${m[1]}`;
+      const localColors = Array.isArray(req.body?.colors) ? req.body.colors.slice(0, 6) : [];
+      const analysis = await analyzeImage(mime, m[2], localColors);
+      const products: any[] = await Product.find({ isActive: true })
+        .populate("category brand", "name slug").limit(500).lean();
+      const ranked = rankProducts(products, analysis);
+      res.json({ success: true, analysis,
+        aiConfigured: !!process.env.GEMINI_API_KEY,
+        data: ranked.map((x) => ({ ...publicProduct(x.p), similarity: x.similarity })) });
+    });
 
   app.get("/api/products/:id", async (req, res) => {
     const p = await Product.findOne(mongoose.isValidObjectId(req.params.id) ? { _id: req.params.id } : { slug: req.params.id }).populate("category brand", "name slug");
