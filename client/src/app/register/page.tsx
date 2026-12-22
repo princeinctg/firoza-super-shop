@@ -61,6 +61,7 @@ export default function Register() {
     busyRef.current = true; setBusy(true);
     try {
       const d = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone, code: otp }) });
+      if (d.requires2fa) { router.push("/login"); return; } // 2FA account: finish via login
       setSession(d.token, d.user, d.refreshToken);
       router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders"; })());
     } catch (err: any) { setMsg(err.message); }

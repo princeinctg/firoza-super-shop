@@ -5,6 +5,16 @@ export default {
   images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
   async headers() {
     return [
+      // Master security headers (anti-XSS/clickjacking/phishing). Next.js
+      // inline boot/hydration still needs 'unsafe-inline' for script/style;
+      // object/base/frame vectors are fully closed.
+      { source: "/:path*", headers: [
+        { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://firoza-super-shop-server.onrender.com http://localhost:4000 http://127.0.0.1:4000 https://www.facebook.com https://connect.facebook.net; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; frame-src https://www.facebook.com; form-action 'self' https://firoza-super-shop-server.onrender.com" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), payment=()" },
+      ]},
       { source: "/sw.js", headers: [
         { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
         { key: "Content-Type", value: "application/javascript; charset=utf-8" },

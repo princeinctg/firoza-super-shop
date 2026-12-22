@@ -12,6 +12,7 @@ export interface IUser extends Document {
   marketingConsent: boolean; marketingConsentAt?: Date;
   updateConsent: boolean; updateConsentAt?: Date;
   notificationPreferences?: Record<string, boolean>;
+  security?: any; // master security (customer+admin): 2FA/TOTP/face/devices
 }
 // King: saved delivery info (multiple per customer) — name/mobile/email/area/address/note.
 const AddressSchema = new Schema({
@@ -55,6 +56,32 @@ export const User = mongoose.model<IUser>("User", new Schema({
   updateConsentAt: Date,
   // Per-category in-app/push opt-outs (security alerts always remain).
   notificationPreferences: { type: Object, default: {} },
+  // Master security — customer + admin only (operator excluded; existing
+  // operator flows untouched). Everything optional, default OFF except
+  // new-device alerts. TOTP secret is AES-256-GCM encrypted at rest;
+  // recovery codes and device fingerprints are stored only as hashes.
+  security: {
+    email2faEnabled: { type: Boolean, default: false },
+    totpEnabled: { type: Boolean, default: false },
+    totpSecretEnc: { type: String, default: "" },
+    totpPendingSecretEnc: { type: String, default: "" },
+    totpPendingAt: Date,
+    recoveryCodeHashes: [{ type: String }],
+    loginAlertsEnabled: { type: Boolean, default: false }, // every login email
+    newDeviceAlertsEnabled: { type: Boolean, default: true },
+    faceEnabled: { type: Boolean, default: false },
+    faceConsentAt: Date,
+    faceProvider: { type: String, default: "" },
+    faceEnrollmentId: { type: String, default: "" }, // provider-side ref only
+    faceEnrolledAt: Date,
+    knownDevices: [{
+      _id: false,
+      fingerprintHash: String, label: { type: String, maxlength: 160 },
+      ip: { type: String, maxlength: 80 }, location: { type: String, maxlength: 120 },
+      firstSeenAt: Date, lastSeenAt: Date,
+    }],
+    lastLoginAt: Date,
+  },
 }, { timestamps: true }));
 
 const OtpSchema = new Schema({
@@ -386,3 +413,59 @@ export const SupportRequest = mongoose.model("SupportRequest", new Schema({
   assignedOperator: { type: Schema.Types.ObjectId, ref: "User", index: true },
   resolution: { type: String, maxlength: 1000 }, resolvedAt: Date,
 }, { timestamps: true }));
+
+// ---------- Master security (customer + admin) ----------
+// Risk/audit events for the admin security dashboard + own-account history.
+// Kept 180 days (TTL), then MongoDB reaps them.
+const SecurityEventSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  role: { type: String, index: true },
+  type: { type: String, required: true, index: true },
+  severity: { type: String, enum: ["info", "low", "medium", "high", "critical"], default: "info", index: true },
+  detail: { type: String, default: "", maxlength: 500 },
+  ip: { type: String, default: "", maxlength: 80 },
+  device: { type: String, default: "", maxlength: 160 },
+  browser: { type: String, default: "", maxlength: 60 },
+  location: { type: String, default: "", maxlength: 120 },
+  acknowledgedAt: Date, acknowledgedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  expiresAt: { type: Date, default: () => new Date(Date.now() + 180 * 24 * 3600_000) },
+}, { timestamps: true });
+SecurityEventSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+SecurityEventSchema.index({ createdAt: -1 });
+export const SecurityEvent = mongoose.model("SecurityEvent", SecurityEventSchema);
+
+// Password-reset approve/reject: the email carries two single-use POST
+// tokens (approve / reject), stored only as HMAC hashes. One atomic
+// pending->approved|rejected transition consumes BOTH, so a mail scanner
+// prefetch (GET) can never decide, and replay always fails.
+const PasswordResetRequestSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  role: String,
+  target: { type: String, required: true, index: true }, // email or phone the OTP went to
+  channel: { type: String, enum: ["email", "sms"], default: "email" },
+  approveHash: { type: String, required: true },
+  rejectHash: { type: String, required: true },
+  status: { type: String, enum: ["pending", "approved", "rejected", "used", "expired"], default: "pending", index: true },
+  ip: String, device: String, browser: String, location: String,
+  decidedAt: Date, decidedIp: String,
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true });
+PasswordResetRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
+export const PasswordResetRequest = mongoose.model("PasswordResetRequest", PasswordResetRequestSchema);
+
+// Login 2FA challenge: password/Google proved factor 1; no session exists
+// until this single-use, attempt-capped challenge is answered (email code,
+// TOTP, or a recovery code). Only hashes are stored.
+const TwoFactorChallengeSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  tokenHash: { type: String, required: true, unique: true },
+  emailCodeHash: { type: String, default: "" },
+  methods: [{ type: String }], // ["email","totp","recovery"]
+  attempts: { type: Number, default: 0 },
+  ip: String, device: String, browser: String, location: String,
+  via: { type: String, default: "password" }, // password | google | otp
+  expiresAt: { type: Date, required: true },
+  consumedAt: Date,
+}, { timestamps: true });
+TwoFactorChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const TwoFactorChallenge = mongoose.model("TwoFactorChallenge", TwoFactorChallengeSchema);

@@ -16,6 +16,15 @@ import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 import { analyzeImage, rankProducts } from "./visual-search";
 import { notifyStaff, orderSummary } from "./staff-notifications";
+import { SecurityEvent, PasswordResetRequest, TwoFactorChallenge } from "./models";
+import {
+  isSecurityRole, requestContext, dhakaTime, hashSecurityToken, newSecurityToken,
+  encryptSecret, decryptSecret, generateTotpSecret, verifyTotp, totpAuthUrl,
+  generateRecoveryCodes, hashRecoveryCode, isRecoveryCodeShape,
+  safeInternalPath, safeAllowlistedOrigin, faceProvider, faceStatus,
+  type RequestContext,
+} from "./security";
+import QRCode from "qrcode";
 
 const secret = () => {
   if (!process.env.JWT_SECRET && (process.env.NODE_ENV === "production" || process.env.RENDER))
@@ -297,7 +306,8 @@ const legacyHashCode = (c: string) => crypto.createHash("sha256").update(c).dige
 // the email and on the website must always match this constant.
 export const OTP_EXPIRY_MS = 60_000;
 
-async function sendEmailOtp(email: string, code: string, purpose: "verify" | "reset" = "verify"): Promise<boolean> {
+async function sendEmailOtp(email: string, code: string, purpose: "verify" | "reset" = "verify",
+  extra?: { html: string; text: string }): Promise<boolean> {
   const key = process.env.BREVO_API_KEY, from = process.env.EMAIL_FROM;
   const logOtp = (status: string, error?: string) =>
     EmailLog.create({ to: email, subject: "Firoza Super Shop verification code", type: "otp-email", status, error }).catch(() => {});
@@ -335,6 +345,7 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
 <div style="font-size:13px;color:#b91c1c;font-weight:700;margin-top:8px">Use within 1 minute only</div>
 <p style="font-size:14px;line-height:1.7;color:#475569;margin:18px 0 0">কোডটি কারো সাথে শেয়ার করবেন না। দোকানের কেউ ফোনে কোড চাইবে না।<br>Do not share this code with anyone.</p>
 <p style="font-size:13px;line-height:1.7;color:#94a3b8;margin:12px 0 0">সময় শেষ হয়ে গেলে ওয়েবসাইটে “আবার ওটিপি পাঠান” চাপলেই নতুন কোড আসবে।<br>If it expires, tap “Resend OTP” on the website for a new code.</p>
+${extra?.html || ""}
 </td></tr>
 <tr><td style="padding:18px 26px 26px;text-align:center">
 <div style="border-top:1px dashed #e2e8f0;padding-top:16px;font-size:13px;color:#94a3b8;line-height:1.7">
@@ -354,7 +365,7 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
         to: [{ email }],
         subject,
         htmlContent: html,
-        textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.`,
+        textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.${extra?.text ? `\n\n${extra.text}` : ""}`,
         tags: ["otp", "firoza"],
       }),
     });
@@ -371,7 +382,8 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
   }
 }
 
-async function issueOtp(target: string, channel: "email" | "sms", purpose: "verify" | "reset" = "verify") {
+async function issueOtp(target: string, channel: "email" | "sms", purpose: "verify" | "reset" = "verify",
+  extra?: { html: string; text: string }) {
   const code = String(crypto.randomInt(100000, 1000000));
   const now = new Date();
   // Atomic claim on the unique (target, channel, purpose) doc: only a doc
@@ -390,7 +402,7 @@ async function issueOtp(target: string, channel: "email" | "sms", purpose: "veri
     throw e;
   }
   let delivered = false;
-  if (channel === "email") delivered = await sendEmailOtp(target, code, purpose).catch(() => false);
+  if (channel === "email") delivered = await sendEmailOtp(target, code, purpose, extra).catch(() => false);
   // SMS: provider not configured in Phase 1 — never fake delivery.
   if (!delivered && (process.env.NODE_ENV === "production" || process.env.RENDER)) {
     // Drop the undelivered code so the customer can retry immediately
@@ -431,7 +443,11 @@ async function verifyOtp(target: string, channel: string, code: string, purpose 
   return "Incorrect OTP";
 }
 
-const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, phones: [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))], avatar: u.avatar || "", title: u.title || "", bio: u.bio || "", whatsapp: u.whatsapp || "", profileAddress: u.profileAddress || "", customFields: (u.customFields || []).map((f: any) => ({ label: f.label || "", value: f.value || "" })), role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
+const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, phones: [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))], avatar: u.avatar || "", title: u.title || "", bio: u.bio || "", whatsapp: u.whatsapp || "", profileAddress: u.profileAddress || "", customFields: (u.customFields || []).map((f: any) => ({ label: f.label || "", value: f.value || "" })), role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist,
+  // Safe flags only — never secrets/hashes. Operator/manager always false.
+  security: isSecurityRole(u.role)
+    ? { email2faEnabled: !!u.security?.email2faEnabled, totpEnabled: !!u.security?.totpEnabled, faceEnabled: !!u.security?.faceEnabled }
+    : { email2faEnabled: false, totpEnabled: false, faceEnabled: false } });
 
 export function createApp() {
   // King: existing special codes become lifetime-unlimited (idempotent).
@@ -449,7 +465,20 @@ export function createApp() {
         ? (req: Request, res: Response, next: NextFunction) => Promise.resolve(h(req, res, next)).catch(next)
         : h));
   }
-  app.use(helmet());
+  // API hardening (anti-XSS/clickjacking/phishing): this service returns
+  // JSON (plus one no-script confirmation page for reset decisions), so a
+  // deny-by-default CSP costs nothing and neutralises content sniffing.
+  app.use(helmet({
+    contentSecurityPolicy: { directives: {
+      defaultSrc: ["'none'"], scriptSrc: ["'none'"],
+      styleSrc: ["'unsafe-inline'"], imgSrc: ["'self'", "data:"],
+      connectSrc: ["'self'"], fontSrc: ["'self'"], objectSrc: ["'none'"],
+      baseUri: ["'none'"], formAction: ["'self'"], frameAncestors: ["'none'"],
+    } },
+    frameguard: { action: "deny" },
+    referrerPolicy: { policy: "no-referrer" },
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  }));
   // Known Firoza frontends are always allowed, even when CLIENT_URL overrides the defaults.
   const KNOWN_FIROZA_ORIGINS = [
     "https://firoza-super-shop.onrender.com",
@@ -477,7 +506,42 @@ export function createApp() {
   app.use(express.json({ limit: "8mb", verify: (req: any, _res, buf) => { req.rawBody = buf; } }));
   // Payment status must never be stale: slip/history/ledger always from DB.
   app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }); // headroom for base64 image uploads (<=~4MB decoded)
-  app.use("/api/auth", rateLimit({ windowMs: 15 * 60_000, max: 100 }));
+  // CSRF defence-in-depth: auth is Bearer-token based (no ambient cookie),
+  // but state-changing calls must still be JSON (a cross-site HTML form
+  // cannot send application/json without a CORS preflight this API denies
+  // to unknown origins), and any request carrying cookies from a
+  // non-allowlisted Origin is refused. The reset-decision form is the one
+  // urlencoded exception — its single-use secret token is the CSRF token.
+  app.use("/api/auth/password-reset/decision", express.urlencoded({ extended: false, limit: "4kb" }));
+  app.use("/api", (req, res, next) => {
+    if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) return next();
+    const origin = String(req.headers.origin || "");
+    if (origin && req.headers.cookie && !origins.includes(origin)
+      && req.path !== "/auth/password-reset/decision")
+      return res.status(403).json({ success: false, message: "Cross-site request blocked" });
+    const hasBody = Number(req.headers["content-length"] || 0) > 0;
+    const ct = String(req.headers["content-type"] || "").toLowerCase();
+    if (hasBody && !ct.includes("application/json")
+      && req.path !== "/auth/password-reset/decision" && req.path !== "/whatsapp/webhook")
+      return res.status(415).json({ success: false, message: "JSON body required" });
+    next();
+  });
+  app.use("/api/auth", rateLimit({ windowMs: 15 * 60_000, max: 100, standardHeaders: true, legacyHeaders: false }));
+  // Stricter per-surface limits (failed logins only, so real users and the
+  // test suites are never throttled for succeeding).
+  const loginLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, skipSuccessfulRequests: true,
+    // A 2FA challenge is not a completed login: counting it stops an
+    // attacker minting fresh challenges to bypass the per-challenge cap.
+    requestWasSuccessful: (_req: any, res: any) => res.statusCode < 400 && !res.locals.twoFactorChallenge,
+    standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req: any) => `${req.ip}:${String(req.body?.email || req.body?.phone || "").toLowerCase().slice(0, 80)}`,
+    message: { success: false, message: "Too many failed login attempts — please wait 15 minutes / অনেকবার ভুল লগইন — ১৫ মিনিট অপেক্ষা করুন" } });
+  const forgotLimiter = rateLimit({ windowMs: 15 * 60_000, max: 10, standardHeaders: true, legacyHeaders: false,
+    message: { success: false, message: "Too many password-reset requests — please wait / অনেকবার রিসেট চাওয়া হয়েছে — একটু অপেক্ষা করুন" } });
+  const twoFactorLimiter = rateLimit({ windowMs: 10 * 60_000, max: 20, skipSuccessfulRequests: true,
+    standardHeaders: true, legacyHeaders: false,
+    message: { success: false, message: "Too many verification attempts — please wait / অনেকবার যাচাই চেষ্টা — একটু অপেক্ষা করুন" } });
+  const decisionLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, standardHeaders: true, legacyHeaders: false });
 
   // Admin stock alert after any stock-changing event. Deduped: skip if an unread
   // notification with the same title was created within the last hour.
@@ -631,6 +695,203 @@ export function createApp() {
       type: "operator-activity", category: "admin", link,
       roles: ["admin", "manager"], actor: req.user, dedupeKey });
   }
+  // ---------- MASTER SECURITY (customer + admin only) ----------
+  // Operator/manager keep their existing flows exactly; every new surface
+  // below refuses non customer/admin roles server-side.
+  const secOf = (user: any) => {
+    if (!user.security || typeof user.security !== "object") user.security = {};
+    const s = user.security;
+    if (s.newDeviceAlertsEnabled === undefined) s.newDeviceAlertsEnabled = true;
+    if (!Array.isArray(s.knownDevices)) s.knownDevices = [];
+    if (!Array.isArray(s.recoveryCodeHashes)) s.recoveryCodeHashes = [];
+    return s;
+  };
+  const securitySummary = (user: any) => {
+    const s = secOf(user);
+    return {
+      email2faEnabled: !!s.email2faEnabled, totpEnabled: !!s.totpEnabled,
+      recoveryCodesRemaining: (s.recoveryCodeHashes || []).length,
+      loginAlertsEnabled: !!s.loginAlertsEnabled,
+      newDeviceAlertsEnabled: s.newDeviceAlertsEnabled !== false,
+      faceEnabled: !!s.faceEnabled, faceConsentAt: s.faceConsentAt || null,
+      faceEnrolled: !!s.faceEnrollmentId, face: faceStatus(),
+      hasEmail: !!user.email, hasPassword: !!user.passwordHash,
+      knownDevices: (s.knownDevices || []).map((d: any) => ({
+        id: String(d.fingerprintHash || "").slice(0, 16), label: d.label || "",
+        ip: d.ip || "", location: d.location || "",
+        firstSeenAt: d.firstSeenAt, lastSeenAt: d.lastSeenAt,
+      })),
+      lastLoginAt: s.lastLoginAt || null,
+    };
+  };
+  const contextLines = (ctx: RequestContext) => [
+    `Time: ${dhakaTime(ctx.at)}`,
+    `IP address: ${ctx.ip || "Unknown"}`,
+    `Device: ${ctx.device}`,
+    `Browser: ${ctx.browser}`,
+    `Approximate location: ${ctx.location}`,
+  ];
+  async function recordSecurityEvent(user: any, type: string,
+    severity: "info" | "low" | "medium" | "high" | "critical",
+    ctx: RequestContext, detail = "") {
+    if (!user || !isSecurityRole(user.role)) return null;
+    return SecurityEvent.create({
+      user: user._id, role: user.role, type, severity, detail: detail.slice(0, 500),
+      ip: ctx.ip, device: ctx.device, browser: ctx.browser, location: ctx.location,
+    }).catch(() => null);
+  }
+  function securityEmail(user: any, subject: string, intro: string, ctx?: RequestContext, extraLines: string[] = []) {
+    if (!user?.email || !isSecurityRole(user.role)) return;
+    const lines = [intro, "", ...(ctx ? contextLines(ctx) : []), ...extraLines, "",
+      "If this was not you, change your password immediately and contact Firoza Super Shop.",
+      "Firoza Super Shop will never ask for your password or verification code by phone or message."];
+    const html = `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
+      <h2 style="color:#6d28d9">🔐 Firoza Super Shop — Security alert</h2>
+      ${lines.map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`;
+    void sendMail(user.email, subject, html, lines.join("\n"), { type: "security-alert" }).catch(() => {});
+  }
+  // New-device detection + login security email + session issue. Used by
+  // password, Google, OTP-verify and 2FA-verified logins only — refresh /
+  // bootstrap / profile re-issues never re-alert.
+  async function afterLogin(user: any, req: Request, via: string) {
+    const ctx = requestContext(req);
+    if (isSecurityRole(user.role)) {
+      const s = secOf(user);
+      const known = (s.knownDevices || []).find((d: any) => d.fingerprintHash === ctx.fingerprint);
+      const firstEver = !(s.knownDevices || []).length;
+      if (known) {
+        known.lastSeenAt = new Date(); known.ip = ctx.ip; known.location = ctx.location;
+        known.label = `${ctx.device} • ${ctx.browser}`;
+      } else {
+        s.knownDevices = [...(s.knownDevices || []), {
+          fingerprintHash: ctx.fingerprint, label: `${ctx.device} • ${ctx.browser}`,
+          ip: ctx.ip, location: ctx.location, firstSeenAt: new Date(), lastSeenAt: new Date(),
+        }].slice(-20);
+      }
+      s.lastLoginAt = new Date();
+      await user.save().catch(() => {});
+      if (!known && !firstEver) {
+        await recordSecurityEvent(user, "new-device-login", "medium", ctx, `via ${via}`);
+        if (s.newDeviceAlertsEnabled !== false)
+          securityEmail(user, "🔐 New device login — Firoza Super Shop",
+            `Hello ${user.name || ""}, your Firoza Super Shop account was just signed in on a NEW device.`, ctx);
+        await Notification.create({
+          user: user.role === "customer" ? user._id : undefined,
+          audience: user.role === "customer" ? "customer" : "admin",
+          adminOnly: user.role !== "customer",
+          recipientUsers: user.role === "customer" ? [] : [user._id],
+          title: "🔐 New device login", type: "security", category: "security",
+          message: `New device sign-in: ${ctx.device} • ${ctx.browser} • ${ctx.location} • ${dhakaTime(ctx.at)}`,
+          publishAt: new Date(),
+        }).catch(() => {});
+      } else {
+        await recordSecurityEvent(user, firstEver ? "first-device-login" : "login", "info", ctx, `via ${via}`);
+        if (s.loginAlertsEnabled)
+          securityEmail(user, "🔐 Login alert — Firoza Super Shop",
+            `Hello ${user.name || ""}, your Firoza Super Shop account was just signed in.`, ctx);
+      }
+    }
+    return issueSession(user, req);
+  }
+  const twoFactorMethods = (user: any): string[] => {
+    if (!isSecurityRole(user.role)) return [];
+    const s = secOf(user); const methods: string[] = [];
+    if (s.email2faEnabled && user.email) methods.push("email");
+    if (s.totpEnabled) methods.push("totp");
+    if (methods.length && (s.recoveryCodeHashes || []).length) methods.push("recovery");
+    return methods;
+  };
+  // Creates a 2FA challenge (no session yet). Email code is awaited: if it
+  // cannot be delivered and email is the only method, login must fail
+  // honestly (503) rather than lock the owner out or wave them through.
+  async function createTwoFactorChallenge(user: any, req: Request, via: string) {
+    const ctx = requestContext(req);
+    const methods = twoFactorMethods(user);
+    const rawToken = newSecurityToken();
+    const emailCode = methods.includes("email") ? String(crypto.randomInt(100000, 1000000)) : "";
+    const challenge: any = await TwoFactorChallenge.create({
+      user: user._id, tokenHash: hashSecurityToken(rawToken),
+      emailCodeHash: emailCode ? hashCode(emailCode) : "", methods, via,
+      ip: ctx.ip, device: ctx.device, browser: ctx.browser, location: ctx.location,
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+    });
+    let emailDelivered = false;
+    if (emailCode) {
+      const lines = [`Your Firoza Super Shop login verification code is ${emailCode}.`,
+        "It expires in 5 minutes. Do not share it with anyone.", "", ...contextLines(ctx)];
+      const result = await sendMail(user.email, `${emailCode} — Firoza Super Shop login code (5 minutes)`,
+        `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
+          <h2 style="color:#6d28d9">🔐 Login verification</h2>
+          <p style="font-size:32px;font-weight:900;letter-spacing:6px">${emailCode}</p>
+          ${lines.slice(1).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`,
+        lines.join("\n"), { type: "security-2fa-email" }).catch(() => null);
+      emailDelivered = result?.status === "sent" || process.env.NODE_ENV === "test";
+      if (!emailDelivered && !methods.includes("totp")) {
+        await TwoFactorChallenge.deleteOne({ _id: challenge._id }).catch(() => {});
+        return { error: "Verification email could not be delivered right now. Please try again shortly or contact the shop. / যাচাই ইমেইল পাঠানো যায়নি — একটু পরে চেষ্টা করুন", status: 503 as const };
+      }
+    }
+    await recordSecurityEvent(user, "2fa-challenge", "low", ctx, `via ${via}; methods ${methods.join(",")}`);
+    return { challengeToken: rawToken, methods, emailDelivered,
+      ...(process.env.NODE_ENV === "test" && emailCode ? { devCode: emailCode } : {}) };
+  }
+  const securityRoleOnly = (req: Request, res: Response, next: NextFunction) =>
+    isSecurityRole(req.user?.role) ? next()
+      : res.status(403).json({ success: false, message: "Security settings are for customer and admin accounts only / নিরাপত্তা সেটিংস শুধু কাস্টমার ও অ্যাডমিনের জন্য" });
+  // Sensitive change confirmation: current password OR authenticator /
+  // recovery code OR an emailed settings code (Google-only accounts).
+  async function confirmSensitive(user: any, body: any): Promise<boolean> {
+    if (body?.currentPassword && user.passwordHash
+      && await bcrypt.compare(String(body.currentPassword).slice(0, 256), user.passwordHash)) return true;
+    const code = String(body?.confirmCode || "").trim();
+    if (!code) return false;
+    const s = secOf(user);
+    if (s.totpEnabled && s.totpSecretEnc) {
+      const secret = decryptSecret(s.totpSecretEnc);
+      if (secret && verifyTotp(secret, code)) return true;
+    }
+    if (isRecoveryCodeShape(code)) {
+      const h = hashRecoveryCode(code);
+      if ((s.recoveryCodeHashes || []).includes(h)) {
+        s.recoveryCodeHashes = s.recoveryCodeHashes.filter((x: string) => x !== h);
+        await user.save().catch(() => {});
+        return true;
+      }
+    }
+    const claimed = await TwoFactorChallenge.findOneAndUpdate(
+      { user: user._id, via: "settings", emailCodeHash: hashCode(code),
+        expiresAt: { $gt: new Date() }, consumedAt: { $exists: false } },
+      { $set: { consumedAt: new Date() } }, { new: true }).catch(() => null);
+    return !!claimed;
+  }
+  const apiBase = () => (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
+  // Approve/reject block embedded in the SAME email as the reset OTP (one
+  // mail, no extra Brevo send): context + two single-use POST forms.
+  // POST-only means mail-scanner link prefetch can never decide for you.
+  function resetDecisionExtra(ctx: RequestContext, approveToken: string, rejectToken: string) {
+    const action = `${apiBase()}/api/auth/password-reset/decision`;
+    const form = (token: string, decision: string, label: string, bg: string) =>
+      `<form method="POST" action="${esc(action)}" style="display:inline-block;margin:6px 4px">
+        <input type="hidden" name="token" value="${esc(token)}">
+        <input type="hidden" name="decision" value="${decision}">
+        <button type="submit" style="background:${bg};color:#fff;border:0;font-weight:bold;padding:12px 22px;border-radius:999px;cursor:pointer">${label}</button>
+      </form>`;
+    const lines = contextLines(ctx);
+    return {
+      html: `<div style="margin-top:20px;border-top:1px dashed #e2e8f0;padding-top:16px;text-align:left">
+        <p style="font-size:15px;font-weight:900;color:#1e1b4b;margin:0 0 8px">🔐 Was this you? / এটা কি আপনি?</p>
+        ${lines.map(l => `<p style="font-size:13px;color:#475569;margin:3px 0">${esc(l)}</p>`).join("")}
+        <p style="font-size:13px;color:#475569;margin:10px 0 4px">If you requested this reset, approve it and use the code above within 1 minute.
+        If not, reject it — the code is cancelled at once and new reset requests pause for 15 minutes.</p>
+        <div style="text-align:center">${form(approveToken, "approve", "✅ Approve / অনুমোদন", "#16a34a")}${form(rejectToken, "reject", "🚫 Reject / বাতিল", "#dc2626")}</div>
+        <p style="font-size:12px;color:#94a3b8;margin:8px 0 0">These buttons work once and expire in 30 minutes. Firoza Super Shop will never ask for your code.</p>
+      </div>`,
+      text: ["Was this you? Password reset request details:", ...lines,
+        "Open this email in a mail app that shows buttons to Approve or Reject (single-use, expires in 30 minutes).",
+        "If this was not you, reject it — the code is cancelled immediately."].join("\n"),
+    };
+  }
+
   app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
   // ---------- AUTH ----------
@@ -687,7 +948,15 @@ export function createApp() {
     if (err) return res.status(400).json({ success: false, message: err });
     if (email) user.emailVerified = true; else user.phoneVerified = true;
     await user.save();
-    res.json({ success: true, message: "Verified", user: publicUser(user), ...(await issueSession(user, req)) });
+    // OTP-verify mints a session, so it must not bypass enabled 2FA.
+    if (twoFactorMethods(user).length) {
+      const ch: any = await createTwoFactorChallenge(user, req, "otp");
+      if (ch.error) return res.status(ch.status).json({ success: false, message: ch.error });
+      res.locals.twoFactorChallenge = true;
+      return res.json({ success: true, message: "Verified — enter your verification code", requires2fa: true,
+        challengeToken: ch.challengeToken, methods: ch.methods, ...(ch.devCode ? { devCode: ch.devCode } : {}) });
+    }
+    res.json({ success: true, message: "Verified", user: publicUser(user), ...(await afterLogin(user, req, "otp")) });
   });
 
   app.post("/api/auth/resend-otp", async (req, res) => {
@@ -707,7 +976,7 @@ export function createApp() {
   // Compared against when the account/hash is missing, so response timing
   // does not reveal whether an email/phone is registered.
   const DUMMY_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
-  app.post("/api/auth/login", async (req, res) => {
+  app.post("/api/auth/login", loginLimiter, async (req, res) => {
     const { email, phone } = req.body || {};
     const password = typeof req.body?.password === "string" ? req.body.password.slice(0, 256) : "";
     if (!email && !phone) return res.status(401).json({ success: false, message: "Invalid credentials" });
@@ -715,6 +984,18 @@ export function createApp() {
     const passwordOk = await bcrypt.compare(password, user?.passwordHash || DUMMY_HASH);
     if (!user || !user.passwordHash || !passwordOk) {
       if (user && user.role !== "customer") logActivity(req, "login-failed", user.email || "", user);
+      if (user && isSecurityRole(user.role)) {
+        const ctx = requestContext(req);
+        await recordSecurityEvent(user, "login-failed", "low", ctx);
+        // Burst of failures = possible guessing: one high alert per burst.
+        const recent = await SecurityEvent.countDocuments({ user: user._id, type: "login-failed",
+          createdAt: { $gte: new Date(Date.now() - 15 * 60_000) } }).catch(() => 0);
+        if (recent === 5) {
+          await recordSecurityEvent(user, "login-failure-burst", "high", ctx, "5 failed logins in 15 minutes");
+          securityEmail(user, "🚨 Repeated failed logins — Firoza Super Shop",
+            `Hello ${user.name || ""}, there were 5 failed login attempts on your account in 15 minutes.`, ctx);
+        }
+      }
       return res.status(401).json({ success: false, message: "Invalid credentials" });
     }
     if (user.isBlocked) {
@@ -722,9 +1003,96 @@ export function createApp() {
       return res.status(403).json({ success: false, message: "Account blocked" });
     }
     if (user.role !== "customer") logActivity(req, "login", user.email || "", user);
+    // Optional 2FA (customer+admin, default off): password alone mints NO
+    // session until the challenge is answered.
+    if (twoFactorMethods(user).length) {
+      const ch: any = await createTwoFactorChallenge(user, req, "password");
+      if (ch.error) return res.status(ch.status).json({ success: false, message: ch.error });
+      res.locals.twoFactorChallenge = true;
+      return res.json({ success: true, requires2fa: true, challengeToken: ch.challengeToken,
+        methods: ch.methods, message: "Enter your verification code / যাচাই কোড দিন",
+        ...(ch.devCode ? { devCode: ch.devCode } : {}) });
+    }
     // King persistent login: every device gets its own refresh session;
     // a new login never kicks out admin/operator on another device.
-    res.json({ success: true, user: publicUser(user), ...(await issueSession(user, req)) });
+    res.json({ success: true, user: publicUser(user), ...(await afterLogin(user, req, "password")) });
+  });
+
+  // 2FA verify/resend: single-use challenge, 5 attempts, 5-minute expiry.
+  app.post("/api/auth/2fa/verify", twoFactorLimiter, async (req, res) => {
+    const rawToken = String(req.body?.challengeToken || "");
+    const code = String(req.body?.code || "").trim();
+    if (!rawToken || rawToken.length > 200 || !code || code.length > 20)
+      return res.status(400).json({ success: false, message: "Verification code required / যাচাই কোড দিন" });
+    const challenge: any = await TwoFactorChallenge.findOne({ tokenHash: hashSecurityToken(rawToken) });
+    if (!challenge || challenge.consumedAt || challenge.expiresAt <= new Date())
+      return res.status(401).json({ success: false, message: "Verification expired — login again / যাচাইয়ের সময় শেষ — আবার লগইন করুন" });
+    const user: any = await User.findById(challenge.user);
+    if (!user || user.isBlocked || !isSecurityRole(user.role))
+      return res.status(401).json({ success: false, message: "Invalid session" });
+    const s = secOf(user);
+    let ok = false, usedRecovery = false;
+    if (challenge.methods.includes("email") && challenge.emailCodeHash
+      && hashCode(code) === challenge.emailCodeHash) ok = true;
+    if (!ok && challenge.methods.includes("totp") && s.totpSecretEnc) {
+      const secret = decryptSecret(s.totpSecretEnc);
+      if (secret && verifyTotp(secret, code)) ok = true;
+    }
+    if (!ok && challenge.methods.includes("recovery") && isRecoveryCodeShape(code)
+      && (s.recoveryCodeHashes || []).includes(hashRecoveryCode(code))) { ok = true; usedRecovery = true; }
+    if (!ok) {
+      const updated: any = await TwoFactorChallenge.findOneAndUpdate(
+        { _id: challenge._id, consumedAt: { $exists: false } },
+        { $inc: { attempts: 1 } }, { new: true });
+      if (updated && updated.attempts >= 5) {
+        await TwoFactorChallenge.updateOne({ _id: challenge._id }, { $set: { consumedAt: new Date() } });
+        await recordSecurityEvent(user, "2fa-failed", "high", requestContext(req), "challenge attempts exhausted");
+      }
+      return res.status(401).json({ success: false, message: "Incorrect verification code / ভুল যাচাই কোড" });
+    }
+    // Atomic consume: a replayed correct code can never mint a 2nd session.
+    const consumed = await TwoFactorChallenge.findOneAndUpdate(
+      { _id: challenge._id, consumedAt: { $exists: false }, expiresAt: { $gt: new Date() } },
+      { $set: { consumedAt: new Date() } }, { new: true });
+    if (!consumed) return res.status(401).json({ success: false, message: "Verification expired — login again" });
+    if (usedRecovery) {
+      s.recoveryCodeHashes = s.recoveryCodeHashes.filter((h: string) => h !== hashRecoveryCode(code));
+      await user.save().catch(() => {});
+      await recordSecurityEvent(user, "recovery-code-used", "medium", requestContext(req),
+        `${s.recoveryCodeHashes.length} recovery codes left`);
+      securityEmail(user, "🔐 Recovery code used — Firoza Super Shop",
+        `Hello ${user.name || ""}, a recovery code was used to sign in. ${s.recoveryCodeHashes.length} codes remain.`,
+        requestContext(req));
+    }
+    if (user.role !== "customer") logActivity(req, "login", user.email || "", user);
+    res.json({ success: true, user: publicUser(user), ...(await afterLogin(user, req, `2fa-${challenge.via}`)) });
+  });
+  app.post("/api/auth/2fa/resend", twoFactorLimiter, async (req, res) => {
+    const rawToken = String(req.body?.challengeToken || "");
+    const challenge: any = rawToken.length <= 200
+      ? await TwoFactorChallenge.findOne({ tokenHash: hashSecurityToken(rawToken) }) : null;
+    if (!challenge || challenge.consumedAt || challenge.expiresAt <= new Date()
+      || !challenge.methods.includes("email"))
+      return res.status(401).json({ success: false, message: "Verification expired — login again" });
+    const user: any = await User.findById(challenge.user);
+    if (!user?.email) return res.status(401).json({ success: false, message: "Invalid session" });
+    // Rotate the email code + extend the challenge; old code dies.
+    const code = String(crypto.randomInt(100000, 1000000));
+    challenge.emailCodeHash = hashCode(code);
+    challenge.expiresAt = new Date(Date.now() + 5 * 60_000);
+    await challenge.save();
+    const ctx = requestContext(req);
+    const lines = [`Your Firoza Super Shop login verification code is ${code}.`,
+      "It expires in 5 minutes. Do not share it with anyone.", "", ...contextLines(ctx)];
+    const result = await sendMail(user.email, `${code} — Firoza Super Shop login code (5 minutes)`,
+      `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
+        <h2 style="color:#6d28d9">🔐 Login verification</h2>
+        <p style="font-size:32px;font-weight:900;letter-spacing:6px">${code}</p>
+        ${lines.slice(1).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`,
+      lines.join("\n"), { type: "security-2fa-email" }).catch(() => null);
+    if (result?.status !== "sent" && process.env.NODE_ENV !== "test")
+      return res.status(503).json({ success: false, message: "Verification email could not be delivered right now" });
+    res.json({ success: true, message: "Code sent", ...(process.env.NODE_ENV === "test" ? { devCode: code } : {}) });
   });
 
   // ---------- Google sign-in (customer only) ----------
@@ -740,14 +1108,10 @@ export function createApp() {
   ];
   const googleRedirectUri = () =>
     `${(process.env.API_URL || "http://localhost:4000").replace(/\/+$/, "")}/api/auth/google/callback`;
-  const safeNextPath = (v: any) => {
-    const n = String(v || "");
-    return n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n.slice(0, 200) : "/orders";
-  };
-  const safeReturnOrigin = (v: any) => {
-    try { const o = new URL(String(v || "")).origin; return GOOGLE_RETURN_ORIGINS.includes(o) ? o : GOOGLE_RETURN_ORIGINS[0]; }
-    catch { return GOOGLE_RETURN_ORIGINS[0]; }
-  };
+  // Anti-phishing: return origin is an exact allowlist, next is an
+  // internal path only (shared hardened helpers in security.ts).
+  const safeNextPath = (v: any) => safeInternalPath(v, "/orders");
+  const safeReturnOrigin = (v: any) => safeAllowlistedOrigin(v, GOOGLE_RETURN_ORIGINS);
   const googleErrorRedirect = (res: Response, origin: string, code: string) =>
     res.redirect(`${origin}/login?error=${encodeURIComponent(code)}`);
   const cookieValue = (req: Request, name: string) => {
@@ -878,7 +1242,15 @@ export function createApp() {
         if (!user.avatar && picture) { user.avatar = picture; changed = true; }
         if (changed) await user.save();
       }
-      const issued = await issueSession(user, req);
+      // Google proves factor 1 only: enabled 2FA still gates the session.
+      if (twoFactorMethods(user).length) {
+        const ch: any = await createTwoFactorChallenge(user, req, "google");
+        if (ch.error) return googleErrorRedirect(res, origin, "google_failed");
+        const frag = new URLSearchParams({ requires2fa: "1", challengeToken: ch.challengeToken,
+          methods: ch.methods.join(","), next });
+        return res.redirect(`${origin}/auth/google/callback#${frag.toString()}`);
+      }
+      const issued = await afterLogin(user, req, "google");
       const frag = new URLSearchParams({ token: issued.token, refreshToken: issued.refreshToken, next });
       return res.redirect(`${origin}/auth/google/callback#${frag.toString()}`);
     } catch (e: any) {
@@ -887,20 +1259,129 @@ export function createApp() {
     }
   });
 
-  app.post("/api/auth/forgot-password", async (req, res) => {
+  app.post("/api/auth/forgot-password", forgotLimiter, async (req, res) => {
     const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
     const { phone } = req.body || {};
     // OTP target must be the normalized identity reset-password looks up,
     // or +8801... / 8801... spellings mint a code that can never verify.
     const target = email || normalizePhone(phone);
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
-    const user = await User.findOne(email ? { email } : { phone: target });
+    const user: any = await User.findOne(email ? { email } : { phone: target });
     // King: operator cannot change own email/password — admin controls it.
     // Generic reply (no OTP issued) so account existence is not revealed.
     if (!user || user.role === "operator") return res.json({ success: true, message: "If account exists, OTP sent" });
-    const r: any = await issueOtp(target, email ? "email" : "sms", "reset");
-    if (r.error) return res.status(r.status || 400).json({ success: false, message: r.error });
+    const ctx = requestContext(req);
+    // Master security (customer+admin): the reset email also carries
+    // single-use Approve/Reject POST tokens + request context. A reject
+    // inside the last 15 minutes pauses new reset requests (generic reply).
+    let extra: { html: string; text: string } | undefined;
+    let resetRequest: any = null;
+    if (isSecurityRole(user.role)) {
+      const recentlyRejected = await PasswordResetRequest.findOne({
+        user: user._id, status: "rejected",
+        decidedAt: { $gte: new Date(Date.now() - 15 * 60_000) },
+      }).catch(() => null);
+      if (recentlyRejected)
+        return res.json({ success: true, message: "If account exists, OTP sent" });
+      const approveToken = newSecurityToken(), rejectToken = newSecurityToken();
+      resetRequest = await PasswordResetRequest.create({
+        user: user._id, role: user.role, target, channel: email ? "email" : "sms",
+        approveHash: hashSecurityToken(approveToken), rejectHash: hashSecurityToken(rejectToken),
+        ip: ctx.ip, device: ctx.device, browser: ctx.browser, location: ctx.location,
+        expiresAt: new Date(Date.now() + 30 * 60_000),
+      }).catch(() => null);
+      if (resetRequest) extra = resetDecisionExtra(ctx, approveToken, rejectToken);
+      await recordSecurityEvent(user, "password-reset-requested", "medium", ctx,
+        `channel ${email ? "email" : "sms"}`);
+    }
+    const r: any = await issueOtp(target, email ? "email" : "sms", "reset", email ? extra : undefined);
+    if (r.error) {
+      if (resetRequest) await PasswordResetRequest.deleteOne({ _id: resetRequest._id }).catch(() => {});
+      return res.status(r.status || 400).json({ success: false, message: r.error });
+    }
+    // Phone-target reset: OTP goes by SMS, so the approve/reject alert goes
+    // to the account email separately (when the account has one).
+    if (!email && extra && user.email) {
+      const lines = ["A password reset was requested for your Firoza Super Shop account by phone number.",
+        "Open this email in a mail app that shows buttons to Approve or Reject (single-use, expires in 30 minutes).",
+        ...contextLines(ctx)];
+      void sendMail(user.email, "🔐 Password reset requested — was this you? Firoza Super Shop",
+        `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
+          <h2 style="color:#6d28d9">🔐 Password reset requested</h2>${extra.html}</div>`,
+        lines.join("\n"), { type: "security-reset-decision" }).catch(() => {});
+    }
     res.json({ success: true, message: "OTP sent", ...(r.devCode ? { devOtp: r.devCode } : {}) });
+  });
+
+  // Approve/Reject decision: POST only (mail-scanner GET prefetch can never
+  // decide), single-use atomic claim, hashed tokens. Reject cancels the
+  // pending reset OTP at once; approve confirms the request is genuine
+  // (the 1-minute OTP in the same email is still required to reset).
+  const decisionPage = (res: Response, ok: boolean, title: string, body: string) => {
+    res.status(ok ? 200 : 400).set("Content-Type", "text/html; charset=utf-8").send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+      `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>` +
+      `<body style="font-family:Arial,sans-serif;background:#f8f5ff;margin:0;padding:24px">` +
+      `<div style="max-width:480px;margin:auto;background:#fff;border-radius:20px;padding:28px;text-align:center">` +
+      `<h1 style="color:#6d28d9;font-size:22px">${esc(title)}</h1><p style="color:#475569;line-height:1.7">${esc(body)}</p>` +
+      `<p style="color:#94a3b8;font-size:13px">Firoza Super Shop</p></div></body></html>`);
+  };
+  app.get("/api/auth/password-reset/decision", (_req, res) =>
+    decisionPage(res, false, "Use the button in your email",
+      "For your safety this link does nothing by itself. Open the email and press Approve or Reject."));
+  app.post("/api/auth/password-reset/decision", decisionLimiter, async (req, res) => {
+    const token = String(req.body?.token || "");
+    const decision = String(req.body?.decision || "");
+    const wantsJson = String(req.headers["content-type"] || "").includes("application/json");
+    const fail = (message: string) => wantsJson
+      ? res.status(400).json({ success: false, message })
+      : decisionPage(res, false, "This button has expired", message);
+    if (!token || token.length > 200 || !["approve", "reject"].includes(decision))
+      return fail("This approve/reject button is invalid or has already been used.");
+    const hash = hashSecurityToken(token);
+    const ctx = requestContext(req);
+    // One atomic transition consumes BOTH tokens: replay always fails.
+    const claimed: any = await PasswordResetRequest.findOneAndUpdate(
+      { status: "pending", expiresAt: { $gt: new Date() },
+        ...(decision === "approve" ? { approveHash: hash } : { rejectHash: hash }) },
+      { $set: { status: decision === "approve" ? "approved" : "rejected",
+          decidedAt: new Date(), decidedIp: ctx.ip } },
+      { new: true });
+    if (!claimed) return fail("This approve/reject button is invalid, expired, or has already been used.");
+    const user: any = await User.findById(claimed.user);
+    if (decision === "reject") {
+      // Cancel the pending reset code immediately + alert owner/admins.
+      await Otp.deleteMany({ target: claimed.target, purpose: "reset" }).catch(() => {});
+      if (user) {
+        await recordSecurityEvent(user, "password-reset-rejected", "high", ctx,
+          `requested from ${claimed.ip || "unknown"} ${claimed.device || ""}`);
+        await Notification.create({
+          user: user.role === "customer" ? user._id : undefined,
+          audience: user.role === "customer" ? "customer" : "admin",
+          adminOnly: user.role !== "customer",
+          recipientUsers: user.role === "customer" ? [] : [user._id],
+          title: "🚫 Password reset rejected", type: "security", category: "security",
+          message: `A password reset request was rejected. Requested from ${claimed.device || "unknown device"} • ${claimed.location || ""} • IP ${claimed.ip || "unknown"}.`,
+          publishAt: new Date(),
+        }).catch(() => {});
+        if (user.role === "admin")
+          await notifyStaff({ title: "🚫 Admin password reset rejected",
+            message: `Reset request for ${user.email || user.name} was rejected (requested from IP ${claimed.ip || "unknown"}).`,
+            type: "security", category: "security", link: "/security",
+            roles: ["admin"], dedupeKey: `reset-rejected:${claimed._id}` }).catch(() => {});
+      }
+      logActivity(req, "password-reset-rejected", user?.email || "", user || undefined);
+      return wantsJson
+        ? res.json({ success: true, decision, message: "Reset request rejected and cancelled" })
+        : decisionPage(res, true, "🚫 Reset rejected",
+            "The password reset code has been cancelled. New reset requests for this account pause for 15 minutes. If you did not request this, your password is unchanged — consider enabling two-step verification in Security settings.");
+    }
+    if (user) await recordSecurityEvent(user, "password-reset-approved", "low", ctx);
+    logActivity(req, "password-reset-approved", user?.email || "", user || undefined);
+    return wantsJson
+      ? res.json({ success: true, decision, message: "Reset request approved" })
+      : decisionPage(res, true, "✅ Reset approved",
+          "Thank you. Now enter the 6-digit code from the same email on the website within 1 minute. If it expired, request a new code.");
   });
 
   app.post("/api/auth/reset-password", async (req, res) => {
@@ -922,6 +1403,15 @@ export function createApp() {
     if (email) user.emailVerified = true; else if (phone) user.phoneVerified = true;
     await user.save(); await revokeUserSessions(user._id);
     logActivity(req, "password-reset", user.email || "", user);
+    if (isSecurityRole(user.role)) {
+      const ctx = requestContext(req);
+      await PasswordResetRequest.updateMany(
+        { user: user._id, status: { $in: ["pending", "approved"] } },
+        { $set: { status: "used", decidedAt: new Date() } }).catch(() => {});
+      await recordSecurityEvent(user, "password-reset-completed", "medium", ctx);
+      securityEmail(user, "🔐 Password changed — Firoza Super Shop",
+        `Hello ${user.name || ""}, your Firoza Super Shop password was just reset. All previous sessions were signed out.`, ctx);
+    }
     res.json({ success: true, message: "Password reset. Please login with your new password." });
   });
 
@@ -1027,6 +1517,246 @@ export function createApp() {
     res.json({ success: true, data: rows.map(x => sessionView(x)) });
   });
 
+  // ---------- Security settings (customer + admin) ----------
+  app.get("/api/auth/security", auth, securityRoleOnly, async (req, res) => {
+    const events: any[] = await SecurityEvent.find({ user: req.user._id })
+      .sort({ createdAt: -1 }).limit(30).lean();
+    res.json({ success: true, data: { ...securitySummary(req.user), events } });
+  });
+  // Emailed confirmation code for sensitive changes (Google-only accounts
+  // have no password to confirm with). 5 minutes, single-use.
+  app.post("/api/auth/security/confirm-code", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    if (!req.user.email)
+      return res.status(400).json({ success: false, message: "No email on this account / এই অ্যাকাউন্টে ইমেইল নেই" });
+    const code = String(crypto.randomInt(100000, 1000000));
+    await TwoFactorChallenge.create({
+      user: req.user._id, tokenHash: hashSecurityToken(newSecurityToken()),
+      emailCodeHash: hashCode(code), methods: ["email"], via: "settings",
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+    });
+    const ctx = requestContext(req);
+    const lines = [`Your Firoza Super Shop security confirmation code is ${code}.`,
+      "It expires in 5 minutes. Do not share it with anyone.", "", ...contextLines(ctx)];
+    const result = await sendMail(req.user.email, `${code} — Firoza Super Shop security code (5 minutes)`,
+      `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
+        <h2 style="color:#6d28d9">🔐 Security confirmation</h2>
+        <p style="font-size:32px;font-weight:900;letter-spacing:6px">${code}</p>
+        ${lines.slice(1).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`,
+      lines.join("\n"), { type: "security-confirm-code" }).catch(() => null);
+    if (result?.status !== "sent" && process.env.NODE_ENV !== "test")
+      return res.status(503).json({ success: false, message: "Confirmation email could not be delivered right now" });
+    res.json({ success: true, message: "Code sent to your email",
+      ...(process.env.NODE_ENV === "test" ? { devCode: code } : {}) });
+  });
+  app.patch("/api/auth/security", auth, securityRoleOnly, async (req, res) => {
+    const user = req.user, s = secOf(user), ctx = requestContext(req);
+    const changes: string[] = [];
+    if (req.body.email2faEnabled !== undefined) {
+      const enable = req.body.email2faEnabled === true;
+      if (enable && !user.email)
+        return res.status(400).json({ success: false, message: "Add an email first — email verification needs one / আগে ইমেইল যোগ করুন" });
+      if (!enable && s.email2faEnabled && !(await confirmSensitive(user, req.body)))
+        return res.status(400).json({ success: false, message: "Enter your current password or a verification code to turn this off / বন্ধ করতে বর্তমান পাসওয়ার্ড বা যাচাই কোড দিন" });
+      if (enable !== !!s.email2faEnabled) {
+        s.email2faEnabled = enable;
+        changes.push(enable ? "email-2fa-enabled" : "email-2fa-disabled");
+        // Recovery codes exist whenever any 2FA is on (first enable mints
+        // them; shown once in this response, stored only as hashes).
+        if (enable && !(s.recoveryCodeHashes || []).length) {
+          const codes = generateRecoveryCodes();
+          s.recoveryCodeHashes = codes.map(hashRecoveryCode);
+          await user.save();
+          for (const c of changes) await recordSecurityEvent(user, c, "medium", ctx);
+          securityEmail(user, "🔐 Two-step verification on — Firoza Super Shop",
+            `Hello ${user.name || ""}, email two-step verification was turned ON for your account. Save your recovery codes somewhere safe.`, ctx);
+          return res.json({ success: true, data: securitySummary(user), recoveryCodes: codes });
+        }
+      }
+    }
+    if (req.body.loginAlertsEnabled !== undefined
+      && (req.body.loginAlertsEnabled === true) !== !!s.loginAlertsEnabled) {
+      s.loginAlertsEnabled = req.body.loginAlertsEnabled === true;
+      changes.push(s.loginAlertsEnabled ? "login-alerts-enabled" : "login-alerts-disabled");
+    }
+    if (req.body.newDeviceAlertsEnabled !== undefined
+      && (req.body.newDeviceAlertsEnabled === true) !== (s.newDeviceAlertsEnabled !== false)) {
+      s.newDeviceAlertsEnabled = req.body.newDeviceAlertsEnabled === true;
+      changes.push(s.newDeviceAlertsEnabled ? "new-device-alerts-enabled" : "new-device-alerts-disabled");
+    }
+    await user.save();
+    for (const c of changes) await recordSecurityEvent(user, c, "low", ctx);
+    if (changes.some(c => c.includes("2fa")))
+      securityEmail(user, "🔐 Two-step verification changed — Firoza Super Shop",
+        `Hello ${user.name || ""}, your two-step verification setting was changed (${changes.join(", ")}).`, ctx);
+    res.json({ success: true, data: securitySummary(user) });
+  });
+  // TOTP setup: pending secret (encrypted) + QR. Secret/QR returned once;
+  // nothing is enabled until a correct code proves the app was paired.
+  app.post("/api/auth/security/totp/setup", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    const user = req.user, s = secOf(user);
+    if (s.totpEnabled)
+      return res.status(400).json({ success: false, message: "Authenticator app is already on — turn it off first to re-pair / অথেনটিকেটর ইতিমধ্যে চালু আছে" });
+    const secret = generateTotpSecret();
+    s.totpPendingSecretEnc = encryptSecret(secret);
+    s.totpPendingAt = new Date();
+    await user.save();
+    const otpauthUrl = totpAuthUrl(secret, user.email || user.phone || user.name || "account");
+    const qrDataUrl = await QRCode.toDataURL(otpauthUrl, { width: 280, margin: 2 }).catch(() => "");
+    await recordSecurityEvent(user, "totp-setup-started", "low", requestContext(req));
+    res.json({ success: true, data: { secret, otpauthUrl, qrDataUrl } });
+  });
+  app.post("/api/auth/security/totp/enable", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    const user = req.user, s = secOf(user), ctx = requestContext(req);
+    if (!s.totpPendingSecretEnc || !s.totpPendingAt
+      || Date.now() - new Date(s.totpPendingAt).getTime() > 15 * 60_000)
+      return res.status(400).json({ success: false, message: "Setup expired — start again / সেটআপের সময় শেষ — আবার শুরু করুন" });
+    const secret = decryptSecret(s.totpPendingSecretEnc);
+    if (!secret || !verifyTotp(secret, String(req.body?.code || "")))
+      return res.status(400).json({ success: false, message: "Incorrect authenticator code / ভুল অথেনটিকেটর কোড" });
+    s.totpSecretEnc = s.totpPendingSecretEnc;
+    s.totpPendingSecretEnc = ""; s.totpPendingAt = undefined;
+    s.totpEnabled = true;
+    const codes = generateRecoveryCodes();
+    s.recoveryCodeHashes = codes.map(hashRecoveryCode);
+    await user.save();
+    await recordSecurityEvent(user, "totp-enabled", "medium", ctx);
+    securityEmail(user, "🔐 Authenticator app on — Firoza Super Shop",
+      `Hello ${user.name || ""}, authenticator-app two-step verification was turned ON. Save your recovery codes somewhere safe.`, ctx);
+    res.json({ success: true, data: securitySummary(user), recoveryCodes: codes });
+  });
+  app.post("/api/auth/security/totp/disable", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    const user = req.user, s = secOf(user), ctx = requestContext(req);
+    if (!s.totpEnabled) return res.json({ success: true, data: securitySummary(user) });
+    if (!(await confirmSensitive(user, req.body)))
+      return res.status(400).json({ success: false, message: "Enter your current password or a verification code to turn this off / বন্ধ করতে বর্তমান পাসওয়ার্ড বা যাচাই কোড দিন" });
+    s.totpEnabled = false; s.totpSecretEnc = ""; s.totpPendingSecretEnc = "";
+    if (!s.email2faEnabled) s.recoveryCodeHashes = [];
+    await user.save();
+    await recordSecurityEvent(user, "totp-disabled", "high", ctx);
+    securityEmail(user, "🔐 Authenticator app off — Firoza Super Shop",
+      `Hello ${user.name || ""}, authenticator-app two-step verification was turned OFF.`, ctx);
+    res.json({ success: true, data: securitySummary(user) });
+  });
+  app.post("/api/auth/security/recovery/regenerate", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
+    const user = req.user, s = secOf(user), ctx = requestContext(req);
+    if (!s.email2faEnabled && !s.totpEnabled)
+      return res.status(400).json({ success: false, message: "Turn on two-step verification first / আগে টু-স্টেপ চালু করুন" });
+    if (!(await confirmSensitive(user, req.body)))
+      return res.status(400).json({ success: false, message: "Enter your current password or a verification code / বর্তমান পাসওয়ার্ড বা যাচাই কোড দিন" });
+    const codes = generateRecoveryCodes();
+    s.recoveryCodeHashes = codes.map(hashRecoveryCode);
+    await user.save();
+    await recordSecurityEvent(user, "recovery-codes-regenerated", "medium", ctx);
+    securityEmail(user, "🔐 New recovery codes — Firoza Super Shop",
+      `Hello ${user.name || ""}, new recovery codes were generated. Old codes no longer work.`, ctx);
+    res.json({ success: true, data: securitySummary(user), recoveryCodes: codes });
+  });
+  app.delete("/api/auth/security/devices/:id", auth, securityRoleOnly, async (req, res) => {
+    const s = secOf(req.user);
+    const before = (s.knownDevices || []).length;
+    s.knownDevices = (s.knownDevices || []).filter(
+      (d: any) => String(d.fingerprintHash || "").slice(0, 16) !== String(req.params.id));
+    if (s.knownDevices.length === before)
+      return res.status(404).json({ success: false, message: "Device not found" });
+    await req.user.save();
+    await recordSecurityEvent(req.user, "known-device-removed", "low", requestContext(req));
+    res.json({ success: true, data: securitySummary(req.user) });
+  });
+  // Face verification: optional, default off, explicit consent. Provider is
+  // not configured, so enrollment is refused honestly — no image is
+  // accepted or stored, no liveness/matching is faked. See security.ts.
+  app.patch("/api/auth/security/face", auth, securityRoleOnly, async (req, res) => {
+    const user = req.user, s = secOf(user), ctx = requestContext(req);
+    if (req.body.consent === true && !s.faceConsentAt) {
+      s.faceConsentAt = new Date();
+      await recordSecurityEvent(user, "face-consent-given", "low", ctx);
+    }
+    if (req.body.consent === false) {
+      s.faceConsentAt = undefined; s.faceEnabled = false;
+      if (s.faceEnrollmentId) await faceProvider.deleteEnrollment(String(user._id), s.faceEnrollmentId).catch(() => {});
+      s.faceEnrollmentId = ""; s.faceEnrolledAt = undefined; s.faceProvider = "";
+      await recordSecurityEvent(user, "face-consent-withdrawn", "medium", ctx);
+    }
+    if (req.body.enabled !== undefined) {
+      if (req.body.enabled === true && !s.faceConsentAt)
+        return res.status(400).json({ success: false, message: "Face verification needs your explicit consent first / আগে সম্মতি দিন" });
+      if (req.body.enabled === true && !faceProvider.configured)
+        return res.status(501).json({ success: false, code: "FACE_PROVIDER_NOT_CONFIGURED",
+          message: "Face verification is not available yet — no provider is configured. Nothing was enrolled. / ফেস যাচাই এখনো চালু হয়নি" });
+      s.faceEnabled = req.body.enabled === true && !!s.faceEnrollmentId;
+    }
+    await user.save();
+    res.json({ success: true, data: securitySummary(user) });
+  });
+  app.post("/api/auth/security/face/enroll", auth, securityRoleOnly, async (req, res) => {
+    const s = secOf(req.user);
+    if (!s.faceConsentAt)
+      return res.status(400).json({ success: false, message: "Face verification needs your explicit consent first / আগে সম্মতি দিন" });
+    if (!faceProvider.configured) {
+      await recordSecurityEvent(req.user, "face-enroll-blocked", "low", requestContext(req),
+        "provider not configured");
+      return res.status(501).json({ success: false, code: "FACE_PROVIDER_NOT_CONFIGURED",
+        message: "Face verification is not available yet — no provider is configured. No photo was accepted or stored. / ফেস যাচাই এখনো চালু হয়নি, কোনো ছবি নেওয়া হয়নি",
+        face: faceStatus() });
+    }
+    // Real provider path (unreachable until configured + implemented).
+    const image = String(req.body?.imageDataUrl || "");
+    if (!image.startsWith("data:image/") || image.length > 3_000_000)
+      return res.status(400).json({ success: false, message: "A face photo is required" });
+    const enrolled = await faceProvider.enroll(String(req.user._id), image);
+    s.faceEnrollmentId = enrolled.enrollmentId; s.faceProvider = enrolled.provider;
+    s.faceEnrolledAt = new Date(); s.faceEnabled = true;
+    await req.user.save();
+    await recordSecurityEvent(req.user, "face-enrolled", "medium", requestContext(req));
+    res.json({ success: true, data: securitySummary(req.user) });
+  });
+
+  // Admin security dashboard: risk events, alerts, audit, 2FA adoption.
+  // Admin role only (operator/manager excluded from this new surface).
+  app.get("/api/admin/security/dashboard", auth, superAdmin, async (req, res) => {
+    const since24 = new Date(Date.now() - 24 * 3600_000);
+    const since7 = new Date(Date.now() - 7 * 24 * 3600_000);
+    const [events24, events7, bySeverity, byType, alerts, recent, pendingResets,
+      email2faUsers, totpUsers, faceUsers, audit] = await Promise.all([
+      SecurityEvent.countDocuments({ createdAt: { $gte: since24 } }),
+      SecurityEvent.countDocuments({ createdAt: { $gte: since7 } }),
+      SecurityEvent.aggregate([{ $match: { createdAt: { $gte: since7 } } },
+        { $group: { _id: "$severity", count: { $sum: 1 } } }]),
+      SecurityEvent.aggregate([{ $match: { createdAt: { $gte: since7 } } },
+        { $group: { _id: "$type", count: { $sum: 1 } } }, { $sort: { count: -1 } }, { $limit: 12 }]),
+      SecurityEvent.find({ severity: { $in: ["high", "critical"] },
+        acknowledgedAt: { $exists: false } }).sort({ createdAt: -1 }).limit(30)
+        .populate("user", "name email role").lean(),
+      SecurityEvent.find({}).sort({ createdAt: -1 }).limit(50)
+        .populate("user", "name email role").lean(),
+      PasswordResetRequest.find({ status: "pending", expiresAt: { $gt: new Date() } })
+        .sort({ createdAt: -1 }).limit(20).populate("user", "name email role").lean(),
+      User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.email2faEnabled": true }),
+      User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.totpEnabled": true }),
+      User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.faceEnabled": true }),
+      ActivityLog.find({ action: { $regex: "login|password|security|session|logout", $options: "i" } })
+        .sort({ createdAt: -1 }).limit(30).lean(),
+    ]);
+    res.json({ success: true, data: {
+      events24h: events24, events7d: events7,
+      bySeverity: Object.fromEntries(bySeverity.map((x: any) => [x._id, x.count])),
+      byType: byType.map((x: any) => ({ type: x._id, count: x.count })),
+      alerts, recent, pendingResets, audit,
+      adoption: { email2faUsers, totpUsers, faceUsers },
+      face: faceStatus(),
+      emailConfigured: !!(process.env.BREVO_API_KEY && process.env.EMAIL_FROM),
+    } });
+  });
+  app.post("/api/admin/security/events/:id/ack", auth, superAdmin, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ success: false, message: "Event not found" });
+    const ev = await SecurityEvent.findByIdAndUpdate(req.params.id,
+      { $set: { acknowledgedAt: new Date(), acknowledgedBy: req.user._id } }, { new: true });
+    if (!ev) return res.status(404).json({ success: false, message: "Event not found" });
+    logActivity(req, "security-alert-ack", String(req.params.id));
+    res.json({ success: true, message: "Alert acknowledged" });
+  });
+
   app.patch("/api/auth/profile", auth, async (req, res) => {
     // King: operator cannot change own name/email/password (admin controls
     // them) — only profile picture + adding a number. Enforced server-side.
@@ -1097,12 +1827,20 @@ export function createApp() {
       req.user.tokenVersion = (req.user.tokenVersion || 0) + 1; // revoke other sessions
       await req.user.save(); await revokeUserSessions(req.user._id);
       logActivity(req, "password-change", req.user.email || "");
+      if (isSecurityRole(req.user.role)) {
+        const ctx = requestContext(req);
+        await recordSecurityEvent(req.user, "password-changed", "medium", ctx);
+        securityEmail(req.user, "🔐 Password changed — Firoza Super Shop",
+          `Hello ${req.user.name || ""}, your Firoza Super Shop password was just changed. Other sessions were signed out.`, ctx);
+      }
       return res.json({ success: true, user: publicUser(req.user), ...(await issueSession(req.user, req)) });
     }
     if (emailChanged) {
       req.user.tokenVersion = (req.user.tokenVersion || 0) + 1; // revoke other sessions
       await req.user.save(); await revokeUserSessions(req.user._id);
       logActivity(req, "email-change", req.user.email || "");
+      if (isSecurityRole(req.user.role))
+        await recordSecurityEvent(req.user, "email-changed", "medium", requestContext(req));
       return res.json({ success: true, user: publicUser(req.user), ...(await issueSession(req.user, req)) });
     }
     await req.user.save();

@@ -5,6 +5,7 @@ import { api, token } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 import { AddressBookManager } from "@/components/SavedAddresses";
+import SecuritySettings from "@/components/SecuritySettings";
 
 export default function Profile() {
   const { lang, t } = useLang();
@@ -80,6 +81,7 @@ export default function Profile() {
           <button className="text-red-600" onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>
         </div>
       </div>
+      <SecuritySettings />
       <AddressBookManager />
     </div>
   );

@@ -8,6 +8,7 @@ import { Camera, Plus, Save, Trash2, UserRound } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api, storeStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import SecuritySettings from "@/components/SecuritySettings";
 
 type Field = { label: string; value: string };
 
@@ -176,6 +177,8 @@ export default function AdminProfile() {
           </button>
         </div>
       </Reveal>
+      {me.role === "admin" && <SecuritySettings />}
+
     </div>
   );
 }

@@ -8,7 +8,10 @@ export default function AdminLogin() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const pasteOtp = (setter: (v: string) => void) => (e: any) => { const text = e.clipboardData?.getData("text") || ""; const m = text.match(/\d{6}/); const digits = text.replace(/\D/g, "").slice(0, 6); if (m || digits) { e.preventDefault(); setter(m ? m[0] : digits); } };
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "forgot" | "reset">("login");
+  const [mode, setMode] = useState<"login" | "forgot" | "reset" | "twofa">("login");
+  const [challengeToken, setChallengeToken] = useState("");
+  const [twofaMethods, setTwofaMethods] = useState<string[]>([]);
+  const [twofaCode, setTwofaCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -57,6 +60,16 @@ export default function AdminLogin() {
     try {
       if (mode === "login") {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        if (d.requires2fa) {
+          setChallengeToken(d.challengeToken); setTwofaMethods(d.methods || []); setTwofaCode("");
+          setOk(L("টু-স্টেপ যাচাই: কোড দিন।", "Two-step verification: enter your code."));
+          setMode("twofa"); return;
+        }
+        if (!["admin", "manager", "operator"].includes(d.user.role)) { setMsg(t("login.notAdmin")); return; }
+        storeStaffSession(d);
+        router.push(d.user.role === "operator" ? "/operator" : "/");
+      } else if (mode === "twofa") {
+        const d = await api("/api/auth/2fa/verify", { method: "POST", body: JSON.stringify({ challengeToken, code: twofaCode.trim() }) });
         if (!["admin", "manager", "operator"].includes(d.user.role)) { setMsg(t("login.notAdmin")); return; }
         storeStaffSession(d);
         router.push(d.user.role === "operator" ? "/operator" : "/");
@@ -77,12 +90,24 @@ export default function AdminLogin() {
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <img src="/logo.svg" alt="Firoza Super Shop Admin" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
-        <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : L("পাসওয়ার্ড ফিরে পান 🔑 ইমেইলে OTP যাবে", "Recover password 🔑 OTP will go to your email")}</p>
+        <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : mode === "twofa" ? L("🔐 টু-স্টেপ যাচাই — ইমেইল/অথেনটিকেটর কোড বা রিকভারি কোড দিন", "🔐 Two-step verification — enter your email/authenticator or recovery code") : L("পাসওয়ার্ড ফিরে পান 🔑 ইমেইলে OTP যাবে", "Recover password 🔑 OTP will go to your email")}</p>
         <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} autoComplete="email" />
         {mode === "login" && <>
           <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} autoComplete="current-password" />
           <p className="text-right"><button type="button" onClick={() => { setMode("forgot"); setMsg(""); setOk(""); }}
             className="text-sm text-purple-700 font-bold">{L("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}</button></p>
+        </>}
+        {mode === "twofa" && <>
+          <input required autoComplete="one-time-code" value={twofaCode}
+            onChange={e => setTwofaCode(e.target.value.slice(0, 20))}
+            placeholder={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} className={input} />
+          {twofaMethods.includes("email") && (
+            <p className="text-center text-sm text-slate-500">
+              <button type="button" disabled={busy} className="text-purple-700 font-black disabled:text-slate-400"
+                onClick={async () => { try { await api("/api/auth/2fa/resend", { method: "POST", body: JSON.stringify({ challengeToken }) }); setOk(L("নতুন কোড ইমেইলে পাঠানো হয়েছে।", "A new code was emailed to you.")); } catch (err: any) { setMsg(err.message); } }}>
+                {L("আবার কোড পাঠান", "Resend code")}
+              </button></p>
+          )}
         </>}
         {mode === "reset" && <>
           <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
@@ -97,7 +122,7 @@ export default function AdminLogin() {
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
         <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">
-          {mode === "login" ? t("login.button") : mode === "forgot" ? L("OTP পাঠান", "Send OTP") : L("পাসওয়ার্ড বদলান", "Reset password")}
+          {mode === "login" ? t("login.button") : mode === "twofa" ? L("যাচাই করে লগইন করুন", "Verify & Login") : mode === "forgot" ? L("OTP পাঠান", "Send OTP") : L("পাসওয়ার্ড বদলান", "Reset password")}
         </button>
         {mode !== "login" && (
           <p className="text-center text-sm"><button type="button" onClick={() => { setMode("login"); setMsg(""); }}

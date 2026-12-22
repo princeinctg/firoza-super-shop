@@ -1,0 +1,150 @@
+"use client";
+// Admin security dashboard (server: /api/admin/security/dashboard, admin
+// role only — operator/manager get 403). Risk events, unacknowledged
+// alerts, pending reset requests, 2FA adoption, audit trail.
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
+import { Reveal } from "@/components/Shell";
+
+const SEVERITY_STYLE: Record<string, string> = {
+  critical: "bg-red-600 text-white", high: "bg-red-100 text-red-700",
+  medium: "bg-amber-100 text-amber-800", low: "bg-sky-100 text-sky-700",
+  info: "bg-slate-100 text-slate-600",
+};
+
+export default function AdminSecurity() {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const [data, setData] = useState<any>(null);
+  const [msg, setMsg] = useState("");
+  const load = () => api("/api/admin/security/dashboard")
+    .then(d => setData(d.data))
+    .catch(e => setMsg("❌ " + e.message));
+  useEffect(() => { load(); }, []);
+
+  const eventRow = (e: any, ack = false) => (
+    <div key={e._id} className="bg-white rounded-2xl shadow-sm p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`text-xs font-black px-2.5 py-1 rounded-full ${SEVERITY_STYLE[e.severity] || SEVERITY_STYLE.info}`}>
+          {e.severity}
+        </span>
+        <b className="break-words">{e.type}</b>
+        <span className="text-xs text-slate-500 break-all">
+          {e.user?.name || ""}{e.user?.email ? ` • ${e.user.email}` : ""}{e.role ? ` (${e.role})` : ""}
+        </span>
+        <span className="ml-auto text-xs text-slate-400">{new Date(e.createdAt).toLocaleString()}</span>
+      </div>
+      {e.detail && <p className="text-sm text-slate-600 mt-1 break-words">{e.detail}</p>}
+      <p className="text-xs text-slate-400 mt-1 break-all">
+        {[e.device, e.browser, e.location, e.ip].filter(Boolean).join(" • ")}
+      </p>
+      {ack && (
+        <button type="button" className="mt-2 text-sm font-black text-purple-700"
+          onClick={() => api(`/api/admin/security/events/${e._id}/ack`, { method: "POST", body: "{}" })
+            .then(load).catch(err => setMsg("❌ " + err.message))}>
+          ✅ {L("দেখেছি বলে চিহ্নিত করুন", "Mark as seen")}
+        </button>
+      )}
+    </div>
+  );
+
+  if (!data) return (
+    <div className="mx-auto max-w-4xl">
+      <h1 className="text-2xl sm:text-3xl font-black mb-4">🛡️ {L("নিরাপত্তা ড্যাশবোর্ড", "Security Dashboard")}</h1>
+      {msg ? <p className="bg-red-50 text-red-600 rounded-2xl p-4 font-bold">{msg}</p>
+        : <div className="bg-white rounded-3xl h-40 animate-pulse" />}
+    </div>
+  );
+  const stat = (label: string, value: any, sub = "") => (
+    <div className="bg-white rounded-3xl shadow-sm p-5 min-w-0">
+      <p className="text-sm font-bold text-slate-500">{label}</p>
+      <p className="text-3xl font-black mt-1">{value}</p>
+      {sub && <p className="text-xs text-slate-400 mt-1 break-words">{sub}</p>}
+    </div>
+  );
+  return (
+    <div className="mx-auto max-w-4xl space-y-5">
+      <Reveal>
+        <h1 className="text-2xl sm:text-3xl font-black">🛡️ {L("নিরাপত্তা ড্যাশবোর্ড", "Security Dashboard")}</h1>
+        <p className="text-sm text-slate-500 mt-1">
+          {L("ঝুঁকির ঘটনা, সতর্কতা ও অডিট — শুধু অ্যাডমিনের জন্য।", "Risk events, alerts and audit — admin only.")}
+          {" "}<button type="button" onClick={load} className="font-black text-purple-700">🔄 {L("আবার লোড", "Reload")}</button>
+        </p>
+      </Reveal>
+      {msg && <p className="bg-red-50 text-red-600 rounded-2xl p-3 font-bold">{msg}</p>}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {stat(L("২৪ ঘণ্টায় ঘটনা", "Events (24h)"), data.events24h)}
+        {stat(L("৭ দিনে ঘটনা", "Events (7d)"), data.events7d,
+          Object.entries(data.bySeverity || {}).map(([k, v]) => `${k}: ${v}`).join(" • "))}
+        {stat(L("না-দেখা সতর্কতা", "Unseen alerts"), (data.alerts || []).length)}
+        {stat(L("অপেক্ষমাণ রিসেট", "Pending resets"), (data.pendingResets || []).length)}
+        {stat(L("ইমেইল টু-স্টেপ ব্যবহারকারী", "Email 2FA users"), data.adoption?.email2faUsers ?? 0)}
+        {stat(L("অথেনটিকেটর ব্যবহারকারী", "Authenticator users"), data.adoption?.totpUsers ?? 0)}
+        {stat(L("ফেস যাচাই ব্যবহারকারী", "Face verification users"), data.adoption?.faceUsers ?? 0,
+          data.face?.configured ? data.face.provider
+            : L("প্রোভাইডার যুক্ত নেই — চালু হয়নি", "No provider configured — not active"))}
+        {stat(L("নিরাপত্তা ইমেইল", "Security email"),
+          data.emailConfigured ? "✅" : "❌",
+          data.emailConfigured ? "Brevo" : L("BREVO_API_KEY + EMAIL_FROM লাগবে", "Needs BREVO_API_KEY + EMAIL_FROM"))}
+      </div>
+
+      {(data.byType || []).length > 0 && (
+        <div className="bg-white rounded-3xl shadow-sm p-5">
+          <h2 className="font-black mb-2">📊 {L("৭ দিনে ঘটনার ধরন", "Event types (7 days)")}</h2>
+          <div className="flex flex-wrap gap-2">
+            {data.byType.map((x: any) => (
+              <span key={x.type} className="bg-purple-50 text-purple-700 text-sm font-bold px-3 py-1.5 rounded-full">
+                {x.type}: {x.count}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <h2 className="font-black text-lg mb-2">🚨 {L("সতর্কতা (দেখা হয়নি)", "Alerts (unseen)")}</h2>
+        {(data.alerts || []).length === 0
+          ? <p className="bg-white rounded-3xl p-6 text-center text-slate-400">{L("কোনো সতর্কতা নেই 🎉", "No alerts 🎉")}</p>
+          : <div className="space-y-2">{data.alerts.map((e: any) => eventRow(e, true))}</div>}
+      </div>
+
+      {(data.pendingResets || []).length > 0 && (
+        <div>
+          <h2 className="font-black text-lg mb-2">🔑 {L("অপেক্ষমাণ পাসওয়ার্ড রিসেট", "Pending password resets")}</h2>
+          <div className="space-y-2">
+            {data.pendingResets.map((r: any) => (
+              <div key={r._id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">
+                <b className="break-all">{r.user?.name || ""} • {r.target}</b>
+                <p className="text-xs text-slate-400 mt-1 break-all">
+                  {[r.device, r.browser, r.location, r.ip, new Date(r.createdAt).toLocaleString()]
+                    .filter(Boolean).join(" • ")}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div>
+        <h2 className="font-black text-lg mb-2">🧾 {L("সাম্প্রতিক নিরাপত্তা ঘটনা", "Recent security events")}</h2>
+        <div className="space-y-2">{(data.recent || []).map((e: any) => eventRow(e))}</div>
+      </div>
+
+      {(data.audit || []).length > 0 && (
+        <div>
+          <h2 className="font-black text-lg mb-2">📜 {L("অডিট লগ (লগইন/পাসওয়ার্ড/সেশন)", "Audit log (login/password/session)")}</h2>
+          <div className="space-y-2">
+            {data.audit.map((a: any) => (
+              <div key={a._id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">
+                <b>{a.action}</b> • {a.actorName || a.actorEmail || "—"}
+                {a.role ? ` (${a.role})` : ""} • {new Date(a.createdAt).toLocaleString()}
+                {a.ip ? <span className="text-slate-400 break-all"> • {a.ip}</span> : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

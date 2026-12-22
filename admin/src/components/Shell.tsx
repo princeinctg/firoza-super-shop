@@ -43,6 +43,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.returns", "/returns", ShoppingBag],
   ["nav.inventory", "/inventory", Package],
   ["nav.activity", "/activity", BarChart3],
+  ["nav.security", "/security", UserCog],
   ["nav.operators", "/operators", UserCog],
   ["nav.profile", "/profile", UserRound],
   ["nav.settings", "/settings", Settings],
@@ -761,6 +762,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {NAV.filter(([, href]) => {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
+          if (href === "/security") return role === "admin"; // master security: admin only
           return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
