@@ -1,9 +1,32 @@
 // Env wins; without it (e.g. a fresh Vercel deploy) production must still
 // reach the live server — localhost fallback broke signup on Vercel (King).
-export const API = process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname)
-    ? "http://localhost:4000"
-    : "https://firoza-super-shop-server.onrender.com");
+// A localhost env copied into Vercel from .env.example is honoured only on a
+// localhost page (or local dev SSR), never on a production page; trailing
+// slashes are stripped so API + "/api/..." never becomes "//api/...".
+const PROD_API = "https://firoza-super-shop-server.onrender.com";
+function resolveApiBase(): string {
+  const host = typeof window !== "undefined" ? window.location.hostname : "";
+  const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(host);
+  const env = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  if (env) {
+    const envIsLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(env);
+    if (!envIsLocal || isLocalHost ||
+        (typeof window === "undefined" && process.env.NODE_ENV !== "production"))
+      return env;
+  }
+  return isLocalHost ? "http://localhost:4000" : PROD_API;
+}
+export const API = resolveApiBase();
+// AbortSignal.timeout is missing on older Android WebViews; without this
+// fallback every API call throws there and the app looks dead.
+export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => void } {
+  if (typeof AbortSignal !== "undefined" &&
+      typeof (AbortSignal as any).timeout === "function")
+    return { signal: AbortSignal.timeout(ms), done: () => {} };
+  const c = new AbortController();
+  const id = setTimeout(() => c.abort(), ms);
+  return { signal: c.signal, done: () => clearTimeout(id) };
+}
 export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 export function token() { return typeof window !== "undefined" ? localStorage.getItem("firoza-token") : null; }
 // Server messages are bilingual "বাংলা / English": show only the side matching
@@ -56,17 +79,20 @@ export function localizeSystemText(message: string, en: boolean): string {
   }
   return m;
 }
-export async function api(path: string, opts: RequestInit = {}) {
+async function apiOnce(path: string, opts: RequestInit = {}) {
   const t = token();
   let r: Response;
   // King: app hang fix — a sleeping free server must not hang the app
   // forever: 25s timeout, one retry for safe GETs only (never retry a
   // POST, an order must not be created twice).
-  const doFetch = () => fetch(API + path, { cache: "no-store",
-    ...opts,
-    signal: opts.signal ?? AbortSignal.timeout(25_000),
-    headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) },
-  });
+  const doFetch = async () => {
+    const timer = opts.signal ? null : timeoutSignal(25_000);
+    try {
+      return await fetch(API + path, { cache: "no-store", ...opts,
+        signal: opts.signal ?? timer!.signal,
+        headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+    } finally { timer?.done(); }
+  };
   const fail = (): never => {
     let en = false;
     try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
@@ -82,12 +108,46 @@ export async function api(path: string, opts: RequestInit = {}) {
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok) {
+    // A stale/revoked token must not stay forever: checkout thought the
+    // customer was logged in and every account call failed. Clear token +
+    // user (cart stays, so re-login continues the same checkout). Wrong
+    // password/OTP on auth endpoints and guest endpoints never clear it.
+    if (r.status === 401 && t && typeof window !== "undefined" &&
+        !/^\/api\/(auth\/(login|register|forgot-password|reset-password|verify-otp|resend-otp|google)|guest\/)/.test(path)) {
+      try {
+        localStorage.removeItem("firoza-token");
+        localStorage.removeItem("firoza-user");
+        window.dispatchEvent(new Event("firoza-user"));
+      } catch {}
+      throw new Error(localizeMessage(
+        "সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again"));
+    }
     let en = false;
     try { en = localStorage.getItem("firoza-lang") === "en"; } catch {}
     throw new Error(data.message ? localizeMessage(data.message) : en ? "Request failed" : "অনুরোধ ব্যর্থ হয়েছে");
   }
   return data;
 }
+
+// Duplicate-submit guard (King): a double-tap / double Enter on a slow
+// connection must never create two orders, two OTP emails or two payments.
+// An identical non-GET request already in flight returns the same promise
+// instead of firing again; once it settles, a deliberate repeat works.
+const inFlight = new Map<string, Promise<any>>();
+export function api(path: string, opts: RequestInit = {}): Promise<any> {
+  const method = (opts.method || "GET").toUpperCase();
+  if (method === "GET" || (opts.body != null && typeof opts.body !== "string"))
+    return apiOnce(path, opts);
+  const key = method + " " + path + " " + (opts.body || "");
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+  const p = apiOnce(path, opts).finally(() => {
+    if (inFlight.get(key) === p) inFlight.delete(key);
+  });
+  inFlight.set(key, p);
+  return p;
+}
+
 export type Product = any;
 // Fallback sample (shown only if API unreachable, so design is visible offline)
 export const FALLBACK_CATEGORIES = ["Chocolate & Confectionery","Biscuits & Cookies","Imported Snacks","Chips & Crisps","Beverages","Grocery Essentials","Cosmetics & Beauty","Skin Care","Baby Care","Imported Products"].map((name, i) => ({ _id: "c" + i, name, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), icon: ["🍫","🍪","🍿","🥔","🥤","🛒","💄","🧴","👶","🌍"][i] }));

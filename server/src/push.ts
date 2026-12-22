@@ -4,7 +4,7 @@
 // with system sound + vibration even when the admin site is closed.
 // VAPID keys are generated once and stored in the Setting doc (no env needed).
 import webpush from "web-push";
-import { Setting, PushSubscription } from "./models";
+import { Setting, PushSubscription, User } from "./models";
 import { sendWhatsApp } from "./whatsapp-agent";
 
 let vapid: { publicKey: string; privateKey: string } | null = null;
@@ -31,11 +31,20 @@ export async function getVapid() {
 
 export interface PushPayload { title: string; body: string; url?: string; tag?: string }
 
-/** Send to every subscribed admin device. Dead subscriptions are removed. */
-export async function sendAdminPush(payload: PushPayload): Promise<{ sent: number; failed: number; subscriptions: number }> {
+/**
+ * Send to subscribed staff devices. Dead subscriptions are removed.
+ * adminOnly: only admin/manager devices — security alerts ABOUT an
+ * operator must never push to that operator's own subscribed device.
+ */
+export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: boolean } = {}): Promise<{ sent: number; failed: number; subscriptions: number }> {
   try {
     await getVapid();
-    const subs: any[] = await PushSubscription.find({});
+    let subs: any[] = await PushSubscription.find({});
+    if (opts.adminOnly) {
+      const admins: any[] = await User.find({ role: { $in: ["admin", "manager"] } }).select("_id").lean();
+      const ids = new Set(admins.map(a => String(a._id)));
+      subs = subs.filter(sub => sub.user && ids.has(String(sub.user)));
+    }
     let sent = 0, failed = 0;
     await Promise.allSettled(subs.map(async (s) => {
       try {

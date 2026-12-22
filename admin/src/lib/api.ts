@@ -1,9 +1,32 @@
 // Env wins; without it (e.g. a fresh Vercel deploy) production must still
-// reach the live server — localhost fallback broke admin login on Vercel (King).
-export const API = process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname)
-    ? "http://localhost:4000"
-    : "https://firoza-super-shop-server.onrender.com");
+// reach the live server — localhost fallback broke signup on Vercel (King).
+// A localhost env copied into Vercel from .env.example is honoured only on a
+// localhost page (or local dev SSR), never on a production page; trailing
+// slashes are stripped so API + "/api/..." never becomes "//api/...".
+const PROD_API = "https://firoza-super-shop-server.onrender.com";
+function resolveApiBase(): string {
+  const host = typeof window !== "undefined" ? window.location.hostname : "";
+  const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(host);
+  const env = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  if (env) {
+    const envIsLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(env);
+    if (!envIsLocal || isLocalHost ||
+        (typeof window === "undefined" && process.env.NODE_ENV !== "production"))
+      return env;
+  }
+  return isLocalHost ? "http://localhost:4000" : PROD_API;
+}
+export const API = resolveApiBase();
+// AbortSignal.timeout is missing on older Android WebViews; without this
+// fallback every API call throws there and the app looks dead.
+export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => void } {
+  if (typeof AbortSignal !== "undefined" &&
+      typeof (AbortSignal as any).timeout === "function")
+    return { signal: AbortSignal.timeout(ms), done: () => {} };
+  const c = new AbortController();
+  const id = setTimeout(() => c.abort(), ms);
+  return { signal: c.signal, done: () => clearTimeout(id) };
+}
 export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 // King rule: English = ALL English, Bangla = ALL Bangla (default).
 // LANG_KEY in lib/i18n.tsx is "firoza-lang".
@@ -58,15 +81,20 @@ export function localizeSystemText(message: string, en: boolean): string {
 }
 export const adminRole = () => { try { return localStorage.getItem("firoza-admin-role") || ""; } catch { return ""; } };
 export const isOperator = () => adminRole() === "operator";
-export async function api(path: string, opts: RequestInit = {}) {
+async function apiOnce(path: string, opts: RequestInit = {}) {
   const t = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-token") : null;
   let r: Response;
   // King: app hang fix — 25s timeout so a sleeping free server cannot
   // hang the panel forever; one retry for safe GETs only (a POST retry
   // could create an order twice).
-  const doFetch = () => fetch(API + path, { cache: "no-store", ...opts,
-    signal: opts.signal ?? AbortSignal.timeout(25_000),
-    headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+  const doFetch = async () => {
+    const timer = opts.signal ? null : timeoutSignal(25_000);
+    try {
+      return await fetch(API + path, { cache: "no-store", ...opts,
+        signal: opts.signal ?? timer!.signal,
+        headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+    } finally { timer?.done(); }
+  };
   const fail = (): never => {
     throw new Error(pick("⚠️ সার্ভারে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখে আবার চেষ্টা করুন (সার্ভার জাগতে একটু সময় লাগতে পারে)",
       "⚠️ Cannot reach the server — check your internet and try again (the server may need a moment to wake up)"));
@@ -95,4 +123,33 @@ export async function api(path: string, opts: RequestInit = {}) {
     throw new Error(pickServerMessage(data.message || pick("অনুরোধ ব্যর্থ হয়েছে", "Request failed")));
   }
   return data;
+}
+
+// Duplicate-submit guard (King): a double-tap / double Enter on a slow
+// connection must never create two orders, two OTP emails or two payments.
+// An identical non-GET request already in flight returns the same promise
+// instead of firing again; once it settles, a deliberate repeat works.
+const inFlight = new Map<string, Promise<any>>();
+export function api(path: string, opts: RequestInit = {}): Promise<any> {
+  const method = (opts.method || "GET").toUpperCase();
+  if (method === "GET" || (opts.body != null && typeof opts.body !== "string"))
+    return apiOnce(path, opts);
+  const key = method + " " + path + " " + (opts.body || "");
+  const existing = inFlight.get(key);
+  if (existing) return existing;
+  const p = apiOnce(path, opts).finally(() => {
+    if (inFlight.get(key) === p) inFlight.delete(key);
+  });
+  inFlight.set(key, p);
+  return p;
+}
+
+// Direct-fetch downloads (backup / CSV export) bypass api(): they still get
+// the same stale-token treatment instead of a silent "download failed".
+export function handleUnauthorized(status: number): boolean {
+  if (status !== 401 || typeof window === "undefined") return false;
+  try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+  if (!window.location.pathname.startsWith("/login"))
+    window.location.replace("/login?expired=1");
+  return true;
 }
