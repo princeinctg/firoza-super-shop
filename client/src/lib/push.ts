@@ -56,3 +56,10 @@ export async function ensureCustomerPush(): Promise<boolean> {
   if (!pushSupported() || Notification.permission !== "granted") return false;
   try { return (await enableCustomerPush()).ok; } catch { return false; }
 }
+
+export function requestCameraPermission() { try { nativeBridge()?.requestCameraPermission?.(); } catch {} }
+export function requestLocationPermission() { try { nativeBridge()?.requestLocationPermission?.(); } catch {} }
+export function openAppSettings() { try { nativeBridge()?.openAppSettings?.(); } catch {} }
+export function permissionStatus(): any {
+  try { return JSON.parse(nativeBridge()?.getPermissionStatus?.() || "{}"); } catch { return {}; }
+}

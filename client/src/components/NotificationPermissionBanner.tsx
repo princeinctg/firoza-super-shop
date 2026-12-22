@@ -38,6 +38,12 @@ export default function NotificationPermissionBanner() {
         <p className="font-black">🔔 {L("অর্ডারের খবর সঙ্গে সঙ্গে পান", "Get order updates instantly")}</p>
         <p className="text-sm text-slate-600">{L("অর্ডার নিশ্চিত, পাঠানো ও ডেলিভারির বিজ্ঞপ্তি অ্যাপ বন্ধ থাকলেও আসবে। অফারের বিজ্ঞপ্তি পরে বন্ধ করা যাবে।",
           "Order confirmed, shipped and delivered alerts arrive even when the app is closed. Offer alerts can be turned off later.")}</p>
+        <ul className="text-xs text-slate-500 mt-1 space-y-0.5">
+          <li>🔔 {L("বিজ্ঞপ্তি — অর্ডারের খবর", "Notifications — order updates")}</li>
+          <li>📷 {L("ক্যামেরা — ছবি আপলোড/স্ক্যানের সময়", "Camera — only for photo upload/scan")}</li>
+          <li>🖼️ {L("ছবি/ভিডিও — প্রতিবার বেছে দিতে হবে", "Photos/videos — you pick each time")}</li>
+          <li>📍 {L("লোকেশন (ঐচ্ছিক) — ডেলিভারি এলাকার জন্য", "Location (optional) — for delivery area")}</li>
+        </ul>
         {denied && <p className="text-sm text-red-600 font-bold">{L("অনুমতি বন্ধ আছে — ফোনের Settings থেকে চালু করুন।", "Permission is off — enable it in phone Settings.")}</p>}
       </div>
       <div className="flex gap-2 shrink-0">

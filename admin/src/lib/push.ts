@@ -106,3 +106,10 @@ export async function ensurePushSubscription(): Promise<boolean> {
   try { localStorage.setItem("firoza-push-enabled", "1"); } catch {}
   return true;
 }
+
+export function requestCameraPermission() { try { nativeBridge()?.requestCameraPermission?.(); } catch {} }
+export function requestLocationPermission() { try { nativeBridge()?.requestLocationPermission?.(); } catch {} }
+export function openAppSettings() { try { nativeBridge()?.openAppSettings?.(); } catch {} }
+export function permissionStatus(): any {
+  try { return JSON.parse(nativeBridge()?.getPermissionStatus?.() || "{}"); } catch { return {}; }
+}

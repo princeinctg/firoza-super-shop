@@ -144,6 +144,14 @@ describe("King: notification devices + FCM preparation", () => {
       expect(s).toContain("deepLinkUrl");
       expect(s).toContain("openNotificationSettings");
     }
+    for (const m of ["mobile/native/AndroidManifest.xml","admin-mobile/native/AndroidManifest.xml","operator-mobile/native/AndroidManifest.xml"]) {
+      const manifest = read(m);
+      for (const ok of ["POST_NOTIFICATIONS","CAMERA","ACCESS_COARSE_LOCATION","ACCESS_FINE_LOCATION","READ_MEDIA_VISUAL_USER_SELECTED"])
+        expect(manifest).toContain(ok);
+      for (const no of ["READ_CALENDAR","READ_CONTACTS","RECORD_AUDIO","READ_PHONE_STATE","NEARBY_WIFI_DEVICES","READ_MEDIA_AUDIO","BLUETOOTH"])
+        expect(manifest).not.toContain(no);
+    }
+    expect(read("mobile/native/src/com/firoza/supershop/MainActivity.java")).toContain("requestLocationPermission");
     expect(read("client/public/sw.js")).toContain('addEventListener("push"');
     expect(read("FIREBASE-SETUP.md")).toContain("com.firoza.supershop.operator");
   });
