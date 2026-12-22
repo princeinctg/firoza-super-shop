@@ -13,11 +13,11 @@ function siteUrl(fallback: string): URL {
 }
 export const metadata: Metadata = {
   metadataBase: siteUrl("https://firoza-super-shop-wv57.vercel.app"),
-  openGraph: { title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি — হালিশহর এল ব্লকে ডেলিভারি ফ্রি", siteName: "Firoza Super Shop", type: "website", locale: "bn_BD", images: [{ url: "/logo.png", alt: "Firoza Super Shop" }] },
-  twitter: { card: "summary_large_image", title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি", images: ["/logo.png"] },
+  openGraph: { title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি — হালিশহর এল ব্লকে ডেলিভারি ফ্রি", siteName: "Firoza Super Shop", type: "website", locale: "bn_BD", images: [{ url: "/pwa-icon/512", alt: "Firoza Super Shop" }] },
+  twitter: { card: "summary_large_image", title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি", images: ["/pwa-icon/512"] },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Firoza", statusBarStyle: "default" },
-  icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" },
+  icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" },
   title: "Firoza Super Shop — Imported Chocolates, Cosmetics & Grocery",
   description: "100% authentic imported and local products delivered across Bangladesh. Chocolates, cosmetics, skincare, grocery, baby care and more.",
 };

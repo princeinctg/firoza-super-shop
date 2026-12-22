@@ -8,7 +8,7 @@ const description = "Firoza Super Shop-এর সব পণ্য: চকলে�
 export const metadata: Metadata = {
   title, description, alternates: { canonical: `${SITE}/shop` },
   openGraph: { title, description, url: `${SITE}/shop`, siteName: "Firoza Super Shop", type: "website", locale: "bn_BD",
-    images: [{ url: `${SITE}/logo.png`, alt: "Firoza Super Shop" }] },
-  twitter: { card: "summary_large_image", title, description, images: [`${SITE}/logo.png`] },
+    images: [{ url: `${SITE}/pwa-icon/512`, alt: "Firoza Super Shop" }] },
+  twitter: { card: "summary_large_image", title, description, images: [`${SITE}/pwa-icon/512`] },
 };
 export default function ShopLayout({ children }: { children: React.ReactNode }) { return <>{children}</>; }

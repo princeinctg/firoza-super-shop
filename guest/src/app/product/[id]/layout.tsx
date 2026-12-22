@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   const title = `${p.name} — ৳${Number(price).toLocaleString("en-IN")} | Firoza Super Shop`;
   const description = `${String(p.description || "").slice(0, 140)} | ✅ আসল পণ্য • ক্যাশ অন ডেলিভারি • হালিশহর এল ব্লকে ডেলিভারি ফ্রি • Firoza Super Shop`;
   const url = `${SITE}/product/${p.slug || p._id}`;
-  const image = p.images?.[0] || `${SITE}/logo.png`;
+  const image = p.images?.[0] || `${SITE}/pwa-icon/512`;
   return {
     title, description,
     alternates: { canonical: url },

@@ -11,7 +11,7 @@ self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
     try {
       const c = await caches.open(PAGE_CACHE);
-      await Promise.allSettled(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"].map((u) => c.add(u)));
+      await Promise.allSettled(["/manifest.webmanifest", "/pwa-icon/192", "/pwa-icon/512"].map((u) => c.add(u)));
     } catch {}
     await self.skipWaiting();
   })());
@@ -37,7 +37,7 @@ self.addEventListener("push", (e) => {
     requireInteraction: true,
     vibrate: [500, 150, 500, 150, 800, 150, 800],
     silent: false,
-    icon: "/icon-192.png", badge: "/icon-192.png",
+    icon: "/pwa-icon/192", badge: "/pwa-icon/192",
     actions: [
       { action: "open", title: "অর্ডার দেখুন" },
       { action: "dismiss", title: "পরে" },

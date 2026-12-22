@@ -12,7 +12,7 @@ self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
     try {
       const c = await caches.open(PAGE_CACHE);
-      await Promise.allSettled(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"].map((u) => c.add(u)));
+      await Promise.allSettled(["/manifest.webmanifest", "/pwa-icon/192", "/pwa-icon/512"].map((u) => c.add(u)));
     } catch {}
     await self.skipWaiting();
   })());
@@ -83,7 +83,7 @@ self.addEventListener("push", (e) => {
   e.waitUntil(self.registration.showNotification(data.title || "🔔 Firoza Super Shop", {
     body: data.body || "", tag: data.tag || "firoza-alert", renotify: true,
     vibrate: [300, 120, 300], silent: false,
-    icon: "/icon-192.png", badge: "/icon-192.png",
+    icon: "/pwa-icon/192", badge: "/pwa-icon/192",
     data: { url: data.url || "/orders" },
   }));
 });
