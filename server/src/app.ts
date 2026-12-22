@@ -316,6 +316,9 @@ export function createApp() {
     // Owner's Vercel admin deployment (King screenshot 2026-12-22):
     // login showed "server unreachable" because this origin was missing.
     "https://firoza-super-shop.vercel.app",
+    // Owner's Vercel operator deployment (King screenshot 2026-12-22):
+    // same "server unreachable" login error, origin was missing.
+    "https://firoza-super-shop-1j8x.vercel.app",
   ];
   const origins = [...new Set([
     ...(process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim()).filter(Boolean),

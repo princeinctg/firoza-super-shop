@@ -11,15 +11,22 @@ const read = (p: string) => fs.readFileSync(path.join(root, p), "utf8");
 // showed "server unreachable" — that origin was missing from CORS, and
 // admin/operator API fallback was still localhost without env.
 describe("Vercel admin CORS + API fallback", () => {
-  it("preflight from admin Vercel origin is allowed", async () => {
+  it("preflight from every known Firoza Vercel origin is allowed", async () => {
     const app = createApp();
-    const r = await request(app)
-      .options("/api/auth/login")
-      .set("Origin", "https://firoza-super-shop.vercel.app")
-      .set("Access-Control-Request-Method", "POST")
-      .set("Access-Control-Request-Headers", "content-type");
-    expect(r.status).toBe(204);
-    expect(r.headers["access-control-allow-origin"]).toBe("https://firoza-super-shop.vercel.app");
+    for (const origin of [
+      "https://firoza-super-shop-wv57.vercel.app", // customer
+      "https://firoza-super-shop-ezj6.vercel.app", // customer (old)
+      "https://firoza-super-shop.vercel.app", // admin
+      "https://firoza-super-shop-1j8x.vercel.app", // operator
+    ]) {
+      const r = await request(app)
+        .options("/api/auth/login")
+        .set("Origin", origin)
+        .set("Access-Control-Request-Method", "POST")
+        .set("Access-Control-Request-Headers", "content-type");
+      expect(r.status, origin).toBe(204);
+      expect(r.headers["access-control-allow-origin"], origin).toBe(origin);
+    }
   });
 
   it("admin/guest/operator fall back to live server, not localhost, in production", () => {
