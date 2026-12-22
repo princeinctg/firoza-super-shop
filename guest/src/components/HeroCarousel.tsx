@@ -82,7 +82,7 @@ export default function HeroCarousel() {
           className={`relative bg-gradient-to-br ${s.bg} overflow-hidden`}>
           {/* King: banner image must be clearly visible — its own panel,
               never hidden behind text/overlay. Mobile: image on top. */}
-          <div className="grid md:grid-cols-[1.05fr_1fr] w-full min-w-0">
+          <div className="grid md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] w-full min-w-0">
             <div className="relative order-1 md:order-2 h-56 sm:h-72 md:h-auto md:min-h-[400px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={s.img} alt={s.badge} className={`absolute inset-0 w-full h-full ${s.product ? "object-contain p-4 sm:p-8" : "object-cover object-[78%_center]"}`} />

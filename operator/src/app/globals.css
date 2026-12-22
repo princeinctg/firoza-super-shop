@@ -108,3 +108,15 @@ body { @apply bg-[#f6f4fc] text-slate-800 antialiased; overflow-x: clip; }
 @media (prefers-reduced-motion: reduce) {
   .firoza-wm-top { animation: none; transform: none; }
 }
+
+/* King responsive guard: PC + mobile, no horizontal overflow / vertical text squeeze */
+html, body { overflow-x: clip; max-width: 100%; }
+main { min-width: 0; max-width: 100%; }
+img, svg, video, canvas, iframe { max-width: 100%; }
+input, select, textarea, button { max-width: 100%; }
+pre, code { overflow-x: auto; max-width: 100%; }
+p, span, dd, td, th, button, a { overflow-wrap: break-word; }
+.recharts-wrapper, .recharts-surface { max-width: 100% !important; }
+@media (max-width: 640px) {
+  table { font-size: 13px; }
+}

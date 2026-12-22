@@ -33,7 +33,7 @@ function ShopInner() {
   }, [category, sort, search, params]);
 
   return (
-    <div className="pt-6 grid lg:grid-cols-[230px_1fr] gap-6">
+    <div className="pt-6 grid lg:grid-cols-[230px_minmax(0,1fr)] gap-6">
       <aside className="lg:sticky lg:top-36 h-fit min-w-0">
         <Reveal>
           <div className="bg-white rounded-2xl shadow-sm p-4">

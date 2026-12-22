@@ -83,7 +83,7 @@ export default function CustomerDetail() {
           <dl className="space-y-2 text-sm">
             {info.map(([k, v]) => (
               <div key={k} className="flex gap-3 border-b last:border-0 pb-2">
-                <dt className="text-slate-500 font-bold w-32 shrink-0">{k}</dt>
+                <dt className="text-slate-500 font-bold w-24 sm:w-32 shrink-0">{k}</dt>
                 <dd className="font-medium break-words min-w-0">{v}</dd>
               </div>))}
           </dl>

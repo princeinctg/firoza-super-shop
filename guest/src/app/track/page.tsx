@@ -58,7 +58,7 @@ export default function TrackOrder() {
         <div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
           <h2 className="font-black text-lg">{t("trackYourOrder")}</h2>
           <p className="text-sm text-slate-500 mt-1">{t("trackHelp")}</p>
-          <form className="grid sm:grid-cols-[1fr_1fr_auto] gap-3 mt-4"
+          <form className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 mt-4"
             onSubmit={e => { e.preventDefault(); track(form.orderNumber, form.phone); }}>
             <input required placeholder={t("orderNumber")} value={form.orderNumber}
               onChange={e => setForm({ ...form, orderNumber: e.target.value })} className={input} />

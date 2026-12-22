@@ -773,7 +773,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr] overflow-x-clip">
+    <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)] overflow-x-clip">
       <aside className="hidden lg:block bg-white shadow-sm sticky top-0 h-screen overflow-y-auto">{side}</aside>
       <div className="min-w-0">
         <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[60px] transform-gpu flex items-center gap-1 sm:gap-2">
