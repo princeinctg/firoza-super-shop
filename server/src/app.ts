@@ -83,12 +83,34 @@ const blockOperator = (label: string) => (req: Request, res: Response, next: Nex
 // every detected attempt is reported here: admin-only web notification +
 // push + email to the admin-set address. Throttled so it cannot spam.
 const securityAlertAt = new Map<string, number>();
+// King (2026-12-22): alert must name WHICH webpage the screenshot/video
+// attempt happened on — page name (Bangla + English) plus the path.
+export const operatorPageName = (rawPath: string): string => {
+  const path = String(rawPath || "").split("?")[0];
+  const names: [string, string][] = [
+    ["/orders", "অর্ডার পেজ / Orders page"],
+    ["/customers", "কাস্টমার পেজ / Customers page"],
+    ["/ledger", "কাস্টমার হিসাব পেজ / Customer Ledger page"],
+    ["/marketing", "মার্কেটিং পেজ / Marketing page"],
+    ["/products", "প্রোডাক্ট পেজ / Products page"],
+    ["/categories", "ক্যাটাগরি পেজ / Categories page"],
+    ["/reminders", "রিমাইন্ডার পেজ / Reminders page"],
+    ["/statement", "স্টেটমেন্ট পেজ / Statement page"],
+    ["/settings", "সেটিংস পেজ / Settings page"],
+    ["/coupons", "কুপন পেজ / Coupons page"],
+    ["/operators", "অপারেটর কন্ট্রোল পেজ / Operator Control page"],
+    ["/profile", "প্রোফাইল পেজ / Profile page"],
+  ];
+  if (path === "/" || path === "/operator") return "অপারেটর হোম পেজ / Operator Home page";
+  const hit = names.find(([p]) => path === p || path.startsWith(p + "/"));
+  return hit ? hit[1] : `ওয়েবপেজ / Webpage (${path || "unknown"})`;
+};
 export async function notifyAdminSecurityAttempt(req: Request, action: string, detail = "", eventAt?: number, queued = false) {
   try {
     const who = req.user;
     if (!who || who.role !== "operator") return false;
     logActivity(req, "security-attempt", `${action}${detail ? ` (${detail})` : ""}`);
-    const key = `${who._id}:${action}`;
+    const key = `${who._id}:${action}:${detail}`;
     const now = Date.now();
     // 30s anti-spam (was 120s — King retested within 2 minutes and saw no
     // new alert, so it looked broken). Queued offline reports always pass:
@@ -1361,8 +1383,11 @@ export function createApp() {
     const event = ["printscreen", "print", "save", "blur", "contextmenu", "copy", "devtools"].includes(String(req.body?.event))
       ? String(req.body.event) : "screenshot";
     const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
+    const eventLabel = event === "blur"
+      ? "স্ক্রিনশট/ভিডিও রেকর্ডের সম্ভাব্য চেষ্টা / Possible screenshot-video capture"
+      : `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`;
     const reported = await notifyAdminSecurityAttempt(req,
-      `স্ক্রিনশট/প্রিন্টের চেষ্টা (${event}) / Screenshot-print attempt (${event})`, path,
+      eventLabel, `📄 ${operatorPageName(path)} • পথ/Path: ${path || "/"}`,
       Number(req.body?.at) || undefined, req.body?.queued === true);
     res.json({ success: true, data: { reported } });
   });

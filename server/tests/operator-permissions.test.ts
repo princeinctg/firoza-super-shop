@@ -130,6 +130,18 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(sec.message).toContain("op@test.shop");
     expect(sec.message).toContain("01711111111");
     expect(sec.message).toContain("01822222222");
+    // King: alert names the webpage — ledger path above, products page too
+    // (screenshot deterrent now covers EVERY operator page).
+    expect(sec.message).toContain("কাস্টমার হিসাব পেজ");
+    expect(sec.message).toContain("/ledger");
+    const shot2 = await request(app).post("/api/admin/security/screenshot-attempt")
+      .set(auth(opToken)).send({ event: "blur", path: "/products", queued: true });
+    expect(shot2.status).toBe(200);
+    expect(shot2.body.data.reported).toBe(true);
+    const sec2: any = await Notification.findOne({ type: "security" }).sort({ createdAt: -1 });
+    expect(sec2.message).toContain("প্রোডাক্ট পেজ");
+    expect(sec2.message).toContain("/products");
+    expect(sec2.message).toContain("Op Test");
     // operator adds own number (multiple), cannot delete/update via admin route
     const addNum = await request(app).post("/api/admin/operator/phones")
       .set(auth(opToken)).send({ phone: "01933333333" });

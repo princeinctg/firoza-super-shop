@@ -288,13 +288,24 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // photo is traceable, (2) blur when window loses focus / tab hidden,
   // (3) PrintScreen, Ctrl/Cmd+P, Ctrl/Cmd+S and print are blocked/blurred
   // and reported to admin (web notification + push + email, server-side).
-  // King: HIGH security ONLY on Orders, Customers, Customer Ledger and
-  // Marketing (watermark + black screen + screenshot alert). Other
-  // operator pages (home/products/categories/reminders) stay free.
-  const HIGH_SECURITY_PATHS = ["/orders", "/customers", "/ledger", "/marketing"];
+  // King (2026-12-22, latest): operator must not screenshot/video ANYWHERE
+  // — watermark + black screen + screenshot alert on EVERY operator page
+  // (home/products/categories/reminders included), and the alert names
+  // the webpage it happened on.
   const operatorSensitive = (me?.role === "operator"
     || (typeof window !== "undefined" && localStorage.getItem("firoza-admin-role") === "operator"))
-    && HIGH_SECURITY_PATHS.some(p => path === p || path.startsWith(p + "/"));
+    && path !== "/login";
+  const pageName = (() => {
+    const names: [string, string, string][] = [
+      ["/orders", "অর্ডার", "Orders"], ["/customers", "কাস্টমার", "Customers"],
+      ["/ledger", "কাস্টমার হিসাব", "Customer Ledger"], ["/marketing", "মার্কেটিং", "Marketing"],
+      ["/products", "প্রোডাক্ট", "Products"], ["/categories", "ক্যাটাগরি", "Categories"],
+      ["/reminders", "রিমাইন্ডার", "Reminders"],
+    ];
+    if (path === "/") return L("অপারেটর হোম", "Operator Home");
+    const hit = names.find(([p]) => path === p || path.startsWith(p + "/"));
+    return hit ? L(hit[1], hit[2]) : path;
+  })();
   const lastSecurityReport = useRef(0);
   useEffect(() => {
     if (!operatorSensitive) { setPrivacyBlur(false); return; }
@@ -781,7 +792,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {/* King: ONLY one watermark, roaming all over the screen
               (corners, side middles, centre). */}
           <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-md bg-purple-950/40 text-white/90 px-1.5 py-0.5 text-[8px] sm:text-[9px] font-semibold leading-tight break-all shadow-sm text-left">
-            🔒 {me?.name || "Operator"}<br />ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}<br />{privacyClock}
+            🔒 {me?.name || "Operator"} • 📄 {pageName}<br />ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}<br />{privacyClock}
           </span>
           {privacyBlur && (
             <div className="fixed inset-0 z-[999] bg-black grid place-items-center p-6">
@@ -791,6 +802,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <div className="text-center max-w-full">
                 <p className="inline-block rounded-2xl border-2 border-red-600/70 bg-red-950/40 px-5 py-4 text-red-500 font-black leading-relaxed break-all shadow-[0_0_40px_rgba(220,38,38,0.35)]">
                   <span className="block text-2xl sm:text-3xl">🔒 {me?.name || "Operator"}</span>
+                  <span className="block text-lg sm:text-xl mt-1">📄 {pageName} ({path})</span>
                   <span className="block text-base sm:text-lg mt-1">ID: {String(me?.id || me?._id || "").slice(-8).toUpperCase()} • {me?.email || ""}</span>
                   <span className="block text-sm sm:text-base mt-1">{privacyClock}</span>
                 </p>
