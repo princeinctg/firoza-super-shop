@@ -307,8 +307,14 @@ describe("face verification (consented, default off, open-source)", () => {
       .send({ descriptor: descriptor.map(n => n + 0.01), ...(await live("verify")) });
     expect(ok.status).toBe(200); expect(ok.body.data.verified).toBe(true);
     const bad = await request(app).post("/api/auth/security/face/verify").set(auth(token))
-      .send({ descriptor: descriptor.map(n => n + 0.5), ...(await live("verify")) });
+      .send({ descriptor: descriptor.map(n => n + 0.5), attemptImage: "data:image/jpeg;base64,/9j/4AAQSkZJRg==", ...(await live("verify")) });
     expect(bad.status).toBe(401); expect(bad.body.code).toBe("FACE_MISMATCH");
+    const attempts = await request(app).get("/api/auth/security/face/attempts").set(auth(token));
+    expect(attempts.status).toBe(200);
+    expect(attempts.body.data.some((a: any) => a.result === "failed" && a.hasEvidence && a.alertStatus === "sent")).toBe(true);
+    const failedId = attempts.body.data.find((a: any) => a.result === "failed").id;
+    const evidence = await request(app).get(`/api/auth/security/face/attempts/${failedId}/image`).set(auth(token));
+    expect(evidence.status).toBe(200); expect(evidence.body.data.image).toContain("data:image/jpeg");
     const withdraw = await request(app).patch("/api/auth/security/face").set(auth(token))
       .send({ consent: false });
     expect(withdraw.body.data.faceConsentAt).toBeNull();

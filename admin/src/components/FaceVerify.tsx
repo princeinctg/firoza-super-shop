@@ -86,11 +86,15 @@ export default function FaceVerify({ mode, lang, onDone }: {
       if (!descriptor || !blink || !headTurn || frames < 8)
         throw new Error(L("লাইভ ফেস ধরা যায়নি — ভালো আলোতে আবার চেষ্টা করুন",
           "Live face not detected — retry in good light"));
+      const canvas = document.createElement("canvas");
+      canvas.width = 320; canvas.height = Math.round(320 * video.videoHeight / Math.max(1, video.videoWidth));
+      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const attemptImage = canvas.toDataURL("image/jpeg", 0.7);
       await api(`/api/auth/security/face/${mode}`, {
         method: "POST",
 body: JSON.stringify({ descriptor, challengeToken: challenge.challengeToken,
           liveness: { blink, headTurn, frames, turnDirection: challenge.turnDirection },
-          quality: { score: quality, faceRatio } }),
+          quality: { score: quality, faceRatio }, attemptImage }),
       });
       setStatus("✅ " + (mode === "enroll"
         ? L("ফেস নিবন্ধন হয়েছে", "Face enrolled")

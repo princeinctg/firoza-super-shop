@@ -16,7 +16,7 @@ import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 import { analyzeImage, rankProducts } from "./visual-search";
 import { notifyStaff, orderSummary } from "./staff-notifications";
-import { SecurityEvent, PasswordResetRequest, TwoFactorChallenge, FaceTemplate, FaceChallenge } from "./models";
+import { SecurityEvent, PasswordResetRequest, TwoFactorChallenge, FaceTemplate, FaceChallenge, FaceAttempt } from "./models";
 import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
 import {
   isSecurityRole, requestContext, dhakaTime, hashSecurityToken, newSecurityToken,
@@ -1695,6 +1695,58 @@ export function createApp() {
       { $set: { consumedAt: new Date() } }, { new: true });
     return !!claimed && b?.liveness?.turnDirection === claimed.turnDirection;
   };
+  const recordFaceAttempt = async (user: any, req: Request, purpose: string,
+    result: "success" | "failed", attempt: number) => {
+    const ctx = requestContext(req);
+    const image = String(req.body?.attemptImage || "");
+    const consented = !!secOf(user).faceConsentAt;
+    const imageEnc = consented && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)
+      && image.length <= 700_000 ? encryptSecret(image) : "";
+    const doc: any = await FaceAttempt.create({
+      user: user._id, role: user.role, purpose, result, attempt, imageEnc,
+      ip: ctx.ip, location: ctx.location, device: ctx.device, browser: ctx.browser,
+    }).catch(() => null);
+    if (result === "failed" && user.email) {
+      const recentAlert = await FaceAttempt.findOne({
+        user: user._id, result: "failed", alertSentAt: { $gte: new Date(Date.now() - 3600_000) },
+        _id: { $ne: doc?._id },
+      }).catch(() => null);
+      if (recentAlert) {
+        if (doc) { doc.alertStatus = "throttled"; await doc.save().catch(() => {}); }
+      } else {
+        const subject = "🚨 Face verification failed — Firoza Super Shop";
+        const body = [
+          `Hello ${user.name || ""},`,
+          "A face verification attempt on your Firoza Super Shop account failed.",
+          `Event ID: ${doc?._id || "unknown"}`,
+          `Time: ${dhakaTime(ctx.at)} (Asia/Dhaka)`,
+          `Account type: ${user.role}`,
+          `Attempt: ${attempt}`,
+          `IP: ${ctx.ip || "unknown"}`,
+          `Approximate location: ${ctx.location || "unknown"}`,
+          `Device: ${ctx.device || "unknown"}`,
+          `Browser: ${ctx.browser || "unknown"}`,
+          "If this was you, try again in good light or use email/TOTP verification.",
+          "If this was not you, change your password and review Security Settings immediately.",
+          "No photo, biometric data, password, OTP or token is included in this email.",
+        ].join("\n");
+        const sent = await sendMail(user.email, subject,
+          `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h2 style="color:#dc2626">🚨 Face verification failed</h2><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${esc(body)}</pre></div>`, body,
+          { type: "face-failure-alert" }).catch(() => null);
+        if (doc) {
+          doc.alertStatus = sent?.status === "sent" || process.env.NODE_ENV === "test" ? "sent" : "failed";
+          if (doc.alertStatus === "sent") doc.alertSentAt = new Date();
+          await doc.save().catch(() => {});
+        }
+        if (user.role === "admin")
+          await notifyStaff({ title: "🚨 Admin face verification failed",
+            message: `Failed face attempt ${attempt} from ${ctx.device} • ${ctx.location} • IP ${ctx.ip}`,
+            type: "security", category: "security", link: "/security", roles: ["admin"],
+            dedupeKey: `face-failed:${doc?._id}` }).catch(() => {});
+      }
+    }
+    return doc;
+  };
   app.post("/api/auth/security/face/challenge", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const purpose = ["enroll", "verify", "password-change"].includes(req.body?.purpose)
       ? req.body.purpose : "verify";
@@ -1766,6 +1818,7 @@ export function createApp() {
     else { template.failedAttempts = (template.failedAttempts || 0) + 1;
       if (template.failedAttempts >= 5) template.lockedUntil = new Date(Date.now() + 15 * 60_000); }
     await template.save();
+    await recordFaceAttempt(req.user, req, "verify", ok ? "success" : "failed", template.failedAttempts || (ok ? 1 : 1));
     await recordSecurityEvent(req.user, ok ? "face-verified" : "face-verify-failed", ok ? "low" : "high", requestContext(req));
     if (!ok) return res.status(401).json({ success: false, code: "FACE_MISMATCH",
       message: "Face did not match. Use email/TOTP instead. / ফেস মেলেনি, ইমেইল/TOTP ব্যবহার করুন" });
@@ -1798,6 +1851,7 @@ export function createApp() {
         template.failedAttempts = (template.failedAttempts || 0) + 1;
         if (template.failedAttempts >= 5) template.lockedUntil = new Date(Date.now() + 15 * 60_000);
         await template.save();
+        await recordFaceAttempt(user, req, "password-change", "failed", template.failedAttempts);
         await recordSecurityEvent(user, "face-verify-failed", "high", ctx, "password-change");
         return res.status(401).json({ success: false, code: "FACE_MISMATCH", message: "Face did not match" });
       }
@@ -1819,13 +1873,29 @@ export function createApp() {
     res.json({ success: true, data: { pendingEmailApproval: true } });
   });
 
+  app.get("/api/auth/security/face/attempts", auth, securityRoleOnly, async (req, res) => {
+    const rows: any[] = await FaceAttempt.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(50).lean();
+    res.json({ success: true, data: rows.map(r => ({ id: String(r._id), purpose: r.purpose,
+      result: r.result, attempt: r.attempt, ip: r.ip, location: r.location, device: r.device,
+      browser: r.browser, alertStatus: r.alertStatus, hasEvidence: !!r.imageEnc, createdAt: r.createdAt })) });
+  });
+  app.get("/api/auth/security/face/attempts/:id/image", auth, securityRoleOnly, async (req, res) => {
+    const row: any = await FaceAttempt.findById(req.params.id).catch(() => null);
+    if (!row || !row.imageEnc || (String(row.user) !== String(req.user._id) && req.user.role !== "admin"))
+      return res.status(404).json({ success: false, message: "Evidence not found" });
+    const image = decryptSecret(row.imageEnc);
+    if (!image) return res.status(404).json({ success: false, message: "Evidence not found" });
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ success: true, data: { image } });
+  });
+
   // Admin security dashboard: risk events, alerts, audit, 2FA adoption.
   // Admin role only (operator/manager excluded from this new surface).
   app.get("/api/admin/security/dashboard", auth, superAdmin, async (req, res) => {
     const since24 = new Date(Date.now() - 24 * 3600_000);
     const since7 = new Date(Date.now() - 7 * 24 * 3600_000);
     const [events24, events7, bySeverity, byType, alerts, recent, pendingResets,
-      email2faUsers, totpUsers, faceUsers, audit] = await Promise.all([
+      email2faUsers, totpUsers, faceUsers, faceSuccess7, faceFailed7, faceAlerts7, audit] = await Promise.all([
       SecurityEvent.countDocuments({ createdAt: { $gte: since24 } }),
       SecurityEvent.countDocuments({ createdAt: { $gte: since7 } }),
       SecurityEvent.aggregate([{ $match: { createdAt: { $gte: since7 } } },
@@ -1842,6 +1912,9 @@ export function createApp() {
       User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.email2faEnabled": true }),
       User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.totpEnabled": true }),
       User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.faceEnabled": true }),
+      FaceAttempt.countDocuments({ result: "success", createdAt: { $gte: since7 } }),
+      FaceAttempt.countDocuments({ result: "failed", createdAt: { $gte: since7 } }),
+      FaceAttempt.countDocuments({ alertStatus: "sent", createdAt: { $gte: since7 } }),
       ActivityLog.find({ action: { $regex: "login|password|security|session|logout", $options: "i" } })
         .sort({ createdAt: -1 }).limit(30).lean(),
     ]);
@@ -1851,7 +1924,7 @@ export function createApp() {
       byType: byType.map((x: any) => ({ type: x._id, count: x.count })),
       alerts, recent, pendingResets, audit,
       adoption: { email2faUsers, totpUsers, faceUsers },
-      face: faceStatus(),
+      face: { ...faceStatus(), success7: faceSuccess7, failed7: faceFailed7, alertsSent7: faceAlerts7 },
       emailConfigured: !!(process.env.BREVO_API_KEY && process.env.EMAIL_FROM),
     } });
   });

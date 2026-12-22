@@ -498,3 +498,18 @@ const FaceChallengeSchema = new Schema({
 }, { timestamps: true });
 FaceChallengeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
 export const FaceChallenge = mongoose.model("FaceChallenge", FaceChallengeSchema);
+
+// Face failure evidence: consented attempt image ONLY, AES-256-GCM
+// encrypted, restricted API access, auto-deleted after 30 days.
+const FaceAttemptSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  role: String, purpose: String, result: { type: String, enum: ["success", "failed"], required: true },
+  attempt: { type: Number, default: 1 },
+  imageEnc: { type: String, default: "" },
+  ip: String, location: String, device: String, browser: String,
+  alertSentAt: Date, alertStatus: { type: String, default: "pending" },
+  expiresAt: { type: Date, default: () => new Date(Date.now() + 30 * 24 * 3600_000) },
+}, { timestamps: true });
+FaceAttemptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+FaceAttemptSchema.index({ user: 1, createdAt: -1 });
+export const FaceAttempt = mongoose.model("FaceAttempt", FaceAttemptSchema);
