@@ -22,8 +22,7 @@ describe("Guest customer panel (no login / no password)", () => {
   it("guest order succeeds without auth, price+stock from DB, client price ignored", async () => {
     const before: any = await Product.findById(product._id);
     const unit = before.discountPrice && before.discountPrice < before.price ? before.discountPrice : before.price;
-    const r = await request(app).post("/api/guest/orders").send({
-      address: addr, paymentMethod: "COD",
+    const r = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: "COD",
       items: [{ productId: String(product._id), quantity: 2, price: 1 }], // fake client price must be ignored
     });
     expect(r.status).toBe(201);
@@ -45,8 +44,7 @@ describe("Guest customer panel (no login / no password)", () => {
   });
 
   it("online payment stays Pending, never fake Paid", async () => {
-    const r = await request(app).post("/api/guest/orders").send({
-      address: { ...addr, phone: "+8801812345678" }, paymentMethod: "bKash",
+    const r = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { ...addr, phone: "+8801812345678" }, paymentMethod: "bKash",
       items: [{ productId: String(product._id), quantity: 1 }],
     });
     expect(r.status).toBe(201);
@@ -55,16 +53,16 @@ describe("Guest customer panel (no login / no password)", () => {
   });
 
   it("rejects invalid phone, empty items, bad quantity, short address", async () => {
-    const badPhone = await request(app).post("/api/guest/orders").send({ address: { ...addr, phone: "12345" }, items: [{ productId: String(product._id), quantity: 1 }] });
+    const badPhone = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { ...addr, phone: "12345" }, items: [{ productId: String(product._id), quantity: 1 }] });
     expect(badPhone.status).toBe(400); expect(badPhone.body.message).toMatch(/mobile number/i);
-    const empty = await request(app).post("/api/guest/orders").send({ address: addr, items: [] });
+    const empty = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, items: [] });
     expect(empty.status).toBe(400);
-    const badQty = await request(app).post("/api/guest/orders").send({ address: addr, items: [{ productId: String(product._id), quantity: 0 }] });
+    const badQty = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, items: [{ productId: String(product._id), quantity: 0 }] });
     expect(badQty.status).toBe(400);
-    const badAddr = await request(app).post("/api/guest/orders").send({ address: { ...addr, details: "x" }, items: [{ productId: String(product._id), quantity: 1 }] });
+    const badAddr = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { ...addr, details: "x" }, items: [{ productId: String(product._id), quantity: 1 }] });
     expect(badAddr.status).toBe(400);
     const low: any = await Product.create({ name: "Guest Test Low Stock", slug: "guest-test-low-stock", category: product.category, price: 500, physicalStock: 3 });
-    const oversell = await request(app).post("/api/guest/orders").send({ address: addr, items: [{ productId: String(low._id), quantity: 4 }] });
+    const oversell = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, items: [{ productId: String(low._id), quantity: 4 }] });
     expect(oversell.status).toBe(400);
     const lowAfter: any = await Product.findById(low._id);
     expect(lowAfter.reservedStock).toBe(0); // failed order reserves nothing
@@ -75,13 +73,11 @@ describe("Guest customer panel (no login / no password)", () => {
     expect(big).toBeTruthy();
     const v = await request(app).post("/api/guest/coupons/validate").send({ code: "FIROZA200", phone: "01912345678", items: [{ productId: String(big._id), quantity: 1 }] });
     expect(v.status).toBe(200); expect(v.body.discount).toBe(200);
-    const r = await request(app).post("/api/guest/orders").send({
-      address: { ...addr, phone: "01912345678" }, paymentMethod: "COD", couponCode: "FIROZA200",
+    const r = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { ...addr, phone: "01912345678" }, paymentMethod: "COD", couponCode: "FIROZA200",
       items: [{ productId: String(big._id), quantity: 1 }],
     });
     expect(r.status).toBe(201); expect(r.body.data.discount).toBe(200);
-    const again = await request(app).post("/api/guest/orders").send({
-      address: { ...addr, phone: "01912345678" }, paymentMethod: "COD", couponCode: "FIROZA200",
+    const again = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { ...addr, phone: "01912345678" }, paymentMethod: "COD", couponCode: "FIROZA200",
       items: [{ productId: String(big._id), quantity: 1 }],
     });
     expect(again.status).toBe(400); expect(again.body.message).toMatch(/already used/i);
@@ -131,7 +127,7 @@ describe("Guest customer panel (no login / no password)", () => {
   it("authenticated order flow still works unchanged", async () => {
     const login = await request(app).post("/api/auth/login").send({ email: "customer@firoza.shop", password: "Customer123" });
     const r = await request(app).post("/api/orders").set("Authorization", `Bearer ${login.body.token}`)
-      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+      .send({ marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(201); expect(r.body.data.isGuest).toBe(false); expect(r.body.data.user).toBeTruthy();
   });
 });

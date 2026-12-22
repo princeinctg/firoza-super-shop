@@ -1085,6 +1085,8 @@ export function createApp() {
       lines = (cart?.items || []).map((i: any) => ({ productId: String(i.product), quantity: i.quantity }));
     }
     if (!lines.length) return res.status(400).json({ success: false, message: "Cart is empty" });
+    if (marketingConsent !== true && req.user.marketingConsent !== true)
+      return res.status(400).json({ success: false, message: "অর্ডার করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন / Please tick the offers and ads consent box to place your order" });
     try {
       const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode,
         marketingConsent: marketingConsent === true || req.user.marketingConsent === true });
@@ -1137,7 +1139,7 @@ export function createApp() {
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
     paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
-    marketingConsent: z.boolean().optional(),
+    marketingConsent: z.literal(true, { errorMap: () => ({ message: "অর্ডার করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন / Please tick the offers and ads consent box to place your order" }) }),
   });
 
   // Main customer site requires signup/signin to buy (King): guest ordering is

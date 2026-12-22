@@ -115,7 +115,7 @@ describe("coupon visibility + product coupons (King)", () => {
     const prod: any = await Product.create({ name: "Once Life", slug: "once-life", category: p.category, price: 1000, physicalStock: 20 });
     const addr = (phone: string) => ({ fullName: "Test Buyer", phone, area: "Halishahar", details: "House 1, Road 2" });
     const order = (phone: string, code: string) => request(app).post("/api/guest/orders")
-      .send({ address: addr(phone), paymentMethod: "COD", couponCode: code, items: [{ productId: String(prod._id), quantity: 1 }] });
+      .send({ marketingConsent: true, address: addr(phone), paymentMethod: "COD", couponCode: code, items: [{ productId: String(prod._id), quantity: 1 }] });
     // FIROZA5 normal: first ok, same phone again rejected, other customer ok
     expect((await order("01744444444", "FIROZA5")).status).toBe(201);
     const again = await order("01744444444", "FIROZA5");

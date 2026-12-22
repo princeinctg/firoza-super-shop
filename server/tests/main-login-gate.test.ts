@@ -23,7 +23,7 @@ afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 describe("Main site login gate (guest site stays login-free)", () => {
   it("main-site origin cannot guest-order (401 login required)", async () => {
     const r = await request(app).post("/api/guest/orders").set("Origin", MAIN)
-      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+      .send({ marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(401);
     expect(r.body.message).toMatch(/sign up or sign in/i);
   });
@@ -34,13 +34,13 @@ describe("Main site login gate (guest site stays login-free)", () => {
   });
   it("guest-panel origin still orders without login", async () => {
     const r = await request(app).post("/api/guest/orders").set("Origin", GUEST)
-      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+      .send({ marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(201);
     expect(r.body.data.isGuest).toBe(true);
   });
   it("main order endpoint without token is 401", async () => {
     const r = await request(app).post("/api/orders").set("Origin", MAIN)
-      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+      .send({ marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(401);
   });
 });

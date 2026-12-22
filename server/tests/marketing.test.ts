@@ -60,11 +60,10 @@ describe("marketing (Meta Pixel / FB page / consent export)", () => {
     await User.create({ name: "No Consent", email: "no@example.com",
       phone: "01722222222", role: "customer", marketingConsent: false });
     const p: any = await Product.findOne({ physicalStock: { $gt: 2 } }).lean();
-    const guest = await request(app).post("/api/guest/orders").send({
-      address: { fullName: "Guest Buyer", phone: "01733333333", area: "Halishahar",
+    const guest = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "Guest Buyer", phone: "01733333333", area: "Halishahar",
         details: "House 1, Road 2", email: "guest@example.com" },
       items: [{ productId: String(p._id), quantity: 1 }],
-      paymentMethod: "COD", marketingConsent: true,
+      paymentMethod: "COD",
     });
     expect(guest.status).toBe(201);
 

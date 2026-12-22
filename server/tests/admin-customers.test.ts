@@ -23,9 +23,9 @@ beforeAll(async () => {
   const product: any = await Product.findOne({ isActive: true }).sort({ price: 1 });
   const custToken = (await request(app).post("/api/auth/login").send({ email: "customer@firoza.shop", password: "Customer123" })).body.token;
   await request(app).post("/api/orders").set("Authorization", `Bearer ${custToken}`)
-    .send({ address: { fullName: cust.name, phone: "01712345678", area: "Dhanmondi", details: "House 1, Road 2" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+    .send({ marketingConsent: true, address: { fullName: cust.name, phone: "01712345678", area: "Dhanmondi", details: "House 1, Road 2" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
   await request(app).post("/api/guest/orders")
-    .send({ address: guestAddr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 2 }] });
+    .send({ marketingConsent: true, address: guestAddr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 2 }] });
 }, 120000);
 afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 

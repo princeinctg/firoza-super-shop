@@ -66,8 +66,7 @@ describe("Bangla QR payment setting", () => {
   });
 
   it("BanglaQR guest order stays Pending/Unpaid, never auto Paid", async () => {
-    const r = await request(app).post("/api/guest/orders").send({
-      address: addr, paymentMethod: "BanglaQR",
+    const r = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: "BanglaQR",
       items: [{ productId: String(product._id), quantity: 1 }],
     });
     expect(r.status).toBe(201);
@@ -97,8 +96,7 @@ describe("Bangla QR payment setting", () => {
     expect(off.body.data.bKash).toBe(false); expect(off.body.data.Nagad).toBe(false);
     const pub = await request(app).get("/api/settings/payment-methods");
     expect(pub.body.data.bKash).toBe(false);
-    const rejected = await request(app).post("/api/guest/orders").send({
-      address: addr, paymentMethod: "bKash",
+    const rejected = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: addr, paymentMethod: "bKash",
       items: [{ productId: String(product._id), quantity: 1 }],
     });
     expect(rejected.status).toBe(400);

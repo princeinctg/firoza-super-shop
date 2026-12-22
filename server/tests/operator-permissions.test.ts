@@ -60,8 +60,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
 
   it("can change order Paid/Due", async () => {
     const p: any = await Product.findOne({ isActive: true, physicalStock: { $gt: 2 } });
-    const order = await request(app).post("/api/guest/orders").send({
-      address: { fullName: "Guest Op", phone: "01712345678", area: "Halishahar L Block", details: "House 1" },
+    const order = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "Guest Op", phone: "01712345678", area: "Halishahar L Block", details: "House 1" },
       paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }],
     });
     expect(order.status).toBe(201);
@@ -193,8 +192,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     opToken = (await request(app).post("/api/auth/login")
       .send({ email: "op2@test.shop", password: "NewPass123" })).body.token;
     const p: any = await Product.findOne({ isActive: true, physicalStock: { $gt: 2 } });
-    const order = await request(app).post("/api/guest/orders").send({
-      address: { fullName: "Mask Guest", phone: "01712345678", email: "maskguest@gmail.com",
+    const order = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "Mask Guest", phone: "01712345678", email: "maskguest@gmail.com",
         area: "Halishahar L Block", details: "House 9, Road 2" },
       paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }],
     });
@@ -272,8 +270,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(opToken).toBeTruthy();
     const p: any = await Product.findOne({ isActive: true, physicalStock: { $gt: 2 } });
     const phone = "01987654321";
-    const order = await request(app).post("/api/guest/orders").send({
-      address: { fullName: "Call Guest", phone, area: "Halishahar L Block", details: "House 7" },
+    const order = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "Call Guest", phone, area: "Halishahar L Block", details: "House 7" },
       paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }],
     });
     expect(order.status).toBe(201);
@@ -345,8 +342,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(queued.body.data.reported).toBe(true);
     expect(queued.body.data.phone).toBe(phone);
     // Cancelled order: call button still there (King: any state)
-    const order2 = await request(app).post("/api/guest/orders").send({
-      address: { fullName: "Call Guest 2", phone, area: "Halishahar L Block", details: "House 8" },
+    const order2 = await request(app).post("/api/guest/orders").send({ marketingConsent: true, address: { fullName: "Call Guest 2", phone, area: "Halishahar L Block", details: "House 8" },
       paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }],
     });
     expect(order2.status).toBe(201);

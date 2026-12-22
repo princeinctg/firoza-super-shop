@@ -45,7 +45,7 @@ describe("King: admin search + email slips/alerts + statements", () => {
 
   it("guest order with email -> customer slip + admin + owner alert logged (honest not-configured)", async () => {
     const r = await request(app).post("/api/guest/orders")
-      .send({ address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 2 }] });
+      .send({ marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 2 }] });
     expect(r.status).toBe(201);
     order = r.body.data;
     const logs: any[] = await EmailLog.find({ orderNumber: order.orderNumber });
@@ -110,7 +110,7 @@ describe("King: admin search + email slips/alerts + statements", () => {
 
   it("cancelled by admin -> admin email + customer cancelled slip", async () => {
     const created = await request(app).post("/api/guest/orders")
-      .send({ address: { ...addr, phone: "01712345670" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+      .send({ marketingConsent: true, address: { ...addr, phone: "01712345670" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     const o2 = created.body.data;
     const r = await request(app).patch(`/api/admin/orders/${o2._id}/status`)
       .set("Authorization", `Bearer ${adminToken}`).send({ status: "Cancelled" });

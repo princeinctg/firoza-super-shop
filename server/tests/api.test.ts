@@ -56,7 +56,7 @@ describe("Firoza Super Shop API", () => {
     const cart = await request(app).post("/api/cart").set("Authorization", `Bearer ${customerToken}`).send({ productId, quantity: 2 });
     expect(cart.status).toBe(200); expect(cart.body.data.subtotal).toBeGreaterThan(0);
     const order = await request(app).post("/api/orders").set("Authorization", `Bearer ${customerToken}`)
-      .send({ address: { fullName: "Demo", phone: "01800000000", district: "Dhaka", details: "Dhanmondi" }, paymentMethod: "COD" });
+      .send({ marketingConsent: true, address: { fullName: "Demo", phone: "01800000000", district: "Dhaka", details: "Dhanmondi" }, paymentMethod: "COD" });
     expect(order.status).toBe(201); orderId = order.body.data._id;
     expect(order.body.data.status).toBe("Pending");
     const after: any = await Product.findById(productId);
@@ -72,7 +72,7 @@ describe("Firoza Super Shop API", () => {
   it("oversell blocked", async () => {
     const p: any = await Product.findById(productId);
     const r = await request(app).post("/api/orders").set("Authorization", `Bearer ${customerToken}`)
-      .send({ address: { fullName: "D", phone: "01", details: "x" }, items: [{ productId, quantity: p.physicalStock + 100 }] });
+      .send({ marketingConsent: true, address: { fullName: "D", phone: "01", details: "x" }, items: [{ productId, quantity: p.physicalStock + 100 }] });
     expect(r.status).toBe(400);
   });
   it("admin guard + stats + stock in", async () => {
@@ -105,7 +105,7 @@ describe("Firoza Super Shop API", () => {
   });
   it("admin order flow to Delivered deducts physical stock", async () => {
     const order = await request(app).post("/api/orders").set("Authorization", `Bearer ${customerToken}`)
-      .send({ address: { fullName: "Demo", phone: "018", details: "Dhaka" }, items: [{ productId, quantity: 1 }] });
+      .send({ marketingConsent: true, address: { fullName: "Demo", phone: "018", details: "Dhaka" }, items: [{ productId, quantity: 1 }] });
     const before: any = await Product.findById(productId);
     const upd = await request(app).patch(`/api/admin/orders/${order.body.data._id}/status`).set("Authorization", `Bearer ${adminToken}`).send({ status: "Delivered" });
     expect(upd.status).toBe(200); expect(upd.body.data.paymentStatus).toBe("Paid");

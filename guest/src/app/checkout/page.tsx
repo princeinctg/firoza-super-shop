@@ -79,6 +79,7 @@ export default function Checkout() {
     e.preventDefault();
     // Guest checkout: no account/password — just name + phone + address.
     if (!items().length) { setMsg(L("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন।", "Your cart is empty — add a product first.")); return; }
+    if (!marketingConsent) { setMsg(L("অর্ডার করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন।", "Please tick the offers and ads consent box to place your order.")); return; }
     setBusy(true); setMsg("");
     try {
       const d = await api("/api/guest/orders", {
@@ -199,8 +200,8 @@ export default function Checkout() {
             </div>
             {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm mt-4 cursor-pointer">
-              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
-              <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি (ঐচ্ছিক)", "I consent to receive attractive offers and ads based on my preferences (optional)")}</span>
+              <input type="checkbox" required checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি *", "I consent to receive attractive offers and ads based on my preferences *")}</span>
             </label>
             <button disabled={busy || cart.length === 0} className="grad text-white font-black w-full py-3.5 rounded-full mt-4 disabled:opacity-40">
               {busy ? t("placingOrder") : `${t("placeOrder")} • ${taka(total)}`}
