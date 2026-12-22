@@ -32,8 +32,11 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 
 public class MainActivity extends Activity {
-    private static final String START_URL = "https://firoza-super-shop-wv57.vercel.app";
-    private static final String ALLOWED_HOST = "firoza-super-shop-wv57.vercel.app";
+    // Temporary: owner Vercel customer deployment is stale (old clipped
+    // share popover), while Render already serves the bottom-sheet fix.
+    // Point back to Vercel once its production bundle contains rounded-t-3xl.
+    private static final String START_URL = "https://firoza-super-shop.onrender.com";
+    private static final String ALLOWED_HOST = "firoza-super-shop.onrender.com";
     private static final int FILE_CHOOSER = 1001;
     private WebView web;
     private ProgressBar bar;
