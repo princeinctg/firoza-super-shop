@@ -42,19 +42,23 @@ export default function CustomerDetail() {
   return (
     <div>
       <Link href="/customers" className="text-purple-700 font-bold text-sm">← {L("সব কাস্টমার", "All customers")}</Link>
-      <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mt-3">
-        <div className="flex flex-wrap gap-4 items-center">
+      <Reveal><div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mt-3">
+        <div className="flex gap-3 sm:gap-4 items-start">
           {c.avatar
-            ? <img src={c.avatar} alt="" className="w-24 h-24 rounded-full object-cover shrink-0" />
-            : <span className="w-24 h-24 rounded-full grad text-white text-4xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
+            ? <img src={c.avatar} alt="" className="w-14 h-14 sm:w-20 sm:h-20 rounded-full object-cover shrink-0" />
+            : <span className="w-14 h-14 sm:w-20 sm:h-20 rounded-full grad text-white text-xl sm:text-3xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl sm:text-3xl font-black break-words">{c.name}</h1>
-            <p className="text-slate-500 break-words">📱 {c.phone || "—"}{c.email ? ` • ✉️ ${c.email}` : ""}</p>
-            <p className="text-slate-500 break-words">📍 {c.area || L("এলাকা দেওয়া নেই", "No area given")}</p>
+            <h1 className="text-xl sm:text-3xl font-black leading-tight break-words">{c.name}</h1>
+            <div className="mt-1.5 space-y-1 text-sm leading-snug">
+              <p className="text-slate-500 flex items-start gap-1.5"><span className="shrink-0">📱</span><span className="min-w-0 break-words">{c.phone || "—"}</span></p>
+              {c.email && <p className="text-slate-500 flex items-start gap-1.5"><span className="shrink-0">✉️</span><span className="min-w-0 [overflow-wrap:anywhere]">{c.email}</span></p>}
+              <p className="text-slate-500 flex items-start gap-1.5"><span className="shrink-0">📍</span><span className="min-w-0 break-words">{c.area || L("এলাকা দেওয়া নেই", "No area given")}</span></p>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          </div>
+        <div className="grid grid-cols-2 gap-2 mt-4 [&>*]:justify-center [&>*]:text-center [&>*]:min-h-[52px] [&>*]:flex [&>*]:items-center [&>*]:rounded-2xl [&>*]:px-2 [&>*]:w-full">
             {!isOperator() && c.phone && <a href={`tel:${c.phone}`} className="grad text-white font-bold px-4 py-2 rounded-full text-sm">📞 {L("কল করুন", "Call")}</a>}
-            {isOperator() && <span className="bg-amber-50 text-amber-800 font-bold px-4 py-2 rounded-full text-sm">🔒 {L("নম্বর/ইমেইল **** — Orders পেজে যেকোনো অবস্থায় কল বাটন আছে", "Phone/email masked **** — call button on Orders in any state")}</span>}
+            {isOperator() && <span className="col-span-2 bg-amber-50 text-amber-800 font-bold px-4 py-2 rounded-2xl text-sm">🔒 {L("নম্বর/ইমেইল **** — Orders পেজে যেকোনো অবস্থায় কল বাটন আছে", "Phone/email masked **** — call button on Orders in any state")}</span>}
             {wa && <a href={wa} target="_blank" rel="noreferrer" className="bg-green-600 text-white font-bold px-4 py-2 rounded-full text-sm">💬 WhatsApp</a>}
             {!isOperator() && c.email && <a href={`mailto:${c.email}`} className="bg-purple-50 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">✉️ {L("ইমেইল", "Email")}</a>}
             {!isOperator() && <><button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
@@ -62,13 +66,12 @@ export default function CustomerDetail() {
             <button onClick={() => printCustomerPdf(String(id), d).catch(e => setMsg(e.message))}
               className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 {L("তথ্য শিট PDF", "Info Sheet PDF")}</button></>}
           </div>
-        </div>
       </div></Reveal>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 my-4">
         {[[L("মোট কেনাকাটা", "Total purchases"), taka(s.total), "text-purple-700"], [`${L("পরিশোধিত", "Paid")} (${s.paidPercent}%)`, taka(s.paid), "text-green-700"],
           [`${L("বাকি", "Due")} (${s.duePercent}%)`, taka(s.due), "text-red-600"], [L("অপরিশোধিত", "Unpaid"), taka(s.unpaid), "text-amber-600"]].map(([label, val, cls]) => (
-          <div key={label} className="bg-white rounded-3xl shadow-sm p-4">
+          <div key={label} className="bg-white rounded-3xl shadow-sm p-4 h-full flex flex-col justify-between">
             <p className="text-xs text-slate-500 font-bold">{label}</p>
             <p className={`text-xl sm:text-2xl font-black mt-1 ${cls}`}>{val}</p>
           </div>))}

@@ -777,7 +777,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className={`p-3 sm:p-5 lg:p-7 pb-24 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
+        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
       {operatorSensitive && (
