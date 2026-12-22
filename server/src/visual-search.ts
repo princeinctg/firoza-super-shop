@@ -15,9 +15,11 @@ export async function analyzeImage(mime: string, base64: string, localColors: st
   const fallback: VisualAnalysis = { productType: "", brand: "", categoryGuess: "",
     colors: cleanList(localColors, 6), keywords: [], source: "local-colors" };
   if (!process.env.GEMINI_API_KEY) return fallback;
-  const model = process.env.GEMINI_VISION_MODEL || process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const models = [...new Set([process.env.GEMINI_VISION_MODEL, process.env.GEMINI_MODEL,
+    "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))] as string[];
   const prompt = `Identify the single main retail product in this photo for a Bangladeshi super shop search.
 Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand":"visible brand or empty","categoryGuess":"one of: chocolate, skin care, cosmetics, grocery, baby care, household, snacks, drinks, personal care, other","colors":["main packaging colors"],"keywords":["english search words incl. visible label words, flavour, size if readable"]}`;
+  for (const model of models) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 25_000);
   try {
@@ -26,9 +28,10 @@ Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand"
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
       body: JSON.stringify({ contents: [{ parts: [
         { text: prompt }, { inlineData: { mimeType: mime, data: base64 } }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: "application/json" } }),
+        generationConfig: { temperature: 0, maxOutputTokens: 400 } }),
     });
-    if (!r.ok) return fallback;
+    if (!r.ok) { console.error("visual-search gemini", model, r.status,
+      (await r.text().catch(() => "")).slice(0, 200)); continue; }
     const j: any = await r.json().catch(() => null);
     const text = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
     const parsed = JSON.parse(text.replace(/```json|```/g, "").trim());
@@ -36,7 +39,10 @@ Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand"
       categoryGuess: clean(parsed.categoryGuess).toLowerCase(),
       colors: [...new Set([...cleanList(parsed.colors, 6), ...fallback.colors])].slice(0, 8),
       keywords: cleanList(parsed.keywords), source: "gemini" };
-  } catch { return fallback; } finally { clearTimeout(timer); }
+  } catch (e: any) { console.error("visual-search gemini error", model, e?.message); }
+  finally { clearTimeout(timer); }
+  }
+  return fallback;
 }
 
 const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2);
