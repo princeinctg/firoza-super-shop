@@ -34,6 +34,16 @@ describe("King: customer must give name, number, area, address", () => {
       .send({ updateConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(201);
   });
+  it("signup needs no area/address; checkout still must", async () => {
+    const reg = await request(app).post("/api/auth/register").send({
+      name: "No Address Signup", email: "no-addr-signup@example.com", phone: "01898765432",
+      password: "secret123", confirmPassword: "secret123", updateConsent: true,
+    });
+    expect(reg.status).toBe(201);
+    const register = readFileSync("../client/src/app/register/page.tsx", "utf8");
+    expect(register).not.toMatch(/f\.area|f\.address|বাসার ঠিকানা \(বাসা\/রোড\)/);
+    expect(register).toMatch(/ঠিকানা সাইন আপে লাগবে না/);
+  });
   it("share button + OG metadata wired in client and guest", () => {
     for (const appDir of ["client", "guest"]) {
       const share = readFileSync(`../${appDir}/src/components/ShareButton.tsx`, "utf8");
