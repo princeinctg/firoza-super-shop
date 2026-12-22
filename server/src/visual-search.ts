@@ -5,7 +5,7 @@
 // fall back to the client-computed dominant colors only and say so.
 export interface VisualAnalysis {
   productType: string; brand: string; categoryGuess: string;
-  colors: string[]; keywords: string[]; source: "gemini" | "local-colors";
+  colors: string[]; keywords: string[]; source: "gemini" | "local-colors"; aiError?: string;
 }
 const clean = (v: any, max = 80) => String(v || "").trim().slice(0, max);
 const cleanList = (v: any, max = 12) => (Array.isArray(v) ? v : [])
@@ -31,7 +31,8 @@ Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand"
         generationConfig: { temperature: 0, maxOutputTokens: 400 } }),
     });
     if (!r.ok) { console.error("visual-search gemini", model, r.status,
-      (await r.text().catch(() => "")).slice(0, 200)); continue; }
+      (await r.text().catch(() => "")).slice(0, 200));
+      fallback.aiError = `${model} HTTP ${r.status}`; continue; }
     const j: any = await r.json().catch(() => null);
     const text = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
     const parsed = JSON.parse(text.replace(/```json|```/g, "").trim());
@@ -39,7 +40,8 @@ Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand"
       categoryGuess: clean(parsed.categoryGuess).toLowerCase(),
       colors: [...new Set([...cleanList(parsed.colors, 6), ...fallback.colors])].slice(0, 8),
       keywords: cleanList(parsed.keywords), source: "gemini" };
-  } catch (e: any) { console.error("visual-search gemini error", model, e?.message); }
+  } catch (e: any) { console.error("visual-search gemini error", model, e?.message);
+    fallback.aiError = `${model} ${String(e?.message || "error").slice(0, 80)}`; }
   finally { clearTimeout(timer); }
   }
   return fallback;
