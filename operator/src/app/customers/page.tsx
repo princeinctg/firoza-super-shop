@@ -22,7 +22,7 @@ export default function Customers() {
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমারসমূহ", "Customers")} 👥</h1>
-      <p className="text-sm text-slate-500 mb-4">{L("কাস্টমারের নাম পরিষ্কার দেখা যাবে; মোবাইল/ইমেইলের মাঝখানে **** থাকবে। এলাকা, ঠিকানা, অর্ডার ও বাকি দেখতে নামে চাপুন।", "Customer name is clear; phone/email middle is masked with ****. Tap a name for area, address, orders and due.")}</p>
+      <p className="text-sm text-slate-500 mb-4">{L("কাস্টমারের নাম ও ঠিকানা পরিষ্কার দেখা যাবে; মোবাইল/ইমেইলের মাঝখানে **** থাকবে। এলাকা, ঠিকানা, অর্ডার ও বাকি দেখতে নামে চাপুন।", "Customer name and address are clear; phone/email middle is masked with ****. Tap a name for area, address, orders and due.")}</p>
       {isOperator() ? (
         <p className="bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold">🔒 {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
       ) : (

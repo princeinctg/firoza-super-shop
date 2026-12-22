@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
-import { Product, Notification, EmailLog } from "../src/models";
+import { Product, Notification, EmailLog, ActivityLog } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any, adminToken = "", opToken = "";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -215,6 +215,10 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(opText).toContain("ma****@gmail.com");
     const mine = opOrders.body.data.find((o: any) => o.orderNumber === orderNumber);
     expect(mine.customerKey).toMatch(/^guest-[a-f0-9]{20}$/);
+    // Name + delivery address stay clear for the operator (King)
+    expect(mine.address.fullName).toBe("Mask Guest");
+    expect(mine.address.details).toBe("House 9, Road 2");
+    expect(mine.address.area).toBe("Halishahar L Block");
     // Admin still sees everything clear
     const adminOrders = await request(app).get("/api/admin/orders").set(auth(adminToken));
     expect(JSON.stringify(adminOrders.body)).toContain("01712345678");
@@ -229,6 +233,8 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(detail.status).toBe(200);
     noSecrets(detail.body, "operator customer detail");
     expect(detail.body.data.customer.name).toBe("Mask Guest");
+    expect(JSON.stringify(detail.body.data.customer.addresses)).toContain("House 9, Road 2");
+    expect(JSON.stringify(detail.body.data.customer.addresses)).toContain("Halishahar L Block");
     expect(detail.body.data.orders[0].orderNumber).toBe(orderNumber);
     const ledger = await request(app).get("/api/admin/ledger").set(auth(opToken));
     noSecrets(ledger.body, "operator ledger");
@@ -253,6 +259,87 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(custSearch.body.data).toHaveLength(0);
     const adminSearch = await request(app).get("/api/admin/search?q=0171234").set(auth(adminToken));
     expect(adminSearch.body.data.orders.length).toBeGreaterThan(0);
+  });
+
+  it("operator accepts + delivers; call number only while Shipped, every tap alerts admin", async () => {
+    opToken = (await request(app).post("/api/auth/login")
+      .send({ email: "op2@test.shop", password: "NewPass123" })).body.token;
+    expect(opToken).toBeTruthy();
+    const p: any = await Product.findOne({ isActive: true, physicalStock: { $gt: 2 } });
+    const phone = "01987654321";
+    const order = await request(app).post("/api/guest/orders").send({
+      address: { fullName: "Call Guest", phone, area: "Halishahar L Block", details: "House 7" },
+      paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }],
+    });
+    expect(order.status).toBe(201);
+    const orderNumber = order.body.data.orderNumber;
+    const mineOf = async () => {
+      const list = await request(app).get("/api/admin/orders").set(auth(opToken));
+      return list.body.data.find((o: any) => o.orderNumber === orderNumber);
+    };
+    let mine = await mineOf();
+    expect(mine.status).toBe("Pending");
+    expect(mine.callPhone).toBeUndefined();
+    expect(JSON.stringify(mine)).not.toContain(phone);
+    // No call before Shipped, and the refusal leaks nothing
+    const early = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
+    expect(early.status).toBe(403);
+    expect(JSON.stringify(early.body)).not.toContain(phone);
+    // Operator accepts and walks the whole delivery chain
+    for (const status of ["Confirmed", "Processing", "Packed"]) {
+      const r = await request(app).patch(`/api/admin/orders/${mine._id}/status`)
+        .set(auth(opToken)).send({ status });
+      expect(r.status, status).toBe(200);
+      expect(r.body.data.status).toBe(status);
+      expect(JSON.stringify(r.body)).not.toContain(phone);
+    }
+    mine = await mineOf();
+    expect(mine.callPhone).toBeUndefined();
+    const shipped = await request(app).patch(`/api/admin/orders/${mine._id}/status`)
+      .set(auth(opToken)).send({ status: "Shipped" });
+    expect(shipped.status).toBe(200);
+    // While Shipped: only this order carries callPhone; masked fields stay ****
+    mine = await mineOf();
+    expect(mine.callPhone).toBe(phone);
+    expect(mine.address.phone).toBe("019****321");
+    // Call tap: number returned + admin web/email/activity alert, masked there
+    const call = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
+    expect(call.status).toBe(200);
+    expect(call.body.data.phone).toBe(phone);
+    expect(call.body.data.reported).toBe(true);
+    const notif: any = await Notification.findOne({ type: "operator-call" }).sort({ createdAt: -1 });
+    expect(notif).toBeTruthy();
+    expect(notif.adminOnly).toBe(true);
+    expect(notif.message).toContain("Op Renamed");
+    expect(notif.message).toContain(orderNumber);
+    expect(notif.message).not.toContain(phone);
+    expect(await EmailLog.countDocuments({ type: "operator-call", orderNumber })).toBeGreaterThan(0);
+    await new Promise(r => setTimeout(r, 300));
+    expect(await ActivityLog.countDocuments({ action: "operator-call" })).toBeGreaterThan(0);
+    // Operator never sees the call alert; admin does
+    const opNotifs = await request(app).get("/api/notifications").set(auth(opToken));
+    expect(opNotifs.body.data.some((n: any) => n.type === "operator-call")).toBe(false);
+    const adminNotifs = await request(app).get("/api/notifications").set(auth(adminToken));
+    expect(adminNotifs.body.data.some((n: any) => n.type === "operator-call")).toBe(true);
+    // Operator delivers; number is masked again immediately
+    const delivered = await request(app).patch(`/api/admin/orders/${mine._id}/status`)
+      .set(auth(opToken)).send({ status: "Delivered" });
+    expect(delivered.status).toBe(200);
+    mine = await mineOf();
+    expect(mine.status).toBe("Delivered");
+    expect(mine.callPhone).toBeUndefined();
+    expect(JSON.stringify(mine)).not.toContain(phone);
+    const late = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
+    expect(late.status).toBe(403);
+    expect(JSON.stringify(late.body)).not.toContain(phone);
+    // Offline tap queued on the road, flushed after delivery: audit is
+    // recorded for admin but no number comes back
+    const queued = await request(app).post(`/api/admin/orders/${mine._id}/call`)
+      .set(auth(opToken)).send({ queued: true, at: Date.now() - 10 * 60_000 });
+    expect(queued.status).toBe(200);
+    expect(queued.body.data.reported).toBe(true);
+    expect(queued.body.data.phone).toBeNull();
+    expect(JSON.stringify(queued.body)).not.toContain(phone);
   });
 
   it("operator single-session: new login revokes old token; logout revokes token", async () => {

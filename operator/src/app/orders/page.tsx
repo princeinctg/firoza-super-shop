@@ -6,6 +6,7 @@ import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
+import { enqueueCallAudit } from "@/lib/callQueue";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
 export default function AdminOrders() {
   const { t, lang } = useLang();
@@ -43,7 +44,7 @@ export default function AdminOrders() {
           </button>
         ))}
       </div>
-      <p className="text-xs text-slate-400 mb-3">🔒 {L("কাস্টমারের নাম ও অর্ডার নম্বর পরিষ্কার দেখা যাবে; মোবাইল/ইমেইলের মাঝখানে **** থাকবে।", "Customer name and order number are clear; phone/email middle is masked with ****.")}</p>
+      <p className="text-xs text-slate-400 mb-3">🔒 {L("কাস্টমারের নাম, ঠিকানা ও অর্ডার নম্বর পরিষ্কার; মোবাইল/ইমেইলে **** থাকবে। অর্ডার পাঠানো (Shipped) হলেই কল বাটন আসবে — SIM থেকে কল, offline-ও চলবে।", "Customer name, address and order number are clear; phone/email stay masked ****. The call button appears only while Shipped — SIM dialer, works offline.")}</p>
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
       <div className="space-y-3">
         {orders.map((o, i) => (
@@ -57,7 +58,8 @@ export default function AdminOrders() {
                 <b className="ml-auto text-purple-700">{taka(o.total)}</b>
               </div>
               <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-xs text-slate-400 break-words">{o.address?.details}, {o.address?.district} • {new Date(o.createdAt).toLocaleString()}</p>
+              <p className="text-sm text-slate-700 font-bold break-words mt-1">📍 {o.address?.fullName || o.user?.name || o.guestName} • {[o.address?.details || o.address?.address, o.address?.house, o.address?.road, o.address?.flat, o.address?.area, o.address?.upazila, o.address?.district, o.address?.division, o.address?.postalCode].filter(Boolean).join(", ")}</p>
+              <p className="text-xs text-slate-400">{new Date(o.createdAt).toLocaleString()}</p>
               <div className="flex flex-wrap gap-2 mt-3 items-center">
                 {(() => {
                   const NEXT: Record<string, [string, string, string]> = {
@@ -76,6 +78,12 @@ export default function AdminOrders() {
                     </button>
                   );
                 })()}
+                {o.status === "Shipped" && o.callPhone && (
+                  <a href={`tel:${o.callPhone}`} onClick={() => enqueueCallAudit(o._id)}
+                    className="bg-green-600 text-white font-black text-sm px-5 py-2.5 rounded-full shadow whitespace-nowrap shrink-0">
+                    📞 {L("কাস্টমারকে কল করুন", "Call customer")}
+                  </a>
+                )}
                 <span className="text-sm font-medium">{t("orders.status")}</span>
                 <select value={o.status} onChange={e => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }).then(load).catch(err => setMsg(err.message))}
                   className="border-2 border-purple-200 rounded-full px-3 py-1.5 font-bold text-sm bg-white max-w-full min-w-0">

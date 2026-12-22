@@ -15,6 +15,7 @@ import {
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
 import { enqueueSecurityReport, startSecurityQueueFlusher, markPendingInterrupt, clearPendingInterrupt } from "@/lib/securityQueue";
+import { startCallQueueFlusher } from "@/lib/callQueue";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
@@ -266,6 +267,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // Offline security-alert queue flusher (King): queued screenshot alerts
   // are sent on load / back-online / visible until admin server confirms.
   useEffect(() => startSecurityQueueFlusher(), []);
+  useEffect(() => startCallQueueFlusher(), []);
 
   // ---- operator privacy deterrent (King) -----------------------------------
   // A website cannot truly stop a phone screenshot or a photo taken with

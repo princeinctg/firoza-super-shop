@@ -1695,7 +1695,66 @@ export function createApp() {
         : guestCustomerKey(o.guestPhone || o.address?.phone, o.address?.email, o.orderNumber);
       return obj;
     });
-    res.json({ success: true, data: forOperator(req, data) });
+    const out: any = forOperator(req, data);
+    // King (2026-12-22): operator accepts + delivers the order. Customer
+    // phone stays masked **** EXCEPT while that order is Shipped (on the
+    // way to the address): then only that order carries callPhone so the
+    // operator panel can open the phone SIM dialer (works offline once
+    // the shipped list has loaded). Delivered/Cancelled -> masked again.
+    if (req.user?.role === "operator") {
+      out.forEach((row: any, i: number) => {
+        if (row.status !== "Shipped") return;
+        const src: any = data[i];
+        const phone = normalizePhone(src.address?.phone || src.guestPhone || src.user?.phone || "");
+        if (/^01[3-9]\d{8}$/.test(phone)) row.callPhone = phone;
+      });
+    }
+    res.json({ success: true, data: out });
+  });
+  // Operator call tap (King): audit + admin alert every time. The number
+  // itself is only returned while the order is Shipped; a queued offline
+  // audit that arrives after Delivered is still recorded (reported:true)
+  // but returns no number. Admin/manager may call any time, no alert.
+  app.post("/api/admin/orders/:id/call", auth, operatorAllowed, async (req, res) => {
+    const o: any = mongoose.isValidObjectId(req.params.id)
+      ? await Order.findById(req.params.id).populate("user", "name email phone") : null;
+    if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    const phone = normalizePhone(o.address?.phone || o.guestPhone || o.user?.phone || "");
+    if (!/^01[3-9]\d{8}$/.test(phone))
+      return res.status(404).json({ success: false, message: "কাস্টমারের মোবাইল নম্বর নেই / Customer mobile number not available" });
+    const isOperator = req.user?.role === "operator";
+    const queued = req.body?.queued === true;
+    if (isOperator && o.status !== "Shipped" && !queued)
+      return res.status(403).json({ success: false, message: "নম্বর শুধু অর্ডার পাঠানো (Shipped) হলে কল করা যাবে, অন্য সময় **** থাকবে / Calling is only allowed while the order is Shipped; otherwise the number stays masked ****" });
+    if (isOperator) {
+      const who = req.user;
+      const atMsRaw = Number(req.body?.at) || Date.now();
+      const atMs = atMsRaw > 0 && atMsRaw <= Date.now() + 60_000 ? atMsRaw : Date.now();
+      const when = new Date(atMs).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })
+        + (queued && Date.now() - atMs > 60_000 ? " (offline queue থেকে এসেছে / delivered from offline queue)" : "");
+      const opPhones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
+      const custName = o.user?.name || o.guestName || o.address?.fullName || "Customer";
+      // Customer number stays masked in the alert/log; admin already has it clear.
+      const message = `অপারেটর ${who.name || ""} (${who.email || ""}${opPhones ? ` • 📱 ${opPhones}` : ""}) অর্ডার ${o.orderNumber}-এর কাস্টমার ${custName} (${maskPhone(phone)})-কে কল করেছেন • ${when} / Operator ${who.name || ""} (${who.email || ""}) called customer ${custName} (${maskPhone(phone)}) for order ${o.orderNumber} • ${when}`;
+      logActivity(req, "operator-call", `${o.orderNumber}: ${custName} ${maskPhone(phone)}`);
+      await Notification.create({ audience: "admin", adminOnly: true,
+        title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" });
+      await Promise.allSettled([
+        sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call" }),
+        (async () => {
+          const recipients = await adminEmails().catch(() => [] as string[]);
+          await Promise.allSettled(recipients.map(to => sendMail(to,
+            "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer — Firoza Super Shop",
+            `<div style="font-family:Arial,sans-serif;padding:20px"><h2>📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/orders</p></div>`,
+            `${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/orders`,
+            { type: "operator-call", orderNumber: o.orderNumber })));
+        })(),
+      ]);
+    }
+    const reveal = !isOperator || o.status === "Shipped";
+    res.json({ success: true, data: { reported: isOperator, orderNumber: o.orderNumber,
+      customerName: o.user?.name || o.guestName || o.address?.fullName || "",
+      phone: reveal ? phone : null } });
   });
   app.patch("/api/admin/orders/:id/status", ...A, async (req, res) => {
     const { status, note } = req.body || {};
