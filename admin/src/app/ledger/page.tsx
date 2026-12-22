@@ -89,7 +89,8 @@ export default function Ledger() {
                   : <span className="w-11 h-11 shrink-0 rounded-full grad text-white text-lg font-black flex items-center justify-center">{displayName(c)[0]?.toUpperCase()}</span>}
                 <div className="flex-1 min-w-0">
                   <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug">👤 {displayName(c)}</b>
-                  <span className="block text-xs text-slate-500 break-all mt-0.5">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
+                  <span className="block text-xs text-slate-500 break-all mt-0.5">✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")} • 📱 {c.phone || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
+                  <span className="block text-xs text-slate-500 break-words mt-0.5">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span>
                 </div>
                 <span className="shrink-0 flex flex-col items-end gap-1"><b className="text-purple-700">{taka(c.total)}</b><CopyNumber phone={c.phone} compact /></span>
               </div>

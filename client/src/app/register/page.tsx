@@ -10,7 +10,7 @@ export default function Register() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const router = useRouter();
   const pasteOtp = (setter: (v: string) => void) => (e: any) => { const text = e.clipboardData?.getData("text") || ""; const m = text.match(/\d{6}/); const digits = text.replace(/\D/g, "").slice(0, 6); if (m || digits) { e.preventDefault(); setter(m ? m[0] : digits); } };
-  const [f, setF] = useState({ name: "", email: "", phone: "", password: "", confirmPassword: "" });
+  const [f, setF] = useState({ name: "", email: "", phone: "", area: "", address: "", password: "", confirmPassword: "" });
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [otp, setOtp] = useState("");
   const [step, setStep] = useState(1);
@@ -54,6 +54,8 @@ export default function Register() {
             <input required value={f.name} onChange={set("name")} placeholder={t("fullName")} className={input} />
             <input type="email" value={f.email} onChange={set("email")} placeholder={L("ইমেইল ঠিকানা", "Email address")} className={input} />
             <input value={f.phone} onChange={set("phone")} placeholder={t("mobileNumber")} className={input} />
+            <input required value={f.area} onChange={set("area")} placeholder={L("এলাকা (যেমন: হালিশহর এল ব্লক)", "Area (e.g. Halishahar L Block)")} className={input} />
+            <input required value={f.address} onChange={set("address")} placeholder={L("বাসার ঠিকানা (বাসা/রোড)", "Home address (house/road)")} className={input} />
             <input required type="password" value={f.password} onChange={set("password")} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} className={input} />
             <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder={L("পাসওয়ার্ড আবার দিন", "Confirm password")} className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}

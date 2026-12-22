@@ -49,8 +49,9 @@ export default function Customers() {
                   : <span className="w-14 h-14 rounded-full grad text-white text-xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
                 <div className="min-w-0 flex-1">
                   <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
-                  <p className="text-sm text-slate-500 break-words">📱 {c.phone || "—"}{c.email ? ` • ✉️ ${c.email}` : ""}</p>
-                  <p className="text-sm text-slate-500 break-words">📍 {c.area || L("এলাকা দেওয়া নেই", "No area given")}{c.address ? ` • ${c.address}` : ""}</p>
+                  <p className="text-sm text-slate-600 break-all">✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</p>
+                  <p className="text-sm text-slate-500 break-words">📱 {c.phone || "—"}</p>
+                  <p className="text-sm text-slate-500 break-words">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
                   <p className="text-xs text-slate-400 mt-1">
                     {c.emailVerified ? L("✅ ইমেইল যাচাই", "✅ Email verified") : L("ইমেইল যাচাই হয়নি", "Email not verified")} • {c.phoneVerified ? L("✅ মোবাইল যাচাই", "✅ Mobile verified") : L("মোবাইল যাচাই হয়নি", "Mobile not verified")}
                     {c.registeredAt ? ` • ${L("যোগ", "Joined")}: ${new Date(c.registeredAt).toLocaleDateString()}` : ""}

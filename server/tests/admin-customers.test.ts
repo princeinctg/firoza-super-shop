@@ -51,6 +51,7 @@ describe("Admin customer directory + detail", () => {
     expect(reg.phone).toBe("01712345678");
     expect(reg.avatar).toContain("pic.png");
     expect(reg.area).toBe("Dhanmondi");
+    expect(reg.address).toContain("House 1");
     expect(reg.orders).toBeGreaterThanOrEqual(1);
     expect(reg.total).toBeGreaterThan(0);
     const guest = r.body.data.find((c: any) => c.isGuest && c.phone === "01812345678");
@@ -64,6 +65,7 @@ describe("Admin customer directory + detail", () => {
     expect(r.body.data.customer.email).toBe("customer@firoza.shop");
     expect(r.body.data.customer.addresses.length).toBeGreaterThanOrEqual(1);
     expect(r.body.data.customer.addresses[0].area).toBe("Dhanmondi");
+    expect(r.body.data.customer.address).toContain("House 1");
     expect(r.body.data.orders.length).toBeGreaterThanOrEqual(1);
     expect(r.body.data.orders[0].items[0].purchasePrice).toBeUndefined();
     expect(r.body.data.summary.total).toBeGreaterThan(0);
@@ -95,5 +97,22 @@ describe("Admin customer directory + detail", () => {
     expect(r.body.data.customer.addresses[0].area).toBe("Mirpur");
     expect(r.body.data.orders.length).toBe(1);
     expect((await request(app).get("/api/admin/customers/nope").set("Authorization", `Bearer ${adminToken}`)).status).toBe(404);
+  });
+});
+
+describe("Signup address reaches admin", () => {
+  it("register with area/address, admin list+ledger show email and address", async () => {
+    const reg = await request(app).post("/api/auth/register").send({
+      name: "Address Tester", email: "addr-tester@example.com", phone: "01912345678",
+      area: "Halishahar L Block", address: "House 9, Road 4",
+      password: "Tester123", confirmPassword: "Tester123", marketingConsent: true,
+    });
+    expect(reg.status).toBe(201);
+    const list = await request(app).get("/api/admin/customers?search=addr-tester").set("Authorization", `Bearer ${adminToken}`);
+    const row = list.body.data.find((c: any) => c.email === "addr-tester@example.com");
+    expect(row).toBeTruthy(); expect(row.area).toBe("Halishahar L Block"); expect(row.address).toContain("House 9");
+    const ledger = await request(app).get("/api/admin/ledger").set("Authorization", `Bearer ${adminToken}`);
+    const lrow = ledger.body.data.customers.find((c: any) => c.email === "addr-tester@example.com");
+    expect(lrow.area).toBe("Halishahar L Block"); expect(lrow.address).toContain("House 9");
   });
 });

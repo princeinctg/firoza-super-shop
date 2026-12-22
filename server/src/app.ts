@@ -368,6 +368,7 @@ export function createApp() {
   const registerSchema = z.object({
     name: z.string().min(2), email: z.string().email().optional(), phone: z.string().min(10).optional(),
     password: z.string().min(6), confirmPassword: z.string().optional(),
+    area: z.string().trim().max(120).optional(), address: z.string().trim().max(500).optional(),
     marketingConsent: z.literal(true, { message: "সাইন আপ করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন / Please tick the offers consent box to sign up" }),
   }).refine(d => d.email || d.phone, { message: "Email or phone required" })
     .refine(d => !d.confirmPassword || d.confirmPassword === d.password, { message: "Passwords do not match" });
@@ -375,10 +376,11 @@ export function createApp() {
   app.post("/api/auth/register", async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { name, password, marketingConsent } = parsed.data; const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
+    const { name, password, marketingConsent, area, address } = parsed.data; const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
     if (email && await User.findOne({ email })) return res.status(409).json({ success: false, message: "Email already registered" });
     if (phone && await User.findOne({ phone })) return res.status(409).json({ success: false, message: "Phone already registered" });
     const user = await User.create({ name, email, phone, passwordHash: await bcrypt.hash(password, 10), role: "customer",
+      addresses: (area || address) ? [{ label: "Home", fullName: name, phone, area: area || "", details: address || "", isDefault: true }] : [],
       marketingConsent: !!marketingConsent, marketingConsentAt: marketingConsent ? new Date() : undefined });
     // Meta Conversions API (only with consent + configured pixel/token).
     void sendCapiEvent({ eventName: "CompleteRegistration", email, phone, name, consented: !!marketingConsent });
@@ -2074,8 +2076,10 @@ export function createApp() {
     for (const u of users) {
       const phone = normalizeBdPhone(u.phone) || u.phone || "";
       const key = String(u._id);
+      const profileAddr = u.addresses?.find((a: any) => a.isDefault) || u.addresses?.[0] || {};
       map.set(key, blank({ key, name: u.name || "Customer", phone, email: u.email || "",
-        avatar: u.avatar || "", isGuest: false, registeredAt: u.createdAt }));
+        avatar: u.avatar || "", isGuest: false, registeredAt: u.createdAt,
+        area: profileAddr.area || "", address: [profileAddr.details || profileAddr.address, profileAddr.house, profileAddr.road, profileAddr.flat].filter(Boolean).join(", ") }));
       if (phone) byPhone.set(phone, key);
       if (u.email) byEmail.set(String(u.email).toLowerCase(), key);
     }
@@ -2087,13 +2091,16 @@ export function createApp() {
           || guestCustomerKey(phone, email, o.orderNumber);
       if (!map.has(key)) {
         map.set(key, blank({ key, name: o.guestName || o.address?.fullName || "Guest Customer",
-          phone, email, avatar: "", isGuest: true, registeredAt: null }));
+          phone, email, avatar: "", isGuest: true, registeredAt: null,
+          area: o.address?.area || "", address: [o.address?.details || o.address?.address, o.address?.house, o.address?.road, o.address?.flat].filter(Boolean).join(", ") }));
         if (phone) byPhone.set(phone, key);
         if (email) byEmail.set(email, key);
       }
       const c = map.get(key); const amt = paymentAmounts(o);
       if (!c.phone && phone) c.phone = phone;
       if (!c.email && email) c.email = email;
+      if (!c.area && o.address?.area) c.area = o.address.area;
+      if (!c.address) c.address = [o.address?.details || o.address?.address, o.address?.house, o.address?.road, o.address?.flat].filter(Boolean).join(", ");
       if (!c.lastOrderAt) c.lastOrderAt = o.createdAt;
       c.orders++; c.total += o.total; c.paid += amt.paidAmount;
       if (o.paymentStatus === "Due") { c.due += amt.dueAmount; c.dueOrders++; }
@@ -2167,7 +2174,10 @@ export function createApp() {
       return {
         ...adminCustomerProfile(u),
         area: u.addresses?.find((a: any) => a.isDefault)?.area || u.addresses?.[0]?.area || latestAddr.area || "",
-        address: latestAddr.details || latestAddr.address || "",
+        address: [latestAddr.details || latestAddr.address, latestAddr.house, latestAddr.road, latestAddr.flat].filter(Boolean).join(", ")
+          || [u.addresses?.find((a: any) => a.isDefault)?.details || u.addresses?.[0]?.details || u.addresses?.[0]?.address,
+              u.addresses?.find((a: any) => a.isDefault)?.house || u.addresses?.[0]?.house,
+              u.addresses?.find((a: any) => a.isDefault)?.road || u.addresses?.[0]?.road].filter(Boolean).join(", "),
         ...summarizeOrders(all),
       };
     });
@@ -2249,7 +2259,8 @@ export function createApp() {
     }
     const { orders: orderRows, summary } = costSummary(orders);
     return {
-      customer: { ...profile, addresses, area: addresses[0]?.area || "" },
+      customer: { ...profile, addresses, area: addresses[0]?.area || "",
+        address: [addresses[0]?.details || addresses[0]?.address, addresses[0]?.house, addresses[0]?.road, addresses[0]?.flat].filter(Boolean).join(", ") },
       summary: {
         orders: summary.totalOrders, total: summary.totalCost, paid: summary.paidAmount,
         due: summary.dueAmount, unpaid: summary.unpaidAmount,

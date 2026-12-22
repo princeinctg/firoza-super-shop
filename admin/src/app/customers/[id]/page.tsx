@@ -33,6 +33,7 @@ export default function CustomerDetail() {
   const info: [string, any][] = [
     [L("নাম", "Name"), c.name], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
     [L("মোবাইল", "Phone"), c.phone || L("দেওয়া নেই", "Not given")], [L("এলাকা", "Area"), c.area || L("দেওয়া নেই", "Not given")],
+    [L("ঠিকানা", "Address"), c.address || L("দেওয়া নেই", "Not given")],
     [L("অ্যাকাউন্ট", "Account"), c.isGuest ? L("অতিথি (প্রবেশ ছাড়া অর্ডার)", "Guest (ordered without login)") : L("নিবন্ধিত", "Registered")],
     [L("ইমেইল যাচাই", "Email verified"), c.emailVerified ? L("✅ হয়েছে", "✅ Yes") : L("হয়নি", "No")],
     [L("মোবাইল যাচাই", "Mobile verified"), c.phoneVerified ? L("✅ হয়েছে", "✅ Yes") : L("হয়নি", "No")],
@@ -50,8 +51,9 @@ export default function CustomerDetail() {
             : <span className="w-24 h-24 rounded-full grad text-white text-4xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
           <div className="min-w-0 flex-1">
             <h1 className="text-2xl sm:text-3xl font-black break-words">{c.name}</h1>
-            <p className="text-slate-500 break-words">📱 {c.phone || "—"}{c.email ? ` • ✉️ ${c.email}` : ""}</p>
-            <p className="text-slate-500 break-words">📍 {c.area || L("এলাকা দেওয়া নেই", "No area given")}</p>
+            <p className="text-slate-600 break-all">✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</p>
+            <p className="text-slate-500 break-words">📱 {c.phone || "—"}</p>
+            <p className="text-slate-500 break-words">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <CopyNumber phone={c.phone} />
