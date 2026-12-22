@@ -1,4 +1,9 @@
-export const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+// Env wins; without it (e.g. a fresh Vercel deploy) production must still
+// reach the live server — localhost fallback broke admin login on Vercel (King).
+export const API = process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname)
+    ? "http://localhost:4000"
+    : "https://firoza-super-shop-server.onrender.com");
 export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 // King rule: English = ALL English, Bangla = ALL Bangla (default).
 // LANG_KEY in lib/i18n.tsx is "firoza-lang".

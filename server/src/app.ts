@@ -313,6 +313,9 @@ export function createApp() {
     // from Vercel must reach this API, CORS blocked them before.
     "https://firoza-super-shop-wv57.vercel.app",
     "https://firoza-super-shop-ezj6.vercel.app",
+    // Owner's Vercel admin deployment (King screenshot 2026-12-22):
+    // login showed "server unreachable" because this origin was missing.
+    "https://firoza-super-shop.vercel.app",
   ];
   const origins = [...new Set([
     ...(process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim()).filter(Boolean),
