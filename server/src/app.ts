@@ -396,7 +396,7 @@ export function createApp() {
   app.patch("/api/auth/profile", auth, async (req, res) => {
     // King: operator cannot change own name/email/password (admin controls
     // them) — only profile picture + adding a number. Enforced server-side.
-    if (req.user.role === "operator" && (req.body.name || req.body.phone || req.body.newPassword || req.body.email))
+    if (req.user.role === "operator" && (req.body.name || req.body.phone || req.body.phones || req.body.newPassword || req.body.password || req.body.email))
       return res.status(403).json({ success: false, message: "অপারেটর নিজের নাম/ইমেইল/পাসওয়ার্ড বদলাতে পারবে না — অ্যাডমিন বদলাবে / Operators cannot change their own name, email or password — admin controls them" });
     if (req.body.name) req.user.name = req.body.name;
     if (req.body.phone && normalizePhone(req.body.phone) !== req.user.phone) {
@@ -2104,7 +2104,9 @@ export function createApp() {
     res.json({ success: true, data: await publicMarketing() }));
   app.get("/api/admin/settings/marketing", ...A, async (_req, res) =>
     res.json({ success: true, data: await adminMarketing() }));
-  app.post("/api/admin/settings/marketing", auth, operatorAllowed, async (req, res) => {
+  // King: operator may VIEW Marketing, but changing Pixel/Page settings is
+  // admin/manager only (same as other Settings writes).
+  app.post("/api/admin/settings/marketing", auth, managerOnly, async (req, res) => {
     try { res.json({ success: true, data: await saveMarketing(req.body, req.user._id) }); }
     catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message }); }
   });

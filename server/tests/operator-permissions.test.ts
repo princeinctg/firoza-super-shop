@@ -32,8 +32,30 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
       const r = await request(app).get(url).set(auth(opToken));
       expect(r.status, url).toBe(200);
     }
+    // Marketing is view-only for operators: changing Pixel/Page settings
+    // is admin/manager only.
     const mkt = await request(app).post("/api/admin/settings/marketing").set(auth(opToken)).send({});
-    expect(mkt.status).toBe(200);
+    expect(mkt.status).toBe(403);
+    const mktAdmin = await request(app).post("/api/admin/settings/marketing").set(auth(adminToken)).send({});
+    expect(mktAdmin.status).toBe(200);
+  });
+
+  it("operator cannot change own name/email/phone/password via profile route", async () => {
+    for (const body of [{ name: "Hacked" }, { email: "hacked@test.shop" },
+      { phone: "01799999999" }, { phones: ["01799999999"] },
+      { currentPassword: "Operator123", newPassword: "Hacked123" }]) {
+      const r = await request(app).patch("/api/auth/profile").set(auth(opToken)).send(body);
+      expect(r.status, JSON.stringify(body)).toBe(403);
+    }
+    const me = await request(app).get("/api/auth/me").set(auth(opToken));
+    expect(me.body.user.name).toBe("Op Test");
+    expect(me.body.user.email).toBe("op@test.shop");
+    // password unchanged: original login still works (single-session:
+    // this login revokes opToken, so refresh it)
+    const relogin = await request(app).post("/api/auth/login")
+      .send({ email: "op@test.shop", password: "Operator123" });
+    expect(relogin.status).toBe(200);
+    opToken = relogin.body.token;
   });
 
   it("can change order Paid/Due", async () => {
@@ -178,5 +200,29 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     // secure logout revokes the token server-side
     expect((await request(app).post("/api/auth/logout-all").set(auth(second.body.token))).status).toBe(200);
     expect((await request(app).get("/api/auth/me").set(auth(second.body.token))).status).toBe(401);
+  });
+
+  it("admin changes own password with current password; old sessions die", async () => {
+    const wrong = await request(app).patch("/api/auth/profile").set(auth(adminToken))
+      .send({ currentPassword: "wrong-password", newPassword: "StrongPass123" });
+    expect(wrong.status).toBe(400);
+    const changed = await request(app).patch("/api/auth/profile").set(auth(adminToken))
+      .send({ currentPassword: "Admin123", newPassword: "StrongPass123" });
+    expect(changed.status).toBe(200);
+    expect(changed.body.token).toBeTruthy();
+    // old admin token revoked, returned token works
+    expect((await request(app).get("/api/auth/me").set(auth(adminToken))).status).toBe(401);
+    expect((await request(app).get("/api/auth/me").set(auth(changed.body.token))).status).toBe(200);
+    // old password no longer logs in, new one does
+    expect((await request(app).post("/api/auth/login")
+      .send({ email: "admin@firoza.shop", password: "Admin123" })).status).not.toBe(200);
+    const relogin = await request(app).post("/api/auth/login")
+      .send({ email: "admin@firoza.shop", password: "StrongPass123" });
+    expect(relogin.status).toBe(200);
+    // restore original password for any later suite reuse
+    const restored = await request(app).patch("/api/auth/profile").set(auth(relogin.body.token))
+      .send({ currentPassword: "StrongPass123", newPassword: "Admin123" });
+    expect(restored.status).toBe(200);
+    adminToken = restored.body.token;
   });
 });

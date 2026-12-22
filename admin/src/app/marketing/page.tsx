@@ -87,40 +87,40 @@ export default function AdminMarketing() {
       <form onSubmit={save} className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
         <h2 className="font-black text-lg">Meta Pixel + Facebook Page</h2>
         <label className="block text-sm font-bold">Meta Pixel ID
-          <input value={form.pixelId} inputMode="numeric"
+          <input disabled={isOperator()} value={form.pixelId} inputMode="numeric"
             onChange={e => setForm({ ...form, pixelId: e.target.value })}
             placeholder={L("যেমন 123456789012345", "e.g. 123456789012345")} className={input} />
         </label>
         <label className="block text-sm font-bold">{L("Facebook Page লিংক", "Facebook Page link")}
-          <input value={form.facebookPageUrl}
+          <input disabled={isOperator()} value={form.facebookPageUrl}
             onChange={e => setForm({ ...form, facebookPageUrl: e.target.value })}
             placeholder="https://www.facebook.com/yourpage" className={input} />
         </label>
         <div className="grid sm:grid-cols-2 gap-3">
           <label className="block text-sm font-bold">{L("Messenger ব্যবহারকারীর নাম (চ্যাটের জন্য)", "Messenger username (for chat)")}
-            <input value={form.messengerUsername}
+            <input disabled={isOperator()} value={form.messengerUsername}
               onChange={e => setForm({ ...form, messengerUsername: e.target.value })}
               placeholder="yourpage" className={input} />
           </label>
           <label className="block text-sm font-bold">{L("Facebook Page ID (ঐচ্ছিক)", "Facebook Page ID (optional)")}
-            <input value={form.facebookPageId} inputMode="numeric"
+            <input disabled={isOperator()} value={form.facebookPageId} inputMode="numeric"
               onChange={e => setForm({ ...form, facebookPageId: e.target.value })}
               placeholder={L("সংখ্যা", "Number")} className={input} />
           </label>
         </div>
         <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
-          <input type="checkbox" checked={!!form.chatEnabled}
+          <input disabled={isOperator()} type="checkbox" checked={!!form.chatEnabled}
             onChange={e => setForm({ ...form, chatEnabled: e.target.checked })}
             className="w-4 h-4 accent-purple-700" />
           {L("ওয়েবসাইটে Facebook Page + Messenger চ্যাট বাটন দেখাও", "Show Facebook Page + Messenger chat button on the website")}
         </label>
         <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
-          <input type="checkbox" checked={!!form.consentBanner}
+          <input disabled={isOperator()} type="checkbox" checked={!!form.consentBanner}
             onChange={e => setForm({ ...form, consentBanner: e.target.checked })}
             className="w-4 h-4 accent-purple-700" />
           {L("কাস্টমারের সম্মতির ব্যানার দেখাও (সম্মতি ছাড়া Pixel চলবে না)", "Show customer consent banner (Pixel will not run without consent)")}
         </label>
-        <button className="grad text-white font-black px-6 py-3 rounded-full">{L("সেভ করুন", "Save")}</button>
+        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold">🔒 {L("মার্কেটিং সেটিং বদলানো শুধু অ্যাডমিনের জন্য — অপারেটর শুধু দেখতে পারবে।", "Changing marketing settings is admin-only — operators can only view.")}</p> : <button className="grad text-white font-black px-6 py-3 rounded-full">{L("সেভ করুন", "Save")}</button>}
         <p className="text-xs text-slate-500">
           {L("Conversions API টোকেন আর WhatsApp টোকেন এখানে বসে না — সেগুলো সার্ভারের env-এ (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) নিরাপদে থাকে, কখনো ওয়েবসাইটে দেখা যায় না।", "The Conversions API token and WhatsApp token are not entered here — they stay safely in the server env (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) and never appear on the website.")}
         </p>

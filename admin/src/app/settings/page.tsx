@@ -28,6 +28,24 @@ export default function AdminSettings() {
   const [notifMsg, setNotifMsg] = useState("");
   const [statement, setStatement] = useState<any>(null);
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
+  const [curPass, setCurPass] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [confirmPass, setConfirmPass] = useState("");
+  const [passMsg, setPassMsg] = useState("");
+  const [passBusy, setPassBusy] = useState(false);
+  async function changePassword() {
+    if (newPass.length < 6) { setPassMsg("❌ " + L("নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে", "New password must be at least 6 characters")); return; }
+    if (newPass !== confirmPass) { setPassMsg("❌ " + L("দুইবার দেওয়া নতুন পাসওয়ার্ড মেলেনি", "The two new passwords do not match")); return; }
+    setPassBusy(true); setPassMsg("");
+    try {
+      const d = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
+      // Server revokes other sessions and returns a fresh token for this one.
+      if (d.token) localStorage.setItem("firoza-admin-token", d.token);
+      setCurPass(""); setNewPass(""); setConfirmPass("");
+      setPassMsg("✅ " + L("পাসওয়ার্ড বদল হয়েছে — অন্য সব ডিভাইস থেকে লগআউট হয়ে গেছে। নতুন পাসওয়ার্ড নিরাপদ জায়গায় রাখুন, কারো সঙ্গে শেয়ার করবেন না।", "Password changed — all other devices are logged out. Keep the new password somewhere safe and do not share it."));
+    } catch (e: any) { setPassMsg("❌ " + e.message); }
+    setPassBusy(false);
+  }
   const fileRef = useRef<HTMLInputElement>(null);
   async function load() {
     try {
@@ -119,6 +137,24 @@ export default function AdminSettings() {
           {L("দোকানের Bangla QR ছবি আপলোড করুন। কাস্টমার চেকআউটে bKash / Bangla QR বেছে নিলে এই QR দেখবে, স্ক্যান করে পরিশোধ করবে। অর্ডার অপেক্ষমাণ/অপরিশোধিত থাকবে — টাকা পেয়েছেন কিনা যাচাই করে অর্ডার থেকে পরিশোধিত করবেন। অটোমেটিক পরিশোধিত হবে না।",
              "Upload the shop Bangla QR image. Customers choosing bKash / Bangla QR in checkout see this QR and pay by scanning. Orders stay Pending/Unpaid — verify the money arrived, then mark Paid from Orders. Never auto-Paid.")}
         </p>
+      </Reveal>
+      <Reveal>
+        <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+          <h2 className="font-black text-lg">🔐 {L("অ্যাডমিন পাসওয়ার্ড বদলান", "Change Admin Password")}</h2>
+          <p className="text-sm text-slate-500">{L("মালিক নিজে শক্ত পাসওয়ার্ড বসান (বড়-ছোট অক্ষর, সংখ্যা মিশিয়ে)। পাসওয়ার্ড বদলালে অন্য সব ডিভাইস থেকে অ্যাডমিন লগআউট হয়ে যাবে। পাসওয়ার্ড চ্যাটে বা কারো কাছে পাঠাবেন না।",
+            "The owner sets a strong password here (mix upper/lowercase letters and numbers). Changing it logs the admin out on all other devices. Never send the password in chat or to anyone.")}</p>
+          <input type="password" autoComplete="current-password" value={curPass} onChange={e => setCurPass(e.target.value)} className={input}
+            placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
+          <input type="password" autoComplete="new-password" value={newPass} onChange={e => setNewPass(e.target.value)} className={input}
+            placeholder={L("নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "New password (at least 6 characters)")} />
+          <input type="password" autoComplete="new-password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} className={input}
+            placeholder={L("নতুন পাসওয়ার্ড আবার লিখুন", "Type the new password again")} />
+          {passMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{passMsg}</p>}
+          <button type="button" disabled={passBusy || !curPass || !newPass || !confirmPass} onClick={changePassword}
+            className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
+            {passBusy ? L("বদল হচ্ছে…", "Changing…") : "🔐 " + L("পাসওয়ার্ড বদলান", "Change password")}
+          </button>
+        </div>
       </Reveal>
       <Reveal><AlertControls /></Reveal>
       <Reveal><OperatorControl /></Reveal>
