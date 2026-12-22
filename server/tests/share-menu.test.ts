@@ -25,6 +25,12 @@ describe("share menu bottom sheet", () => {
       expect(share, app).toContain('e.key === "Escape"');
       expect(share, app).toContain("bg-black/50");
       expect(share, app).toContain('role="dialog"');
+      // King 2026-12-23: real brand logos, not generic emoji icons
+      expect(share, app).toContain("bg-[#1877F2]"); // Facebook blue + f glyph
+      expect(share, app).toContain("M24 12.073");
+      expect(share, app).toContain("bg-[#25D366]"); // WhatsApp green + glyph
+      expect(share, app).not.toContain("📘");
+      expect(share, app).not.toContain("💬");
     }
   });
 });

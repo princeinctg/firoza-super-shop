@@ -70,12 +70,12 @@ export default function ShareButton({ title, text, path, big = false, compact = 
             <div className="mb-5 grid grid-cols-3 gap-3">
               <a className={`${tile} border-emerald-200/70 bg-emerald-50 hover:bg-emerald-100 dark:border-emerald-800/60 dark:bg-emerald-950/40`} target="_blank" rel="noreferrer"
                 onClick={() => setOpen(false)} href={`https://wa.me/?text=${encodeURIComponent(fullText)}`}>
-                <span className={`${tileIcon} bg-emerald-500`} aria-hidden="true">💬</span>
+                <span className={`${tileIcon} bg-[#25D366]`} aria-hidden="true"><svg viewBox="0 0 32 32" className="h-6 w-6 fill-current" aria-hidden="true"><path d="M16 3C9.4 3 4 8.3 4 14.9c0 2.6.8 5 2.4 7L4.6 29l7.3-1.9c1.3.7 2.7 1 4.1 1 6.6 0 12-5.3 12-11.9S22.6 3 16 3zm0 21.8c-1.4 0-2.8-.4-4-1.1l-.3-.2-3 .8.8-2.9-.2-.3a9.7 9.7 0 0 1-1.5-5.2C7.8 10.5 11.5 6.9 16 6.9s8.2 3.6 8.2 8-3.7 9.9-8.2 9.9zm4.5-6.9c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a7.5 7.5 0 0 1-3.7-3.2c-.3-.5.3-.5.8-1.6a.5.5 0 0 0 0-.5c-.1-.1-.6-1.4-.8-1.9-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.3-.9.9-1.1 2.2-.2 4.1a13.6 13.6 0 0 0 5.3 4.7c2 .9 2.4.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2 0-.1-.2-.2-.4-.3z" /></svg></span>
                 <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">WhatsApp</span>
               </a>
               <a className={`${tile} border-blue-200/70 bg-blue-50 hover:bg-blue-100 dark:border-blue-800/60 dark:bg-blue-950/40`} target="_blank" rel="noreferrer"
                 onClick={() => setOpen(false)} href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}>
-                <span className={`${tileIcon} bg-blue-600`} aria-hidden="true">📘</span>
+                <span className={`${tileIcon} bg-[#1877F2]`} aria-hidden="true"><svg viewBox="0 0 24 24" className="h-6 w-6 fill-current" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" /></svg></span>
                 <span className="text-xs font-bold text-blue-700 dark:text-blue-300">Facebook</span>
               </a>
               <button type="button" onClick={copy} className={`${tile} border-purple-200/70 bg-purple-50 hover:bg-purple-100 dark:border-purple-800/60 dark:bg-purple-950/40`}>
