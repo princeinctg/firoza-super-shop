@@ -125,15 +125,6 @@ export function Header() {
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
     <>
-    <div className="grad text-white text-xs sm:text-sm">
-        <div className="max-w-7xl mx-auto px-3 py-1.5 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[11px] sm:text-sm">
-          <span>{t("freeDelivery")}</span>
-          <span className="hidden sm:inline">{t("authentic")}</span>
-          {process.env.NEXT_PUBLIC_CALL_NUMBER && (
-            <a href={`tel:${process.env.NEXT_PUBLIC_CALL_NUMBER}`} className="hidden md:inline font-bold">📞 {process.env.NEXT_PUBLIC_CALL_NUMBER}</a>
-          )}
-        </div>
-      </div>
     <header className="sticky top-0 z-50 bg-white shadow-sm transform-gpu">
       <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
         <button className="md:hidden p-2 -ml-1 shrink-0 rounded-full hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(!open)} aria-label={t("menu")} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
