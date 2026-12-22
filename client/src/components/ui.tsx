@@ -134,7 +134,7 @@ export function Header() {
           )}
         </div>
       </div>
-    <header className="sticky top-0 z-50 bg-white/95 backdrop-blur shadow-sm">
+    <header className="sticky top-0 z-50 bg-white shadow-sm transform-gpu">
       <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
         <button className="md:hidden p-2 -ml-1 shrink-0 rounded-full hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(!open)} aria-label={t("menu")} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
         <Link href="/" className="shrink-0 flex items-center gap-1.5 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
@@ -206,7 +206,7 @@ export function Header() {
       <LangToggle />
     </div>
       {/* Mobile bottom navbar (King): Home Shop Cart Wishlist only; profile only when logged in, signup stays on top */}
-      <nav className={`md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 backdrop-blur border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid ${user ? "grid-cols-5" : "grid-cols-4"} text-slate-700 pb-[env(safe-area-inset-bottom)]`} aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
+      <nav className={`md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white transform-gpu will-change-transform border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid ${user ? "grid-cols-5" : "grid-cols-4"} text-slate-700 pb-[env(safe-area-inset-bottom)]`} aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
         <Link href="/" className="flex flex-col items-center gap-0.5 py-2"><Home size={22} /><span className="text-[11px] leading-none font-bold">{t("home")}</span></Link>
         <Link href="/shop" className="flex flex-col items-center gap-0.5 py-2"><Store size={22} /><span className="text-[11px] leading-none font-bold">{t("shop")}</span></Link>
         <Link href="/cart" className="relative flex flex-col items-center gap-0.5 py-2"><ShoppingCart size={22} /><span className="text-[11px] leading-none font-bold">{t("cart")}</span>{count > 0 && <span className="absolute top-1 right-1/2 translate-x-5 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}</Link>

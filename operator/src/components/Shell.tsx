@@ -728,7 +728,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_1fr] overflow-x-clip">
       <aside className="hidden lg:block bg-white shadow-sm sticky top-0 h-screen overflow-y-auto">{side}</aside>
       <div className="min-w-0">
-        <header className="lg:hidden sticky top-0 z-50 bg-white/95 backdrop-blur shadow-md px-3 sm:px-4 py-3 flex items-center gap-1 sm:gap-2">
+        <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[60px] transform-gpu flex items-center gap-1 sm:gap-2">
           <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
           <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 rounded-lg object-cover shadow-sm shrink-0" /><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অপারেটর", "FIROZA OPERATOR")}</b>
           <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
@@ -737,7 +737,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             {themeBtn(false)}
           </div>
         </header>
-        {open && <div className="lg:hidden fixed inset-x-0 top-[57px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
+        {open && <div className="lg:hidden fixed inset-x-0 top-[60px] bottom-0 z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
         <main className={`p-3 sm:p-5 lg:p-7 pb-24 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
@@ -793,7 +793,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {/* King: operator user-friendly — big mobile bottom quick nav, same as
           admin, so daily jobs are one thumb-tap away. */}
       <nav aria-label={L("দ্রুত মেনু", "Quick menu")}
-        className="lg:hidden fixed bottom-0 inset-x-0 z-[55] bg-white/97 backdrop-blur border-t shadow-[0_-6px_24px_rgba(109,40,217,0.14)] print:hidden"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-[55] bg-white transform-gpu will-change-transform border-t shadow-[0_-6px_24px_rgba(109,40,217,0.14)] print:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="grid grid-cols-5">
           {([
