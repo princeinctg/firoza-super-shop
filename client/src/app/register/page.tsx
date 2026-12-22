@@ -27,6 +27,7 @@ export default function Register() {
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
   async function register(e: any) {
     e.preventDefault();
+    if (!marketingConsent) { setMsg(L("সাইন আপ করতে অফার ও বিজ্ঞাপনের সম্মতির বক্সে টিক দিন।", "Please tick the offers and ads consent box to sign up.")); return; }
     try {
       const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ ...f, marketingConsent }) });
       setStep(2); setCooldown(60);
@@ -56,8 +57,8 @@ export default function Register() {
             <input required type="password" value={f.confirmPassword} onChange={set("confirmPassword")} placeholder={L("পাসওয়ার্ড আবার দিন", "Confirm password")} className={input} />
             {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm cursor-pointer">
-              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
-              <span>{L("অফার ও Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার পেতে রাজি আছি (ঐচ্ছিক)", "I agree to receive relevant offers in Facebook ads (optional)")}</span>
+              <input required type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি *", "I consent to receive attractive offers and ads based on my preferences *")}</span>
             </label>
             <button className="grad text-white font-black w-full py-3 rounded-full">{L("সাইন আপ করুন ও ওটিপি নিন", "Sign Up & Get OTP")}</button>
             <p className="text-center text-sm">{t("alreadyAccount")} <Link href="/login" className="text-purple-700 font-bold">{t("login")}</Link></p>
