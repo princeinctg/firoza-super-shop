@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { setSession, clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 
 // Lands here after Google sign-in: the server puts our normal JWT in the
@@ -20,13 +21,12 @@ export default function GoogleCallback() {
         const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") ? nextRaw : "/orders";
         history.replaceState(null, "", location.pathname);
         if (!token) throw new Error("no token");
-        localStorage.setItem("firoza-token", token);
+        localStorage.setItem("firoza-token", token); // temp, for /me; setSession scopes user data next
         const d = await api("/api/auth/me");
-        localStorage.setItem("firoza-user", JSON.stringify(d.user)); window.dispatchEvent(new Event("firoza-user"));
+        setSession(token, d.user);
         router.replace(next); router.refresh();
       } catch {
-        localStorage.removeItem("firoza-token");
-        localStorage.removeItem("firoza-user");
+        clearSession();
         setFailed(true);
         setTimeout(() => router.replace("/login?error=google_failed"), 1200);
       }

@@ -1296,8 +1296,10 @@ export function createApp() {
     if (!phone || !orderNumber) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
     const proof: any = await Order.findOne({ orderNumber });
     const proofPhone = proof ? (normalizeBdPhone(proof.guestPhone) || normalizeBdPhone(proof.address?.phone)) : "";
-    if (!proof || proofPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
-    const orders = await Order.find({ $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] }).sort({ createdAt: -1 }).limit(100);
+    // King privacy: guest history = guest orders only. A registered
+    // customer's orders (same phone) never appear here; they need login.
+    if (!proof || proof.user || proofPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
+    const orders = await Order.find({ user: null, $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] }).sort({ createdAt: -1 }).limit(100);
     res.json({ success: true, data: costSummary(orders) });
   });
 

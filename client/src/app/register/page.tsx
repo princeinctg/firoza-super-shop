@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
 import { api, localizeMessage } from "@/lib/api";
+import { setSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 export default function Register() {
   const { lang, t } = useLang();
@@ -40,8 +41,7 @@ export default function Register() {
     e.preventDefault();
     try {
       const d = await api("/api/auth/verify-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone, code: otp }) });
-      localStorage.setItem("firoza-token", d.token);
-      localStorage.setItem("firoza-user", JSON.stringify(d.user)); window.dispatchEvent(new Event("firoza-user"));
+      setSession(d.token, d.user);
       router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })());
     } catch (err: any) { setMsg(err.message); }
   }

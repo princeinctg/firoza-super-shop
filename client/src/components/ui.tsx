@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store } from "lucide-react";
 import { taka, api, token } from "@/lib/api";
+import { clearSession } from "@/lib/session";
 import NotificationBell from "@/components/NotificationBell";
 import { LangToggle, useLang } from "@/lib/i18n";
 
@@ -116,7 +117,7 @@ export function Header() {
     const syncUser = () => { try {
         const u = JSON.parse(localStorage.getItem("firoza-user") || "null");
         if (u && (u.email === "customer@firoza.shop" || u.name === "Demo Customer")) {
-          localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); setUser(null); return;
+          clearSession(); setUser(null); return;
         }
         setUser(u);
       } catch {} };
@@ -183,7 +184,7 @@ export function Header() {
           {!user && <Link href="/register" className="py-2 font-black text-pink-600">✨ {t("signup")} — {t("createAccount")}</Link>}
           <Link href="/profile" className="py-2">{t("profile")}</Link>
           <Link href="/wishlist" className="py-2">❤️ {t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
-          {user && <button className="py-2 text-left font-bold text-red-600" onClick={() => { localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); window.dispatchEvent(new Event("firoza-user")); setOpen(false); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>}
+          {user && <button className="py-2 text-left font-bold text-red-600" onClick={() => { clearSession(); setOpen(false); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>}
         </nav>
       )}
 

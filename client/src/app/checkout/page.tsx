@@ -7,6 +7,7 @@ import { BanglaQrPanel } from "@/components/BanglaQr";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { paymentMethodLabel, useLang } from "@/lib/i18n";
 import { api, taka, token } from "@/lib/api";
+import { saveLastOrder } from "@/lib/session";
 
 const PAYMENTS = [["COD", "💵 Cash on Delivery"], ["bKash", "📱 bKash"], ["BanglaQR", "📷 Bangla QR"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["Bank", "🏦 Bank Payment"], ["Visa", "💳 Visa Card"], ["Mastercard", "💳 Mastercard"], ["OKWallet", "👛 OK Wallet"]];
 export default function Checkout() {
@@ -85,7 +86,7 @@ export default function Checkout() {
       const d: any = await api("/api/orders", { method: "POST", body: JSON.stringify({ address: form, items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent, updateConsent }) });
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
-      localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: d.data.orderNumber, phone: form.phone }));
+      saveLastOrder(d.data.orderNumber, form.phone);
       setDone(d.data); setShowSlip(true); // slip immediately after order placed
     } catch (err: any) { setMsg(err.message); }
     setBusy(false);

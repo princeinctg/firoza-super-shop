@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
 import { api, API } from "@/lib/api";
+import { setSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 export default function Login() {
   const { lang, t } = useLang();
@@ -43,8 +44,7 @@ export default function Login() {
     try {
       if (mode === "login") {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
-        localStorage.setItem("firoza-token", d.token);
-        localStorage.setItem("firoza-user", JSON.stringify(d.user)); window.dispatchEvent(new Event("firoza-user"));
+        setSession(d.token, d.user);
         router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
         await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });

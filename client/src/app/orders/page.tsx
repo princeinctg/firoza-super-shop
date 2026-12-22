@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
 import { api, taka, token } from "@/lib/api";
+import { saveLastOrder, readOwnLastOrder } from "@/lib/session";
 import { paymentMethodLabel, statusLabel, useLang } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
 
@@ -75,9 +76,10 @@ export default function Orders() {
   }
   const dedupe = (list: any[]) => Array.from(new Map(list.map((o: any) => [o.orderNumber || o._id, o])).values());
   const load = () => api("/api/orders/history").then(d => { const list = dedupe(d.data.orders); setOrders(list); setSummary(d.data.summary);
-    // Persist latest order ref on this device so buy history survives logout / app exit.
+    // Persist latest order ref scoped to THIS customer only (King privacy:
+    // never survives logout / never shows to the next account).
     const latest = list[0]; const phone = latest?.guestPhone || latest?.address?.phone;
-    if (latest?.orderNumber && phone) { try { localStorage.setItem("firoza-last-order", JSON.stringify({ orderNumber: latest.orderNumber, phone })); } catch {} }
+    if (latest?.orderNumber && phone) saveLastOrder(latest.orderNumber, phone);
   }).catch(() => {});
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setTrackMsg(""); setTracked(null);
@@ -85,7 +87,7 @@ export default function Orders() {
       const d = await api("/api/guest/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
       setTracked(d.data);
       api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone, orderNumber }) })
-        .then(h => { setSummary(h.data.summary); if (!token()) setOrders(dedupe(h.data.orders)); }).catch(() => {});
+        .then(h => { if (!token()) { setSummary(h.data.summary); setOrders(dedupe(h.data.orders)); } }).catch(() => {});
     } catch (e: any) { setTrackMsg(e.message); }
     setBusy(false);
   }
@@ -95,10 +97,11 @@ export default function Orders() {
     if (isLoggedIn) load();
     // Prefill from checkout success link (?order=...) + last order saved this session.
     const q = new URLSearchParams(window.location.search).get("order") || "";
-    let saved: any = {};
-    try { saved = JSON.parse(localStorage.getItem("firoza-last-order") || sessionStorage.getItem("firoza-last-order") || "{}"); } catch {}
-    const orderNumber = q || saved.orderNumber || "";
-    const phone = saved.phone || "";
+    // Only auto-track an order ref that belongs to the signed-in customer.
+    // A previous customer's saved ref is dropped, never prefilled/shown.
+    const saved = readOwnLastOrder();
+    const orderNumber = q || saved?.orderNumber || "";
+    const phone = saved?.phone || "";
     if (orderNumber || phone) setTrackForm({ orderNumber, phone });
     if (orderNumber && phone) track(orderNumber, phone);
     const onFocus = () => { if (token()) load(); };

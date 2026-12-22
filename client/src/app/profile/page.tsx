@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, token } from "@/lib/api";
+import { clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 
 export default function Profile() {
@@ -16,7 +17,7 @@ export default function Profile() {
     try {
       const u = JSON.parse(localStorage.getItem("firoza-user") || "null");
       if (u && (u.email === "customer@firoza.shop" || u.name === "Demo Customer")) {
-        localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); location.reload(); return;
+        clearSession(); location.reload(); return;
       }
     } catch {}
     if (!token()) return;
@@ -70,7 +71,7 @@ export default function Profile() {
         <div className="flex justify-center gap-3 mt-5 text-sm font-bold">
           <Link href="/orders" className="text-purple-700">{L("আমার অর্ডার ও খরচের হিসাব", "My Orders & Cost History")}</Link>
           <Link href="/wishlist" className="text-pink-600">❤️ {t("wishlist")}</Link>
-          <button className="text-red-600" onClick={() => { localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-user"); window.dispatchEvent(new Event("firoza-user")); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>
+          <button className="text-red-600" onClick={() => { clearSession(); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>
         </div>
       </div>
     </div>
