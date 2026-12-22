@@ -64,7 +64,7 @@ export function WishlistButton({ p, big = false }: { p: any; big?: boolean }) {
       onClick={() => setActive(toggleWishlist(p))}
       className={big
         ? `flex items-center gap-2 border-2 rounded-full px-5 py-3 font-bold ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-300 text-pink-600 hover:bg-pink-50"}`
-        : `shrink-0 grid place-items-center w-11 h-11 rounded-full border-2 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
+        : `shrink-0 grid place-items-center w-10 h-10 rounded-full border-2 transition active:scale-90 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
       <Heart size={big ? 20 : 18} fill={active ? "currentColor" : "none"} />
       {big && <span>{active ? L("পছন্দে আছে ❤️", "In Wishlist ❤️") : t("wishlist")}</span>}
     </button>
@@ -134,10 +134,10 @@ export function Header() {
     <header className="sticky top-0 z-50 bg-white shadow-sm transform-gpu">
       <div className="max-w-7xl mx-auto px-2 sm:px-3 py-3 flex items-center gap-1.5 sm:gap-3">
         <button className="md:hidden p-2 -ml-1 shrink-0 rounded-full hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(!open)} aria-label={t("menu")} aria-expanded={open}>{open ? <X /> : <Menu />}</button>
-        <Link href="/" className="shrink-0 flex items-center gap-1.5 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
-          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
-          <span><span className="text-lg min-[400px]:text-xl sm:text-3xl font-black grad-text">FIROZA</span>
-          <span className="block text-[10px] tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span></span>
+        <Link href="/" className="shrink-0 flex items-center gap-2 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
+          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
+          <span><span className="text-[15px] min-[400px]:text-lg sm:text-3xl font-black grad-text">FIROZA</span>
+          <span className="block text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span></span>
         </Link>
         <form className="flex-1 hidden lg:flex" onSubmit={e => { e.preventDefault(); location.href = "/shop?search=" + encodeURIComponent(q); }}>
           <div className="flex w-full border-2 border-purple-200 rounded-full overflow-hidden focus-within:border-purple-500">
@@ -157,10 +157,10 @@ export function Header() {
             </Link>
           ) : (
             <>
-              <Link href="/login" className="flex items-center gap-1 border-2 border-purple-600 text-purple-700 font-black rounded-full px-2.5 sm:px-4 min-h-11 inline-flex items-center text-xs sm:text-sm whitespace-nowrap hover:bg-purple-50">
-                <User size={16} className="hidden min-[400px]:block" />{t("login")}
+              <Link href="/login" className="hidden sm:inline-flex items-center gap-1 border-2 border-purple-600 text-purple-700 font-black rounded-full px-3.5 sm:px-4 min-h-10 text-xs sm:text-sm whitespace-nowrap hover:bg-purple-50">
+                <User size={16} />{t("login")}
               </Link>
-              <Link href="/register" className="grad text-white font-black rounded-full px-2.5 sm:px-4 min-h-11 inline-flex items-center text-xs sm:text-sm whitespace-nowrap shadow">
+              <Link href="/register" className="grad text-white font-black rounded-full px-3 sm:px-4 min-h-10 inline-flex items-center text-xs sm:text-sm whitespace-nowrap shadow">
                 {t("signup")}
               </Link>
             </>
@@ -253,14 +253,20 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
   const out = p.availableStock === 0;
   return (
     <Reveal delay={delay}>
-      <motion.div whileHover={{ y: -5 }} className="bg-white rounded-2xl shadow-sm hover:shadow-xl transition overflow-hidden h-full flex flex-col min-w-0">
-        <Link href={`/product/${p.slug || p._id}`} className="relative block w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
-          {p.images?.[0]
-            ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
-            : <div className="absolute inset-0 grid place-items-center text-5xl sm:text-6xl">🛍️</div>}
-          {p.discountPercent > 0 && <span className="absolute top-2 left-2 grad text-white text-xs font-bold px-2 py-1 rounded-full">-{p.discountPercent}%</span>}
-          {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
-        </Link>
+      <motion.div whileHover={{ y: -5 }} className="bg-white rounded-2xl border border-slate-200/75 shadow-sm hover:shadow-xl transition overflow-hidden h-full flex flex-col min-w-0">
+        {/* Template: discount badge top-left, floating share top-right */}
+        <div className="relative w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
+          <Link href={`/product/${p.slug || p._id}`} className="absolute inset-0 block" aria-label={p.name}>
+            {p.images?.[0]
+              ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+              : <div className="absolute inset-0 grid place-items-center text-5xl sm:text-6xl">🛍️</div>}
+            {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
+          </Link>
+          {p.discountPercent > 0 && <span className="absolute top-2.5 left-2.5 grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">-{p.discountPercent}%</span>}
+          <span className="absolute top-2.5 right-2.5 z-10">
+            <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={`🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
+          </span>
+        </div>
         <div className="p-3 flex flex-col gap-1 flex-1">
           <span className="text-[11px] uppercase tracking-wide text-purple-600 font-bold">{p.brand?.name || "Firoza"}</span>
           <Link href={`/product/${p.slug || p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 hover:text-purple-700 break-words">{p.name}</Link>
@@ -270,25 +276,31 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             <span className="text-base sm:text-lg font-black text-purple-700">{taka(p.effectivePrice ?? p.price)}</span>{" "}
             {p.discountPrice && p.discountPrice < p.price && <span className="text-sm text-slate-400 line-through">{taka(p.price)}</span>}
           </div>
-          <div className="flex flex-wrap gap-2 mt-2">
-            <div className="flex items-center border rounded-full shrink-0">
-              <button className="px-2 py-1" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={14} /></button>
-              <span className="w-6 text-center text-sm">{qty}</span>
-              <button className="px-2 py-1" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={14} /></button>
+          {/* Template zero-overflow: quantity pill + wishlist row, then
+              full-width Add to Cart and Buy Now stacked — no truncation */}
+          <div className="flex items-center gap-1.5 mt-2">
+            <div className="flex flex-1 items-center justify-between h-10 rounded-full border border-slate-200 bg-slate-50/70 px-1">
+              <button className="grid h-8 w-8 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={14} /></button>
+              <span className="text-xs font-bold tabular-nums">{qty}</span>
+              <button className="grid h-8 w-8 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={14} /></button>
             </div>
-            <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); setTimeout(() => setAdded(false), 1200); }}
-              className="flex-1 min-w-0 truncate grad text-white rounded-full px-2 py-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
+            <WishlistButton p={p} />
+          </div>
+          <div className="flex flex-col gap-1.5 mt-2">
+            <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); setTimeout(() => setAdded(false), 2200); }}
+              className="w-full h-10 whitespace-nowrap grad text-white rounded-full px-2 text-[13px] sm:text-sm font-bold shadow-sm transition active:scale-[0.98] disabled:opacity-40">
               {added ? t("added") : t("addToCart")}
             </button>
-          </div>
-          <div className="flex gap-2 mt-2">
             <button disabled={out} onClick={() => buyNow(p, qty)}
-              className="flex-1 whitespace-nowrap bg-slate-900 text-white rounded-full px-2 py-2 text-[13px] sm:text-sm font-bold disabled:opacity-40">
+              className="w-full h-10 whitespace-nowrap bg-slate-900 text-white rounded-full px-2 text-[13px] sm:text-sm font-bold transition active:scale-[0.98] disabled:opacity-40">
               ⚡ {t("buyNow")}
             </button>
-            <WishlistButton p={p} />
-            <ShareButton compact title={`${p.name} — Firoza Super Shop`} text={`🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
           </div>
+          {added && (
+            <div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[130] -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl dark:bg-white dark:text-slate-900">
+              ✅ {t("added")}
+            </div>
+          )}
         </div>
       </motion.div>
     </Reveal>

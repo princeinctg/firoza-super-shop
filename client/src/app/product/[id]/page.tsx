@@ -133,7 +133,12 @@ export default function ProductPage() {
                 {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg">🎟️ {L("ভাউচার আছে", "VOUCHER")}</span>}
               </div>
               {p.discountPercent > 0 && <span className="absolute top-3 left-3 grad text-white font-black px-3 py-1 rounded-full text-sm">-{p.discountPercent}% {L("ছাড়", "OFF")}</span>}
-              {out && <span className="absolute top-3 right-3 bg-red-600 text-white font-black px-3 py-1 rounded-full text-sm">{t("outOfStock")}</span>}
+              {out && <span className="absolute left-3 top-14 bg-red-600 text-white font-black px-3 py-1 rounded-full text-sm">{t("outOfStock")}</span>}
+              {/* Template: floating share + wishlist column, top-right */}
+              <span className="absolute right-3 top-3 z-10 flex flex-col gap-2">
+                <ShareButton floating {...shareProps} />
+                <WishlistButton p={p} />
+              </span>
               {images.length > 0 && <span className="absolute right-3 bottom-3 bg-black/60 text-white text-xs font-black px-2 py-1 rounded-md">{img + 1}/{images.length}</span>}
             </div>
             {images.length > 1 && <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">{images.map((src, i) => (
@@ -154,16 +159,19 @@ export default function ProductPage() {
               </div>
             )}
 
-            {/* Promo price */}
-            {save > 0 && <p className="text-pink-600 font-black">{taka(save)} {L("ছাড়", "off")}{coupons.length > 0 ? ` ${L("ভাউচারসহ আরো ছাড়", "+ voucher")}` : ""}</p>}
-            <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
-              <span className="text-4xl sm:text-5xl font-black text-purple-700">{taka(p.effectivePrice ?? p.price)}</span>
-              {save > 0 && <span className="text-lg text-slate-400 line-through font-bold pb-1">{taka(p.price)}</span>}
-              {p.discountPercent > 0 && <span className="bg-pink-100 text-pink-700 text-sm font-black px-2.5 py-1 rounded-full mb-1.5">{L("আরো", "Extra")} {p.discountPercent}% {L("ছাড়", "OFF")}</span>}
+            {/* Template price box: promo price, old price, save chip, stock */}
+            <div className="rounded-2xl border border-purple-100 bg-purple-50/80 p-4 dark:border-purple-900/50 dark:bg-purple-950/30">
+              {save > 0 && <p className="text-pink-600 font-black">{taka(save)} {L("ছাড়", "off")}{coupons.length > 0 ? ` ${L("ভাউচারসহ আরো ছাড়", "+ voucher")}` : ""}</p>}
+              <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
+                <span className="text-4xl sm:text-5xl font-black text-purple-700">{taka(p.effectivePrice ?? p.price)}</span>
+                {save > 0 && <span className="text-lg text-slate-400 line-through font-bold pb-1">{taka(p.price)}</span>}
+                {save > 0 && <span className="bg-emerald-100 text-emerald-700 text-sm font-black px-2.5 py-1 rounded-full mb-1.5">{L("সাশ্রয়", "Save")} {taka(save)}</span>}
+                {p.discountPercent > 0 && <span className="bg-pink-100 text-pink-700 text-sm font-black px-2.5 py-1 rounded-full mb-1.5">{L("আরো", "Extra")} {p.discountPercent}% {L("ছাড়", "OFF")}</span>}
+              </div>
+              <p className={`mt-1 font-black text-sm ${out ? "text-red-600" : "text-green-600"}`}>
+                {out ? `❌ ${t("outOfStock")}` : `✅ ${t("inStock")} (${p.availableStock} ${t("available")})`}
+              </p>
             </div>
-            <p className={`mt-1 font-black text-sm ${out ? "text-red-600" : "text-green-600"}`}>
-              {out ? `❌ ${t("outOfStock")}` : `✅ ${t("inStock")} (${p.availableStock} ${t("available")})`}
-            </p>
 
             <span className="text-purple-600 font-black uppercase text-xs tracking-wide mt-3">{p.brand?.name}{p.brand?.name && p.category?.name ? " • " : ""}{categoryLabel(p.category?.name, lang)}</span>
             <h1 className="text-[22px] leading-snug sm:text-3xl font-black mt-1 break-words">{p.name}</h1>
