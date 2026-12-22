@@ -266,9 +266,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // screenshot alert for the operator role ONLY on Customers, Customer
   // Ledger, Orders and Marketing — every other page is free, no watermark.
   const OPERATOR_PROTECTED = ["/customers", "/ledger", "/orders", "/marketing"];
+  const normalizedPath = path === "/" ? "/" : path.replace(/\/+$/, "");
   const operatorSensitive = (me?.role === "operator"
     || (typeof window !== "undefined" && localStorage.getItem("firoza-admin-role") === "operator"))
-    && OPERATOR_PROTECTED.some(p => path === p || path.startsWith(p + "/"));
+    && OPERATOR_PROTECTED.some(p => normalizedPath === p || normalizedPath.startsWith(p + "/"));
   const pageName = (() => {
     const names: [string, string, string][] = [
       ["/orders", "অর্ডার", "Orders"], ["/customers", "কাস্টমার", "Customers"],
@@ -780,7 +781,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       {operatorSensitive && (
-        <div aria-hidden className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
+        <div aria-hidden data-operator-watermark="customers-ledger-orders-marketing-only" className="fixed inset-0 z-[65] pointer-events-none overflow-hidden print:hidden">
           {/* King: ONLY one watermark, roaming all over the screen
               (corners, side middles, centre). */}
           <span className="firoza-wm-corner firoza-wm-top absolute left-2 top-2 z-10 rounded-md bg-purple-950/40 text-white/90 px-1.5 py-0.5 text-[8px] sm:text-[9px] font-semibold leading-tight break-all shadow-sm text-left">
