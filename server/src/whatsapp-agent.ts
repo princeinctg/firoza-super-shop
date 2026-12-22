@@ -163,21 +163,28 @@ export async function agentReply(message: string, customerPhone?: string): Promi
 }
 
 async function geminiAnswer(question: string, dbFacts: string, lang: AgentLang): Promise<string | null> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
+  const models = [...new Set([process.env.GEMINI_MODEL,
+    "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite"].filter(Boolean))] as string[];
   const languageRule = lang === "bn"
     ? "Reply ONLY in Bengali script (খাঁটি বাংলা). Never use Roman Bangla/Banglish. Product names and prices may stay exactly as given in the facts."
     : "Reply in English only. Product names and prices may stay exactly as given in the facts.";
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST", signal: AbortSignal.timeout(8000),
-    headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: `You are Firoza Super Shop's helpful assistant. Answer ONLY using the product facts given. Never invent price/stock. Keep short and friendly. Mention Cash on Delivery. ${languageRule}` }] },
-      contents: [{ parts: [{ text: `Customer: ${question}\n\nProduct facts from database:\n${dbFacts}` }] }],
-    }),
-  });
-  if (!r.ok) return null;
-  const d: any = await r.json();
-  return d?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("") || null;
+  for (const model of models) {
+    try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST", signal: AbortSignal.timeout(20000),
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: `You are Firoza Super Shop's helpful assistant. Answer ONLY using the product facts given. Never invent price/stock. Keep short and friendly. Mention Cash on Delivery. ${languageRule}` }] },
+        contents: [{ parts: [{ text: `Customer: ${question}\n\nProduct facts from database:\n${dbFacts}` }] }],
+      }),
+    });
+    if (!r.ok) { console.error("chatbot gemini", model, r.status); continue; }
+    const d: any = await r.json();
+    const answer = d?.candidates?.[0]?.content?.parts?.map((p: any) => p.text).join("") || null;
+    if (answer) return answer;
+    } catch (e: any) { console.error("chatbot gemini error", model, e?.message); }
+  }
+  return null;
 }
 
 /** Send a WhatsApp text via Meta WhatsApp Cloud API. Returns false if not configured — never fakes success. */
