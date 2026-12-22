@@ -6,6 +6,7 @@ import { useLang } from "@/lib/i18n";
 export default function AdminLogin() {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const pasteOtp = (setter: (v: string) => void) => (e: any) => { const text = e.clipboardData?.getData("text") || ""; const m = text.match(/\d{6}/); const digits = text.replace(/\D/g, "").slice(0, 6); if (m || digits) { e.preventDefault(); setter(m ? m[0] : digits); } };
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "forgot" | "reset">("login");
   const [email, setEmail] = useState("");
@@ -59,7 +60,7 @@ export default function AdminLogin() {
         </>}
         {mode === "reset" && <>
           <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
-            onChange={e => setCode(e.target.value.replace(/\D/g, ""))} placeholder={L("৬ সংখ্যার OTP কোড", "6-digit OTP code")} className={input} />
+            onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} onPaste={pasteOtp(setCode)} placeholder={L("৬ সংখ্যার OTP কোড", "6-digit OTP code")} className={input} />
           <input required type="password" minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)}
             placeholder={L("নতুন পাসওয়ার্ড", "New password")} className={input} autoComplete="new-password" />
         </>}

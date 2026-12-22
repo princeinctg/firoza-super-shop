@@ -208,6 +208,8 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
 <div style="font-size:21px;font-weight:900;color:#1e1b4b">${titleBn}</div>
 <div style="font-size:14px;color:#64748b;margin-top:4px">${titleEn}</div>
 <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:22px auto 6px"><tr>${digits}</tr></table>
+<div style="font-size:13px;color:#64748b;margin-top:12px">📋 কপি করতে নিচের কোডে চেপে ধরুন / Long-press the code below to copy</div>
+<div style="display:inline-block;margin-top:6px;padding:10px 22px;background:#f5f3ff;border:2px dashed #c4b5fd;border-radius:12px;font-size:28px;font-weight:900;letter-spacing:4px;color:#4c1d95;font-family:Arial,sans-serif;user-select:all;-webkit-user-select:all">${code}</div>
 <div style="display:inline-block;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:15px;font-weight:900;border-radius:999px;padding:8px 18px;margin-top:14px">⏱ মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন</div>
 <div style="font-size:13px;color:#b91c1c;font-weight:700;margin-top:8px">Use within 1 minute only</div>
 <p style="font-size:14px;line-height:1.7;color:#475569;margin:18px 0 0">কোডটি কারো সাথে শেয়ার করবেন না। দোকানের কেউ ফোনে কোড চাইবে না।<br>Do not share this code with anyone.</p>
