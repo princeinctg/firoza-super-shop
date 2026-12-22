@@ -16,7 +16,7 @@ export async function analyzeImage(mime: string, base64: string, localColors: st
     colors: cleanList(localColors, 6), keywords: [], source: "local-colors" };
   if (!process.env.GEMINI_API_KEY) return fallback;
   const models = [...new Set([process.env.GEMINI_VISION_MODEL, process.env.GEMINI_MODEL,
-    "gemini-2.5-flash", "gemini-2.5-flash-lite"].filter(Boolean))] as string[];
+    "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash", "gemini-2.5-flash-lite"].filter(Boolean))] as string[];
   const prompt = `Identify the single main retail product in this photo for a Bangladeshi super shop search.
 Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand":"visible brand or empty","categoryGuess":"one of: chocolate, skin care, cosmetics, grocery, baby care, household, snacks, drinks, personal care, other","colors":["main packaging colors"],"keywords":["english search words incl. visible label words, flavour, size if readable"]}`;
   for (const model of models) {
