@@ -59,8 +59,11 @@ async function auth(req: Request, res: Response, next: NextFunction) {
     req.user = user; next();
   } catch { return res.status(401).json({ success: false, message: "Invalid or expired token" }); }
 }
+// Admin-panel staff. Legacy inventory/order/support roles exist in the
+// schema but have no creation UI or defined powers: they must not silently
+// inherit full orders/PII/settings access, so they are excluded here.
 const adminOnly = (req: Request, res: Response, next: NextFunction) =>
-  ["admin", "manager", "operator", "inventory", "order", "support"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin access required" });
+  ["admin", "manager", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin access required" });
 const superAdmin = (req: Request, res: Response, next: NextFunction) =>
   req.user?.role === "admin" ? next() : res.status(403).json({ success: false, message: "Super admin required" });
 // Sensitive money/PII/settings: admin+manager only, not every staff role.
@@ -134,7 +137,7 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     const phones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
     const message = `অপারেটর ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
     await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security" });
-    await sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security" }).catch(() => {});
+    await sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security" }, { adminOnly: true }).catch(() => {});
     const recipients = await adminEmails().catch(() => [] as string[]);
     await Promise.allSettled(recipients.map(to => sendMail(to,
       "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert",
@@ -205,7 +208,12 @@ export const maskCustomerPii = (value: any): any => {
 const forOperator = (req: Request, data: any) =>
   req.user?.role === "operator" ? maskCustomerPii(data) : data;
 
-const hashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
+// HMAC with the server secret: a leaked OTP table cannot be brute-forced
+// offline (only 10^6 codes). Legacy plain-sha256 hashes are still accepted
+// at verify time so codes issued just before a deploy keep working (1 min).
+const otpSecret = () => process.env.JWT_SECRET || "dev-only-change-me";
+const hashCode = (c: string) => crypto.createHmac("sha256", otpSecret()).update(c).digest("hex");
+const legacyHashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
 // King (2026-12-22): OTP validity is 1 minute (not 5). The expiry text in
 // the email and on the website must always match this constant.
@@ -286,19 +294,31 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
 }
 
 async function issueOtp(target: string, channel: "email" | "sms", purpose: "verify" | "reset" = "verify") {
-  const existing = await Otp.findOne({ target, channel, purpose }).sort({ createdAt: -1 });
-  if (existing && Date.now() - new Date(existing.lastSentAt).getTime() < 60_000)
-    return { error: "Please wait 60 seconds before resending", status: 429 as const };
-  await Otp.deleteMany({ target, channel, purpose });
   const code = String(crypto.randomInt(100000, 1000000));
-  await Otp.create({ target, channel, purpose, codeHash: hashCode(code), expiresAt: new Date(Date.now() + OTP_EXPIRY_MS), lastSentAt: new Date() });
+  const now = new Date();
+  // Atomic claim on the unique (target, channel, purpose) doc: only a doc
+  // whose cooldown has elapsed (or no doc, via upsert) can be replaced.
+  // Concurrent resends therefore mint exactly one code; losers get 429.
+  try {
+    const claimedOtp: any = await Otp.findOneAndUpdate(
+      { target, channel, purpose, lastSentAt: { $lte: new Date(now.getTime() - 60_000) } },
+      { $set: { codeHash: hashCode(code), attempts: 0, expiresAt: new Date(now.getTime() + OTP_EXPIRY_MS), lastSentAt: now } },
+      { new: true, upsert: true });
+    // Legacy duplicates (minted before the unique index) must not stay valid.
+    if (claimedOtp) await Otp.deleteMany({ target, channel, purpose, _id: { $ne: claimedOtp._id } });
+  } catch (e: any) {
+    if (e?.code === 11000)
+      return { error: "Please wait 60 seconds before resending", status: 429 as const };
+    throw e;
+  }
   let delivered = false;
   if (channel === "email") delivered = await sendEmailOtp(target, code, purpose).catch(() => false);
   // SMS: provider not configured in Phase 1 — never fake delivery.
   if (!delivered && (process.env.NODE_ENV === "production" || process.env.RENDER)) {
     // Drop the undelivered code so the customer can retry immediately
     // instead of being blocked by the 60s resend cooldown.
-    await Otp.deleteMany({ target, channel, purpose });
+    // Delete only OUR undelivered code, never a newer one minted meanwhile.
+    await Otp.deleteOne({ target, channel, purpose, codeHash: hashCode(code) });
     const emailConfigured = !!(process.env.BREVO_API_KEY && process.env.EMAIL_FROM);
     return { error: channel === "email"
       ? (emailConfigured
@@ -310,13 +330,27 @@ async function issueOtp(target: string, channel: "email" | "sms", purpose: "veri
 }
 
 async function verifyOtp(target: string, channel: string, code: string, purpose = "verify") {
-  const otp: any = await Otp.findOne({ target, channel, purpose }).sort({ createdAt: -1 });
+  const now = new Date();
+  // Single-use under concurrency: exactly one caller can delete the doc
+  // with the correct code; a parallel replay finds nothing.
+  const claimed: any = await Otp.findOneAndDelete({
+    target, channel, purpose,
+    codeHash: { $in: [hashCode(code), legacyHashCode(code)] },
+    expiresAt: { $gt: now }, attempts: { $lt: 5 },
+  });
+  if (claimed) {
+    await Otp.deleteMany({ target, channel, purpose }); // legacy duplicates die too
+    return null;
+  }
+  const otp: any = await Otp.findOne({ target, channel, purpose });
   if (!otp) return "No OTP requested";
-  if (otp.expiresAt < new Date()) return "OTP expired";
+  if (otp.expiresAt < now) return "OTP expired";
   if (otp.attempts >= 5) return "Too many incorrect attempts";
-  if (otp.codeHash !== hashCode(code)) { otp.attempts++; await otp.save(); return "Incorrect OTP"; }
-  await Otp.deleteMany({ target, channel, purpose });
-  return null;
+  // Atomic attempt counter: parallel guesses cannot exceed the cap.
+  await Otp.updateOne(
+    { _id: otp._id, attempts: { $lt: 5 }, expiresAt: { $gt: now } },
+    { $inc: { attempts: 1 } });
+  return "Incorrect OTP";
 }
 
 const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, phones: [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))], avatar: u.avatar || "", title: u.title || "", bio: u.bio || "", whatsapp: u.whatsapp || "", profileAddress: u.profileAddress || "", customFields: (u.customFields || []).map((f: any) => ({ label: f.label || "", value: f.value || "" })), role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist });
@@ -360,7 +394,9 @@ export function createApp() {
     ...KNOWN_FIROZA_ORIGINS,
   ])];
   app.use(cors({ origin: (o, cb) => cb(null, !o || origins.includes(o)), credentials: true }));
-  app.use(express.json({ limit: "8mb" }));
+  // verify() keeps the exact raw bytes: Meta's webhook HMAC is over the raw
+  // body, and re-serializing parsed JSON does not reproduce it.
+  app.use(express.json({ limit: "8mb", verify: (req: any, _res, buf) => { req.rawBody = buf; } }));
   // Payment status must never be stale: slip/history/ledger always from DB.
   app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }); // headroom for base64 image uploads (<=~4MB decoded)
   app.use("/api/auth", rateLimit({ windowMs: 15 * 60_000, max: 100 }));
@@ -395,20 +431,61 @@ export function createApp() {
     } catch (e: any) { console.error("Stock notification failed:", e?.message); }
   }
 
-  // Broadcast notification for all customers/guests (no user attached).
-  // Served publicly via GET /api/notifications/public for guest-panel polling.
-  async function notifyCustomers(title: string, message: string, type: string) {
+  // Broadcast notification for eligible customers (no user attached).
+  // Eligibility (registration timestamp vs publishAt) is enforced in the
+  // GET routes below — never by frontend filtering. dedupeKey makes each
+  // real event (new product, price drop, visible coupon) notify once.
+  async function notifyCustomers(title: string, message: string, type: string, opts: any = {}) {
     try {
-      await Notification.create({ audience: "customer", title, message, type });
+      const doc = { audience: "customer", title, message, type,
+        category: opts.category || (type === "offer" ? "offers" : "products"),
+        link: opts.link, image: opts.image, price: opts.price,
+        oldPrice: opts.oldPrice, discountPercent: opts.discountPercent,
+        publishAt: opts.publishAt || new Date(), expiresAt: opts.expiresAt,
+        activeCampaign: !!opts.activeCampaign, dedupeKey: opts.dedupeKey };
+      if (opts.dedupeKey)
+        await Notification.updateOne({ dedupeKey: opts.dedupeKey }, { $setOnInsert: doc }, { upsert: true });
+      else await Notification.create(doc);
     } catch (e: any) { console.error("Customer notification failed:", e?.message); }
+  }
+  // Personal order/delivery notification: only the order owner, deduped
+  // per order+status so retries/double taps never duplicate it.
+  async function notifyOrderOwner(o: any, status: string) {
+    if (!o?.user) return;
+    const labels: Record<string, [string, string]> = {
+      Confirmed: ["✅ অর্ডার নিশ্চিত হয়েছে", "Order confirmed"],
+      Processing: ["📦 অর্ডার প্রস্তুত হচ্ছে", "Order processing started"],
+      Packed: ["📦 অর্ডার প্যাক করা হয়েছে", "Order packed"],
+      Shipped: ["🚚 অর্ডার পাঠানো হয়েছে — ডেলিভারির পথে", "Order shipped / out for delivery"],
+      Delivered: ["🎉 অর্ডার ডেলিভারি সম্পন্ন", "Order delivered successfully"],
+      Cancelled: ["❌ অর্ডার বাতিল হয়েছে", "Order cancelled"],
+      Refunded: ["💸 টাকা ফেরত দেওয়া হয়েছে", "Order refunded"],
+      ReturnRequested: ["↩️ রিটার্নের অনুরোধ পেয়েছি", "Return requested"],
+      Returned: ["↩️ পণ্য ফেরত পেয়েছি", "Return received"],
+    };
+    const [bn, en] = labels[status] || ["অর্ডারের খবর", "Order update"];
+    try {
+      await Notification.updateOne(
+        { dedupeKey: `order:${o._id}:${status}` },
+        { $setOnInsert: { user: o.user, audience: "customer",
+          title: `${bn} / ${en}`,
+          message: `অর্ডার ${o.orderNumber} • ${status} / Order ${o.orderNumber} • ${status}`,
+          type: "order", category: ["Shipped", "Delivered"].includes(status) ? "delivery" : "orders",
+          link: "/orders", publishAt: new Date(), dedupeKey: `order:${o._id}:${status}` } },
+        { upsert: true });
+    } catch (e: any) { console.error("Order notification failed:", e?.message); }
   }
 
   app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
   // ---------- AUTH ----------
   const registerSchema = z.object({
-    name: z.string().min(2), email: z.string().email().optional(), phone: z.string().min(10).optional(),
-    password: z.string().min(6), confirmPassword: z.string().optional(),
+    name: z.string().trim().min(2).max(80), email: z.string().trim().email().max(120).optional(),
+    phone: z.string().trim().max(20).optional()
+      .refine(v => !v || /^01[3-9]\d{8}$/.test(normalizePhone(v)), { message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" }),
+    // bcrypt silently truncates past 72 bytes; cap new passwords there so
+    // two different passwords can never compare equal.
+    password: z.string().min(6).max(72), confirmPassword: z.string().max(72).optional(),
     area: z.string().trim().max(120).optional(), address: z.string().trim().max(500).optional(),
     updateConsent: z.literal(true, { message: "সাইন আপ করতে অ্যাকাউন্ট আপডেট ও শর্তের বক্সে টিক দিন / Please tick the account updates and terms box to sign up" }),
     marketingConsent: z.boolean().optional(),
@@ -436,11 +513,16 @@ export function createApp() {
   app.post("/api/auth/verify-otp", async (req, res) => {
     const { email, phone, code } = req.body || {};
     const target = email ? String(email).trim().toLowerCase() : normalizePhone(phone), channel = email ? "email" : "sms";
-    if (!target || !code) return res.status(400).json({ success: false, message: "Email/phone and code required" });
+    if (!target || !code || String(code).length > 10) return res.status(400).json({ success: false, message: "Email/phone and code required" });
+    // Customer verification only, checked BEFORE consuming the code:
+    // staff (esp. operator, whose login revokes prior sessions) must not
+    // mint a session through OTP, and a blocked account gets no token.
+    const user: any = await User.findOne(email ? { email: target } : { phone: target });
+    if (!user || user.role !== "customer")
+      return res.status(400).json({ success: false, message: "Incorrect OTP" });
+    if (user.isBlocked) return res.status(403).json({ success: false, message: "Account blocked" });
     const err = await verifyOtp(target, channel, String(code));
     if (err) return res.status(400).json({ success: false, message: err });
-    const user = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
-    if (!user) return res.status(404).json({ success: false, message: "User not found" });
     if (email) user.emailVerified = true; else user.phoneVerified = true;
     await user.save();
     res.json({ success: true, message: "Verified", user: publicUser(user), token: await signToken(user) });
@@ -450,15 +532,26 @@ export function createApp() {
     const { email, phone } = req.body || {};
     const target = email ? String(email).trim().toLowerCase() : normalizePhone(phone);
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
+    // Only for an existing customer account: no OTP mail-bombing arbitrary
+    // addresses, no staff OTP sessions. Generic reply either way.
+    const user: any = await User.findOne(email ? { email: target } : { phone: target });
+    if (!user || user.role !== "customer" || user.isBlocked)
+      return res.json({ success: true, message: "If account exists, OTP sent", otpDelivered: false });
     const r: any = await issueOtp(target, email ? "email" : "sms");
     if (r.error) return res.status(r.status || 400).json({ success: false, message: r.error });
     res.json({ success: true, message: "OTP sent", otpDelivered: r.delivered, ...(r.devCode ? { devOtp: r.devCode } : {}) });
   });
 
+  // Compared against when the account/hash is missing, so response timing
+  // does not reveal whether an email/phone is registered.
+  const DUMMY_HASH = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
   app.post("/api/auth/login", async (req, res) => {
-    const { email, phone, password } = req.body || {};
+    const { email, phone } = req.body || {};
+    const password = typeof req.body?.password === "string" ? req.body.password.slice(0, 256) : "";
+    if (!email && !phone) return res.status(401).json({ success: false, message: "Invalid credentials" });
     const user: any = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
-    if (!user || !user.passwordHash || !(await bcrypt.compare(password || "", user.passwordHash))) {
+    const passwordOk = await bcrypt.compare(password, user?.passwordHash || DUMMY_HASH);
+    if (!user || !user.passwordHash || !passwordOk) {
       if (user && user.role !== "customer") logActivity(req, "login-failed", user.email || "", user);
       return res.status(401).json({ success: false, message: "Invalid credentials" });
     }
@@ -572,24 +665,51 @@ export function createApp() {
       if (!profileRes.ok || !profile.sub || !email || profile.email_verified !== true)
         return googleErrorRedirect(res, origin, "google_failed");
 
-      let user: any = await User.findOne({ googleId: String(profile.sub) })
+      const sub = String(profile.sub);
+      const picture = typeof profile.picture === "string" && /^https:\/\//.test(profile.picture)
+        ? profile.picture.slice(0, 500) : "";
+      let user: any = await User.findOne({ googleId: sub })
         || await User.findOne({ email });
       // Google sign-in is for customers only — never staff/admin/operator,
       // and never take over a staff account that shares the email.
       if (user && user.role !== "customer")
         return googleErrorRedirect(res, origin, "google_failed");
+      // Email match but a DIFFERENT Google account is already linked:
+      // do not silently log this Google identity into that account.
+      if (user?.googleId && user.googleId !== sub)
+        return googleErrorRedirect(res, origin, "google_failed");
       if (user?.isBlocked) return googleErrorRedirect(res, origin, "google_blocked");
       if (!user) {
-        user = await User.create({
-          name: String(profile.name || email.split("@")[0]).slice(0, 80),
-          email, googleId: String(profile.sub),
-          avatar: profile.picture || "", role: "customer", emailVerified: true,
-        });
-      } else {
+        try {
+          user = await User.create({
+            name: String(profile.name || email.split("@")[0]).slice(0, 80),
+            email, googleId: sub,
+            avatar: picture, role: "customer", emailVerified: true,
+          });
+        } catch (e: any) {
+          // Concurrent first logins race the unique email/googleId index:
+          // the loser re-reads the winner's account instead of failing.
+          if (e?.code !== 11000) throw e;
+          user = await User.findOne({ googleId: sub }) || await User.findOne({ email });
+          if (!user || user.role !== "customer" || user.isBlocked || (user.googleId && user.googleId !== sub))
+            return googleErrorRedirect(res, origin, "google_failed");
+        }
+      }
+      {
         let changed = false;
-        if (!user.googleId) { user.googleId = String(profile.sub); changed = true; }
-        if (!user.emailVerified) { user.emailVerified = true; changed = true; }
-        if (!user.avatar && profile.picture) { user.avatar = profile.picture; changed = true; }
+        if (!user.googleId) { user.googleId = sub; changed = true; }
+        if (!user.emailVerified) {
+          // Pre-hijack guard: an unverified password account on this email
+          // may have been registered by someone else before the real owner
+          // arrived via Google. Google just proved email ownership, so the
+          // unproven password dies and its sessions are revoked.
+          if (user.passwordHash) {
+            user.passwordHash = undefined;
+            user.tokenVersion = (user.tokenVersion || 0) + 1;
+          }
+          user.emailVerified = true; changed = true;
+        }
+        if (!user.avatar && picture) { user.avatar = picture; changed = true; }
         if (changed) await user.save();
       }
       const token = await signToken(user);
@@ -604,9 +724,11 @@ export function createApp() {
   app.post("/api/auth/forgot-password", async (req, res) => {
     const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
     const { phone } = req.body || {};
-    const target = email || phone;
+    // OTP target must be the normalized identity reset-password looks up,
+    // or +8801... / 8801... spellings mint a code that can never verify.
+    const target = email || normalizePhone(phone);
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
-    const user = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
+    const user = await User.findOne(email ? { email } : { phone: target });
     // King: operator cannot change own email/password — admin controls it.
     // Generic reply (no OTP issued) so account existence is not revealed.
     if (!user || user.role === "operator") return res.json({ success: true, message: "If account exists, OTP sent" });
@@ -618,11 +740,17 @@ export function createApp() {
   app.post("/api/auth/reset-password", async (req, res) => {
     const email = req.body?.email ? String(req.body.email).trim().toLowerCase() : undefined;
     const { phone, code, newPassword } = req.body || {};
-    if (!newPassword || newPassword.length < 6) return res.status(400).json({ success: false, message: "Password min 6 characters" });
-    const err = await verifyOtp(email || normalizePhone(phone), email ? "email" : "sms", String(code || ""), "reset");
+    if (typeof newPassword !== "string" || newPassword.length < 6 || newPassword.length > 72)
+      return res.status(400).json({ success: false, message: "Password 6-72 characters" });
+    const target = email || normalizePhone(phone);
+    if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
+    // Resolve the account before consuming the code (operator reset stays
+    // admin-controlled); generic error so existence is not revealed.
+    const user: any = await User.findOne(email ? { email } : { phone: target });
+    if (!user || user.role === "operator")
+      return res.status(400).json({ success: false, message: "Incorrect OTP" });
+    const err = await verifyOtp(target, email ? "email" : "sms", String(code || ""), "reset");
     if (err) return res.status(400).json({ success: false, message: err });
-    const user: any = await User.findOne(email ? { email } : { phone });
-    if (!user || user.role === "operator") return res.status(404).json({ success: false, message: "User not found" });
     user.passwordHash = await bcrypt.hash(newPassword, 10);
     user.tokenVersion = (user.tokenVersion || 0) + 1; // old sessions die
     if (email) user.emailVerified = true; else if (phone) user.phoneVerified = true;
@@ -642,7 +770,7 @@ export function createApp() {
   app.patch("/api/auth/profile", auth, async (req, res) => {
     // King: operator cannot change own name/email/password (admin controls
     // them) — only profile picture + adding a number. Enforced server-side.
-    if (req.user.role === "operator" && (req.body.name || req.body.phone || req.body.phones || req.body.newPassword || req.body.password || req.body.email
+    if (req.user.role === "operator" && (req.body.name !== undefined || req.body.phone !== undefined || req.body.phones !== undefined || req.body.newPassword !== undefined || req.body.password !== undefined || req.body.email !== undefined
       || req.body.title !== undefined || req.body.bio !== undefined || req.body.whatsapp !== undefined
       || req.body.profileAddress !== undefined || req.body.customFields !== undefined))
       return res.status(403).json({ success: false, message: "অপারেটর নিজের নাম/ইমেইল/পাসওয়ার্ড বদলাতে পারবে না — অ্যাডমিন বদলাবে / Operators cannot change their own name, email or password — admin controls them" });
@@ -701,7 +829,8 @@ export function createApp() {
       }
     }
     if (req.body.newPassword) {
-      if (String(req.body.newPassword).length < 6) return res.status(400).json({ success: false, message: "Password min 6 characters" });
+      if (typeof req.body.newPassword !== "string" || req.body.newPassword.length < 6 || req.body.newPassword.length > 72)
+        return res.status(400).json({ success: false, message: "Password 6-72 characters" });
       if (!(await bcrypt.compare(req.body.currentPassword || "", req.user.passwordHash || "")))
         return res.status(400).json({ success: false, message: "Current password incorrect" });
       req.user.passwordHash = await bcrypt.hash(req.body.newPassword, 10);
@@ -795,7 +924,14 @@ export function createApp() {
   // Wishlist
   app.post("/api/wishlist/:productId", auth, async (req, res) => {
     const id = req.params.productId;
+    if (!mongoose.isValidObjectId(id)) return res.status(404).json({ success: false, message: "Product not found" });
     const has = req.user.wishlist.some((w: any) => String(w) === id);
+    if (!has) {
+      if (req.user.wishlist.length >= 200)
+        return res.status(400).json({ success: false, message: "Wishlist is full (max 200)" });
+      if (!(await Product.exists({ _id: id, isActive: true })))
+        return res.status(404).json({ success: false, message: "Product not found" });
+    }
     req.user.wishlist = has ? req.user.wishlist.filter((w: any) => String(w) !== id) : [...req.user.wishlist, id];
     await req.user.save();
     res.json({ success: true, wishlist: req.user.wishlist, added: !has });
@@ -814,7 +950,8 @@ export function createApp() {
 
   app.get("/api/products", async (req, res) => {
     const { search, category, brand, sort, flash, best, imported, minPrice, maxPrice } = req.query as any;
-    const page = Math.max(1, Number(req.query.page) || 1), limit = Math.min(60, Number(req.query.limit) || 24);
+    const page = Math.min(10_000, Math.max(1, Math.floor(Number(req.query.page)) || 1));
+    const limit = Math.min(60, Math.max(1, Math.floor(Number(req.query.limit)) || 24));
     const q: any = { isActive: true };
     if (search) q.name = { $regex: escapeRegex(search), $options: "i" };
     if (category) { const c = await Category.findOne({ $or: [{ slug: category }, ...(mongoose.isValidObjectId(category) ? [{ _id: category }] : [])] }); q.category = c?._id || null; }
@@ -822,7 +959,10 @@ export function createApp() {
     if (flash) q.isFlashSale = true;
     if (best) q.isBestSeller = true;
     if (imported) q.isImported = true;
-    if (minPrice || maxPrice) q.price = { ...(minPrice ? { $gte: Number(minPrice) } : {}), ...(maxPrice ? { $lte: Number(maxPrice) } : {}) };
+    const minP = Number(minPrice), maxP = Number(maxPrice);
+    if ((minPrice && Number.isFinite(minP)) || (maxPrice && Number.isFinite(maxP)))
+      q.price = { ...(minPrice && Number.isFinite(minP) ? { $gte: Math.max(0, minP) } : {}),
+                  ...(maxPrice && Number.isFinite(maxP) ? { $lte: Math.max(0, maxP) } : {}) };
     const sortMap: any = { newest: { createdAt: -1 }, priceAsc: { price: 1 }, priceDesc: { price: -1 }, popular: { soldCount: -1 }, rating: { rating: -1 } };
     const total = await Product.countDocuments(q);
     const data = await Product.find(q).populate("category brand", "name slug").sort(sortMap[sort] || { createdAt: -1 }).skip((page - 1) * limit).limit(limit);
@@ -1031,6 +1171,8 @@ export function createApp() {
     if (availableStock(p) < quantity) return res.status(400).json({ success: false, message: "Insufficient stock" });
     let cart: any = await Cart.findOne({ user: req.user._id }) || await Cart.create({ user: req.user._id, items: [] });
     const item = cart.items.find((i: any) => String(i.product) === String(productId));
+    if (!item && cart.items.length >= 50)
+      return res.status(400).json({ success: false, message: "Cart is full (max 50 different products)" });
     if (item) { if (availableStock(p) < item.quantity + quantity) return res.status(400).json({ success: false, message: "Insufficient stock" }); item.quantity += quantity; }
     else cart.items.push({ product: productId, quantity });
     await cart.save();
@@ -1160,6 +1302,40 @@ export function createApp() {
     if (c.maxDiscount) d = Math.min(d, c.maxDiscount);
     return { coupon: c, discount: Math.min(d, eligible), eligibleSubtotal: eligible, excludedSubtotal: subtotal - eligible };
   }
+  // Atomic coupon claim at checkout. couponDiscount() above is a read-only
+  // preview (validate endpoint + price math); the claim is the single
+  // conditional update that decides who actually consumed the coupon, so
+  // concurrent checkouts cannot both spend a once-in-life / limited coupon
+  // and usedCount cannot lose updates. Special codes stay unlimited (King)
+  // but still count atomically. Returns false when the claim was lost.
+  async function claimCoupon(coupon: any, userId: any, guestPhone?: string): Promise<boolean> {
+    const filter: any = { _id: coupon._id, isActive: true };
+    if (!coupon.isSpecial) {
+      // usageLimit 0/null/absent = no global cap; otherwise usedCount < cap.
+      filter.$or = [
+        { usageLimit: { $exists: false } }, { usageLimit: null }, { usageLimit: 0 },
+        { $expr: { $lt: ["$usedCount", "$usageLimit"] } },
+      ];
+      if (userId) filter.usedBy = { $ne: userId };
+      else if (guestPhone) filter.usedByPhones = { $ne: guestPhone };
+    }
+    const update: any = { $inc: { usedCount: 1 } };
+    if (userId) update.$addToSet = { usedBy: userId };
+    else if (guestPhone) update.$addToSet = { usedByPhones: guestPhone };
+    const claimed: any = await Coupon.findOneAndUpdate(filter, update, { new: true });
+    return !!claimed;
+  }
+  // Undo a claim when the order itself could not be created. Only the
+  // identity this checkout added is removed; count never goes negative.
+  async function unclaimCoupon(coupon: any, userId: any, guestPhone?: string) {
+    const pull: any = {};
+    if (userId) pull.usedBy = userId;
+    else if (guestPhone) pull.usedByPhones = guestPhone;
+    await Coupon.updateOne({ _id: coupon._id, usedCount: { $gt: 0 } },
+      { $inc: { usedCount: -1 }, ...(Object.keys(pull).length ? { $pull: pull } : {}) }).catch(() => {});
+  }
+  const ONCE_MSG = "এই কুপনটি আপনি আগেই ব্যবহার করেছেন — এক কাস্টমার জীবনে একবারই পাবেন / Coupon already used — one customer can use it once in life";
+
   app.get("/api/coupons/visible", async (_req, res) => {
     // King: no default coupon shown (seeded coupons are hidden). Only
     // coupons admin explicitly Shows appear: product coupons on their
@@ -1224,7 +1400,9 @@ export function createApp() {
   }
   async function deliveryChargeFor(addr: any, netSubtotal: number) {
     if (netSubtotal >= 1500) return 0;
-    const text = [addr?.area, addr?.details, addr?.district, addr?.instructions].filter(Boolean).join(" ");
+    // Area + address details only (matches checkout preview): delivery
+    // instructions mentioning "Halishahar L Block" must not earn free delivery.
+    const text = [addr?.area, addr?.details, addr?.district].filter(Boolean).join(" ");
     const areas = await deliveryAreas();
     if (isHalishaharLBlock(text)) {
       const a = areas.find((x: any) => isHalishaharLBlock(x.name));
@@ -1250,9 +1428,46 @@ export function createApp() {
   });
   // Shared order core for logged-in AND guest checkout: same Order collection/DB,
   // prices + stock always from DB (client price never trusted), atomic stock reservation.
-  async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string; marketingConsent?: boolean; updateConsent?: boolean }) {
-    const fail = (message: string) => Object.assign(new Error(message), { status: 400 });
+  async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string; marketingConsent?: boolean; updateConsent?: boolean; idempotencyKey?: string }) {
+    const fail = (message: string, status = 400) => Object.assign(new Error(message), { status });
     if (!PAYMENT_METHODS.includes(opts.paymentMethod)) throw fail("Invalid payment method");
+    if (!Array.isArray(opts.lines) || opts.lines.length > 50) throw fail("Invalid items");
+    if (opts.couponCode !== undefined && (typeof opts.couponCode !== "string" || opts.couponCode.length > 30))
+      throw fail("Invalid coupon");
+    // Idempotency (double-tap / network retry): same key + same payload
+    // returns the original order; same key + different payload is a 409.
+    const idemKey = typeof opts.idempotencyKey === "string" && /^[A-Za-z0-9_-]{8,128}$/.test(opts.idempotencyKey)
+      ? opts.idempotencyKey : undefined;
+    if (opts.idempotencyKey && !idemKey) throw fail("Invalid Idempotency-Key");
+    const idemScope = idemKey ? (opts.userId ? `user:${opts.userId}` : `guest:${opts.guestPhone || ""}`) : undefined;
+    const idemFingerprint = idemKey ? crypto.createHash("sha256").update(JSON.stringify({
+      lines: [...(opts.lines || [])].map(l => [String(l?.productId), Number(l?.quantity)]).sort(),
+      phone: opts.guestPhone || opts.addr?.phone || "", area: opts.addr?.area || "",
+      details: opts.addr?.details || opts.addr?.address || "",
+      paymentMethod: opts.paymentMethod, coupon: String(opts.couponCode || "").toUpperCase(),
+    })).digest("hex") : undefined;
+    const findIdempotent = async () => idemKey
+      ? Order.findOne({ idempotencyScope: idemScope, idempotencyKey: idemKey }) : null;
+    const replayOrConflict = (existing: any) => {
+      if (existing.idempotencyFingerprint !== idemFingerprint)
+        throw fail("Idempotency-Key already used for a different order", 409);
+      existing.$locals = { ...(existing.$locals || {}), idempotentReplay: true };
+      return existing;
+    };
+    if (idemKey) {
+      const existing: any = await findIdempotent();
+      if (existing) return replayOrConflict(existing);
+    }
+    // A concurrent duplicate may still be between coupon claim and order
+    // insert when this attempt loses a race; give it a brief window.
+    const waitIdempotent = async () => {
+      for (let i = 0; i < 20 && idemKey; i++) {
+        const existing: any = await findIdempotent();
+        if (existing) return existing;
+        await new Promise(r => setTimeout(r, 100));
+      }
+      return null;
+    };
     const pmSetting: any = await Setting.findOne({ key: "paymentMethods" });
     if (pmSetting?.paymentMethods?.[opts.paymentMethod] === false)
       throw fail("This payment method is currently unavailable");
@@ -1287,10 +1502,26 @@ export function createApp() {
       try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, opts.guestPhone,
         orderItems.map((i: any) => ({ productId: String(i.product), price: i.price, quantity: i.quantity, alreadyDiscounted: i.alreadyDiscounted })));
         discount = r.discount; coupon = r.coupon; couponEligibleSubtotal = r.eligibleSubtotal; }
-      catch (e: any) { await rollback(); throw fail(e.message); }
+      catch (e: any) {
+        await rollback();
+        // Concurrent duplicate with same idempotency key may have claimed
+        // the coupon first: replay its order instead of erroring.
+        const existing: any = await waitIdempotent();
+        if (existing) return replayOrConflict(existing);
+        throw fail(e.message);
+      }
+      if (!(await claimCoupon(coupon, opts.userId, opts.guestPhone))) {
+        await rollback();
+        const existing: any = await waitIdempotent();
+        if (existing) return replayOrConflict(existing);
+        throw fail(coupon.isSpecial ? "Coupon is no longer available" : ONCE_MSG);
+      }
     }
     const deliveryCharge = await deliveryChargeFor(opts.addr, subtotal - discount);
-    const orderNumber = "FSS-" + Date.now().toString(36).toUpperCase() + crypto.randomInt(100, 999);
+    // 64 bits of randomness: same-millisecond checkouts cannot collide on
+    // the unique orderNumber (old suffix had only 900 values).
+    const orderNumber = "FSS-" + Date.now().toString(36).toUpperCase() + "-" +
+      crypto.randomBytes(4).toString("hex").toUpperCase();
     const isGuest = !opts.userId;
     let order: any;
     try { order = await Order.create({
@@ -1305,14 +1536,17 @@ export function createApp() {
       marketingConsent: !!opts.marketingConsent,
       updateConsent: !!opts.updateConsent,
       status: "Pending", statusHistory: [{ status: "Pending" }], stockReserved: true,
-    }); } catch (e) { await rollback(); throw e; }
-    for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
-    if (coupon) {
-      coupon.usedCount++;
-      if (opts.userId && !coupon.usedBy.some((u: any) => String(u) === String(opts.userId))) coupon.usedBy.push(opts.userId);
-      if (!opts.userId && opts.guestPhone && !(coupon.usedByPhones || []).includes(opts.guestPhone)) coupon.usedByPhones.push(opts.guestPhone);
-      await coupon.save();
+      ...(idemKey ? { idempotencyKey: idemKey, idempotencyScope: idemScope, idempotencyFingerprint: idemFingerprint } : {}),
+    }); } catch (e: any) {
+      await rollback();
+      if (coupon) await unclaimCoupon(coupon, opts.userId, opts.guestPhone);
+      if (idemKey && e?.code === 11000) {
+        const existing: any = await waitIdempotent();
+        if (existing) return replayOrConflict(existing);
+      }
+      throw e;
     }
+    for (const r of reserved) await InventoryTx.create({ product: r.p._id, type: "Reservation", quantity: r.quantity, orderNumber, by: opts.userId || undefined });
     const notifs: any[] = [{ audience: "admin", title: "নতুন অর্ডার / New order", message: `অর্ডার ${orderNumber} ৳${order.total}${isGuest ? ` (অতিথি: ${opts.guestName} ${opts.guestPhone})` : ""} / Order ${orderNumber} ৳${order.total}${isGuest ? ` (Guest: ${opts.guestName} ${opts.guestPhone})` : ""}`, type: "order" }];
     if (opts.userId) notifs.push({ user: opts.userId, audience: "customer", title: "অর্ডার দেওয়া হয়েছে / Order placed", message: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, type: "order" });
     await Notification.create(notifs);
@@ -1334,6 +1568,24 @@ export function createApp() {
     return order;
   }
 
+  // Whitelist + cap checkout address fields (guest route already zod-caps;
+  // logged-in checkout stored the raw object, unbounded nested data included).
+  const cleanCheckoutAddress = (addr: any, labelOverride?: any) => {
+    const pick = (k: string, max: number) => String(addr?.[k] ?? "").trim().slice(0, max);
+    const email = pick("email", 120).toLowerCase();
+    return {
+      label: String(labelOverride || addr?.label || "Home").trim().slice(0, 40) || "Home",
+      fullName: pick("fullName", 80),
+      phone: normalizeBdPhone(addr?.phone),
+      ...(email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? { email } : {}),
+      division: pick("division", 60), district: pick("district", 60), upazila: pick("upazila", 60),
+      area: pick("area", 80), postalCode: pick("postalCode", 20),
+      house: pick("house", 80), road: pick("road", 80), flat: pick("flat", 80),
+      details: String(addr?.details || addr?.address || "").trim().slice(0, 300),
+      instructions: pick("instructions", 200),
+    };
+  };
+
   app.post("/api/orders", auth, async (req, res) => {
     const { address, addressId, paymentMethod = "COD", couponCode, items: directItems, marketingConsent, updateConsent,
       saveAddress, addressLabel, addressIsDefault } = req.body || {};
@@ -1343,10 +1595,12 @@ export function createApp() {
     if (!addr) return res.status(400).json({ success: false, message: "ডেলিভারির ঠিকানা দিন / Delivery address required" });
     const addrError = validateDeliveryAddress(addr);
     if (addrError) return res.status(400).json({ success: false, message: addrError });
-    addr = { ...addr, label: String(addressLabel || addr.label || "Home").trim().slice(0, 40) || "Home",
-      phone: normalizeBdPhone(addr.phone), details: addr.details || addr.address };
+    addr = cleanCheckoutAddress(addr, addressLabel);
+    if (directItems !== undefined && !Array.isArray(directItems))
+      return res.status(400).json({ success: false, message: "Invalid items" });
     let lines: { productId: string; quantity: number }[] = directItems || [];
-    if (!lines.length) {
+    const fromCart = !lines.length;
+    if (fromCart) {
       const cart: any = await Cart.findOne({ user: req.user._id });
       lines = (cart?.items || []).map((i: any) => ({ productId: String(i.product), quantity: i.quantity }));
     }
@@ -1354,9 +1608,13 @@ export function createApp() {
     if (updateConsent !== true)
       return res.status(400).json({ success: false, message: "অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন / Please tick the order updates and terms box to place your order" });
     try {
-      const order = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode,
-        marketingConsent: marketingConsent === true, updateConsent: true });
-      await Cart.updateOne({ user: req.user._id }, { items: [] });
+      const order: any = await createOrder({ userId: req.user._id, lines, addr, paymentMethod, couponCode,
+        marketingConsent: marketingConsent === true, updateConsent: true,
+        idempotencyKey: req.get("idempotency-key") || req.body?.idempotencyKey });
+      const replay = !!order.$locals?.idempotentReplay;
+      // Only a cart-sourced checkout empties the cart; buy-now direct items
+      // must not wipe a cart the customer is still building.
+      if (fromCart && !replay) await Cart.updateOne({ user: req.user._id }, { items: [] });
       // King: order-time info save thakbe — next order e select korei hobe.
       // Selected saved address edit kore order dile setai update hoy; notun
       // info hole multiple list-e add hoy (same info duplicate hoy na).
@@ -1376,7 +1634,7 @@ export function createApp() {
           }
         } catch { /* address save must never fail a placed order */ }
       }
-      res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order),
+      res.status(replay ? 200 : 201).json({ success: true, data: publicOrder(order), slip: slipData(order),
         savedAddress, addresses: req.user.addresses });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
   });
@@ -1425,6 +1683,7 @@ export function createApp() {
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
     paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
+    idempotencyKey: z.string().trim().max(128).optional(),
     updateConsent: z.literal(true, { errorMap: () => ({ message: "অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন / Please tick the order updates and terms box to place your order" }) }),
     marketingConsent: z.boolean().optional(),
   });
@@ -1460,16 +1719,18 @@ export function createApp() {
   app.post("/api/guest/orders", rejectMainSiteGuest, guestOrderLimiter, async (req, res) => {
     const parsed = guestOrderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { address, items, paymentMethod, couponCode, marketingConsent, updateConsent } = parsed.data;
+    const { address, items, paymentMethod, couponCode, marketingConsent, updateConsent, idempotencyKey } = parsed.data;
     const phone = normalizeBdPhone(address.phone);
     if (!phone) return res.status(400).json({ success: false, message: "Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" });
     try {
-      const order = await createOrder({
+      const order: any = await createOrder({
         userId: null, guestName: address.fullName, guestPhone: phone,
-        lines: items, addr: { ...address, phone }, paymentMethod, couponCode: couponCode || undefined,
+        lines: items, addr: cleanCheckoutAddress({ ...address, phone }), paymentMethod, couponCode: couponCode || undefined,
         marketingConsent: !!marketingConsent, updateConsent: !!updateConsent,
+        idempotencyKey: req.get("idempotency-key") || idempotencyKey,
       });
-      res.status(201).json({ success: true, data: publicOrder(order), slip: slipData(order) });
+      res.status(order.$locals?.idempotentReplay ? 200 : 201)
+        .json({ success: true, data: publicOrder(order), slip: slipData(order) });
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
   });
 
@@ -1507,8 +1768,15 @@ export function createApp() {
     if (!o || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     if (!["Pending", "Confirmed"].includes(o.status))
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
+    // Atomic transition: a racing admin Deliver/Cancel cannot both win.
+    const claimed: any = await Order.findOneAndUpdate(
+      { _id: o._id, status: { $in: ["Pending", "Confirmed"] } },
+      { $set: { status: "Cancelled" }, $push: { statusHistory: { status: "Cancelled", note: "Cancelled by customer (guest)" } } },
+      { new: true });
+    if (!claimed)
+      return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
+    Object.assign(o, claimed.toObject());
     await releaseOrderStock(o); await releaseCoupon(o);
-    o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled", note: "Cancelled by customer (guest)" }); await o.save();
     await Notification.create({ audience: "admin", title: "কাস্টমার অর্ডার বাতিল করেছেন / Order cancelled by customer", message: `${o.orderNumber} বাতিল হয়েছে / ${o.orderNumber} has been cancelled`, type: "order" });
     await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled"),
       alertAdminEverywhere("cancelled", "অর্ডার বাতিল / Order cancelled", `${o.orderNumber} কাস্টমার বাতিল করেছে`, "/orders")]);
@@ -1547,25 +1815,35 @@ export function createApp() {
   });
   async function releaseCoupon(order: any) {
     if (!order.couponCode || order.couponReleased) return;
-    await Coupon.updateOne({ code: order.couponCode }, { $inc: { usedCount: -1 },
-      $pull: { ...(order.user ? { usedBy: order.user } : {}), ...(order.guestPhone ? { usedByPhones: order.guestPhone } : {}) } });
-    await Coupon.updateMany({ code: order.couponCode, usedCount: { $lt: 0 } }, { $set: { usedCount: 0 } });
+    // Claim the release exactly once, however many cancel paths race.
+    const claim = await Order.updateOne(
+      { _id: order._id, couponReleased: { $ne: true } }, { $set: { couponReleased: true } });
+    if (!claim.modifiedCount) { order.couponReleased = true; return; }
     order.couponReleased = true;
+    await Coupon.updateOne({ code: order.couponCode, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 },
+      $pull: { ...(order.user ? { usedBy: order.user } : {}), ...(order.guestPhone ? { usedByPhones: order.guestPhone } : {}) } });
   }
   async function releaseOrderStock(order: any) {
     if (!order.stockReserved) return;
+    const claim = await Order.updateOne(
+      { _id: order._id, stockReserved: true }, { $set: { stockReserved: false } });
+    if (!claim.modifiedCount) { order.stockReserved = false; return; }
+    order.stockReserved = false;
     for (const i of order.items) {
       await Product.findByIdAndUpdate(i.product, { $inc: { reservedStock: -i.quantity } });
       await InventoryTx.create({ product: i.product, type: "Release", quantity: i.quantity, orderNumber: order.orderNumber });
     }
-    order.stockReserved = false;
   }
   app.post("/api/orders/:id/cancel", auth, async (req, res) => {
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (!["Pending", "Confirmed"].includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
+    const claimed: any = await Order.findOneAndUpdate(
+      { _id: o._id, user: req.user._id, status: { $in: ["Pending", "Confirmed"] } },
+      { $set: { status: "Cancelled" }, $push: { statusHistory: { status: "Cancelled" } } }, { new: true });
+    if (!claimed) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
+    Object.assign(o, claimed.toObject());
     await releaseOrderStock(o); await releaseCoupon(o);
-    o.status = "Cancelled"; o.statusHistory.push({ status: "Cancelled" }); await o.save();
     await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", req.user), emailCustomerSlip(o, "cancelled")]);
     res.json({ success: true, data: publicOrder(o) });
   });
@@ -1579,42 +1857,206 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "Return item/quantity does not match this order" });
     const existingQty = (await ReturnRequest.find({ order: o._id, product: line.product, status: { $ne: "Rejected" } })).reduce((a: number, x: any) => a + (x.quantity || 0), 0);
     if (existingQty + qty > line.quantity) return res.status(400).json({ success: false, message: "Return quantity exceeds ordered quantity" });
-    const r = await ReturnRequest.create({ order: o._id, user: req.user._id, product: line.product, quantity: qty, reason: String(req.body.reason || "").slice(0, 200), description: String(req.body.description || "").slice(0, 1000), images: Array.isArray(req.body.images) ? req.body.images.slice(0, 5) : [] });
-    o.status = "ReturnRequested"; o.statusHistory.push({ status: "ReturnRequested" }); await o.save();
+    const images = Array.isArray(req.body.images)
+      ? req.body.images.filter((x: any) => typeof x === "string" && x.length <= 1_600_000).slice(0, 5) : [];
+    // Claim the transition first: concurrent return requests for the same
+    // order cannot both pass the quantity check and double-create.
+    const claimed: any = await Order.findOneAndUpdate(
+      { _id: o._id, user: req.user._id, status: "Delivered" },
+      { $set: { status: "ReturnRequested" }, $push: { statusHistory: { status: "ReturnRequested" } } },
+      { new: true });
+    if (!claimed) return res.status(400).json({ success: false, message: "Only delivered orders can be returned" });
+    let r: any;
+    try {
+      r = await ReturnRequest.create({ order: o._id, user: req.user._id, product: line.product, quantity: qty, reason: String(req.body.reason || "").slice(0, 200), description: String(req.body.description || "").slice(0, 1000), images });
+    } catch (e) {
+      await Order.updateOne({ _id: o._id, status: "ReturnRequested" }, { $set: { status: "Delivered" } }).catch(() => {});
+      throw e;
+    }
     await Notification.create({ audience: "admin", title: "রিটার্নের অনুরোধ / Return request", message: `অর্ডার ${o.orderNumber} / Order ${o.orderNumber}`, type: "return" });
     res.status(201).json({ success: true, data: r });
   });
-  // Public customer broadcast feed (new product / offer) for guest polling.
-  // Only notifications with no user attached: a customer's own order
-  // notifications (audience "customer" + user) must never leak here.
+  // ---------- NOTIFICATIONS (Daraz-style, King) ----------
+  // Root cause of "new customer sees old notifications": broadcasts had no
+  // user and the public feed returned all history; the customer bell used
+  // that unauthenticated feed. Now eligibility is server-side: a customer
+  // only gets broadcasts published at/after their registration timestamp,
+  // plus explicitly active (unexpired) campaigns. Personal order rows are
+  // user-scoped and never leak to anyone else.
+  const NOTIF_CATEGORIES = ["products", "offers", "mega", "orders", "delivery"];
+  const publishedNow = (now: Date) => ({
+    $and: [
+      { $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }] },
+      { $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: now } }] },
+    ],
+  });
+  const broadcastEligible = (registeredAt: Date, now: Date) => ({
+    audience: "customer",
+    $or: [{ user: null }, { user: { $exists: false } }],
+    ...publishedNow(now),
+    $and: [
+      ...(publishedNow(now).$and),
+      { $or: [
+        // Published after this customer registered (legacy rows: createdAt).
+        { publishAt: { $gte: registeredAt } },
+        { publishAt: { $exists: false }, createdAt: { $gte: registeredAt } },
+        { publishAt: null, createdAt: { $gte: registeredAt } },
+        // Explicit active campaign for all eligible customers.
+        { activeCampaign: true },
+      ] },
+    ],
+  });
+  const customerNotificationScope = (req: Request) => {
+    const now = new Date();
+    const registeredAt = req.user.createdAt ? new Date(req.user.createdAt) : now;
+    return { deletedBy: { $ne: req.user._id },
+      $or: [{ user: req.user._id }, broadcastEligible(registeredAt, now)] };
+  };
+  const notificationScope = (req: Request) =>
+    req.user.role === "customer" ? customerNotificationScope(req)
+    // Security alerts about an operator must never show to that operator.
+    : req.user.role === "operator" ? { audience: "admin", adminOnly: { $ne: true }, deletedBy: { $ne: req.user._id } }
+    : ["admin", "manager"].includes(req.user.role) ? { audience: "admin", deletedBy: { $ne: req.user._id } }
+    : { user: req.user._id, deletedBy: { $ne: req.user._id } }; // legacy staff: own only
+  // Shared rows carry per-reader state in readBy/deletedBy: one reader
+  // marking read/deleting must not hide it from anyone else.
+  const notificationView = (req: Request, rows: any) => {
+    const list = Array.isArray(rows) ? rows : [rows];
+    const out = list.map((n: any) => {
+      const o = n.toObject ? n.toObject() : { ...n };
+      if (!o.user || String(o.user) !== String(req.user._id))
+        o.isRead = (o.readBy || []).some((u: any) => String(u) === String(req.user._id));
+      else if (o.audience === "admin" && !o.user)
+        o.isRead = (o.readBy || []).some((u: any) => String(u) === String(req.user._id))
+          || (!!o.isRead && !(o.readBy || []).length); // legacy pre-readBy rows
+      if (!o.category)
+        o.category = o.type === "offer" ? "offers"
+          : o.type === "order" || o.type === "payment" ? "orders"
+          : o.audience === "admin" ? "admin" : "products";
+      delete o.readBy; delete o.deletedBy; delete o.dedupeKey;
+      return o;
+    });
+    return forOperator(req, Array.isArray(rows) ? out : out[0]);
+  };
+  // Public guest feed: no account = no registration time, so only active
+  // campaigns by default; with ?since= (guest first-visit time) broadcasts
+  // published after that moment. Never the full history, never personal rows.
   app.get("/api/notifications/public", async (req, res) => {
-    const q: any = { audience: "customer", $or: [{ user: null }, { user: { $exists: false } }] };
+    const now = new Date();
+    const base: any = { audience: "customer", $or: [{ user: null }, { user: { $exists: false } }], ...publishedNow(now) };
     if (req.query.since) {
       const since = new Date(String(req.query.since));
       if (isNaN(since.getTime())) return res.status(400).json({ success: false, message: "Invalid since timestamp" });
-      q.createdAt = { $gt: since };
-    }
-    res.json({ success: true, data: await Notification.find(q).sort({ createdAt: -1 }).limit(30) });
+      base.$and = [...publishedNow(now).$and, { $or: [
+        { publishAt: { $gt: since } },
+        { publishAt: { $exists: false }, createdAt: { $gt: since } },
+        { activeCampaign: true },
+      ] }];
+    } else base.activeCampaign = true;
+    const cat = String(req.query.category || "");
+    if (NOTIF_CATEGORIES.includes(cat)) base.category = cat;
+    const data = await Notification.find(base).sort({ publishAt: -1, createdAt: -1 }).limit(50)
+      .select("-readBy -deletedBy -dedupeKey");
+    res.json({ success: true, data });
   });
-  const notificationScope = (req: Request) =>
-    req.user.role === "customer" ? { user: req.user._id }
-    // Security alerts about an operator must never show to that operator.
-    : req.user.role === "operator" ? { audience: "admin", adminOnly: { $ne: true } }
-    : { audience: "admin" };
   app.get("/api/notifications", auth, async (req, res) => {
-    const data = await Notification.find(notificationScope(req)).sort({ createdAt: -1 }).limit(50);
-    res.json({ success: true, data: forOperator(req, data) });
+    const scope: any = notificationScope(req);
+    const cat = String(req.query.category || "");
+    const q = NOTIF_CATEGORIES.includes(cat) ? { $and: [scope, { category: cat }] } : scope;
+    const rows = await Notification.find(q).sort({ publishAt: -1, createdAt: -1 }).limit(100);
+    const data = notificationView(req, rows);
+    res.json({ success: true, data, unreadCount: data.filter((n: any) => !n.isRead).length });
   });
   app.patch("/api/notifications/:id/read", auth, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Notification not found" });
-    const n = await Notification.findOneAndUpdate(
-      { _id: req.params.id, ...notificationScope(req) }, { isRead: true }, { new: true });
-    if (!n) return res.status(404).json({ success: false, message: "Notification not found" });
-    res.json({ success: true, data: forOperator(req, n) });
+    const wantRead = req.body?.isRead !== false; // default: mark read
+    const found: any = await Notification.findOne({ _id: req.params.id, ...notificationScope(req) });
+    if (!found) return res.status(404).json({ success: false, message: "Notification not found" });
+    const own = found.user && String(found.user) === String(req.user._id);
+    const managerShared = !own && found.audience === "admin"
+      && ["admin", "manager"].includes(req.user.role);
+    const update: any = own ? { isRead: wantRead }
+      : wantRead
+        ? { $addToSet: { readBy: req.user._id }, ...(managerShared ? { $set: { isRead: true } } : {}) }
+        : { $pull: { readBy: req.user._id } };
+    const n = await Notification.findByIdAndUpdate(req.params.id, update, { new: true });
+    res.json({ success: true, data: notificationView(req, n) });
   });
   app.post("/api/notifications/read-all", auth, async (req, res) => {
-    const r = await Notification.updateMany({ ...notificationScope(req), isRead: false }, { isRead: true });
-    res.json({ success: true, modifiedCount: r.modifiedCount });
+    const scope: any = notificationScope(req);
+    const rows = await Notification.find(scope).select("_id user").limit(500);
+    const ownIds = rows.filter((r: any) => r.user && String(r.user) === String(req.user._id)).map((r: any) => r._id);
+    const sharedIds = rows.filter((r: any) => !(r.user && String(r.user) === String(req.user._id))).map((r: any) => r._id);
+    if (ownIds.length) await Notification.updateMany({ _id: { $in: ownIds } }, { isRead: true });
+    if (sharedIds.length) await Notification.updateMany({ _id: { $in: sharedIds } },
+      { $addToSet: { readBy: req.user._id },
+        ...(["admin", "manager"].includes(req.user.role) ? { $set: { isRead: true } } : {}) });
+    res.json({ success: true, modifiedCount: rows.length, unreadCount: 0 });
+  });
+  app.delete("/api/notifications/:id", auth, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Notification not found" });
+    // Soft per-reader delete: broadcast stays for other eligible customers.
+    const n = await Notification.findOneAndUpdate(
+      { _id: req.params.id, ...notificationScope(req) },
+      { $addToSet: { deletedBy: req.user._id } }, { new: true });
+    if (!n) return res.status(404).json({ success: false, message: "Notification not found" });
+    res.json({ success: true, message: "Notification deleted" });
+  });
+  // Admin promotional campaigns (offers / mega-dhamaka / products):
+  // create, publish now or schedule, expire, active-for-new-signups toggle.
+  // Admin/manager only — never exposed to customers or operators.
+  const cleanCampaign = (body: any, base: any = {}) => {
+    const b: any = { ...base };
+    for (const k of ["title", "message", "link", "image"]) if (body?.[k] !== undefined) b[k] = String(body[k] || "").trim();
+    if (body?.category !== undefined) b.category = String(body.category);
+    if (body?.discountPercent !== undefined) b.discountPercent = Number(body.discountPercent);
+    if (body?.activeCampaign !== undefined) b.activeCampaign = body.activeCampaign === true;
+    for (const k of ["publishAt", "expiresAt"]) if (body?.[k] !== undefined)
+      b[k] = body[k] ? new Date(body[k]) : undefined;
+    if (!b.title || b.title.length > 160) return { error: "Campaign title required (max 160)" };
+    if ((b.message || "").length > 500) return { error: "Message too long (max 500)" };
+    if (!["offers", "mega", "products"].includes(b.category)) return { error: "Category must be offers, mega or products" };
+    if (b.link && !/^\/[^\s]*$/.test(b.link)) return { error: "Link must be an internal path like /shop" };
+    if (b.discountPercent !== undefined && (!Number.isFinite(b.discountPercent) || b.discountPercent < 0 || b.discountPercent > 100))
+      return { error: "Discount must be 0-100" };
+    if (b.publishAt && isNaN(new Date(b.publishAt).getTime())) return { error: "Invalid publish date" };
+    if (b.expiresAt && isNaN(new Date(b.expiresAt).getTime())) return { error: "Invalid expiry date" };
+    const pub = b.publishAt ? new Date(b.publishAt) : new Date();
+    if (b.expiresAt && new Date(b.expiresAt) <= pub) return { error: "Expiry must be after publish time" };
+    if (b.expiresAt && new Date(b.expiresAt) <= new Date()) return { error: "Campaign already expired" };
+    return { data: { title: b.title, message: b.message || "", category: b.category,
+      type: b.category === "mega" ? "mega-offer" : b.category === "offers" ? "offer" : "new-product",
+      link: b.link || "/shop", image: b.image || undefined,
+      discountPercent: b.discountPercent, publishAt: pub,
+      expiresAt: b.expiresAt ? new Date(b.expiresAt) : undefined,
+      activeCampaign: !!b.activeCampaign, isCampaign: true, audience: "customer" } };
+  };
+  app.get("/api/admin/notification-campaigns", auth, managerOnly, async (_req, res) =>
+    res.json({ success: true, data: await Notification.find({ isCampaign: true })
+      .sort({ publishAt: -1, createdAt: -1 }).limit(100).select("-readBy -deletedBy") }));
+  app.post("/api/admin/notification-campaigns", auth, managerOnly, async (req, res) => {
+    const { data, error } = cleanCampaign(req.body || {});
+    if (error || !data) return res.status(400).json({ success: false, message: error });
+    const created = await Notification.create(data);
+    logActivity(req, "notification-campaign-create", `${data.category}: ${data.title}`);
+    res.status(201).json({ success: true, data: created });
+  });
+  app.patch("/api/admin/notification-campaigns/:id", auth, managerOnly, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Campaign not found" });
+    const existing: any = await Notification.findOne({ _id: req.params.id, isCampaign: true });
+    if (!existing) return res.status(404).json({ success: false, message: "Campaign not found" });
+    const { data, error } = cleanCampaign(req.body || {}, existing.toObject());
+    if (error || !data) return res.status(400).json({ success: false, message: error });
+    const d = await Notification.findByIdAndUpdate(req.params.id, data, { new: true });
+    logActivity(req, "notification-campaign-update", `${data.category}: ${data.title}`);
+    res.json({ success: true, data: d });
+  });
+  app.delete("/api/admin/notification-campaigns/:id", auth, managerOnly, async (req, res) => {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Campaign not found" });
+    const gone = await Notification.findOneAndDelete({ _id: req.params.id, isCampaign: true });
+    if (!gone) return res.status(404).json({ success: false, message: "Campaign not found" });
+    logActivity(req, "notification-campaign-delete", gone.title || "");
+    res.json({ success: true, message: "Campaign deleted" });
   });
   // Operator screenshot/print attempt detected by admin UI (PrintScreen,
   // Ctrl+P/S, beforeprint, window blur on customer/ledger pages).
@@ -1788,7 +2230,7 @@ export function createApp() {
     const s: any = await Setting.findOne({ key: "alarmSound" });
     res.json({ success: true, data: alarmView(s) });
   });
-  app.post("/api/admin/settings/alarm-sound", ...A, async (req, res) => {
+  app.post("/api/admin/settings/alarm-sound", auth, managerOnly, async (req, res) => {
     const existing: any = await Setting.findOne({ key: "alarmSound" });
     let url = existing?.alarm?.url || "";
     let name = existing?.alarm?.name || "";
@@ -1810,7 +2252,7 @@ export function createApp() {
       { new: true, upsert: true });
     res.json({ success: true, data: alarmView(s), provider });
   });
-  app.delete("/api/admin/settings/alarm-sound", ...A, async (req, res) => {
+  app.delete("/api/admin/settings/alarm-sound", auth, managerOnly, async (req, res) => {
     // Removing custom sound returns to the built-in default alarm.
     const s: any = await Setting.findOneAndUpdate(
       { key: "alarmSound" },
@@ -1879,17 +2321,22 @@ export function createApp() {
   // Fire now: creates an admin Notification and advances nextAt by the interval.
   app.post("/api/admin/reminders/:id/fire", ...A, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Reminder not found" });
-    const reminder: any = await Reminder.findById(req.params.id);
-    if (!reminder) return res.status(404).json({ success: false, message: "Reminder not found" });
+    const found: any = await Reminder.findById(req.params.id);
+    if (!found) return res.status(404).json({ success: false, message: "Reminder not found" });
     const now = new Date();
+    // Claim by advancing nextAt first (same as the scheduler): a double
+    // tap / racing scheduler tick cannot fire the same reminder twice.
+    const reminder: any = await Reminder.findOneAndUpdate(
+      { _id: found._id, nextAt: found.nextAt },
+      { $set: { lastFiredAt: now, nextAt: new Date(now.getTime() + found.intervalMinutes * 60_000) } },
+      { new: true });
+    if (!reminder)
+      return res.status(409).json({ success: false, message: "Reminder already fired — please refresh" });
     const notification = await Notification.create({
       audience: "admin", title: reminder.title, message: reminder.message, type: "reminder",
     });
     // King: reminder also on WhatsApp + push.
     await alertAdminEverywhere("reminder", `⏰ ${reminder.title}`, reminder.message || "রিমাইন্ডার", "/reminders");
-    reminder.lastFiredAt = now;
-    reminder.nextAt = new Date(now.getTime() + reminder.intervalMinutes * 60_000);
-    await reminder.save();
     res.json({ success: true, data: reminder, notification });
   });
   app.get("/api/admin/stats", auth, adminOnly, blockOperator("Dashboard"), async (req, res) => {
@@ -1970,6 +2417,61 @@ export function createApp() {
     });
   });
 
+  // Whitelist + validate product writes (create was raw mass-assignment:
+  // _id, negative purchasePrice, unbounded images/tags all went to Mongo).
+  const PRODUCT_FIELDS = ["name","description","category","brand","images","unit","packageSize","purchasePrice","price","discountPrice","physicalStock","lowStockThreshold","sku","barcode","tags","isImported","isFlashSale","isBestSeller","isActive"];
+  const cleanProduct = (body: any, base: any = {}): { data?: any; error?: string } => {
+    const b: any = {};
+    for (const k of PRODUCT_FIELDS) if (k in (body || {})) b[k] = body[k];
+    const merged = { ...base, ...b };
+    if (typeof merged.name !== "string" || merged.name.trim().length < 2 || merged.name.trim().length > 200)
+      return { error: "Name 2-200 characters required" };
+    if (b.name !== undefined) b.name = b.name.trim();
+    if (!mongoose.isValidObjectId(merged.category)) return { error: "Valid category required" };
+    if (merged.brand && !mongoose.isValidObjectId(merged.brand)) return { error: "Invalid brand" };
+    if (b.brand === "") b.brand = undefined;
+    const price = Number(merged.price);
+    if (!Number.isFinite(price) || price <= 0 || price > 10_000_000) return { error: "Valid price required" };
+    if (b.price !== undefined) b.price = price;
+    if (merged.discountPrice !== undefined && merged.discountPrice !== null && merged.discountPrice !== "") {
+      const d = Number(merged.discountPrice);
+      if (!Number.isFinite(d) || d < 0 || d > price) return { error: "Discount price must be between 0 and price" };
+      if (b.discountPrice !== undefined) b.discountPrice = d;
+    }
+    for (const k of ["purchasePrice"]) {
+      if (merged[k] !== undefined) {
+        const v = Number(merged[k]);
+        if (!Number.isFinite(v) || v < 0 || v > 10_000_000) return { error: `Invalid ${k}` };
+        if (b[k] !== undefined) b[k] = v;
+      }
+    }
+    for (const k of ["physicalStock", "lowStockThreshold"]) {
+      if (merged[k] !== undefined) {
+        const v = Number(merged[k]);
+        if (!Number.isInteger(v) || v < 0 || v > 1_000_000) return { error: `Invalid ${k}` };
+        if (b[k] !== undefined) b[k] = v;
+      }
+    }
+    if (b.images !== undefined) {
+      if (!Array.isArray(b.images) || b.images.length > 10
+        || b.images.some((x: any) => typeof x !== "string" || x.length > 6_000_000))
+        return { error: "Invalid images (max 10)" };
+    }
+    if (b.tags !== undefined) {
+      if (!Array.isArray(b.tags) || b.tags.length > 30
+        || b.tags.some((x: any) => typeof x !== "string" || x.length > 60))
+        return { error: "Invalid tags (max 30)" };
+    }
+    for (const [k, max] of [["description", 5000], ["unit", 30], ["packageSize", 60], ["sku", 60], ["barcode", 60]] as const)
+      if (b[k] !== undefined) {
+        if (typeof b[k] !== "string" || b[k].length > max) return { error: `Invalid ${k}` };
+        b[k] = b[k].trim();
+      }
+    for (const k of ["isImported", "isFlashSale", "isBestSeller", "isActive"])
+      if (b[k] !== undefined) b[k] = b[k] === true;
+    return { data: b };
+  };
+
   app.get("/api/admin/products", ...A, async (req, res) => {
     const q: any = {};
     if (req.query.search) q.name = { $regex: escapeRegex(req.query.search), $options: "i" };
@@ -1977,9 +2479,9 @@ export function createApp() {
     res.json({ success: true, data: data.map((p: any) => ({ ...p.toObject(), availableStock: availableStock(p) })) });
   });
   app.post("/api/admin/products", ...A, async (req, res) => {
-    const b = { ...req.body }; delete b.reservedStock; delete b.soldCount; delete b.rating; delete b.reviewCount;
-    if (!b.name || !(Number(b.price) > 0)) return res.status(400).json({ success: false, message: "Name and valid price required" });
-    b.slug = slugify(b.name) + "-" + crypto.randomInt(1000, 9999);
+    const { data: b, error } = cleanProduct(req.body || {});
+    if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid product" });
+    b.slug = slugify(b.name) + "-" + crypto.randomBytes(3).toString("hex");
     const p: any = await Product.create(b);
     logActivity(req, "product-create", p.name);
     if (b.physicalStock) await InventoryTx.create({ product: p._id, type: "StockIn", quantity: b.physicalStock, by: req.user._id });
@@ -1987,15 +2489,20 @@ export function createApp() {
       await notifyCustomers(
         `🆕 নতুন প্রোডাক্ট: ${p.name} / 🆕 New product: ${p.name}`,
         `${p.name} এখন Firoza Super Shop-এ পাওয়া যাচ্ছে মাত্র ৳${effectivePrice(p)} দামে! / ${p.name} is now available at Firoza Super Shop for only ৳${effectivePrice(p)}!`,
-        "new-product");
+        "new-product", { category: "products", link: `/product/${p.slug || p._id}`,
+          image: (p.images || [])[0], price: effectivePrice(p),
+          oldPrice: p.discountPrice && p.discountPrice < p.price ? p.price : undefined,
+          discountPercent: p.discountPrice && p.discountPrice < p.price
+            ? Math.round((1 - p.discountPrice / p.price) * 100) : undefined,
+          dedupeKey: `product:${p._id}` });
     res.status(201).json({ success: true, data: p });
   });
   app.patch("/api/admin/products/:id", ...A, async (req, res) => {
     const before: any = mongoose.isValidObjectId(req.params.id) ? await Product.findById(req.params.id) : null;
     if (!before) return res.status(404).json({ success: false, message: "Product not found" });
-    const allowed = ["name","description","category","brand","images","unit","packageSize","purchasePrice","price","discountPrice","physicalStock","lowStockThreshold","sku","barcode","tags","isImported","isFlashSale","isBestSeller","isActive"];
-    const patch: any = {}; for (const k of allowed) if (k in (req.body || {})) patch[k] = req.body[k];
-    if (patch.physicalStock !== undefined) patch.physicalStock = Math.max(Number(before.reservedStock || 0), Number(patch.physicalStock) || 0);
+    const { data: patch, error } = cleanProduct(req.body || {}, before.toObject());
+    if (error || !patch) return res.status(400).json({ success: false, message: error || "Invalid product" });
+    if (patch.physicalStock !== undefined) patch.physicalStock = Math.max(Number(before.reservedStock || 0), patch.physicalStock);
     const p: any = await Product.findByIdAndUpdate(req.params.id, patch, { new: true, runValidators: true });
     logActivity(req, "product-update", `${before.name}: ${Object.keys(patch).join(",")}`);
     if (p && p.isActive !== false) {
@@ -2010,7 +2517,10 @@ export function createApp() {
         await notifyCustomers(
           `🔥 অফার: ${p.name} এখন ৳${nowPrice} (আগে ৳${beforePrice}) / 🔥 Offer: ${p.name} now ৳${nowPrice} (was ৳${beforePrice})`,
           `${p.name} এখন মাত্র ৳${nowPrice} (আগে ৳${beforePrice})। অফার শেষ হওয়ার আগেই অর্ডার করুন! / ${p.name} now only ৳${nowPrice} (was ৳${beforePrice}). Order before the offer ends!`,
-          "offer");
+          "offer", { category: "offers", link: `/product/${p.slug || p._id}`,
+            image: (p.images || [])[0], price: nowPrice, oldPrice: beforePrice,
+            discountPercent: beforePrice > 0 ? Math.round((1 - nowPrice / beforePrice) * 100) : undefined,
+            dedupeKey: `offer:${p._id}:${nowPrice}` });
       }
     }
     res.json({ success: true, data: p });
@@ -2021,19 +2531,32 @@ export function createApp() {
     res.json({ success: true, message: "Product deactivated" });
   });
   app.post("/api/admin/products/:id/stock", ...A, async (req, res) => {
-    const { type, quantity, note } = req.body || {};
-    const qty = Math.abs(Number(quantity) || 0);
-    if (!qty) return res.status(400).json({ success: false, message: "Quantity required" });
+    const { type } = req.body || {};
+    const rawQty = Number(req.body?.quantity);
+    const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined;
+    if (!Number.isInteger(rawQty) || rawQty === 0 || Math.abs(rawQty) > 1_000_000)
+      return res.status(400).json({ success: false, message: "Quantity must be a non-zero whole number" });
+    const qty = Math.abs(rawQty);
     const inc: any = {};
     if (type === "StockIn") inc.physicalStock = qty;
     else if (type === "StockOut") inc.physicalStock = -qty;
     else if (type === "Damaged") { inc.physicalStock = -qty; inc.damagedStock = qty; }
-    else if (type === "Adjustment") inc.physicalStock = Number(quantity);
+    else if (type === "Adjustment") inc.physicalStock = rawQty;
     else return res.status(400).json({ success: false, message: "Invalid stock type" });
-    const p: any = await Product.findByIdAndUpdate(req.params.id, { $inc: inc }, { new: true });
-    if (!p) return res.status(404).json({ success: false, message: "Product not found" });
-    const floor = Math.max(0, Number(p.reservedStock || 0));
-    if (p.physicalStock < floor) { await Product.findByIdAndUpdate(p._id, { physicalStock: floor }); p.physicalStock = floor; }
+    if (!mongoose.isValidObjectId(req.params.id))
+      return res.status(404).json({ success: false, message: "Product not found" });
+    // Atomic guard: physical stock can never drop below reserved stock,
+    // even when two staff adjust/check out at the same moment. The old
+    // clamp-after-write could also resurrect stock another write removed.
+    const filter: any = { _id: req.params.id };
+    if (inc.physicalStock < 0)
+      filter.$expr = { $gte: [{ $add: ["$physicalStock", inc.physicalStock] }, "$reservedStock"] };
+    const p: any = await Product.findOneAndUpdate(filter, { $inc: inc }, { new: true });
+    if (!p) {
+      const exists = await Product.exists({ _id: req.params.id });
+      return res.status(exists ? 400 : 404).json({ success: false,
+        message: exists ? "Reserved stock-এর নিচে নামানো যাবে না / Cannot go below reserved stock" : "Product not found" });
+    }
     await InventoryTx.create({ product: p._id, type, quantity: qty, note, by: req.user._id });
     logActivity(req, "stock-change", `${p.name}: ${type} ${qty}`);
     await notifyStockLevel(p._id);
@@ -2044,24 +2567,58 @@ export function createApp() {
     res.json({ success: true, data });
   });
 
-  const sanitizeCoupon = (b: any) => {
-    if (b.isSpecial !== undefined) b.isSpecial = !!b.isSpecial;
-    if (b.discountValue !== undefined) b.discountValue = Math.max(0, Math.min(b.discountType === "percent" ? 100 : 1000000, Number(b.discountValue) || 0));
-    if (b.minOrder !== undefined) b.minOrder = Math.max(0, Number(b.minOrder) || 0);
-    if (b.usageLimit !== undefined) b.usageLimit = Math.max(0, Math.floor(Number(b.usageLimit) || 0));
-    if (Array.isArray(b.products)) {
+  // Coupon writes: whitelist + validate against the EFFECTIVE discount
+  // type. Patching only discountValue on a percent coupon used to clamp
+  // against the fixed cap, allowing e.g. 500% (capped at free order).
+  const cleanCoupon = (body: any, base: any = {}): { data?: any; error?: string } => {
+    const fields = ["code","discountType","discountValue","minOrder","maxDiscount","expiresAt","usageLimit","isSpecial","isActive","products","isVisible"];
+    const b: any = {};
+    for (const k of fields) if (k in (body || {})) b[k] = body[k];
+    const merged = { ...base, ...b };
+    if (typeof merged.code !== "string" || !/^[A-Za-z0-9_-]{3,30}$/.test(merged.code.trim()))
+      return { error: "Coupon code 3-30 letters/numbers required" };
+    if (b.code !== undefined) b.code = b.code.trim().toUpperCase();
+    const type = merged.discountType || "percent";
+    if (!["percent", "fixed"].includes(type)) return { error: "Invalid discount type" };
+    const value = Number(merged.discountValue);
+    if (!Number.isFinite(value) || value <= 0 || value > (type === "percent" ? 100 : 1_000_000))
+      return { error: type === "percent" ? "Percent discount must be 1-100" : "Invalid discount value" };
+    if (b.discountValue !== undefined) b.discountValue = value;
+    for (const k of ["minOrder", "maxDiscount"]) {
+      if (merged[k] !== undefined && merged[k] !== null && merged[k] !== "") {
+        const v = Number(merged[k]);
+        if (!Number.isFinite(v) || v < 0 || v > 10_000_000) return { error: `Invalid ${k}` };
+        if (b[k] !== undefined) b[k] = v;
+      } else if (b[k] === "") b[k] = undefined;
+    }
+    if (merged.usageLimit !== undefined && merged.usageLimit !== null && merged.usageLimit !== "") {
+      const v = Number(merged.usageLimit);
+      if (!Number.isInteger(v) || v < 0 || v > 1_000_000) return { error: "Invalid usage limit" };
+      if (b.usageLimit !== undefined) b.usageLimit = v;
+    } else if (b.usageLimit === "") b.usageLimit = undefined;
+    if (b.expiresAt !== undefined && b.expiresAt !== null && b.expiresAt !== "") {
+      const d = new Date(b.expiresAt);
+      if (isNaN(d.getTime())) return { error: "Invalid expiry date" };
+      b.expiresAt = d;
+    } else if (b.expiresAt === "") b.expiresAt = undefined;
+    for (const k of ["isSpecial", "isActive", "isVisible"])
+      if (b[k] !== undefined) b[k] = b[k] === true;
+    if (b.products !== undefined) {
+      if (!Array.isArray(b.products)) return { error: "Invalid products" };
       b.products = [...new Set(b.products.map(String).filter((x: string) => mongoose.isValidObjectId(x)))].slice(0, 100);
       // King: admin adds product coupon -> customer sees it and click applies.
       // Saving with products publishes it (active+visible); the toggle
       // buttons PATCH without products, so deliberate off/hide still works.
       if (b.products.length) { b.isVisible = true; b.isActive = true; }
-    } else delete b.products;
-    return b;
+    }
+    return { data: b };
   };
   // King: same product maximum 1 coupon; already-discounted product gets no coupon.
   async function validateCouponProducts(b: any, excludeId?: string) {
     if (!Array.isArray(b.products) || !b.products.length) return;
     const prods: any[] = await Product.find({ _id: { $in: b.products } }).select("name price discountPrice").lean();
+    if (prods.length !== b.products.length)
+      throw Object.assign(new Error("কুপনের কোনো পণ্য পাওয়া যায়নি / A coupon product was not found"), { status: 400 });
     const discounted = prods.filter(isDiscounted);
     if (discounted.length)
       throw Object.assign(new Error(`"${discounted.map(p => p.name).join(", ")}" — এই পণ্যে ইতিমধ্যে ছাড় আছে, কুপন দেওয়া যাবে না / Already discounted — coupon cannot be added`), { status: 400 });
@@ -2072,26 +2629,84 @@ export function createApp() {
       throw Object.assign(new Error(`"${names.join(", ")}" — এই পণ্যে ইতিমধ্যে "${clash.code}" কুপন আছে। এক পণ্যে সর্বোচ্চ ১টি কুপন / Already has coupon "${clash.code}" — maximum 1 coupon per product`), { status: 400 });
     }
   }
+  // Whitelists for the generic admin CRUD (was raw mass-assignment incl. _id).
+  const CRUD_FIELDS: Record<string, string[]> = {
+    categories: ["name","slug","image","icon","sortOrder","isActive","parent"],
+    brands: ["name","slug","logo","isActive"],
+    suppliers: ["name","contactPerson","phone","email","address","outstanding"],
+  };
+  const cleanCrud = (path: string, body: any, base: any = {}): { data?: any; error?: string } => {
+    const b: any = {};
+    for (const k of CRUD_FIELDS[path]) if (k in (body || {})) b[k] = body[k];
+    const merged = { ...base, ...b };
+    if (typeof merged.name !== "string" || merged.name.trim().length < 1 || merged.name.trim().length > 120)
+      return { error: "Name required (max 120 characters)" };
+    if (b.name !== undefined) b.name = b.name.trim();
+    for (const [k, max] of [["slug",80],["image",6_000_000],["icon",20],["logo",6_000_000],
+      ["contactPerson",80],["phone",20],["email",120],["address",300]] as const)
+      if (b[k] !== undefined) {
+        if (typeof b[k] !== "string" || b[k].length > max) return { error: `Invalid ${k}` };
+        b[k] = b[k].trim();
+      }
+    if (b.slug !== undefined && b.slug && !/^[a-z0-9-]+$/.test(b.slug)) return { error: "Invalid slug" };
+    if (b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) return { error: "Invalid email" };
+    if (b.sortOrder !== undefined) {
+      const v = Number(b.sortOrder);
+      if (!Number.isFinite(v) || Math.abs(v) > 100_000) return { error: "Invalid sortOrder" };
+      b.sortOrder = v;
+    }
+    if (b.outstanding !== undefined) {
+      const v = Number(b.outstanding);
+      if (!Number.isFinite(v) || v < 0 || v > 100_000_000) return { error: "Invalid outstanding" };
+      b.outstanding = v;
+    }
+    if (b.parent !== undefined && b.parent !== null && b.parent !== "" && !mongoose.isValidObjectId(b.parent))
+      return { error: "Invalid parent category" };
+    if (b.parent === "") b.parent = null;
+    if (b.isActive !== undefined) b.isActive = b.isActive === true;
+    return { data: b };
+  };
+  // Visible, active, unexpired coupon = published offer. Hidden/special
+  // coupons are code-only for special customers: never broadcast.
+  const notifyCouponOffer = async (c: any) => {
+    if (!c || c.isVisible !== true || c.isActive === false) return;
+    if (c.expiresAt && new Date(c.expiresAt) <= new Date()) return;
+    const off = c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`;
+    await notifyCustomers(
+      `🔥 অফার: ${c.code} কোডে ${off} ছাড় / 🔥 Offer: ${off} off with code ${c.code}`,
+      `${c.code} কোড ব্যবহার করুন${c.expiresAt ? ` — মেয়াদ ${new Date(c.expiresAt).toLocaleDateString("en-GB")}` : ""} / Use code ${c.code}${c.expiresAt ? ` — valid until ${new Date(c.expiresAt).toLocaleDateString("en-GB")}` : ""}`,
+      "offer", { category: "offers", link: "/shop",
+        discountPercent: c.discountType === "percent" ? c.discountValue : undefined,
+        expiresAt: c.expiresAt || undefined,
+        dedupeKey: `coupon:${c._id}:${c.code}:${c.discountType}:${c.discountValue}` });
+  };
   app.get("/api/admin/coupons", ...A, blockOperator("Coupon"), async (_req, res) =>
     res.json({ success: true, data: await Coupon.find().populate("products", "name price discountPrice").sort({ createdAt: -1 }) }));
   for (const [path, Model] of [["categories", Category], ["brands", Brand], ["coupons", Coupon], ["suppliers", Supplier]] as const) {
     if (path !== "coupons")
       app.get(`/api/admin/${path}`, ...A, async (_req, res) => res.json({ success: true, data: await (Model as any).find().sort({ createdAt: -1 }) }));
     app.post(`/api/admin/${path}`, ...A, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
-      const b = { ...req.body }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones;
-      if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b); }
+      const { data: b, error } = path === "coupons" ? cleanCoupon(req.body || {}) : cleanCrud(path, req.body || {});
+      if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid data" });
+      if (path === "coupons") await validateCouponProducts(b);
       if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
       const created = await (Model as any).create(b);
       logActivity(req, `${path}-create`, created.name || created.code || String(created._id));
+      if (path === "coupons") await notifyCouponOffer(created);
       res.status(201).json({ success: true, data: created });
     });
     app.patch(`/api/admin/${path}/:id`, ...A, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
       if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Not found" });
-      const b = { ...(req.body || {}) }; delete b.usedCount; delete b.usedBy; delete b.usedByPhones; delete b._id;
-      if (path === "coupons") { sanitizeCoupon(b); await validateCouponProducts(b, req.params.id); }
+      const existing: any = await (Model as any).findById(req.params.id);
+      if (!existing) return res.status(404).json({ success: false, message: "Not found" });
+      const { data: b, error } = path === "coupons"
+        ? cleanCoupon(req.body || {}, existing.toObject())
+        : cleanCrud(path, req.body || {}, existing.toObject());
+      if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid data" });
+      if (path === "coupons") await validateCouponProducts(b, req.params.id);
       const d = await (Model as any).findByIdAndUpdate(req.params.id, b, { new: true, runValidators: true });
-      if (!d) return res.status(404).json({ success: false, message: "Not found" });
       logActivity(req, `${path}-update`, d.name || d.code || String(d._id));
+      if (path === "coupons") await notifyCouponOffer(d);
       res.json({ success: true, data: d });
     });
     app.delete(`/api/admin/${path}/:id`, auth, adminOrOperator, ...(path === "coupons" ? [blockOperator("Coupon")] : []), async (req, res) => {
@@ -2104,7 +2719,8 @@ export function createApp() {
         logActivity(req, "coupons-delete", gone.code);
         return res.json({ success: true, message: "কুপন একদম মুছে ফেলা হয়েছে / Coupon permanently deleted", data: { code: gone.code } });
       }
-      await (Model as any).findByIdAndUpdate(req.params.id, { isActive: false }).catch(() => null);
+      const gone = await (Model as any).findByIdAndUpdate(req.params.id, { isActive: false });
+      if (!gone) return res.status(404).json({ success: false, message: "Not found" });
       res.json({ success: true, message: "Deactivated" });
     });
   }
@@ -2161,7 +2777,7 @@ export function createApp() {
       await Notification.create({ audience: "admin", adminOnly: true,
         title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" });
       await Promise.allSettled([
-        sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call" }),
+        sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call" }, { adminOnly: true }),
         (async () => {
           const recipients = await adminEmails().catch(() => [] as string[]);
           await Promise.allSettled(recipients.map(to => sendMail(to,
@@ -2178,7 +2794,8 @@ export function createApp() {
       phone: reveal ? phone : null } });
   });
   app.patch("/api/admin/orders/:id/status", ...A, async (req, res) => {
-    const { status, note } = req.body || {};
+    const { status } = req.body || {};
+    const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined;
     if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ success: false, message: "Invalid status" });
     const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
@@ -2190,23 +2807,41 @@ export function createApp() {
       || (["ReturnRequested", "Returned", "Refunded"].includes(status) && ["Delivered", "ReturnRequested", "Returned"].includes(o.status));
     if (!allowed)
       return res.status(400).json({ success: false, message: `অর্ডার ${o.status} থেকে ${status} করা যাবে না / Invalid status change ${o.status} -> ${status}` });
-    if (status === "Cancelled") { await releaseOrderStock(o); await releaseCoupon(o); }
-    if (status === "Delivered" && o.stockReserved) {
-      for (const i of o.items) {
-        await Product.findByIdAndUpdate(i.product, { $inc: { physicalStock: -i.quantity, reservedStock: -i.quantity, soldCount: i.quantity } });
-        await InventoryTx.create({ product: i.product, type: "Sale", quantity: i.quantity, orderNumber: o.orderNumber, by: req.user._id });
-      }
-      o.stockReserved = false;
-      if (o.paymentMethod === "COD" && o.paymentStatus !== "Due") { o.paymentStatus = "Paid"; o.paidAmount = o.total; o.dueAmount = 0; o.paymentHistory.push({ status: "Paid", paidAmount: o.total, dueAmount: 0, note: "COD delivered" }); }
-      for (const i of o.items) await notifyStockLevel(i.product);
-    }
-    if (status === "Refunded") o.paymentStatus = "Refunded";
     const prevStatus = o.status;
-    o.status = status; o.statusHistory.push({ status, note }); await o.save();
-    if (status !== prevStatus) logActivity(req, "order-status", `${o.orderNumber}: ${prevStatus} -> ${status}`);
-    if (o.user) await Notification.create({ user: o.user, audience: "customer", title: "অর্ডারের খবর / Order update", message: `${o.orderNumber}: ${status}`, type: "order" });
+    if (status === prevStatus) return res.json({ success: true, data: forOperator(req, o) });
+    // Atomic compare-and-swap on the status we validated: a racing
+    // Deliver/Cancel/payment change cannot both apply side effects
+    // (double stock decrement, double coupon release, double emails).
+    const set: any = { status };
+    const push: any = { statusHistory: { status, note } };
+    if (status === "Refunded") set.paymentStatus = "Refunded";
+    if (status === "Delivered" && o.paymentMethod === "COD" && o.paymentStatus !== "Due") {
+      set.paymentStatus = "Paid"; set.paidAmount = o.total; set.dueAmount = 0;
+      push.paymentHistory = { status: "Paid", paidAmount: o.total, dueAmount: 0, note: "COD delivered" };
+    }
+    const claimed: any = await Order.findOneAndUpdate(
+      { _id: o._id, status: prevStatus }, { $set: set, $push: push }, { new: true });
+    if (!claimed)
+      return res.status(409).json({ success: false, message: "অর্ডারের অবস্থা এরই মধ্যে বদলে গেছে — আবার দেখুন / Order status changed meanwhile — please refresh" });
+    Object.assign(o, claimed.toObject());
+    if (status === "Cancelled") { await releaseOrderStock(o); await releaseCoupon(o); }
+    if (status === "Delivered") {
+      // Claim the reservation exactly once before converting it to a sale.
+      const stockClaim = await Order.updateOne(
+        { _id: o._id, stockReserved: true }, { $set: { stockReserved: false } });
+      if (stockClaim.modifiedCount) {
+        o.stockReserved = false;
+        for (const i of o.items) {
+          await Product.findByIdAndUpdate(i.product, { $inc: { physicalStock: -i.quantity, reservedStock: -i.quantity, soldCount: i.quantity } });
+          await InventoryTx.create({ product: i.product, type: "Sale", quantity: i.quantity, orderNumber: o.orderNumber, by: req.user._id });
+        }
+        for (const i of o.items) await notifyStockLevel(i.product);
+      }
+    }
+    logActivity(req, "order-status", `${o.orderNumber}: ${prevStatus} -> ${status}`);
+    await notifyOrderOwner(o, status);
     // King anti-theft: delivered/cancelled -> automatic admin email (+ customer slip).
-    if (status !== prevStatus && ["Delivered", "Cancelled"].includes(status))
+    if (["Delivered", "Cancelled"].includes(status))
       await Promise.allSettled([
         emailAdminOrder(o, status.toLowerCase(), req.user),
         emailCustomerSlip(o, status === "Delivered" ? "delivered" : "cancelled"),
@@ -2217,18 +2852,36 @@ export function createApp() {
     const status = String(req.body?.paymentStatus || "");
     if (!["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"].includes(status))
       return res.status(400).json({ success: false, message: "Select Due or Paid" });
-    const o: any = await Order.findById(req.params.id);
+    const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    if (o.status === "Cancelled" && status === "Paid")
+      return res.status(400).json({ success: false, message: "বাতিল অর্ডার Paid করা যাবে না / Cancelled order cannot be marked Paid" });
     const total = Number(o.total || 0);
     let paid = status === "Paid" ? total : Number(req.body?.paidAmount ?? o.paidAmount ?? 0);
     if (!Number.isFinite(paid) || paid < 0 || paid > total) return res.status(400).json({ success: false, message: "Paid amount must be between 0 and order total" });
     if (status === "Unpaid" || status === "Pending") paid = 0;
-    o.paymentStatus = status; o.paidAmount = paid; o.dueAmount = total - paid;
-    if (req.body?.transactionId) o.transactionId = req.body.transactionId;
-    o.paymentHistory.push({ status, paidAmount: paid, dueAmount: total - paid, note: req.body?.note });
-    await o.save();
+    const set: any = { paymentStatus: status, paidAmount: paid, dueAmount: total - paid };
+    if (typeof req.body?.transactionId === "string" && req.body.transactionId)
+      set.transactionId = req.body.transactionId.slice(0, 120);
+    // Optimistic concurrency on __v: two staff editing payment at once
+    // cannot silently overwrite each other's history entry.
+    const claimed: any = await Order.findOneAndUpdate(
+      { _id: o._id, __v: o.__v },
+      { $set: set, $inc: { __v: 1 },
+        $push: { paymentHistory: { status, paidAmount: paid, dueAmount: total - paid,
+          note: typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined } } },
+      { new: true });
+    if (!claimed)
+      return res.status(409).json({ success: false, message: "পেমেন্ট এরই মধ্যে বদলে গেছে — আবার দেখুন / Payment changed meanwhile — please refresh" });
+    Object.assign(o, claimed.toObject());
     logActivity(req, "order-payment", `${o.orderNumber}: ${status} paid=${paid} due=${total - paid}`);
-    if (o.user) await Notification.create({ user: o.user, audience: "customer", title: status === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : status === "Due" ? "বাকি আছে / Due" : "Payment update", message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`, type: "payment" });
+    if (o.user) await Notification.updateOne(
+      { dedupeKey: `payment:${o._id}:${status}:${paid}` },
+      { $setOnInsert: { user: o.user, audience: "customer",
+        title: status === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : status === "Refunded" ? "💸 টাকা ফেরত / Refunded" : status === "Due" ? "বাকি আছে / Due" : "Payment update",
+        message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`,
+        type: "payment", category: "orders", link: "/orders", publishAt: new Date(),
+        dedupeKey: `payment:${o._id}:${status}:${paid}` } }, { upsert: true });
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
     await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user)]);
     res.json({ success: true, data: forOperator(req, publicOrder(o)), slip: forOperator(req, slipData(o)) });
@@ -2270,7 +2923,7 @@ export function createApp() {
     const password = String(req.body?.password || "");
     if (name.length < 2) return res.status(400).json({ success: false, message: "অপারেটরের নাম দিন / Operator name required" });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
-    if (password.length < 6) return res.status(400).json({ success: false, message: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর / Password min 6 characters" });
+    if (password.length < 6 || password.length > 72) return res.status(400).json({ success: false, message: "পাসওয়ার্ড ৬–৭২ অক্ষর / Password 6-72 characters" });
     if (await User.findOne({ email })) return res.status(409).json({ success: false, message: "এই ইমেইলে অ্যাকাউন্ট আছে / Email already registered" });
     const phones = cleanPhones(req.body?.phones ?? req.body?.phone ?? []);
     if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
@@ -2318,7 +2971,7 @@ export function createApp() {
     }
     if (req.body?.password) {
       const password = String(req.body.password);
-      if (password.length < 6) return res.status(400).json({ success: false, message: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর / Password min 6 characters" });
+      if (password.length < 6 || password.length > 72) return res.status(400).json({ success: false, message: "পাসওয়ার্ড ৬–৭২ অক্ষর / Password 6-72 characters" });
       u.passwordHash = await bcrypt.hash(password, 10);
       u.tokenVersion = (u.tokenVersion || 0) + 1; // old operator session dies
     }
@@ -2632,21 +3285,48 @@ export function createApp() {
   app.get("/api/admin/returns", ...A, async (req, res) =>
     res.json({ success: true, data: forOperator(req, await ReturnRequest.find().populate("order user product", "orderNumber name email").sort({ createdAt: -1 })) }));
   app.patch("/api/admin/returns/:id", ...A, async (req, res) => {
-    const r: any = await ReturnRequest.findById(req.params.id);
+    const r: any = mongoose.isValidObjectId(req.params.id) ? await ReturnRequest.findById(req.params.id) : null;
     if (!r) return res.status(404).json({ success: false, message: "Return not found" });
-    for (const k of ["status", "condition", "refundAmount"]) if (k in (req.body || {})) r[k] = req.body[k];
-    if (r.refundAmount !== undefined && (!(Number(r.refundAmount) >= 0))) return res.status(400).json({ success: false, message: "Invalid refund amount" });
-    await r.save();
-    // Only inspected resalable items go back to sellable stock, exactly once.
-    if (r.status === "Inspected" && r.condition === "resalable" && r.product && !r.restocked) {
-      r.restocked = true; await r.save();
-      await Product.findByIdAndUpdate(r.product, { $inc: { physicalStock: r.quantity } });
-      await InventoryTx.create({ product: r.product, type: "Return", quantity: r.quantity, by: req.user._id });
+    const set: any = {};
+    if (req.body?.status !== undefined) {
+      if (!["Requested", "Approved", "Rejected", "Inspected", "Refunded", "Replaced"].includes(req.body.status))
+        return res.status(400).json({ success: false, message: "Invalid return status" });
+      set.status = req.body.status;
     }
-    if (r.status === "Inspected" && r.condition === "damaged" && r.product && !r.damagedCounted) {
-      r.damagedCounted = true; await r.save();
-      await Product.findByIdAndUpdate(r.product, { $inc: { damagedStock: r.quantity } });
+    if (req.body?.condition !== undefined) {
+      if (!["unknown", "resalable", "damaged"].includes(req.body.condition))
+        return res.status(400).json({ success: false, message: "Invalid condition" });
+      set.condition = req.body.condition;
     }
+    if (req.body?.refundAmount !== undefined) {
+      const v = Number(req.body.refundAmount);
+      const ord: any = await Order.findById(r.order).select("total").lean();
+      if (!Number.isFinite(v) || v < 0 || (ord && v > Number(ord.total || 0)))
+        return res.status(400).json({ success: false, message: "Refund amount must be between 0 and order total" });
+      set.refundAmount = v;
+    }
+    const updated: any = await ReturnRequest.findByIdAndUpdate(r._id, { $set: set }, { new: true, runValidators: true });
+    Object.assign(r, updated.toObject());
+    // Only inspected resalable items go back to sellable stock, exactly
+    // once — claimed atomically so racing staff cannot double-restock.
+    if (r.status === "Inspected" && r.condition === "resalable" && r.product) {
+      const claim = await ReturnRequest.updateOne(
+        { _id: r._id, restocked: { $ne: true } }, { $set: { restocked: true } });
+      if (claim.modifiedCount) {
+        r.restocked = true;
+        await Product.findByIdAndUpdate(r.product, { $inc: { physicalStock: r.quantity } });
+        await InventoryTx.create({ product: r.product, type: "Return", quantity: r.quantity, by: req.user._id });
+      }
+    }
+    if (r.status === "Inspected" && r.condition === "damaged" && r.product) {
+      const claim = await ReturnRequest.updateOne(
+        { _id: r._id, damagedCounted: { $ne: true } }, { $set: { damagedCounted: true } });
+      if (claim.modifiedCount) {
+        r.damagedCounted = true;
+        await Product.findByIdAndUpdate(r.product, { $inc: { damagedStock: r.quantity } });
+      }
+    }
+    logActivity(req, "return-update", `${r._id}: ${r.status}/${r.condition}`);
     res.json({ success: true, data: r });
   });
 
@@ -2686,7 +3366,7 @@ export function createApp() {
   });
 
   // ---------- ADMIN NOTIFICATION EMAIL + STATEMENTS + EMAIL LOG ----------
-  app.get("/api/admin/settings/notifications", ...A, async (_req, res) => {
+  app.get("/api/admin/settings/notifications", auth, managerOnly, async (_req, res) => {
     const s: any = await Setting.findOne({ key: "notificationEmail" });
     const owner = (process.env.OWNER_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
     res.json({ success: true, data: {
@@ -2744,18 +3424,36 @@ export function createApp() {
   });
   app.post("/api/admin/push/subscribe", ...A, async (req, res) => {
     const sub = req.body?.subscription || req.body;
-    if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth)
+    const endpoint = typeof sub?.endpoint === "string" ? sub.endpoint : "";
+    let endpointOk = false;
+    try { endpointOk = new URL(endpoint).protocol === "https:" && endpoint.length <= 1000; } catch {}
+    if (!endpointOk || typeof sub?.keys?.p256dh !== "string" || typeof sub?.keys?.auth !== "string"
+      || sub.keys.p256dh.length > 200 || sub.keys.auth.length > 100)
       return res.status(400).json({ success: false, message: "Invalid push subscription" });
-    await PushSubscription.findOneAndUpdate({ endpoint: sub.endpoint },
-      { $set: { keys: sub.keys, user: req.user._id, userAgent: req.headers["user-agent"] || "" } },
+    // An endpoint already bound to another staff account cannot be stolen
+    // (that would redirect/stop the owner's alarm); admin/manager may move it.
+    const existing: any = await PushSubscription.findOne({ endpoint });
+    if (existing?.user && String(existing.user) !== String(req.user._id)
+      && !["admin", "manager"].includes(req.user.role))
+      return res.status(409).json({ success: false, message: "Push subscription belongs to another account" });
+    await PushSubscription.findOneAndUpdate({ endpoint },
+      { $set: { keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, user: req.user._id,
+          userAgent: String(req.headers["user-agent"] || "").slice(0, 200) } },
       { upsert: true, new: true });
     res.json({ success: true, data: { subscriptions: await PushSubscription.countDocuments({}) } });
   });
   app.post("/api/admin/push/unsubscribe", ...A, async (req, res) => {
-    if (req.body?.endpoint) await PushSubscription.deleteOne({ endpoint: req.body.endpoint });
+    // Own subscription only (admin/manager may remove any): an operator
+    // must not silence the admin's alarm device.
+    if (typeof req.body?.endpoint === "string" && req.body.endpoint) {
+      const filter: any = { endpoint: req.body.endpoint };
+      if (!["admin", "manager"].includes(req.user.role)) filter.user = req.user._id;
+      await PushSubscription.deleteOne(filter);
+    }
     res.json({ success: true, data: { subscriptions: await PushSubscription.countDocuments({}) } });
   });
-  app.post("/api/admin/push/test", ...A, async (_req, res) => {
+  // Test blast also messages the owner on WhatsApp: admin/manager only.
+  app.post("/api/admin/push/test", auth, managerOnly, async (_req, res) => {
     const r = await alertAdminEverywhere("reminder", "🔔 টেস্ট নোটিফিকেশন", "Push + WhatsApp টেস্ট — Firoza Super Shop", "/");
     res.json({ success: true, data: { ...r,
       whatsappConfigured: !!(process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) } });
@@ -2797,10 +3495,12 @@ export function createApp() {
   app.post("/api/newsletter", rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
     const email = String(req.body?.email || "").trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
-    const s: any = await Setting.findOne({ key: "newsletter" });
-    const emails: string[] = Array.isArray(s?.newsletterEmails) ? s.newsletterEmails : [];
-    if (!emails.includes(email)) emails.push(email);
-    await Setting.findOneAndUpdate({ key: "newsletter" }, { $set: { newsletterEmails: emails.slice(-5000) } }, { upsert: true });
+    // Atomic add: concurrent signups cannot overwrite each other's email.
+    const s: any = await Setting.findOneAndUpdate({ key: "newsletter" },
+      { $addToSet: { newsletterEmails: email } }, { upsert: true, new: true });
+    if ((s?.newsletterEmails || []).length > 5000)
+      await Setting.updateOne({ key: "newsletter" },
+        { $set: { newsletterEmails: s.newsletterEmails.slice(-5000) } });
     res.json({ success: true, message: "ধন্যবাদ! অফারের খবর পাবেন।" });
   });
 
@@ -2824,13 +3524,21 @@ export function createApp() {
     const appSecret = process.env.WHATSAPP_APP_SECRET;
     if (!appSecret) return res.status(503).json({ success: false, message: "WhatsApp webhook not configured" });
     const sig = String(req.headers["x-hub-signature-256"] || "");
-    const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(JSON.stringify(req.body || {})).digest("hex");
+    // HMAC over the exact raw bytes Meta sent (captured in express.json
+    // verify); re-serialized JSON differs in spacing/key order and the
+    // signature would never match in production.
+    const raw: Buffer = (req as any).rawBody || Buffer.from(JSON.stringify(req.body || {}));
+    const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(raw).digest("hex");
     if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected)))
       return res.sendStatus(403);
     res.sendStatus(200); // ack Meta immediately
     try {
-      const messages = req.body?.entry?.[0]?.changes?.[0]?.value?.messages || [];
+      const messages = (req.body?.entry || [])
+        .flatMap((e: any) => e?.changes || [])
+        .flatMap((c: any) => c?.value?.messages || [])
+        .slice(0, 20);
       for (const m of messages) {
+        if (typeof m.text?.body === "string") m.text.body = m.text.body.slice(0, 1000);
         if (m.type !== "text" || !m.text?.body) continue;
         const from = m.from;
         // Ignore messages from the owner number itself to avoid loops

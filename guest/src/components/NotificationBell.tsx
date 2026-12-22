@@ -1,80 +1,108 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-import { API, localizeMessage } from "@/lib/api";
-import { useLang, getLang } from "@/lib/i18n";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, API, localizeMessage, timeoutSignal, token } from "@/lib/api";
+import { useLang } from "@/lib/i18n";
 
-// Customer notifications: polls GET /api/notifications/public every 60s.
-// Graceful if the endpoint is not live yet (404/network) — bell just stays empty.
-// Unread = items newer than localStorage "firoza-notifications-last-seen".
-const LAST_SEEN_KEY = "firoza-notifications-last-seen";
-const POLL_MS = 60_000;
+// Daraz-style notifications (King): logged-in customers get the
+// authenticated feed — server decides eligibility from registration time,
+// so a new signup never receives old notifications (active campaigns
+// excepted). Guests get active campaigns + broadcasts published after
+// their first visit. Polls every 15s for near real-time updates.
+const FIRST_SEEN_KEY = "firoza-notifications-first-seen";
+const GUEST_STATE_KEY = "firoza-notifications-guest-state";
+const POLL_MS = 15_000;
+const CATS = ["all", "products", "offers", "mega", "orders", "delivery"] as const;
 
-type Notif = { id: string; title: string; message?: string; type?: string; link?: string; createdAt?: string };
+type Notif = { id: string; title: string; message?: string; category: string;
+  link?: string; image?: string; price?: number; oldPrice?: number;
+  discountPercent?: number; expiresAt?: string; isRead: boolean; createdAt?: string };
 
 function normalize(d: any): Notif[] {
-  const list = Array.isArray(d) ? d : d?.data || d?.notifications || d?.items || [];
+  const list = Array.isArray(d) ? d : d?.data || [];
   if (!Array.isArray(list)) return [];
-  return list.map((n: any, i: number) => ({
-    id: String(n._id || n.id || `${n.createdAt || ""}-${n.title || i}`),
-    title: localizeMessage(n.title || n.name || n.message || "") || (getLang() === "en" ? "New update" : "নতুন আপডেট"),
-    message: n.title ? localizeMessage(n.message || n.body || n.description || "") || undefined : undefined,
-    type: n.type || n.kind || "",
-    link: n.link || n.url || undefined,
-    createdAt: n.createdAt || n.date || n.timestamp || undefined,
-  })).sort((a, b) => timeOf(b) - timeOf(a));
+  return list.map((n: any) => ({
+    id: String(n._id || n.id),
+    title: localizeMessage(n.title || n.message || ""),
+    message: n.title ? localizeMessage(n.message || "") || undefined : undefined,
+    category: n.category || (n.type === "offer" ? "offers" : n.type === "order" || n.type === "payment" ? "orders" : "products"),
+    link: n.link || undefined, image: n.image || undefined,
+    price: n.price, oldPrice: n.oldPrice, discountPercent: n.discountPercent,
+    expiresAt: n.expiresAt, isRead: !!n.isRead,
+    createdAt: n.publishAt || n.createdAt,
+  }));
 }
-const timeOf = (n: Notif) => (n.createdAt ? new Date(n.createdAt).getTime() || 0 : 0);
-const iconOf = (n: Notif) => (/offer|sale|discount|deal|promo/i.test(n.type || "") ? "🔥" : "🆕");
+const iconOf = (c: string) => c === "mega" ? "💥" : c === "offers" ? "🔥"
+  : c === "delivery" ? "🚚" : c === "orders" ? "📦" : "🆕";
 
 export default function NotificationBell() {
   const { lang, t } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [items, setItems] = useState<Notif[]>([]);
   const [open, setOpen] = useState(false);
-  const [lastSeen, setLastSeen] = useState(0);
-  const [highlightAfter, setHighlightAfter] = useState(0); // lastSeen snapshot when dropdown opened
+  const [cat, setCat] = useState<string>("all");
   const [toast, setToast] = useState<Notif[] | null>(null);
   const [perm, setPerm] = useState<string>("unsupported");
-  const knownIds = useRef<Set<string> | null>(null); // null = first poll (baseline, no toast)
+  const [loading, setLoading] = useState(false);
+  const knownIds = useRef<Set<string> | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    try { setLastSeen(Number(localStorage.getItem(LAST_SEEN_KEY) || 0)); } catch {}
-    if (typeof window !== "undefined" && "Notification" in window) setPerm(Notification.permission);
+  const guestState = () => {
+    try { return JSON.parse(localStorage.getItem(GUEST_STATE_KEY) || "{}"); } catch { return {}; }
+  };
+  const saveGuestState = (s: any) => { try { localStorage.setItem(GUEST_STATE_KEY, JSON.stringify(s)); } catch {} };
 
-    let alive = true;
-    const poll = async () => {
-      try {
-        const r = await fetch(API + "/api/notifications/public");
-        if (!r.ok) return; // endpoint not live yet / 404 — stay quiet
-        const list = normalize(await r.json().catch(() => null));
-        if (!alive) return;
-        if (knownIds.current !== null) {
-          const fresh = list.filter(n => !knownIds.current!.has(n.id));
-          if (fresh.length) {
-            setToast(fresh);
-            if ("Notification" in window && Notification.permission === "granted") {
-              fresh.slice(0, 3).forEach(n => {
-                try { new Notification(`${iconOf(n)} ${n.title}`, { body: n.message || "Firoza Super Shop" }); } catch {}
-              });
-            }
-          }
+  const poll = useCallback(async () => {
+    try {
+      let list: Notif[];
+      if (token()) {
+        list = normalize(await api("/api/notifications"));
+      } else {
+        let first = 0;
+        try {
+          first = Number(localStorage.getItem(FIRST_SEEN_KEY) || 0);
+          if (!first) { first = Date.now(); localStorage.setItem(FIRST_SEEN_KEY, String(first)); }
+        } catch { first = Date.now(); }
+        const timer = timeoutSignal(15_000);
+        const r = await fetch(`${API}/api/notifications/public?since=${new Date(first).toISOString()}`,
+          { signal: timer.signal }).finally(() => timer.done());
+        if (!r.ok) return;
+        const st = guestState();
+        list = normalize(await r.json().catch(() => null))
+          .filter(n => !(st.deleted || []).includes(n.id))
+          .map(n => ({ ...n, isRead: (st.read || []).includes(n.id) }));
+      }
+      if (knownIds.current !== null) {
+        const fresh = list.filter(n => !knownIds.current!.has(n.id) && !n.isRead);
+        if (fresh.length) {
+          setToast(fresh);
+          if ("Notification" in window && Notification.permission === "granted")
+            fresh.slice(0, 3).forEach(n => {
+              try { new Notification(`${iconOf(n.category)} ${n.title}`, { body: n.message || "Firoza Super Shop" }); } catch {}
+            });
         }
-        knownIds.current = new Set(list.map(n => n.id));
-        setItems(list);
-      } catch { /* offline / backend down — retry next poll */ }
-    };
-    poll();
-    const t = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS); // hang fix: no polling in hidden tab
-    const onVis = () => { if (document.visibilityState === "visible") poll(); };
-    document.addEventListener("visibilitychange", onVis);
-    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
+      }
+      knownIds.current = new Set(list.map(n => n.id));
+      setItems(list);
+    } catch { /* offline / backend waking — retry next poll */ }
   }, []);
 
   useEffect(() => {
+    if (typeof window !== "undefined" && "Notification" in window) setPerm(Notification.permission);
+    poll();
+    const id = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
+    const onVis = () => { if (document.visibilityState === "visible") poll(); };
+    const onUser = () => { knownIds.current = null; poll(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("firoza-user", onUser);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("firoza-user", onUser); };
+  }, [poll]);
+
+  useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 8000);
-    return () => clearTimeout(t);
+    const id = setTimeout(() => setToast(null), 8000);
+    return () => clearTimeout(id);
   }, [toast]);
 
   useEffect(() => {
@@ -86,27 +114,47 @@ export default function NotificationBell() {
     return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
   }, [open]);
 
-  const unread = items.filter(n => timeOf(n) > lastSeen).length;
+  const unread = items.filter(n => !n.isRead).length;
+  const shown = cat === "all" ? items : items.filter(n => n.category === cat);
 
-  const toggleOpen = () => {
-    const next = !open;
-    setOpen(next);
-    if (next) setHighlightAfter(lastSeen);
-    if (next && items.length) {
-      const seen = Math.max(Date.now(), ...items.map(timeOf));
-      setLastSeen(seen);
-      try { localStorage.setItem(LAST_SEEN_KEY, String(seen)); } catch {}
-    }
+  const setRead = async (n: Notif, isRead: boolean) => {
+    setItems(prev => prev.map(x => x.id === n.id ? { ...x, isRead } : x));
+    try {
+      if (token()) await api(`/api/notifications/${n.id}/read`, { method: "PATCH", body: JSON.stringify({ isRead }) });
+      else {
+        const st = guestState(); const read = new Set(st.read || []);
+        isRead ? read.add(n.id) : read.delete(n.id);
+        saveGuestState({ ...st, read: Array.from(read) });
+      }
+    } catch { poll(); }
   };
-
+  const remove = async (n: Notif) => {
+    setItems(prev => prev.filter(x => x.id !== n.id));
+    try {
+      if (token()) await api(`/api/notifications/${n.id}`, { method: "DELETE" });
+      else { const st = guestState(); saveGuestState({ ...st, deleted: [...(st.deleted || []), n.id] }); }
+    } catch { poll(); }
+  };
+  const markAll = async () => {
+    setItems(prev => prev.map(x => ({ ...x, isRead: true })));
+    try {
+      if (token()) await api("/api/notifications/read-all", { method: "POST" });
+      else { const st = guestState(); saveGuestState({ ...st, read: items.map(n => n.id) }); }
+    } catch { poll(); }
+  };
   const askPermission = async () => {
     if (!("Notification" in window)) return;
     try { setPerm(await Notification.requestPermission()); } catch {}
   };
+  const catLabel = (c: string) => ({
+    all: L("সব", "All"), products: L("পণ্য", "Products"), offers: L("অফার", "Offers"),
+    mega: L("ধামাকা", "Mega Deals"), orders: L("অর্ডার", "Orders"), delivery: L("ডেলিভারি", "Delivery"),
+  } as any)[c];
 
   return (
     <div ref={wrapRef} className="relative">
-      <button type="button" onClick={toggleOpen} aria-label={`${t("notifications")}${unread ? ` (${unread} ${t("unread")})` : ""}`} aria-expanded={open}
+      <button type="button" onClick={() => { setOpen(!open); if (!open) { setLoading(true); poll().finally(() => setLoading(false)); } }}
+        aria-label={`${t("notifications")}${unread ? ` (${unread} ${t("unread")})` : ""}`} aria-expanded={open}
         className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
         <span aria-hidden="true">🔔</span>
         <span className="hidden md:inline text-xs mt-0.5">{t("alerts")}</span>
@@ -118,29 +166,66 @@ export default function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute top-full mt-2 fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-auto sm:right-0 sm:top-full w-auto sm:w-[min(92vw,20rem)] max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-2xl border z-[70] overflow-hidden">
+        <div className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-[min(92vw,22rem)] max-w-[calc(100vw-1.5rem)] bg-white text-slate-800 rounded-2xl shadow-2xl border z-[70] overflow-hidden">
           <div className="flex items-center justify-between gap-2 px-4 py-3 border-b">
-            <b className="text-sm">{t("notifications")}</b>
-            <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-slate-500 font-bold px-1">✕</button>
+            <b className="text-sm">{t("notifications")}{unread ? ` (${unread})` : ""}</b>
+            <span className="flex items-center gap-2">
+              {unread > 0 && <button type="button" onClick={markAll}
+                className="text-xs font-bold text-purple-700">{L("সব পড়া হয়েছে", "Mark all read")}</button>}
+              <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-slate-500 font-bold px-1">✕</button>
+            </span>
+          </div>
+          <div className="flex gap-1.5 px-3 py-2 border-b overflow-x-auto">
+            {CATS.map(c => (
+              <button key={c} type="button" onClick={() => setCat(c)}
+                className={`shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-full ${cat === c ? "grad text-white" : "bg-purple-50 text-purple-800"}`}>
+                {iconOf(c)} {catLabel(c)}
+              </button>
+            ))}
           </div>
           <div className="max-h-[60vh] overflow-y-auto">
-            {items.length === 0 ? (
+            {loading && items.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-slate-500 text-center">{L("লোড হচ্ছে…", "Loading…")}</p>
+            ) : shown.length === 0 ? (
               <p className="px-4 py-6 text-sm text-slate-500 text-center">{t("noNotifications")}<br />{t("noNotificationsSub")}</p>
-            ) : items.map(n => {
+            ) : shown.map(n => {
               const body = (
                 <>
-                  <span className="text-xl shrink-0" aria-hidden="true">{iconOf(n)}</span>
-                  <span className="min-w-0">
+                  {n.image
+                    ? <img src={n.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" loading="lazy" />
+                    : <span className="text-xl shrink-0" aria-hidden="true">{iconOf(n.category)}</span>}
+                  <span className="min-w-0 flex-1">
                     <b className="block text-sm leading-snug break-words">{n.title}</b>
                     {n.message && <span className="block text-xs text-slate-500 leading-snug break-words mt-0.5">{n.message}</span>}
-                    {n.createdAt && <span className="block text-[11px] text-slate-400 mt-1">{new Date(n.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD", { timeZone: "Asia/Dhaka" })}</span>}
+                    {(n.price !== undefined || n.discountPercent) && (
+                      <span className="block text-xs font-bold text-purple-700 mt-1">
+                        {n.price !== undefined && <>৳{n.price}{n.oldPrice ? <s className="text-slate-400 font-normal ml-1">৳{n.oldPrice}</s> : null}</>}
+                        {n.discountPercent ? <span className="text-pink-600 ml-1">-{n.discountPercent}%</span> : null}
+                      </span>
+                    )}
+                    {n.expiresAt && <span className="block text-[11px] text-pink-600 font-bold mt-0.5">
+                      {L("মেয়াদ", "Valid until")}: {new Date(n.expiresAt).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD")}</span>}
+                    {n.createdAt && <span className="block text-[11px] text-slate-400 mt-1">
+                      {new Date(n.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD")}</span>}
                   </span>
+                  {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-pink-500 shrink-0 mt-1.5" aria-label={t("unread")} />}
                 </>
               );
-              const cls = `flex gap-3 px-4 py-3 border-b last:border-b-0 ${timeOf(n) > highlightAfter ? "bg-purple-50" : ""}`;
-              return n.link
-                ? <Link key={n.id} href={n.link} onClick={() => setOpen(false)} className={cls}>{body}</Link>
-                : <div key={n.id} className={cls}>{body}</div>;
+              return (
+                <div key={n.id} className={`border-b last:border-b-0 ${n.isRead ? "" : "bg-purple-50"}`}>
+                  {n.link
+                    ? <Link href={n.link} onClick={() => { setRead(n, true); setOpen(false); }} className="flex gap-3 px-4 py-3">{body}</Link>
+                    : <div className="flex gap-3 px-4 py-3">{body}</div>}
+                  <div className="flex gap-3 px-4 pb-2.5 -mt-1">
+                    <button type="button" onClick={() => setRead(n, !n.isRead)} className="text-[11px] font-bold text-purple-700">
+                      {n.isRead ? L("অপঠিত করুন", "Mark unread") : L("পড়া হয়েছে", "Mark read")}
+                    </button>
+                    <button type="button" onClick={() => remove(n)} className="text-[11px] font-bold text-red-600">
+                      {L("মুছে ফেলুন", "Delete")}
+                    </button>
+                  </div>
+                </div>
+              );
             })}
           </div>
           <div className="px-4 py-3 border-t">
@@ -158,12 +243,12 @@ export default function NotificationBell() {
 
       {toast && toast.length > 0 && (
         <div role="status" className="fixed bottom-24 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm z-[70] bg-white text-slate-800 rounded-2xl shadow-2xl border p-4 flex gap-3 items-start">
-          <span className="text-2xl shrink-0" aria-hidden="true">{iconOf(toast[0])}</span>
+          <span className="text-2xl shrink-0" aria-hidden="true">{iconOf(toast[0].category)}</span>
           <div className="min-w-0 flex-1">
             <b className="block text-sm leading-snug break-words">{toast[0].title}</b>
             {toast[0].message && <p className="text-xs text-slate-500 leading-snug break-words mt-0.5">{toast[0].message}</p>}
             {toast.length > 1 && <p className="text-xs text-purple-700 font-bold mt-1">+{toast.length - 1} {t("moreNotifications")}</p>}
-            <button type="button" onClick={() => { setToast(null); if (!open) toggleOpen(); }}
+            <button type="button" onClick={() => { setToast(null); setOpen(true); }}
               className="text-xs font-bold text-purple-700 mt-1.5">{t("viewNotifications")}</button>
           </div>
           <button type="button" onClick={() => setToast(null)} aria-label={t("dismiss")} className="text-slate-500 font-bold shrink-0 px-1">✕</button>

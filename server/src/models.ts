@@ -35,7 +35,7 @@ export const User = mongoose.model<IUser>("User", new Schema({
   role: { type: String, enum: ["customer", "admin", "manager", "operator", "inventory", "order", "support"], default: "customer" },
   emailVerified: { type: Boolean, default: false },
   phoneVerified: { type: Boolean, default: false },
-  googleId: String,
+  googleId: { type: String, unique: true, sparse: true },
   avatar: String,
   title: { type: String, trim: true, maxlength: 80 },
   bio: { type: String, trim: true, maxlength: 500 },
@@ -54,7 +54,7 @@ export const User = mongoose.model<IUser>("User", new Schema({
   updateConsentAt: Date,
 }, { timestamps: true }));
 
-export const Otp = mongoose.model("Otp", new Schema({
+const OtpSchema = new Schema({
   target: { type: String, required: true, index: true }, // email or phone
   channel: { type: String, enum: ["email", "sms"], required: true },
   purpose: { type: String, enum: ["verify", "reset"], default: "verify" },
@@ -62,7 +62,13 @@ export const Otp = mongoose.model("Otp", new Schema({
   attempts: { type: Number, default: 0 },
   expiresAt: { type: Date, required: true },
   lastSentAt: { type: Date, default: Date.now },
-}, { timestamps: true }));
+}, { timestamps: true });
+// One live OTP per target/channel/purpose: issue is an atomic claim, so
+// concurrent resends cannot mint several valid codes or bypass cooldown.
+OtpSchema.index({ target: 1, channel: 1, purpose: 1 }, { unique: true });
+// Expired codes are useless; let MongoDB reap them (verify also checks expiry).
+OtpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+export const Otp = mongoose.model("Otp", OtpSchema);
 
 export const Category = mongoose.model("Category", new Schema({
   name: { type: String, required: true, unique: true, trim: true },
@@ -107,7 +113,7 @@ export const Cart = mongoose.model("Cart", new Schema({
   items: [{ product: { type: Schema.Types.ObjectId, ref: "Product" }, quantity: { type: Number, default: 1, min: 1 } }],
 }, { timestamps: true }));
 
-export const Coupon = mongoose.model("Coupon", new Schema({
+const CouponSchema = new Schema({
   code: { type: String, required: true, unique: true, uppercase: true, trim: true },
   discountType: { type: String, enum: ["percent", "fixed"], default: "percent" },
   discountValue: { type: Number, required: true },
@@ -124,10 +130,14 @@ export const Coupon = mongoose.model("Coupon", new Schema({
   // that product + checkout, click applies the discount.
   products: [{ type: Schema.Types.ObjectId, ref: "Product" }],
   isVisible: { type: Boolean, default: false },
-}, { timestamps: true }));
+}, { timestamps: true });
+// NOTE: no unique index on products — legacy DBs may already hold
+// duplicate product coupons and the visible-coupon logic must keep
+// reading them (newest wins). Route validation enforces max-1 on writes.
+export const Coupon = mongoose.model("Coupon", CouponSchema);
 
 export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"] as const;
-export const Order = mongoose.model("Order", new Schema({
+const OrderSchema = new Schema({
   orderNumber: { type: String, required: true, unique: true },
   // Guest checkout: no account/password — user is null, identity is delivery name+phone.
   user: { type: Schema.Types.ObjectId, ref: "User", required: false, default: null, index: true },
@@ -152,7 +162,16 @@ export const Order = mongoose.model("Order", new Schema({
   status: { type: String, enum: ORDER_STATUSES, default: "Pending" },
   statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],
   stockReserved: { type: Boolean, default: true },
-}, { timestamps: true }));
+  // Checkout idempotency: client-supplied key, scoped to account/guest
+  // phone. A retried/double-submitted checkout returns the same order
+  // instead of reserving stock (and claiming a coupon) twice.
+  idempotencyKey: { type: String },
+  idempotencyScope: { type: String },
+  idempotencyFingerprint: { type: String },
+}, { timestamps: true });
+OrderSchema.index({ idempotencyScope: 1, idempotencyKey: 1 },
+  { unique: true, partialFilterExpression: { idempotencyKey: { $exists: true, $type: "string" } } });
+export const Order = mongoose.model("Order", OrderSchema);
 
 export const InventoryTx = mongoose.model("InventoryTx", new Schema({
   product: { type: Schema.Types.ObjectId, ref: "Product", required: true, index: true },
@@ -179,13 +198,35 @@ const ReviewSchema = new Schema({
 ReviewSchema.index({ order: 1, orderItemId: 1 }, { unique: true, partialFilterExpression: { order: { $exists: true, $ne: null }, orderItemId: { $exists: true, $ne: null } } });
 export const Review = mongoose.model("Review", ReviewSchema);
 
-export const Notification = mongoose.model("Notification", new Schema({
+// King (Daraz-style notifications): one DB record per event/campaign.
+// Broadcast rows have no user; eligibility is decided SERVER-side from the
+// customer's registration timestamp (createdAt/publishAt >= user.createdAt),
+// so a new signup never receives historical notifications. The only
+// exception is activeCampaign=true while unexpired (explicitly configured
+// for all eligible customers, incl. new signups). Per-reader read/delete
+// state lives in readBy/deletedBy so one customer never affects another.
+const NotificationSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", index: true },
   audience: { type: String, enum: ["customer", "admin"], default: "customer" },
   title: String, message: String, type: String,
+  category: { type: String, enum: ["products", "offers", "mega", "orders", "delivery", "admin"], index: true },
+  link: String, image: String,
+  price: Number, oldPrice: Number, discountPercent: Number,
+  publishAt: { type: Date, index: true }, // scheduled campaigns stay hidden until then
+  expiresAt: { type: Date, index: true },
+  activeCampaign: { type: Boolean, default: false },
+  isCampaign: { type: Boolean, default: false }, // admin-managed promotional campaign
+  dedupeKey: { type: String }, // one record per real event (product/order-status/coupon)
   adminOnly: { type: Boolean, default: false }, // security alerts: admin/manager only, never operator
   isRead: { type: Boolean, default: false },
-}, { timestamps: true }));
+  // Per-reader state for shared notifications: one reader marking read or
+  // deleting must not hide it from anyone else.
+  readBy: [{ type: Schema.Types.ObjectId, ref: "User" }],
+  deletedBy: [{ type: Schema.Types.ObjectId, ref: "User" }],
+}, { timestamps: true });
+NotificationSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
+NotificationSchema.index({ audience: 1, publishAt: 1, createdAt: -1 });
+export const Notification = mongoose.model("Notification", NotificationSchema);
 
 // Admin reminder: fires an admin Notification every intervalMinutes.
 // Scheduling/firing is driven by the admin client calling POST /:id/fire when due.

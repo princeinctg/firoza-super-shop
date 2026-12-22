@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, API, pickServerMessage, isOperator } from "@/lib/api";
+import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // Admin marketing settings (King): Meta Pixel, Facebook Page/chat,
@@ -15,6 +15,27 @@ export default function AdminMarketing() {
   const [status, setStatus] = useState<any>(null);
   const [audience, setAudience] = useState<any>(null);
   const [msg, setMsg] = useState("");
+  const emptyCamp = { _id: "", title: "", message: "", category: "mega",
+    discountPercent: "", link: "/shop", publishAt: "", expiresAt: "", activeCampaign: true };
+  const [camp, setCamp] = useState<any>(emptyCamp);
+  const [campaigns, setCampaigns] = useState<any[]>([]);
+  const loadCampaigns = () => { if (!isOperator())
+    api("/api/admin/notification-campaigns").then(d => setCampaigns(d.data || [])).catch(() => {}); };
+  const saveCampaign = async (e: any) => {
+    e.preventDefault();
+    try {
+      const body = { ...camp, discountPercent: camp.discountPercent === "" ? undefined : Number(camp.discountPercent),
+        publishAt: camp.publishAt || undefined, expiresAt: camp.expiresAt || undefined };
+      if (camp._id) await api(`/api/admin/notification-campaigns/${camp._id}`, { method: "PATCH", body: JSON.stringify(body) });
+      else await api("/api/admin/notification-campaigns", { method: "POST", body: JSON.stringify(body) });
+      setCamp(emptyCamp); loadCampaigns();
+      setMsg(L("✅ নোটিফিকেশন ক্যাম্পেইন সেভ হয়েছে", "✅ Notification campaign saved"));
+    } catch (err: any) { setMsg(err.message); }
+  };
+  const deleteCampaign = async (id: string) => {
+    try { await api(`/api/admin/notification-campaigns/${id}`, { method: "DELETE" }); loadCampaigns(); }
+    catch (err: any) { setMsg(err.message); }
+  };
 
   const load = () => {
     api("/api/admin/settings/marketing").then(d => {
@@ -29,7 +50,7 @@ export default function AdminMarketing() {
     }).catch(e => setMsg(e.message));
     api("/api/admin/marketing/audience").then(d => setAudience(d.data)).catch(() => {});
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); loadCampaigns(); }, []);
 
   const save = async (e: any) => {
     e.preventDefault();
@@ -43,8 +64,11 @@ export default function AdminMarketing() {
   const downloadCsv = async () => {
     try {
       const t = localStorage.getItem("firoza-admin-token");
+      const timer = timeoutSignal(60_000);
       const r = await fetch(API + "/api/admin/marketing/export.csv",
-        { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+        { signal: timer.signal, headers: t ? { Authorization: `Bearer ${t}` } : {} })
+        .finally(() => timer.done());
+      if (handleUnauthorized(r.status)) throw new Error(L("সেশন শেষ — আবার লগইন করুন", "Session expired — please login again"));
       if (!r.ok) throw new Error(L("ডাউনলোড হয়নি", "Download failed"));
       const blob = await r.blob();
       const a = document.createElement("a");
@@ -125,6 +149,77 @@ export default function AdminMarketing() {
           {L("Conversions API টোকেন আর WhatsApp টোকেন এখানে বসে না — সেগুলো সার্ভারের env-এ (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) নিরাপদে থাকে, কখনো ওয়েবসাইটে দেখা যায় না।", "The Conversions API token and WhatsApp token are not entered here — they stay safely in the server env (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) and never appear on the website.")}
         </p>
       </form>
+
+
+      {!isOperator() && (
+      <div className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
+        <h2 className="font-black text-lg">🔔 {L("অফার / ধামাকা নোটিফিকেশন ক্যাম্পেইন", "Offer / Mega Deal notification campaigns")}</h2>
+        <p className="text-sm text-slate-600">{L("নতুন কাস্টমার পুরোনো নোটিফিকেশন পাবে না। “সবার জন্য চালু” টিক দিলে মেয়াদ থাকা পর্যন্ত নতুন সাইনআপও এই ক্যাম্পেইন দেখবে।", "New customers never receive old notifications. Tick “active for everyone” and new signups also see this campaign while it is valid.")}</p>
+        <form onSubmit={saveCampaign} className="space-y-3">
+          <input required value={camp.title} onChange={e => setCamp({ ...camp, title: e.target.value })}
+            placeholder={L("শিরোনাম — যেমন 💥 ধামাকা অফার!", "Title — e.g. 💥 Dhamaka offer!")} className={input} />
+          <textarea value={camp.message} onChange={e => setCamp({ ...camp, message: e.target.value })}
+            placeholder={L("বিস্তারিত লিখুন", "Write details")} className={input} rows={2} />
+          <div className="grid sm:grid-cols-3 gap-3">
+            <select value={camp.category} onChange={e => setCamp({ ...camp, category: e.target.value })} className={input}>
+              <option value="mega">💥 {L("ধামাকা / মেগা অফার", "Mega / Dhamaka")}</option>
+              <option value="offers">🔥 {L("অফার", "Offer")}</option>
+              <option value="products">🆕 {L("পণ্য", "Product")}</option>
+            </select>
+            <input type="number" min={0} max={100} value={camp.discountPercent}
+              onChange={e => setCamp({ ...camp, discountPercent: e.target.value })}
+              placeholder={L("ছাড় %", "Discount %")} className={input} />
+            <input value={camp.link} onChange={e => setCamp({ ...camp, link: e.target.value })}
+              placeholder="/shop" className={input} />
+          </div>
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block text-sm font-bold">{L("প্রকাশের সময় (খালি = এখনই)", "Publish time (empty = now)")}
+              <input type="datetime-local" value={camp.publishAt}
+                onChange={e => setCamp({ ...camp, publishAt: e.target.value })} className={input} /></label>
+            <label className="block text-sm font-bold">{L("মেয়াদ শেষ", "Expires")}
+              <input type="datetime-local" value={camp.expiresAt}
+                onChange={e => setCamp({ ...camp, expiresAt: e.target.value })} className={input} /></label>
+          </div>
+          <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
+            <input type="checkbox" checked={!!camp.activeCampaign}
+              onChange={e => setCamp({ ...camp, activeCampaign: e.target.checked })}
+              className="w-4 h-4 accent-purple-700" />
+            {L("সবার জন্য চালু (নতুন সাইনআপও দেখবে, মেয়াদ পর্যন্ত)", "Active for everyone (new signups too, until expiry)")}
+          </label>
+          <div className="flex gap-2">
+            <button className="grad text-white font-black px-6 py-3 rounded-full">
+              {camp._id ? L("ক্যাম্পেইন আপডেট", "Update campaign") : L("ক্যাম্পেইন প্রকাশ করুন", "Publish campaign")}</button>
+            {camp._id && <button type="button" onClick={() => setCamp(emptyCamp)}
+              className="bg-slate-100 font-black px-5 py-3 rounded-full">{L("বাতিল", "Cancel")}</button>}
+          </div>
+        </form>
+        {campaigns.length > 0 && (
+          <div className="space-y-2">
+            {campaigns.map((c: any) => (
+              <div key={c._id} className="flex flex-wrap items-center gap-2 border rounded-2xl px-3 py-2 text-sm">
+                <b className="min-w-0 break-words">{c.category === "mega" ? "💥" : c.category === "offers" ? "🔥" : "🆕"} {c.title}</b>
+                <span className="text-xs text-slate-500">
+                  {c.publishAt && new Date(c.publishAt) > new Date()
+                    ? L("নির্ধারিত", "Scheduled") + " " + new Date(c.publishAt).toLocaleString()
+                    : L("প্রকাশিত", "Published")}
+                  {c.expiresAt ? " • " + L("মেয়াদ", "until") + " " + new Date(c.expiresAt).toLocaleDateString() : ""}
+                  {c.activeCampaign ? " • ✅ " + L("সবার জন্য চালু", "active for all") : ""}
+                </span>
+                <span className="ml-auto flex gap-2">
+                  <button type="button" className="text-purple-700 font-bold" onClick={() => setCamp({
+                    _id: c._id, title: c.title || "", message: c.message || "", category: c.category || "mega",
+                    discountPercent: c.discountPercent ?? "", link: c.link || "/shop",
+                    publishAt: c.publishAt ? new Date(c.publishAt).toISOString().slice(0, 16) : "",
+                    expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 16) : "",
+                    activeCampaign: !!c.activeCampaign })}>{L("এডিট", "Edit")}</button>
+                  <button type="button" className="text-red-600 font-bold" onClick={() => deleteCampaign(c._id)}>{L("মুছুন", "Delete")}</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      )}
 
       <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
         <h2 className="font-black text-lg">👥 {L("বিজ্ঞাপনের কাস্টমার লিস্ট (Custom Audience)", "Ad customer list (Custom Audience)")}</h2>
