@@ -93,12 +93,12 @@ export default function Marketing() {
       {!(pathname === "/login" || pathname === "/register") && cfg?.consentBanner !== false && choice === null && (
         <div className="fixed bottom-20 md:bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm z-[70] bg-white dark:bg-slate-900 border border-purple-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4">
           <p className="font-black text-sm">
-            {bn ? "🎯 অফার ও বিজ্ঞাপন" : "🎯 Offers & ads"}
+            {bn ? "🎯 আপনার জন্য বিশেষ অফার!" : "🎯 A special offer for you!"}
           </p>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
             {bn
-              ? "আপনি রাজি থাকলে আমরা Facebook বিজ্ঞাপনে প্রাসঙ্গিক অফার দেখাতে কুকি (Meta Pixel) ব্যবহার করব। রাজি না হলে কোনো ট্র্যাকিং হবে না।"
-              : "With your permission we use a Meta Pixel cookie to show relevant offers in Facebook ads. If you decline, no tracking happens."}
+              ? "আপনার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিন।"
+              : "Give your consent to receive attractive offers and ads based on your preferences."}
           </p>
           <div className="flex gap-2 mt-3">
             <button onClick={() => decide("yes")}
