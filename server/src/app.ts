@@ -4350,9 +4350,57 @@ export function createApp() {
   const A = [auth, adminOnly];
 
   // ---------- ADMIN IMAGE UPLOAD ----------
-  // JSON { dataUrl } base64 image. Tries Cloudinary unsigned upload first
-  // (preset EcoCollect / cloud vaaejjvb, env-overridable); on any Cloudinary
-  // failure falls back to returning the dataUrl itself so the admin UI still works.
+  // JSON { dataUrl } base64 image. Signed Cloudinary upload first when
+  // CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET are set
+  // (King's own account, 2026-12-23); unsigned preset as fallback; on any
+  // Cloudinary failure returns the dataUrl itself so the admin UI still works.
+  async function cloudinaryUpload(dataUrl: string, resource: "image" | "video", timeoutMs: number): Promise<string | null> {
+    const cloud = (process.env.CLOUDINARY_CLOUD_NAME || "").trim();
+    const apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
+    const apiSecret = (process.env.CLOUDINARY_API_SECRET || "").trim();
+    const attempts: Array<{ cloud: string; form: () => FormData }> = [];
+    // A real API secret is one token; a pasted template line (with < > = : @)
+    // must never be used as the signing secret.
+    if (cloud && /^\d+$/.test(apiKey) && /^[A-Za-z0-9_-]{10,}$/.test(apiSecret)) {
+      attempts.push({ cloud, form: () => {
+        const timestamp = Math.floor(Date.now() / 1000);
+        const folder = "firoza-super-shop";
+        const signature = crypto.createHash("sha1")
+          .update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest("hex");
+        const form = new FormData();
+        form.append("file", dataUrl);
+        form.append("api_key", apiKey);
+        form.append("timestamp", String(timestamp));
+        form.append("folder", folder);
+        form.append("signature", signature);
+        return form;
+      }});
+    }
+    const preset = (process.env.CLOUDINARY_UPLOAD_PRESET || "").trim();
+    // Legacy unsigned preset only as a temporary fallback (old EcoCollect
+    // cloud) until the signed secret above is valid; never mix the new cloud
+    // name with a preset that does not exist on it.
+    attempts.push({ cloud: preset && cloud ? cloud : "vaaejjvb", form: () => {
+      const form = new FormData();
+      form.append("file", dataUrl);
+      form.append("upload_preset", preset || "EcoCollect");
+      return form;
+    }});
+    for (const attempt of attempts) {
+      try {
+        const r = await fetch(`https://api.cloudinary.com/v1_1/${attempt.cloud}/${resource}/upload`, {
+          method: "POST", body: attempt.form(), signal: AbortSignal.timeout(timeoutMs),
+        });
+        const j: any = await r.json().catch(() => null);
+        const url = j?.secure_url || j?.url;
+        if (r.ok && url) return url;
+        console.error("Cloudinary upload failed:", r.status, j?.error?.message || "");
+      } catch (e: any) {
+        console.error("Cloudinary upload error:", e?.message);
+      }
+    }
+    return null;
+  }
   const IMAGE_MAGIC: Record<string, (b: Buffer) => boolean> = {
     png: b => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
     jpeg: b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
@@ -4370,22 +4418,8 @@ export function createApp() {
       return reply(413, { success: false, message: "Image too large (max ~4MB)" });
     if (!IMAGE_MAGIC[kind](decoded))
       return reply(400, { success: false, message: "Image data does not match its declared type" });
-    const cloud = process.env.CLOUDINARY_CLOUD_NAME || "vaaejjvb";
-    const preset = process.env.CLOUDINARY_UPLOAD_PRESET || "EcoCollect";
-    try {
-      const form = new FormData();
-      form.append("file", dataUrl);
-      form.append("upload_preset", preset);
-      const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, {
-        method: "POST", body: form, signal: AbortSignal.timeout(20_000),
-      });
-      const j: any = await r.json().catch(() => null);
-      const url = j?.secure_url || j?.url;
-      if (r.ok && url) return reply(200, { success: true, url, provider: "cloudinary" });
-      console.error("Cloudinary upload failed, falling back to base64:", r.status, j?.error?.message || "");
-    } catch (e: any) {
-      console.error("Cloudinary upload error, falling back to base64:", e?.message);
-    }
+    const url = await cloudinaryUpload(dataUrl, "image", 20_000);
+    if (url) return reply(200, { success: true, url, provider: "cloudinary" });
     return reply(200, { success: true, url: dataUrl, provider: "base64" });
   }
   app.post("/api/admin/upload/image", ...A, async (req, res) => {
@@ -4481,23 +4515,9 @@ export function createApp() {
       return reply(413, { success: false, message: "Alarm sound too large (max ~5MB)" });
     if (!AUDIO_MAGIC[kind]?.(decoded))
       return reply(400, { success: false, message: "Audio data does not match its declared type" });
-    const cloud = process.env.CLOUDINARY_CLOUD_NAME || "vaaejjvb";
-    const preset = process.env.CLOUDINARY_UPLOAD_PRESET || "EcoCollect";
-    try {
-      const form = new FormData();
-      form.append("file", dataUrl);
-      form.append("upload_preset", preset);
-      // Cloudinary stores audio under the video resource type.
-      const r = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/video/upload`, {
-        method: "POST", body: form, signal: AbortSignal.timeout(30_000),
-      });
-      const j: any = await r.json().catch(() => null);
-      const url = j?.secure_url || j?.url;
-      if (r.ok && url) return reply(200, { success: true, url, provider: "cloudinary" });
-      console.error("Cloudinary audio upload failed, falling back to base64:", r.status, j?.error?.message || "");
-    } catch (e: any) {
-      console.error("Cloudinary audio upload error, falling back to base64:", e?.message);
-    }
+    // Cloudinary stores audio under the video resource type.
+    const url = await cloudinaryUpload(dataUrl, "video", 30_000);
+    if (url) return reply(200, { success: true, url, provider: "cloudinary" });
     return reply(200, { success: true, url: dataUrl, provider: "base64" });
   }
   app.get("/api/admin/settings/alarm-sound", ...A, async (_req, res) => {
