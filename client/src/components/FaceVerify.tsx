@@ -52,6 +52,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   const streamRef = useRef<MediaStream | null>(null);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState("");
+  const [step, setStep] = useState("");
   const [busy, setBusy] = useState(false);
   const stop = () => { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setOpen(false); };
   useEffect(() => () => stop(), []);
@@ -73,8 +74,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       let blink = false, headTurn = false, frames = 0, earLow = false, quality = 0, faceRatio = 0;
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
-      setStatus(L("মুখ দেখান, চোখের পলক ফেলুন, তারপর মাথা দুই পাশে ঘোরান",
-`Show your face, blink, then turn your head ${challenge.turnDirection}`));
+      setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes"));
       while (Date.now() < deadline && !(blink && headTurn && descriptor)) {
         const det = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
           .withFaceLandmarks().withFaceDescriptor();
@@ -90,7 +90,9 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           if (challenge.turnDirection === "left" ? ratio < 0.32 : ratio > 0.68) headTurn = true;
           quality = Math.max(quality, det.detection.score || 0);
           faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
-          setStatus(`${L("পলক", "Blink")}: ${blink ? L("হয়েছে", "done") : "…"}  ${L("মাথা ঘোরানো", "Head turn")}: ${headTurn ? L("হয়েছে", "done") : "…"}`);
+          if (!blink) { setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes")); }
+          else if (!headTurn) { setStep(challenge.turnDirection); setStatus(challenge.turnDirection === "left" ? L("মাথা বামে ঘোরান", "Turn head left") : L("মাথা ডানে ঘোরান", "Turn head right")); }
+          else { setStep("done"); setStatus(L("হয়েছে ✓", "Done ✓")); }
         }
         await new Promise(r => setTimeout(r, 180));
       }
@@ -126,19 +128,22 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
     <div className="mt-3">
       <button type="button" disabled={busy} onClick={start}
         className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40 inline-flex items-center gap-2">
-        <ScanFace size={17} aria-hidden="true" />{mode === "enroll" ? L("লাইভ ক্যামেরায় ফেস নিবন্ধন", "Enroll face with live camera")
-          : mode === "forgot" ? L("ফেস যাচাই করে OTP নিন", "Verify face to get OTP")
-          : L("লাইভ ক্যামেরায় ফেস যাচাই", "Verify face with live camera")}
+        <ScanFace size={17} aria-hidden="true" />{mode === "enroll" ? L("Face সেট করুন", "Set up Face")
+          : mode === "forgot" ? L("Face যাচাই", "Verify Face")
+          : L("Face যাচাই", "Verify Face")}
       </button>
       {open && (
-        <video ref={videoRef} playsInline muted
-          className="mt-3 w-full max-w-xs aspect-[3/4] object-cover rounded-3xl bg-black mx-auto block" />
+        <div className="relative mt-3 w-full max-w-xs mx-auto overflow-hidden rounded-[2rem] bg-black">
+          <video ref={videoRef} playsInline muted className="w-full aspect-[3/4] object-cover -scale-x-100" />
+          <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 62% 46% at 50% 44%, transparent 62%, rgba(0,0,0,.72) 63%)" }} />
+          <div className={`pointer-events-none absolute left-1/2 top-[44%] h-[62%] w-[72%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-4 border-dashed ${step === "done" ? "border-green-400" : "border-white"}`} />
+          <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-black/70 px-3 py-2 text-center text-white">
+            <p className="text-lg font-black">{step === "blink" ? "◉ " : step === "left" ? "← " : step === "right" ? "→ " : step === "done" ? "✓ " : ""}{status}</p>
+            <p className="text-xs font-bold text-white/80">{L("পলক • বাম • ডান • উপর • নিচ", "Blink • Left • Right • Up • Down")}</p>
+          </div>
+        </div>
       )}
       {status && <p role="status" className="text-sm font-bold mt-2">{status}</p>}
-      <p className="text-xs text-slate-500 mt-1">
-        {L("ছবি সংরক্ষণ হয় না। এটি সুবিধার জন্য, ব্যাংক-মানের নয় — ইমেইল/TOTP বিকল্প সবসময় আছে।",
-          "No photo is stored. Convenience-grade, not bank-grade — email/TOTP alternative always available.")}
-      </p>
     </div>
   );
 }

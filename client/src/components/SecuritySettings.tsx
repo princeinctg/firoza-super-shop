@@ -78,12 +78,29 @@ export default function SecuritySettings() {
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4">
           <p className="font-black flex items-start gap-2"><KeyRound size={18} className="shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />{L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
           <div className="grid grid-cols-2 gap-1 mt-2 font-mono text-sm">
-            {recoveryCodes.map(c => <span key={c} className="bg-white rounded px-2 py-1 text-center select-all">{c}</span>)}
+            {recoveryCodes.map(c => <button type="button" key={c} title={L("কপি করতে ট্যাপ করুন", "Tap to copy")} onClick={() => navigator.clipboard?.writeText(c).then(() => setMsg(L("কোড কপি হয়েছে", "Code copied"))).catch(() => {})} className="bg-white rounded px-2 py-1 text-center select-all font-mono">{c}</button>)}
           </div>
-          <button type="button" className="mt-3 text-sm font-black text-purple-700 inline-flex items-center gap-1.5"
-            onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg(L("কপি হয়েছে", "Copied"))).catch(() => {})}>
-            <Copy size={15} aria-hidden="true" />{L("সব কপি করুন", "Copy all")}
-          </button>
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button type="button" className="grad text-white text-sm font-black px-4 py-2 rounded-full inline-flex items-center gap-1.5"
+              onClick={() => {
+                const text = `Firoza Super Shop — Recovery Codes\n${recoveryCodes.join("\n")}\n${L("নিরাপদ জায়গায় রাখুন। প্রতিটি কোড একবারই ব্যবহার করা যাবে।", "Keep somewhere safe. Each code works once.")}`;
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+                a.download = "firoza-recovery-codes.txt"; a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+                setMsg(L("ডাউনলোড হয়েছে", "Downloaded"));
+              }}>{L("⬇ ডাউনলোড", "⬇ Download")}</button>
+            <button type="button" className="border-2 border-purple-300 text-purple-700 text-sm font-black px-4 py-2 rounded-full inline-flex items-center gap-1.5"
+              onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg(L("সব কপি হয়েছে", "All copied"))).catch(() => {})}>
+              <Copy size={15} aria-hidden="true" />{L("সব কপি", "Copy all")}
+            </button>
+            <button type="button" className="border-2 border-purple-300 text-purple-700 text-sm font-black px-4 py-2 rounded-full"
+              onClick={() => { const text = recoveryCodes.join("\n");
+                if (navigator.share) navigator.share({ title: "Firoza Recovery Codes", text }).catch(() => {});
+                else navigator.clipboard?.writeText(text).then(() => setMsg(L("কপি হয়েছে", "Copied"))).catch(() => {}); }}>
+              {L("শেয়ার", "Share")}
+            </button>
+          </div>
         </div>
       )}
 
@@ -173,11 +190,7 @@ export default function SecuritySettings() {
       </div>
 
       <div className="bg-slate-50 rounded-2xl p-4 mt-4">
-        <p className="font-black flex items-center gap-2"><ScanFace size={18} className="text-purple-700" aria-hidden="true" />{L("ফেস যাচাই (ঐচ্ছিক)", "Face verification (optional)")}</p>
-        <p className="text-sm text-slate-500 mt-1">
-{L("ফ্রি ওপেন-সোর্স লাইভ ক্যামেরা ফেস যাচাই — পলক ও মাথা ঘোরানো লাগবে। ছবি সংরক্ষণ হয় না, শুধু encrypted descriptor থাকে। ব্যাংক-মানের নয়; ইমেইল/TOTP বিকল্প আছে।",
-            "Free open-source live-camera face check — blink + head turn required. No photo stored, only an encrypted descriptor. Not bank-grade; email/TOTP alternative available.")}
-        </p>
+        <p className="font-black flex items-center gap-2"><ScanFace size={18} className="text-purple-700" aria-hidden="true" />{L("Face যাচাই", "Face Verification")}</p>
         <label className="flex items-start gap-2 mt-3 text-sm font-bold cursor-pointer">
           <input type="checkbox" checked={faceConsent} disabled={busy} className="mt-1"
             onChange={e => {
@@ -186,8 +199,7 @@ export default function SecuritySettings() {
                 body: JSON.stringify({ consent: e.target.checked }) }),
                 e.target.checked ? L("সম্মতি সেভ হয়েছে", "Consent saved") : L("সম্মতি তুলে নেওয়া হয়েছে", "Consent withdrawn"));
             }} />
-          <span>{L("আমি সম্মতি দিচ্ছি — প্রোভাইডার চালু হলে আমার ফেস যাচাইয়ের জন্য ব্যবহার করা যাবে। যেকোনো সময় সম্মতি তুলে নিতে পারব।",
-            "I consent to face verification being used for my account once a provider is active. I can withdraw consent anytime.")}</span>
+          <span>{L("আমি সম্মতি দিচ্ছি", "I agree")}</span>
         </label>
 {faceConsent && <FaceVerify mode="enroll" lang={lang} onDone={load} />}
         {faceConsent && data.faceEnrolled && <FaceVerify mode="verify" lang={lang} onDone={load} />}
