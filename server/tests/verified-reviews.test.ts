@@ -392,6 +392,7 @@ describe("King: verified purchase reviews only", () => {
     for (const panel of ["client", "guest"]) {
       const comp = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
       expect(comp).toContain("Verified Shop");
+      expect(comp).toContain('src="/logo-mark.svg"'); // shop logo on reply (King)
       expect(comp).toContain("Verified Purchase");
       expect(comp).toContain("r.reply.text");
       expect(comp).not.toContain("r.reply.byName");
