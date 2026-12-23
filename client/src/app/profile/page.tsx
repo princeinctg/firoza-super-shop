@@ -6,6 +6,7 @@ import { clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 import { AddressBookManager } from "@/components/SavedAddresses";
 import SecuritySettings from "@/components/SecuritySettings";
+import ProfileIcon, { ProfileIconKind } from "@/components/ProfileIcon";
 
 export default function Profile() {
   const { lang, t } = useLang();
@@ -61,13 +62,13 @@ export default function Profile() {
       <p className="text-sm text-slate-500 mt-4">{L("পণ্য দেখতে অ্যাকাউন্ট লাগবে না, কিনতে লগইন লাগবে —", "Browsing needs no account; buying needs login —")} <Link href="/shop" className="text-purple-700 font-bold">{t("startShopping")}</Link></p>
     </div>
   );
-  const menu: [string, string, string, string, string][] = [
-    ["🧾", L("আমার অর্ডার", "My Orders"), L("অর্ডার ও খরচের হিসাব", "Orders & cost history"), "/orders", "from-purple-500 to-indigo-500"],
-    ["❤️", t("wishlist"), L("পছন্দের পণ্য", "Saved products"), "/wishlist", "from-pink-500 to-rose-500"],
-    ["🔐", L("নিরাপত্তা", "Security"), L("পাসওয়ার্ড ও সেশন", "Password & sessions"), "#security", "from-blue-500 to-cyan-500"],
-    ["🙂", L("Face যাচাই", "Face Verification"), L("ঐচ্ছিক, নিজে চালু করুন", "Optional, you control it"), "#security", "from-amber-500 to-orange-500"],
-    ["📧", L("2FA যাচাই", "2FA Verification"), L("ইমেইল / Authenticator", "Email / Authenticator"), "#security", "from-emerald-500 to-teal-500"],
-    ["📍", L("ঠিকানা", "Addresses"), L("Save করা ডেলিভারি তথ্য", "Saved delivery info"), "#addresses", "from-violet-500 to-purple-500"],
+  const menu: [ProfileIconKind, string, string, string][] = [
+    ["orders", L("আমার অর্ডার", "My Orders"), L("অর্ডার ও খরচের হিসাব", "Orders & cost history"), "/orders"],
+    ["wishlist", t("wishlist"), L("পছন্দের পণ্য", "Saved products"), "/wishlist"],
+    ["security", L("নিরাপত্তা", "Security"), L("পাসওয়ার্ড ও সেশন", "Password & sessions"), "#security"],
+    ["face", L("Face যাচাই", "Face Verification"), L("ঐচ্ছিক, নিজে চালু করুন", "Optional, you control it"), "#security"],
+    ["twofa", L("2FA যাচাই", "2FA Verification"), L("ইমেইল / Authenticator", "Email / Authenticator"), "#security"],
+    ["address", L("ঠিকানা", "Addresses"), L("Save করা ডেলিভারি তথ্য", "Saved delivery info"), "#addresses"],
   ];
   const logout = async () => {
     await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {});
@@ -90,17 +91,17 @@ export default function Profile() {
       </div>
 
       <nav aria-label={L("প্রোফাইল মেনু", "Profile menu")} className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mt-5">
-        {menu.map(([icon, title, sub, href, grad]) => (
+        {menu.map(([icon, title, sub, href]) => (
           <Link key={title} href={href}
             className="bg-white rounded-3xl shadow-sm border border-slate-200/70 p-4 sm:p-5 min-w-0 hover:shadow-md active:scale-[0.98] transition">
-            <span className={`grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br ${grad} text-2xl shadow-sm`}>{icon}</span>
+            <ProfileIcon kind={icon} />
             <b className="block mt-3 text-sm sm:text-base leading-snug break-words">{title}</b>
             <span className="block text-xs text-slate-500 mt-0.5 break-words">{sub}</span>
           </Link>
         ))}
         <button type="button" onClick={logout}
           className="bg-red-50 rounded-3xl shadow-sm border border-red-200 p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition">
-          <span className="grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-2xl shadow-sm">🚪</span>
+          <ProfileIcon kind="logout" />
           <b className="block mt-3 text-sm sm:text-base leading-snug text-red-700">{L("লগআউট", "Logout")}</b>
           <span className="block text-xs text-red-500 mt-0.5">{L("এই ডিভাইস থেকে বেরিয়ে যান", "Sign out of this device")}</span>
         </button>
