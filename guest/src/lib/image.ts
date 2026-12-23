@@ -61,3 +61,20 @@ export async function compressUpload(file: File, maxDim = 900, maxChars = 420_00
     return canvas.toDataURL("image/jpeg", 0.6);
   } finally { URL.revokeObjectURL(url); }
 }
+
+/** King 2026-12-23: a just-uploaded pic showed as a broken icon on the
+ *  product page (first-hit transform not ready / cached error). On error,
+ *  retry once with the original untransformed URL; if that also fails,
+ *  hide the img so the gradient placeholder shows instead of a broken icon. */
+export function onImageError(original: any) {
+  return (e: any) => {
+    const el = e.currentTarget as HTMLImageElement;
+    const orig = typeof original === "string" ? original : "";
+    if (orig && el.src !== orig && !el.dataset.fallback) {
+      el.dataset.fallback = "1";
+      el.src = orig;
+    } else {
+      el.style.opacity = "0";
+    }
+  };
+}

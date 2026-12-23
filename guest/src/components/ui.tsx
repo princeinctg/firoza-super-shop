@@ -11,7 +11,7 @@ import NotificationBell from "@/components/NotificationBell";
 import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
 import { LangToggle, useLang, categoryLabel } from "@/lib/i18n";
 import VisualSearchButton from "@/components/VisualSearch";
-import { optimizedImage } from "@/lib/image";
+import { optimizedImage, onImageError } from "@/lib/image";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
   <motion.div className={className} initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
@@ -350,7 +350,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
         <div className="relative w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
           <Link href={`/product/${p.slug || p._id}`} className="absolute inset-0 block" aria-label={p.name}>
             {p.images?.[0]
-              ? <img decoding="async" src={optimizedImage(p.images[0], 480)} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+              ? <img decoding="async" src={optimizedImage(p.images[0], 480)} onError={onImageError(p.images[0])} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
               : <div className="absolute inset-0 grid place-items-center text-purple-300"><ShoppingBag size={56} strokeWidth={1.4} aria-hidden="true" /></div>}
             {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
           </Link>

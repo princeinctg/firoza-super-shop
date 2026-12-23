@@ -1,7 +1,7 @@
 // King: fully automatic PWA update (v4). Versioned caches, old cache
 // cleanup, network-first HTML (never stale), hashed assets cache-first,
 // offline fallback. Push handlers below are preserved per panel.
-const PWA_VERSION = "firoza-guest-pwa-v5";
+const PWA_VERSION = "firoza-guest-pwa-v6";
 const PAGE_CACHE = PWA_VERSION + "-pages";
 const ASSET_CACHE = PWA_VERSION + "-assets";
 self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
@@ -36,7 +36,7 @@ self.addEventListener("fetch", (e) => {
       e.respondWith((async () => {
         const c = await caches.open(ASSET_CACHE);
         const hit = await c.match(req);
-        const net = fetch(req).then((res) => { if (res && (res.ok || res.type === "opaque")) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit);
+        const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit);
         return hit || net;
       })());
     }
