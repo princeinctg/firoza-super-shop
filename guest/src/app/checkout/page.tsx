@@ -68,10 +68,44 @@ export default function Checkout() {
   useEffect(() => {
     try {
       const bn = JSON.parse(localStorage.getItem("firoza-buynow") || "[]");
-      if (Array.isArray(bn) && bn.length) { setCart(bn); setIsBuyNow(true); setCartLoaded(true); return; }
+      if (Array.isArray(bn) && bn.length && Date.now() - Number(bn[0]?._ts || 0) < 30 * 60 * 1000) { setCart(bn); setIsBuyNow(true); setCartLoaded(true); return; }
     } catch {}
+    try { localStorage.removeItem("firoza-buynow"); } catch {}
     setCart(readLocalCart()); setCartLoaded(true);
   }, []);
+  const revalidatedRef = useRef(false);
+  useEffect(() => {
+    if (!cart.length || revalidatedRef.current) return;
+    revalidatedRef.current = true;
+    let cancelled = false;
+    (async () => {
+      const fresh = await Promise.all(cart.map(async (i: any) => {
+        try { const d = await api(`/api/products/${i._id}`); return d.data || d; } catch { return null; }
+      }));
+      if (cancelled) return;
+      let changed = false;
+      const next = cart.flatMap((i: any, idx: number) => {
+        const p = fresh[idx];
+        if (!p || p.isActive === false) { changed = true; return []; }
+        const stock = typeof p.availableStock === "number" ? p.availableStock : i.availableStock;
+        const qty = typeof stock === "number" ? Math.min(i.quantity, stock) : i.quantity;
+        if (qty <= 0) { changed = true; return []; }
+        const price = p.effectivePrice ?? p.discountPrice ?? p.price;
+        if (price !== i.price || qty !== i.quantity) changed = true;
+        return [{ ...i, name: p.name, price, basePrice: p.price, discountPrice: p.discountPrice, image: p.images?.[0] || i.image, quantity: qty, availableStock: stock }];
+      });
+      if (changed) {
+        setCart(next); setDiscount(0);
+        setMsg(L("দাম/মজুদ হালনাগাদ হয়েছে — অর্ডারের আগে মোট টাকা দেখে নিন।", "Price/stock updated — please check the total before ordering."));
+        try {
+          if (isBuyNow) localStorage.setItem("firoza-buynow", JSON.stringify(next));
+          else { localStorage.setItem("firoza-cart", JSON.stringify(next)); window.dispatchEvent(new Event("firoza-cart")); }
+        } catch {}
+      }
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart.length]);
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ");
   const isHalishaharL = (addrText.includes("halishahar") || addrText.includes("halisahar") || addrText.includes("হালিশহর")) &&
@@ -86,7 +120,7 @@ export default function Checkout() {
     return Number(areas.find((a: any) => a.name?.toLowerCase() === "other area")?.charge ?? 60);
   })();
   const safeDiscount = Math.min(Math.max(0, discount), subtotal);
-  const delivery = subtotal - safeDiscount >= 1500 ? 0 : areaCharge;
+  const delivery = !cart.length || subtotal - safeDiscount >= 1500 ? 0 : areaCharge;
   const total = Math.max(0, subtotal - safeDiscount + delivery);
   const set = (k: string) => (e: any) => setForm({ ...form, [k]: e.target.value });
   const cleanForm = { ...form, fullName: form.fullName.trim(), phone: form.phone.trim(), email: form.email.trim().toLowerCase(), details: form.details.trim(), instructions: form.instructions.trim() };
@@ -250,11 +284,11 @@ export default function Checkout() {
           <div className="bg-white rounded-3xl shadow-sm p-5 lg:sticky lg:top-44 w-full min-w-0">
             <h2 className="font-black text-lg mb-3">{t("summary")} ({cart.length} {t("items")})</h2>
             {cart.map(i => <p key={i._id} className="flex justify-between gap-2 text-sm py-1 min-w-0"><span className="min-w-0 break-words mr-2">{i.name} ×{i.quantity}</span><b className="shrink-0 whitespace-nowrap">{taka(i.price * i.quantity)}</b></p>)}
-            {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < i.price) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).length > 0 && (
+            {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < (i.basePrice ?? i.price)) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).length > 0 && (
             <div className="mt-3 bg-gradient-to-r from-purple-50 to-pink-50 border border-purple-100 rounded-2xl p-3">
               <p className="text-sm font-black text-purple-800 inline-flex items-center gap-1.5"><TicketPercent size={16} aria-hidden="true" />{L("কুপন — চাপলেই ছাড়!", "Coupon — tap to apply!")}</p>
               <div className="flex flex-wrap gap-1.5 mt-2">
-                {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < i.price) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).map((c: any) => (
+                {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < (i.basePrice ?? i.price)) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).map((c: any) => (
                   <button type="button" key={c.code} onClick={() => applyCoupon(c.code)}
                     className={`border-2 border-dashed text-xs font-black px-2.5 py-1.5 rounded-full hover:bg-purple-100 inline-flex items-center gap-1 ${coupon === c.code && discount > 0 ? "bg-green-100 border-green-400 text-green-700" : "bg-white border-purple-300 text-purple-700"}`}><TicketPercent size={13} aria-hidden="true" />{c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} {L("ছাড়", "OFF")}{c.productNames?.length ? ` — ${c.productNames.join(", ")}` : ""}{coupon === c.code && discount > 0 && <Check size={13} strokeWidth={3} aria-hidden="true" />}</button>
                 ))}

@@ -19,7 +19,7 @@ function ShopInner() {
   const [products, setProducts] = useState<any[]>([]);
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
   const [loading, setLoading] = useState(true);
-  const [sort, setSort] = useState("rating");
+  const [sort, setSort] = useState(() => ["newest","priceAsc","priceDesc","discount","popular","rating"].includes(params.get("sort") || "") ? params.get("sort")! : "rating");
   const category = params.get("category") || "";
   const search = params.get("search") || params.get("q") || ""; // q = legacy product-page links
   const [page, setPage] = useState(1);

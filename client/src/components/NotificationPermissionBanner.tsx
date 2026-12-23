@@ -27,10 +27,16 @@ export default function NotificationPermissionBanner() {
   }, []);
   if (!show) return null;
   const answer = async (allow: boolean) => {
-    try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
-    if (!allow) { setShow(false); return; }
+    if (!allow) {
+      try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
+      setShow(false); return;
+    }
     const r = await enableCustomerPush().catch(() => ({ ok: false, denied: false }));
-    if (r.denied) setDenied(true); else setShow(false);
+    if (r.denied) { setDenied(true); return; }
+    if (r.ok || (typeof Notification !== "undefined" && Notification.permission === "granted")) {
+      try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
+      setShow(false);
+    } else setDenied(true);
   };
   return (
     <div className="mx-3 mt-3 rounded-3xl bg-purple-50 border border-purple-200 p-4 flex flex-col sm:flex-row sm:items-center gap-3" role="region" aria-label="Notification permission">

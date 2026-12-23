@@ -101,7 +101,7 @@ export default function TrackOrder() {
                     </Link>
                     {x.price != null && <b className="shrink-0">{taka(x.price * x.quantity)}</b>}
                     {x.reviewReady && (
-                      <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দিন", "Write a Review")}</Link>
+                      <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দেখুন", "See Reviews")}</Link>
                     )}
                   </div>
                 );
@@ -140,7 +140,7 @@ export default function TrackOrder() {
           <h2 className="font-black text-lg mb-3">{L("খরচের হিসাব", "Cost History")}</h2>
           <CostSummary summary={history.summary} />
           <div className="space-y-2">
-            {Array.from(new Map(history.orders.map((o: any) => [o.orderNumber, o])).values()).filter((o: any) => o.orderNumber !== order?.orderNumber).map((o: any) => (
+            {Array.from(new Map((history.orders || []).map((o: any) => [o.orderNumber, o])).values()).filter((o: any) => o.orderNumber !== order?.orderNumber).map((o: any) => (
               <div key={o._id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">
                 <div className="flex flex-wrap gap-2 items-center">
                   <b>{o.orderNumber}</b>
@@ -164,7 +164,7 @@ export default function TrackOrder() {
                           </span>
                         </Link>
                         {x.reviewReady && (
-                          <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দিন", "Write a Review")}</Link>
+                          <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দেখুন", "See Reviews")}</Link>
                         )}
                       </div>
                     );

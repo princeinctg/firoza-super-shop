@@ -71,7 +71,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
               <tbody>
                 {(order.items || []).map((x: any, i: number) => (
                   <tr key={i} className="border-b border-[#E2E8F0] last:border-0">
-                    <td className="break-words px-3 py-2.5">{x.name}{x.packageSize ? <span className="text-slate-400"> ({x.packageSize})</span> : ""}</td>
+                    <td className="break-words px-3 py-2.5">{x.name || x.productName || "Product"}{x.packageSize ? <span className="text-slate-400"> ({x.packageSize})</span> : ""}</td>
                     <td className="px-3 py-2.5 text-right">{x.quantity}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right">{taka(x.price)}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-right font-bold">{taka((x.price || 0) * x.quantity)}</td>

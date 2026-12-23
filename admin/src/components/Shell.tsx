@@ -891,8 +891,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   "Turn on high security — at least one is required")}</span>
               </p>
               <p className="text-sm font-bold mt-1.5">
-                {L("ইমেইল টু-স্টেপ যাচাই, অথেনটিকেটর অ্যাপ (TOTP) অথবা Face যাচাই — যেকোনো একটি চালু না করা পর্যন্ত অ্যাডমিন প্যানেলের অন্য পেজ খুলবে না।",
-                  "Email two-step verification, Authenticator app (TOTP), or Face verification — enable any one, otherwise the other admin pages will not open.")}
+                {L("ইমেইল টু-স্টেপ যাচাই অথবা অথেনটিকেটর অ্যাপ (TOTP) — এই দুটির একটি চালু না করা পর্যন্ত অ্যাডমিন প্যানেলের অন্য পেজ খুলবে না। Face শুধু বাড়তি নিরাপত্তা।",
+                  "Email two-step verification or Authenticator app (TOTP) — enable one of these two, otherwise the other admin pages will not open. Face is extra security only.")}
               </p>
               {!path.startsWith("/security") && (
                 <Link href="/security" className="inline-flex items-center gap-2 bg-white text-red-700 font-black px-5 min-h-[48px] rounded-full mt-3">
@@ -912,8 +912,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     : L("আগে উচ্চ নিরাপত্তা চালু করুন", "Enable high security first")}
                 </p>
                 <p className="text-sm text-slate-500 mt-1">
-                  {L("নিরাপত্তা পেজে গিয়ে ইমেইল টু-স্টেপ, অথেনটিকেটর অথবা Face — যেকোনো একটি চালু করুন।",
-                    "Go to the Security page and enable Email two-step, Authenticator, or Face — any one.")}
+                  {L("নিরাপত্তা পেজে গিয়ে ইমেইল টু-স্টেপ অথবা অথেনটিকেটর — এই দুটির একটি চালু করুন। শুধু Face চালু করলে অ্যাডমিন পেজ খুলবে না।",
+                    "Go to the Security page and enable Email two-step or Authenticator — one of these two. Face alone does not open admin pages.")}
                 </p>
                 <Link href="/security" className="grad inline-flex items-center gap-2 text-white font-black px-6 min-h-[48px] rounded-full mt-4">
                   <ShieldCheck size={18} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />

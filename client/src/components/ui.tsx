@@ -53,8 +53,8 @@ export function addToLocalCart(p: any, qty = 1) {
   qty = Math.max(1, Math.floor(qty) || 1);
   if (cap === 0) return;
   const item = cart.find((i: any) => i._id === p._id);
-  if (item) { item.quantity = Math.min(cap, item.quantity + qty); item.availableStock = cap; }
-  else cart.push({ _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: Math.min(cap, qty), availableStock: cap });
+  if (item) { item.quantity = Math.min(cap, item.quantity + qty); item.availableStock = cap; item.price = p.effectivePrice ?? p.price; item.basePrice = p.price; item.discountPrice = p.discountPrice; }
+  else cart.push({ _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, basePrice: p.price, discountPrice: p.discountPrice, image: p.images?.[0], quantity: Math.min(cap, qty), availableStock: cap });
   localStorage.setItem("firoza-cart", JSON.stringify(cart.filter((i: any) => i.quantity > 0)));
   window.dispatchEvent(new Event("firoza-cart"));
   // Cart lives locally; checkout sends exact items. (Server-cart sync here
@@ -126,7 +126,7 @@ export function ThemeToggle() {
 // Buy Now: checkout reads this single item instead of the cart (cart is preserved).
 export function buyNow(p: any, qty = 1) {
   const cap = typeof p.availableStock === "number" ? Math.max(1, p.availableStock) : 999;
-  const item = { _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, image: p.images?.[0], quantity: Math.min(cap, Math.max(1, Math.floor(qty) || 1)), availableStock: p.availableStock };
+  const item = { _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, basePrice: p.price, discountPrice: p.discountPrice, _ts: Date.now(), image: p.images?.[0], quantity: Math.min(cap, Math.max(1, Math.floor(qty) || 1)), availableStock: p.availableStock };
   try { localStorage.setItem("firoza-buynow", JSON.stringify([item])); } catch {}
   location.href = localStorage.getItem("firoza-token") ? "/checkout" : "/login?next=/checkout";
 }
@@ -362,7 +362,7 @@ export function Footer() {
           <p className="mt-3">{t("weAccept")}</p>
         </div>
         <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-2 hover:text-white">{x}</Link>)}</div>
-        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/orders" className="block py-2 hover:text-white">{t("trackOrder")}</Link><p className="py-1">{t("returns")}</p><p className="py-1">{t("deliveryInfo")}</p><p className="py-1">{t("privacy")}</p></div>
+        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/orders" className="block py-2 hover:text-white">{t("trackOrder")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("returns")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("deliveryInfo")}</Link><Link href="/privacy" className="block py-2 hover:text-white">{t("privacy")}</Link></div>
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
           <p className="mb-2">{t("newsletterSub")}</p>

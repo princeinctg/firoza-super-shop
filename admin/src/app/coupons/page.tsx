@@ -45,7 +45,7 @@ export default function AdminCoupons() {
     const payload = { ...form, code: String(form.code).trim().toUpperCase(), discountValue: Number(form.discountValue),
       minOrder: Number(form.minOrder || 0), products: selected,
       maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : (editing ? null : undefined),
-      expiresAt: form.expiresAt ? new Date(form.expiresAt).toISOString() : (editing ? null : undefined),
+      expiresAt: form.expiresAt ? new Date(`${form.expiresAt}T23:59:59+06:00`).toISOString() : (editing ? null : undefined),
       usageLimit: form.usageLimit ? Number(form.usageLimit) : (editing ? null : undefined),
       // Product coupon publishes on save; a general coupon is shown only
       // if admin ticked Visible (otherwise hidden special, code-only).
@@ -58,7 +58,7 @@ export default function AdminCoupons() {
   const edit = (c: any) => {
     setEditing(c._id);
     setForm({ code: c.code, discountType: c.discountType, discountValue: c.discountValue, minOrder: c.minOrder || 0,
-      maxDiscount: c.maxDiscount || "", expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 10) : "", usageLimit: c.usageLimit || "",
+      maxDiscount: c.maxDiscount || "", expiresAt: c.expiresAt ? new Date(c.expiresAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }) : "", usageLimit: c.usageLimit || "",
       isActive: c.isActive !== false, isVisible: !!c.isVisible, isSpecial: !!c.isSpecial,
       products: (c.products || []).map((p: any) => String(p._id || p)) });
     window.scrollTo({ top: 0, behavior: "smooth" });

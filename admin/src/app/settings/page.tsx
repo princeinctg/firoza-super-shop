@@ -88,6 +88,7 @@ export default function AdminSettings() {
     if (file.size > 4 * 1024 * 1024) { setMsg(L("ছবি ৪MB-এর বেশি", "Image larger than 4MB")); return; }
     const reader = new FileReader();
     reader.onload = () => { setDataUrl(String(reader.result)); setPreview(String(reader.result)); setMsg(""); };
+    reader.onerror = () => setMsg(L("ছবি পড়া যায়নি — আবার চেষ্টা করুন", "Could not read the image — try again"));
     reader.readAsDataURL(file);
   }
 
@@ -203,7 +204,7 @@ export default function AdminSettings() {
           ) : (
             <p className="text-center text-slate-400 bg-slate-50 rounded-2xl py-10 px-4"><Camera size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("এখনো QR যোগ করা হয়নি — চেকআউটে কাস্টমার দেখবে অ্যাডমিন শীঘ্রই যোগ করবেন", "No QR added yet — checkout shows admin will add it soon")}</p>
           )}
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => onFile(e.target.files)} />
+          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files; e.target.value = ""; onFile(f); }} />
           <button type="button" onClick={() => fileRef.current?.click()}
             className="w-full border-2 border-dashed border-purple-300 text-purple-700 font-bold py-3 rounded-2xl flex items-center justify-center gap-2">
             <Upload size={18} /> {L("QR ছবি আপলোড করুন", "Upload QR image")}

@@ -6,6 +6,8 @@ import { Bell } from "lucide-react";
 import { enablePush } from "@/lib/push";
 export default function NotificationPermissionBanner() {
   const [show, setShow] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     try {
       const answered = localStorage.getItem("firoza-notif-permission-asked") === "1";
@@ -16,10 +18,19 @@ export default function NotificationPermissionBanner() {
   }, []);
   if (!show) return null;
   const answer = async (allow: boolean) => {
-    try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
-    setShow(false);
-    if (!allow) return;
-    try { await enablePush(); } catch {}
+    if (!allow) {
+      try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
+      setShow(false); return;
+    }
+    setBusy(true); setMsg("");
+    try {
+      const r = await enablePush();
+      if (r?.ok || (typeof Notification !== "undefined" && Notification.permission === "granted")) {
+        try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
+        setShow(false);
+      } else setMsg(r?.message || "Notifications could not be turned on. Please allow notifications in browser/app settings, then tap Allow again.");
+    } catch { setMsg("Notifications could not be turned on. Please allow notifications in browser/app settings, then tap Allow again."); }
+    finally { setBusy(false); }
   };
   return (
     <div className="mx-3 mt-3 rounded-3xl bg-purple-50 border border-purple-200 p-4 flex flex-col sm:flex-row sm:items-center gap-3" role="region" aria-label="Notification permission">
@@ -28,8 +39,9 @@ export default function NotificationPermissionBanner() {
         <p className="text-sm text-slate-600">Never miss a delivery.</p>
         <p className="text-xs text-slate-500 mt-1">Notifications — order updates. Camera — only for photo upload/scan. Photos/videos — you pick each time.</p>
       </div>
+      {msg && <p role="status" className="text-sm font-bold text-red-700">{msg}</p>}
       <div className="flex gap-2 shrink-0">
-        <button type="button" onClick={() => answer(true)} className="grad text-white font-black rounded-full px-4 min-h-11">Allow</button>
+        <button type="button" disabled={busy} onClick={() => answer(true)} className="grad text-white font-black rounded-full px-4 min-h-11">{busy ? "Please wait…" : "Allow"}</button>
         <button type="button" onClick={() => answer(false)} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11">Not Now</button>
       </div>
     </div>
