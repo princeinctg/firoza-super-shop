@@ -1,4 +1,5 @@
 import "./globals.css";
+import AutoScrollClicked from "@/components/AutoScrollClicked";
 import type { Metadata, Viewport } from "next";
 import Shell from "@/components/Shell";
 import InstallApp from "@/components/InstallApp";
@@ -14,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
-      <body><LangProvider><Shell>{children}</Shell><InstallApp /></LangProvider></body>
+      <body><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>
     </html>
   );
 }

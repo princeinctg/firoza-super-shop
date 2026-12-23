@@ -25,6 +25,11 @@ export default function SecuritySettings() {
   const [totpCode, setTotpCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [faceConsent, setFaceConsent] = useState(false);
+  const [curPass, setCurPass] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [confirmPass, setConfirmPass] = useState("");
+  const [showPass, setShowPass] = useState(false);
+  const [passMsg, setPassMsg] = useState("");
 
   const load = () => api("/api/auth/security")
     .then(d => { setData(d.data); setFaceConsent(!!d.data.faceConsentAt); })
@@ -34,7 +39,7 @@ export default function SecuritySettings() {
     if (!data) return;
     const go = () => {
       const id = location.hash.replace("#", "");
-      if (!["security-face", "security-twofa"].includes(id)) return;
+      if (!["security-face", "security-twofa", "security-password"].includes(id)) return;
       const el = document.getElementById(id);
       if (!el) return;
       el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -95,6 +100,20 @@ export default function SecuritySettings() {
     if (d) { setPending(null); setConfirmPassword(""); setConfirmCode(""); setConfirmationToken(""); }
   }
 
+  async function submitPasswordChange(proof?: any) {
+    if (newPass.length < 8) { setPassMsg(L("নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষর হতে হবে", "New password must be at least 8 characters")); return; }
+    if (newPass !== confirmPass) { setPassMsg(L("দুইবার দেওয়া নতুন পাসওয়ার্ড মেলেনি", "The two new passwords do not match")); return; }
+    if (newPass === curPass) { setPassMsg(L("নতুন পাসওয়ার্ড আগেরটার থেকে আলাদা দিন", "New password must be different from the current one")); return; }
+    setPassMsg("");
+    const d = await run(() => api("/api/auth/security/password-change", { method: "POST",
+      body: JSON.stringify({ currentPassword: curPass, newPassword: newPass, ...(proof || {}) }) }));
+    if (d) {
+      setCurPass(""); setNewPass(""); setConfirmPass("");
+      setPassMsg(L("✅ ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে।",
+        "✅ Approve / Reject sent to your email. Tap Approve in the email and the new password starts working."));
+    }
+  }
+
   if (hidden) return null;
   if (!data) return <div className="bg-white rounded-3xl shadow-sm p-6 mt-6 animate-pulse h-32" />;
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0";
@@ -150,6 +169,41 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
           </div>
         </div>
       )}
+
+      <div id="security-password" className="bg-purple-50/70 border border-purple-100 rounded-2xl p-4 mt-4 scroll-mt-32">
+        <h3 className="font-black text-lg flex items-center gap-2"><KeyRound size={19} className="text-purple-700" aria-hidden="true" />{L("পাসওয়ার্ড বদলান", "Change Password")}</h3>
+        <p className="text-sm text-slate-600 mt-1">{L("১) এখনকার পাসওয়ার্ড দিন  ২) নতুন পাসওয়ার্ড দিন  ৩) ইমেইলে Approve চাপুন — তাহলেই বদল হবে।",
+          "1) Enter current password  2) Enter new password  3) Tap Approve in your email — then it changes.")}</p>
+        <div className="space-y-2.5 mt-3">
+          <input type={showPass ? "text" : "password"} autoComplete="current-password" value={curPass}
+            onChange={e => setCurPass(e.target.value)} className={input}
+            placeholder={L("১. এখনকার পাসওয়ার্ড", "1. Current password")} />
+          <input type={showPass ? "text" : "password"} autoComplete="new-password" value={newPass}
+            onChange={e => setNewPass(e.target.value)} className={input}
+            placeholder={L("২. নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)", "2. New password (at least 8 characters)")} />
+          <input type={showPass ? "text" : "password"} autoComplete="new-password" value={confirmPass}
+            onChange={e => setConfirmPass(e.target.value)} className={input}
+            placeholder={L("আবার নতুন পাসওয়ার্ড দিন", "Type new password again")} />
+          <label className="flex items-center gap-2 text-sm font-bold text-slate-600">
+            <input type="checkbox" checked={showPass} onChange={e => setShowPass(e.target.checked)} className="w-4 h-4 accent-purple-600" />
+            {L("পাসওয়ার্ড দেখান", "Show password")}
+          </label>
+          {passMsg && <p role="status" className="text-sm bg-white text-purple-800 rounded-xl p-3 break-words font-bold">{passMsg}</p>}
+          {data.faceEnabled ? (
+            <div>
+              <p className="text-sm font-bold text-slate-600">{L("Face চালু আছে — পাসওয়ার্ড বদলাতে Face যাচাইও লাগবে:", "Face is on — password change also needs Face verification:")}</p>
+              <FaceVerify mode="password-change" lang={lang} onProof={async proof => { await submitPasswordChange(proof); }} />
+            </div>
+          ) : (
+            <button type="button" disabled={busy || !curPass || !newPass || !confirmPass}
+              onClick={() => submitPasswordChange()}
+              className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40 w-full sm:w-auto">
+              {L("পাসওয়ার্ড বদলান", "Change Password")}
+            </button>
+          )}
+          {!data.hasEmail && <p className="text-sm text-amber-700 font-bold">{L("আগে অ্যাকাউন্টে ইমেইল যোগ করুন — Approve ইমেইলে যাবে।", "Add an email to your account first — approval goes by email.")}</p>}
+        </div>
+      </div>
 
       <div id="security-twofa" className="mt-2 scroll-mt-32">
         {row(L("ইমেইল টু-স্টেপ যাচাই", "Email two-step verification"),

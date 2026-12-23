@@ -9,6 +9,7 @@ import ColorIcon, { iconKindForHref } from "@/components/ColorIcon";
 import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 
+const truncLabel = (v: any, n = 14) => { const s = String(v ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 const COLORS = ["#6d28d9", "#ec4899", "#06b6d4", "#2563eb", "#f59e0b", "#10b981"];
 export default function Dashboard() {
   const { t, lang } = useLang();
@@ -53,11 +54,11 @@ export default function Dashboard() {
   ];
   const sales = s.salesChart?.length ? s.salesChart : [{ date: t("dash.noDataYet"), sales: 0 }];
   const ChartEl = chart === "bar" ? (
-    <BarChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={11} /><YAxis fontSize={11} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#6d28d9" radius={[6, 6, 0, 0]} /></BarChart>
+    <BarChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#6d28d9" radius={[6, 6, 0, 0]} /></BarChart>
   ) : chart === "area" ? (
-    <AreaChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={11} /><YAxis fontSize={11} /><Tooltip formatter={(v: any) => taka(v)} /><Area dataKey="sales" stroke="#ec4899" fill="#ec489955" /></AreaChart>
+    <AreaChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip formatter={(v: any) => taka(v)} /><Area dataKey="sales" stroke="#ec4899" fill="#ec489955" /></AreaChart>
   ) : (
-    <LineChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={11} /><YAxis fontSize={11} /><Tooltip formatter={(v: any) => taka(v)} /><Line type="monotone" dataKey="sales" stroke="#6d28d9" strokeWidth={3} dot={{ r: 3 }} /></LineChart>
+    <LineChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip formatter={(v: any) => taka(v)} /><Line type="monotone" dataKey="sales" stroke="#6d28d9" strokeWidth={3} dot={{ r: 3 }} /></LineChart>
   );
   return (
     <div>
@@ -164,7 +165,7 @@ export default function Dashboard() {
           </Reveal>
         ))}
       </div>
-      <button onClick={() => setShowAllOptions(v => !v)}
+      <button type="button" aria-expanded={showAllOptions} onClick={() => setShowAllOptions(v => !v)}
         className="w-full -mt-2 mb-6 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base px-5 py-4">
         {showAllOptions ? <><ChevronUp size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("কম অপশন দেখুন", "Show fewer options")}</> : <><ChevronDown size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("সব অপশন দেখুন", "Show all options")}</>}
       </button>
@@ -181,7 +182,7 @@ export default function Dashboard() {
           </Reveal>
         ))}
       </div>
-      <button onClick={() => setShowAllKpis(v => !v)}
+      <button type="button" aria-expanded={showAllKpis} onClick={() => setShowAllKpis(v => !v)}
         className="w-full mt-3 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base px-5 py-3.5">
         {showAllKpis ? <><ChevronUp size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("কম হিসাব দেখুন", "Show fewer numbers")}</> : <><ChevronDown size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("আরো হিসাব দেখুন", "Show more numbers")}</>}
       </button>
@@ -234,7 +235,7 @@ export default function Dashboard() {
             <h2 className="font-black text-lg mb-3">{t("dash.categorySales")}</h2>
             {s.categorySales?.length ? (
               <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                <BarChart data={s.categorySales} layout="vertical"><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={84} fontSize={11} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#ec4899" radius={[0, 6, 6, 0]} /></BarChart>
+                <BarChart data={s.categorySales} layout="vertical"><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={92} fontSize={10} interval={0} tickFormatter={(v: any) => truncLabel(v, 14)} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#ec4899" radius={[0, 6, 6, 0]} /></BarChart>
               </ResponsiveContainer></div>
             ) : <p className="text-slate-400 text-sm">{t("dash.noCategorySales")}</p>}
           </div>
@@ -244,7 +245,7 @@ export default function Dashboard() {
             <h2 className="font-black text-lg mb-3">{t("dash.paymentMethods")}</h2>
             {s.paymentDist?.length ? (
               <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                <PieChart><Pie data={s.paymentDist} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} label>
+                <PieChart><Pie data={s.paymentDist} dataKey="value" nameKey="name" innerRadius={50} outerRadius={76} label={({ name, percent }: any) => percent > 0.04 ? `${truncLabel(name, 12)} ${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
                   {s.paymentDist.map((_: any, i: number) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                 </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
               </ResponsiveContainer></div>
@@ -260,7 +261,7 @@ export default function Dashboard() {
           {s.inventoryChart?.length ? (
             <div className="h-80"><ResponsiveContainer width="100%" height="100%">
               <BarChart data={s.inventoryChart} layout="vertical">
-                <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={130} fontSize={10} />
+                <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={104} fontSize={10} interval={0} tickFormatter={(v: any) => truncLabel(v, 16)} />
                 <Tooltip formatter={(v: any, name: any) => [v, name]} />
                 <Bar dataKey="available" stackId="a" fill="#10b981" name={L("বিক্রির জন্য আছে", "Available")} />
                 <Bar dataKey="reserved" stackId="a" fill="#f59e0b" name={L("অর্ডারে সংরক্ষিত", "Reserved")} radius={[0, 6, 6, 0]} />
@@ -282,7 +283,7 @@ export default function Dashboard() {
           {s.stockFlowChart?.length ? (
             <div className="h-80"><ResponsiveContainer width="100%" height="100%">
               <BarChart data={s.stockFlowChart}>
-                <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} /><YAxis fontSize={11} />
+                <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={36} />
                 <Tooltip />
                 <Bar dataKey="stockIn" fill="#10b981" name={L("মজুদ ঢুকেছে", "Stock In")} radius={[6, 6, 0, 0]} />
                 <Bar dataKey="stockOut" fill="#dc2626" name={L("মজুদ বের হয়েছে", "Stock Out")} radius={[6, 6, 0, 0]} />

@@ -8,6 +8,7 @@ import { useLang } from "@/lib/i18n";
 import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
 import { PaymentLogo } from "@/components/PaymentLogo";
 
+const truncLabel = (v: any, n = 14) => { const s = String(v ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
 export default function Ledger() {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -66,7 +67,7 @@ export default function Ledger() {
         <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("ক্যাশ বনাম অনলাইন পেমেন্ট", "Cash vs Online Payment")}</h2>
           {d.paymentGroups?.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-            <PieChart><Pie data={d.paymentGroups} dataKey="amount" nameKey="group" innerRadius={55} outerRadius={90} label>
+            <PieChart><Pie data={d.paymentGroups} dataKey="amount" nameKey="group" innerRadius={50} outerRadius={76} label={({ name, percent }: any) => percent > 0.04 ? `${truncLabel(name, 12)} ${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
               {d.paymentGroups.map((_: any, i: number) => <Cell key={i} fill={["#16a34a", "#9333ea", "#2563eb"][i % 3]} />)}
             </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
           </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
@@ -76,7 +77,7 @@ export default function Ledger() {
           <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বিক্রিত প্রোডাক্ট (চাহিদা)", "Top Selling Products (Demand)")}</h2>
           {d.topProducts?.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
             <BarChart data={d.topProducts} layout="vertical" margin={{ left: 4, right: 12 }}>
-              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={96} fontSize={11} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} />
+              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={92} fontSize={10} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} tickFormatter={(v: any) => truncLabel(v, 14)} />
               <Tooltip formatter={(v: any, n: any) => n === L("বিক্রি", "Revenue") ? taka(v) : v} />
               <Bar dataKey="quantity" fill="#9333ea" name={L("পরিমাণ", "Quantity")} radius={[0, 6, 6, 0]} />
             </BarChart>
@@ -88,7 +89,7 @@ export default function Ledger() {
         <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("পরিশোধিত বনাম বাকি %", "Paid vs Due %")}</h2>
           {pie.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-            <PieChart><Pie data={pie} dataKey="value" nameKey="name" innerRadius={55} outerRadius={90} label>
+            <PieChart><Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={76} label={({ name, percent }: any) => percent > 0.04 ? `${truncLabel(name, 12)} ${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
               {pie.map((_, i) => <Cell key={i} fill={["#16a34a", "#dc2626", "#f59e0b"][i]} />)}
             </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
           </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
@@ -97,7 +98,7 @@ export default function Ledger() {
           <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বাকি যাদের", "Highest due customers")}</h2>
           <div className="h-64"><ResponsiveContainer width="100%" height="100%">
             <BarChart data={d.customers.slice(0, 8).map((c: any) => ({ ...c, name: displayName(c) }))} layout="vertical" margin={{ left: 4, right: 12 }}>
-              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={84} fontSize={11} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} />
+              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={84} fontSize={10} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} tickFormatter={(v: any) => truncLabel(v, 12)} />
               <Tooltip formatter={(v: any) => taka(v)} />
               <Bar dataKey="paid" stackId="a" fill="#16a34a" name={L("পরিশোধিত", "Paid")} />
               <Bar dataKey="due" stackId="a" fill="#dc2626" name={L("বাকি", "Due")} />

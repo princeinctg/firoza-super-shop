@@ -67,7 +67,7 @@ export default function Profile() {
   const menu: [ProfileIconKind, string, string, string][] = [
     ["orders", L("আমার অর্ডার", "My Orders"), L("কী কিনেছেন দেখুন", "See what you bought"), "/orders"],
     ["wishlist", L("পছন্দের পণ্য", "Wishlist"), L("পছন্দ করে রাখা পণ্য", "Products you saved"), "/wishlist"],
-    ["security", L("পাসওয়ার্ড নিরাপত্তা", "Password Security"), L("পাসওয়ার্ড বদলান", "Change your password"), "security"],
+    ["security", L("পাসওয়ার্ড বদলান", "Change Password"), L("এখনকার → নতুন পাসওয়ার্ড", "Current → new password"), "security"],
     ["face", L("Face দিয়ে যাচাই", "Face Check"), L("মুখ দেখিয়ে যাচাই", "Verify with your face"), "face"],
     ["twofa", L("ইমেইল কোড", "Email Code"), L("লগইনে কোড লাগবে", "Code needed at login"), "twofa"],
     ["address", L("ডেলিভারি ঠিকানা", "Delivery Address"), L("বাসা / অফিসের ঠিকানা", "Home / office address"), "address"],
@@ -110,6 +110,7 @@ export default function Profile() {
                 const next = open ? null : href;
                 setOpenSection(next);
                 if (next) {
+                  if (next === "security") location.hash = "security-password";
                   if (next === "face") location.hash = "security-face";
                   if (next === "twofa") location.hash = "security-twofa";
                   setTimeout(() => document.getElementById("profile-section")

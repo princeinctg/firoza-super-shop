@@ -41,7 +41,7 @@ export type FaceProof = {
   quality: { score: number; faceRatio: number }; attemptImage: string;
 };
 export default function FaceVerify({ mode, lang, onDone, challenge: givenChallenge, onProof }: {
-  mode: "enroll" | "verify" | "forgot"; lang: string; onDone?: () => void;
+  mode: "enroll" | "verify" | "forgot" | "password-change"; lang: string; onDone?: () => void;
   // Forgot-password: server already issued the challenge (no login yet),
   // and the proof goes back with the forgot-password request itself.
   challenge?: FaceChallengeInfo | null;
@@ -107,7 +107,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       const proof: FaceProof = { descriptor, challengeToken: challenge.challengeToken,
         liveness: { blink, headTurn, frames, turnDirection: challenge.turnDirection },
         quality: { score: quality, faceRatio }, attemptImage };
-      if (mode === "forgot") {
+      if (mode === "forgot" || mode === "password-change") {
         if (!onProof) throw new Error("Face verification unavailable");
         await onProof(proof);
       } else {
