@@ -46,7 +46,7 @@ export default function OperatorPanel() {
     [L("কাস্টমার হিসাব", "Customer Ledger"), L("Paid / Due / Unpaid", "Paid / Due / Unpaid"), "/ledger"],
     [L("ক্যাটাগরি", "Categories"), L("প্রোডাক্টের বিভাগ", "Product categories"), "/categories"],
     [L("রিমাইন্ডার", "Reminders"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders"],
-    [L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন (দেখা যাবে)", "Facebook & ads (view only)"), "/marketing"],
+    [L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন (দেখা যাবে)", "Facebook & ads "), "/marketing"],
     [L("সাপোর্ট", "Support"), L("অভিযোগ ও স্টক অনুরোধ", "Complaints & stock requests"), "/support"],
     [L("রিভিউ", "Reviews"), L("কাস্টমার রিভিউতে উত্তর দিন", "Reply to customer reviews"), "/reviews"],
     [L("কুপন অপব্যবহার", "Coupon Abuse"), L("সন্দেহজনক কাস্টমার দেখুন ও ব্লক করুন", "Check suspect customers & block"), "/coupon-abuse"],

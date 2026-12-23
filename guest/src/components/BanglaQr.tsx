@@ -12,16 +12,17 @@ export function BanglaQrPanel({ total }: { total?: number }) {
   const { t } = useLang();
   const [qr, setQr] = useState<any>(null);
   const [failed, setFailed] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
   useEffect(() => {
     api("/api/settings/payment-qr").then(d => setQr(d.data)).catch(() => setFailed(true));
   }, []);
   return (
     <div className="text-sm bg-pink-50 border border-pink-200 rounded-2xl p-4 space-y-3">
       <p className="font-black text-pink-700 inline-flex items-center gap-1.5"><QrCode size={17} aria-hidden="true" />{t("banglaQrTitle")}</p>
-      {qr?.configured && qr.imageUrl ? (
+      {qr?.configured && qr.imageUrl && !imgFailed ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img decoding="async" src={optimizedImage(qr.imageUrl, 640)} alt="Bangla QR" className="w-56 max-w-full mx-auto rounded-2xl bg-white p-2 shadow" />
+          <img decoding="async" src={optimizedImage(qr.imageUrl, 640)} alt="Bangla QR" onError={() => setImgFailed(true)} className="w-56 max-w-full mx-auto rounded-2xl bg-white p-2 shadow" />
           {qr.accountName && <p className="text-center font-bold">{qr.accountName}</p>}
         </>
       ) : (

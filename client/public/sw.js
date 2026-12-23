@@ -36,7 +36,7 @@ self.addEventListener("fetch", (e) => {
       e.respondWith((async () => {
         const c = await caches.open(ASSET_CACHE);
         const hit = await c.match(req);
-        const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit);
+        const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit || new Response("", { status: 504 }));
         return hit || net;
       })());
     }
@@ -79,7 +79,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith((async () => {
       const c = await caches.open(ASSET_CACHE);
       const hit = await c.match(req);
-      const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit);
+      const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit || new Response("", { status: 504 }));
       return hit || net;
     })());
   }

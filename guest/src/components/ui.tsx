@@ -383,7 +383,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             </button>
           </div>
           {added && (
-            <div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[130] -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl dark:bg-white dark:text-slate-900 inline-flex items-center gap-1.5">
+            <div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[130] -translate-x-1/2 max-w-[calc(100vw-2rem)] whitespace-normal text-center rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl dark:bg-white dark:text-slate-900 inline-flex items-center gap-1.5">
               <CircleCheck size={16} className="text-green-400" aria-hidden="true" />{t("added")}
             </div>
           )}

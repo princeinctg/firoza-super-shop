@@ -233,7 +233,7 @@ export default function AdminProducts() {
         okCount++;
         setForm(f => ({ ...f, images: [...f.images, url] }));
         if (d?.provider === "base64")
-          setUploadError(L("ছবি save হয়েছে, কিন্তু Cloudinary-তে যায়নি (slow হতে পারে) — পরে আবার upload করো", "Image saved but did not reach Cloudinary (may be slow) — upload again later"));
+          setUploadError(L("ছবি save হয়েছে, কিন্তু server-এ যায়নি (slow হতে পারে) — পরে আবার upload করো", "Image saved but did not reach the server (may be slow) — upload again later"));
       } catch (err: any) {
         setUploadError(t("products.errUpload", { name: file.name, error: err?.message || "upload failed" }));
       } finally {

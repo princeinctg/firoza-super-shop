@@ -645,7 +645,7 @@ export function createApp() {
   // Any successful write (product/price/stock/review/order/customer...)
   // drops the search snapshots so the next search reloads fresh data.
   app.use("/api", (req, res, next) => {
-    if (req.method !== "GET" && /^\/(admin\/(products|categories|brands|customers|coupons)|products\/[^/]+\/reviews|auth\/(register|profile)|guest\/orders|orders)/.test(req.path))
+    if (req.method !== "GET") // audit: order status/payment, review moderation, returns restock also change catalog/customer totals
       res.on("finish", () => { if (res.statusCode < 400) invalidateSearchCaches(); });
     next();
   });
@@ -3450,7 +3450,7 @@ export function createApp() {
       if (userId && (c.usedBy.some((u: any) => String(u) === String(userId))
         || await Order.findOne({ couponCode: c.code, user: userId, status: { $ne: "Cancelled" } })))
         throw new Error(onceMsg);
-      if (!userId && guestPhone && ((c.usedByPhones || []).includes(guestPhone)
+      if (guestPhone && ((c.usedByPhones || []).includes(guestPhone)
         || await Order.findOne({ couponCode: c.code, status: { $ne: "Cancelled" }, $or: [{ guestPhone }, { "address.phone": guestPhone }] })))
         throw new Error(onceMsg);
     }
@@ -3487,11 +3487,13 @@ export function createApp() {
         { $expr: { $lt: ["$usedCount", "$usageLimit"] } },
       ];
       if (userId) filter.usedBy = { $ne: userId };
-      else if (guestPhone) filter.usedByPhones = { $ne: guestPhone };
+      if (guestPhone) filter.usedByPhones = { $ne: guestPhone };
     }
     const update: any = { $inc: { usedCount: 1 } };
-    if (userId) update.$addToSet = { usedBy: userId };
-    else if (guestPhone) update.$addToSet = { usedByPhones: guestPhone };
+    const add: any = {};
+    if (userId) add.usedBy = userId;
+    if (guestPhone) add.usedByPhones = guestPhone;
+    if (Object.keys(add).length) update.$addToSet = add;
     const claimed: any = await Coupon.findOneAndUpdate(filter, update, { new: true });
     return !!claimed;
   }
@@ -3500,7 +3502,7 @@ export function createApp() {
   async function unclaimCoupon(coupon: any, userId: any, guestPhone?: string) {
     const pull: any = {};
     if (userId) pull.usedBy = userId;
-    else if (guestPhone) pull.usedByPhones = guestPhone;
+    if (guestPhone) pull.usedByPhones = guestPhone;
     await Coupon.updateOne({ _id: coupon._id, usedCount: { $gt: 0 } },
       { $inc: { usedCount: -1 }, ...(Object.keys(pull).length ? { $pull: pull } : {}) }).catch(() => {});
   }
@@ -3675,7 +3677,8 @@ export function createApp() {
     let discount = 0, coupon: any = null;
     let couponEligibleSubtotal = orderItems.filter((i: any) => !i.alreadyDiscounted).reduce((a: number, i: any) => a + i.price * i.quantity, 0);
     if (opts.couponCode) {
-      try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, opts.guestPhone,
+      const couponPhone = opts.guestPhone || normalizeBdPhone(opts.addr?.phone) || undefined;
+      try { const r = await couponDiscount(opts.couponCode, subtotal, opts.userId, couponPhone,
         orderItems.map((i: any) => ({ productId: String(i.product), price: i.price, quantity: i.quantity, alreadyDiscounted: i.alreadyDiscounted })));
         discount = r.discount; coupon = r.coupon; couponEligibleSubtotal = r.eligibleSubtotal; }
       catch (e: any) {
@@ -3686,7 +3689,7 @@ export function createApp() {
         if (existing) return replayOrConflict(existing);
         throw fail(e.message);
       }
-      if (!(await claimCoupon(coupon, opts.userId, opts.guestPhone))) {
+      if (!(await claimCoupon(coupon, opts.userId, couponPhone))) {
         await rollback();
         const existing: any = await waitIdempotent();
         if (existing) return replayOrConflict(existing);
@@ -3715,7 +3718,7 @@ export function createApp() {
       ...(idemKey ? { idempotencyKey: idemKey, idempotencyScope: idemScope, idempotencyFingerprint: idemFingerprint } : {}),
     }); } catch (e: any) {
       await rollback();
-      if (coupon) await unclaimCoupon(coupon, opts.userId, opts.guestPhone);
+      if (coupon) await unclaimCoupon(coupon, opts.userId, opts.guestPhone || normalizeBdPhone(opts.addr?.phone) || undefined);
       if (idemKey && e?.code === 11000) {
         const existing: any = await waitIdempotent();
         if (existing) return replayOrConflict(existing);
@@ -3963,6 +3966,8 @@ export function createApp() {
     if (!o || o.user || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     if (!["Pending", "Confirmed"].includes(o.status))
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
+    if (o.paymentStatus === "Paid" || Number(o.paidAmount || 0) > 0)
+      return res.status(400).json({ success: false, message: "এই অর্ডারের টাকা দেওয়া হয়েছে — refund-এর জন্য দোকানে কল/WhatsApp করো, নিজে বাতিল করা যাবে না / This order is paid — call/WhatsApp the shop for a refund; it cannot be cancelled here" });
     // Atomic transition: a racing admin Deliver/Cancel cannot both win.
     const prevGuestStatus = o.status;
     const guestReason = String(req.body?.reason || "").slice(0, 300);
@@ -4059,6 +4064,8 @@ export function createApp() {
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (!["Pending", "Confirmed"].includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
+    if (o.paymentStatus === "Paid" || Number(o.paidAmount || 0) > 0)
+      return res.status(400).json({ success: false, message: "এই অর্ডারের টাকা দেওয়া হয়েছে — refund-এর জন্য দোকানে কল/WhatsApp করো, নিজে বাতিল করা যাবে না / This order is paid — call/WhatsApp the shop for a refund; it cannot be cancelled here" });
     const prevCustStatus = o.status;
     const custReason = String(req.body?.reason || "").slice(0, 300);
     const claimed: any = await Order.findOneAndUpdate(
@@ -4849,6 +4856,8 @@ export function createApp() {
     if (!mongoose.isValidObjectId(merged.category)) return { error: "Valid category required" };
     if (merged.brand && !mongoose.isValidObjectId(merged.brand)) return { error: "Invalid brand" };
     if (b.brand === "") b.brand = undefined;
+    if (typeof b.sku === "string" && !b.sku.trim()) b.sku = undefined;
+    if (typeof b.barcode === "string" && !b.barcode.trim()) b.barcode = undefined;
     const price = Number(merged.price);
     if (!Number.isFinite(price) || price <= 0 || price > 10_000_000) return { error: "Valid price required" };
     if (b.price !== undefined) b.price = price;
@@ -4935,6 +4944,10 @@ export function createApp() {
   app.post("/api/admin/products", ...A, async (req, res) => {
     const { data: b, error } = cleanProduct(req.body || {}, {}, req.user.role === "operator");
     if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid product" });
+    if (!(await Category.exists({ _id: b.category })))
+      return res.status(400).json({ success: false, message: "Category পাওয়া যায়নি — সঠিক category বাছুন / Category not found" });
+    if (b.brand && !(await Brand.exists({ _id: b.brand })))
+      return res.status(400).json({ success: false, message: "Brand পাওয়া যায়নি — সঠিক brand বাছুন / Brand not found" });
     b.slug = slugify(b.name) + "-" + crypto.randomBytes(3).toString("hex");
     const p: any = await Product.create(b);
     logActivity(req, "product-create", p.name);
@@ -4957,6 +4970,10 @@ export function createApp() {
     if (!before) return res.status(404).json({ success: false, message: "Product not found" });
     const { data: patch, error } = cleanProduct(req.body || {}, before.toObject(), req.user.role === "operator");
     if (error || !patch) return res.status(400).json({ success: false, message: error || "Invalid product" });
+    if (patch.category && !(await Category.exists({ _id: patch.category })))
+      return res.status(400).json({ success: false, message: "Category পাওয়া যায়নি / Category not found" });
+    if (patch.brand && !(await Brand.exists({ _id: patch.brand })))
+      return res.status(400).json({ success: false, message: "Brand পাওয়া যায়নি / Brand not found" });
     if (patch.physicalStock !== undefined) patch.physicalStock = Math.max(Number(before.reservedStock || 0), patch.physicalStock);
     const p: any = await Product.findByIdAndUpdate(req.params.id, patch, { new: true, runValidators: true });
     logActivity(req, "product-update", `${before.name}: ${Object.keys(patch).join(",")}`);
@@ -5152,7 +5169,8 @@ export function createApp() {
       const { data: b, error } = path === "coupons" ? cleanCoupon(req.body || {}) : cleanCrud(path, req.body || {});
       if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid data" });
       if (path === "coupons") await validateCouponProducts(b);
-      if ((path === "categories" || path === "brands") && b.name && !b.slug) b.slug = slugify(b.name);
+      if ((path === "categories" || path === "brands") && b.name && !b.slug)
+        b.slug = slugify(b.name) || `${path === "brands" ? "brand" : "category"}-${Date.now().toString(36)}`;
       const created = await (Model as any).create(b);
       logActivity(req, `${path}-create`, created.name || created.code || String(created._id));
       if (path === "coupons") await notifyCouponOffer(created);
@@ -5195,7 +5213,8 @@ export function createApp() {
           return res.json({ success: true, message: `"${existing.name}" বন্ধ করা হয়েছে — আবার Active করা যাবে / "${existing.name}" deactivated — it can be reactivated` });
         }
         const linked = await Product.countDocuments(
-          path === "brands" ? { brand: req.params.id } : { category: req.params.id });
+          path === "brands" ? { brand: req.params.id } : { category: req.params.id })
+          + (path === "categories" ? await Category.countDocuments({ parent: req.params.id }) : 0);
         if (linked > 0)
           return res.status(409).json({ success: false,
             message: `"${existing.name}" মুছা যাবে না — ${linked}টা প্রোডাক্টে এটা আছে। আগে প্রোডাক্টগুলোর ${path === "brands" ? "brand" : "category"} বদলাও, তারপর মুছো / Cannot delete "${existing.name}" — ${linked} product(s) use it. Change those products first, then delete.` });

@@ -180,7 +180,7 @@ async function geminiAnswer(question: string, dbFacts: string, lang: AgentLang):
   for (const model of models) {
     try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", signal: AbortSignal.timeout(20000),
+      method: "POST", signal: AbortSignal.timeout(12000),
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: `You are Firoza Super Shop's helpful assistant. Answer ONLY using the product facts given. Never invent price/stock. Keep short and friendly. Mention Cash on Delivery. ${languageRule}` }] },
@@ -202,7 +202,7 @@ export async function sendWhatsApp(to: string, body: string): Promise<boolean> {
   if (!token || !phoneId || !to) return false;
   try {
     const r = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
-      method: "POST",
+      method: "POST", signal: AbortSignal.timeout(10000),
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ messaging_product: "whatsapp", to: to.replace(/[^\d]/g, ""), type: "text", text: { body } }),
     });

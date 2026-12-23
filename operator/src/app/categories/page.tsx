@@ -82,6 +82,8 @@ export default function AdminCategories() {
           <button onClick={() => { if (editName.trim()) patch(kind, c._id, { name: editName.trim() }); }}
             aria-label={L("সেভ করুন", "Save")} className="grad grid place-items-center text-white font-bold px-3 py-2 rounded-xl"><AppIcon kind="save" size={16} /></button>
           <button onClick={() => setEditId("")} aria-label={L("বাতিল", "Cancel")} className="grid place-items-center bg-slate-100 font-bold px-3 py-2 rounded-xl"><AppIcon kind="x" size={16} /></button>
+          {/* edit-mode bin: every row keeps its bin */}
+          <button onClick={() => deactivate(kind, c)} aria-label={L(`${c.name} মুছুন`, `Delete ${c.name}`)} className="text-red-500 font-bold px-1"><AppIcon kind="trash" size={16} /></button>
         </>
       ) : (
         <>

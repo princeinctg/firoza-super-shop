@@ -83,6 +83,8 @@ export default function AdminCategories() {
           <button onClick={() => { if (editName.trim()) patch(kind, c._id, { name: editName.trim() }); }}
             className="grad text-white font-bold px-3 py-2 rounded-xl"><Save size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
           <button onClick={() => setEditId("")} className="bg-slate-100 font-bold px-3 py-2 rounded-xl"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+          {/* edit-mode bin: every row keeps its bin */}
+          <button onClick={() => deactivate(kind, c)} aria-label={L(`${c.name} মুছুন`, `Delete ${c.name}`)} className="text-red-500 font-bold px-1"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
         </>
       ) : (
         <>
