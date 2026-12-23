@@ -8,6 +8,7 @@ import { Search, ShoppingCart, Heart, Menu, X, Plus, Minus, Star, User, Home, St
 import { CategoryIcon } from "@/components/icons";
 import { taka, api, FALLBACK_CATEGORIES } from "@/lib/api";
 import NotificationBell from "@/components/NotificationBell";
+import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
 import { LangToggle, useLang, categoryLabel } from "@/lib/i18n";
 import VisualSearchButton from "@/components/VisualSearch";
 
@@ -177,6 +178,7 @@ export function Header() {
         </div>
       </nav>
     </header>
+      <NotificationPermissionBanner />
       {/* King shop template: slide-out drawer, real categories/account */}
       <div className={`fixed inset-0 z-[80] ${open ? "" : "pointer-events-none invisible"}`} role="dialog" aria-modal="true" aria-label={t("menu")} aria-hidden={!open}>
         <div onClick={() => setOpen(false)} className={`absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />

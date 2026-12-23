@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import HeroCarousel from "@/components/HeroCarousel";
+import OfferHero from "@/components/OfferHero";
 import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
@@ -62,6 +63,9 @@ export default function Home() {
 
   return (
     <div className="pt-4">
+      {/* King: big offer hero first when a real campaign is active
+          (renders nothing otherwise), then the normal carousel. */}
+      <OfferHero />
       <Reveal><HeroCarousel /></Reveal>
 
       <Reveal className="mt-5">
