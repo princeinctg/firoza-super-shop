@@ -625,13 +625,18 @@ export function createApp() {
     } catch (e: any) { console.error("Order notification failed:", e?.message); }
   }
 
+  // King 2026-12-23: Paid alone unlocks a verified review (Confirmed /
+  // Processing / Shipped included); Cancelled/Refunded never do.
+  const reviewEligibleOrder = (o: any) => !!o && o.paymentStatus === "Paid"
+    && !["Cancelled", "Refunded"].includes(o.status);
+
   // King: verified-review request — auto, once per order item, only when
-  // the order is Delivered AND Paid (the same backend eligibility rule).
+  // the order is Paid and not Cancelled/Refunded (same backend rule).
   // Title is exactly "Write a Review"; deep link lands on the product
   // page review section (#ratings). dedupeKey + unique index make repeat
   // status/payment taps idempotent; already-reviewed items are skipped.
   async function notifyReviewRequests(o: any) {
-    if (!o?.user || o.status !== "Delivered" || o.paymentStatus !== "Paid") return;
+    if (!o?.user || !reviewEligibleOrder(o)) return;
     try {
       for (const it of o.items || []) {
         if (!it?.product || !it?._id) continue;
@@ -644,7 +649,7 @@ export function createApp() {
         await Notification.updateOne({ dedupeKey },
           { $setOnInsert: { user: o.user, audience: "customer",
             title: "Write a Review",
-            message: `${prod.name} — অর্ডার ${o.orderNumber} ডেলিভারি ও Paid হয়েছে। আপনার মতামত দিন। / ${prod.name} from order ${o.orderNumber} was delivered and paid. Share your review.`,
+            message: `${prod.name} — অর্ডার ${o.orderNumber} Paid হয়েছে। আপনার মতামত দিন। / ${prod.name} from order ${o.orderNumber} is Paid. Share your review.`,
             type: "review-request", category: "orders", link,
             image: prod.images?.[0] || undefined,
             order: o._id, orderNumber: o.orderNumber,
@@ -653,7 +658,7 @@ export function createApp() {
           { upsert: true });
         if (!already) {
           const payload = { title: "Write a Review",
-            body: `${prod.name} — order ${o.orderNumber} delivered & paid. Share your review.`,
+            body: `${prod.name} — order ${o.orderNumber} is Paid. Share your review.`,
             url: link, tag: `firoza-review-${o._id}-${it._id}`, category: "orders", orderNumber: o.orderNumber };
           await Promise.allSettled([
             sendPushToUsers([String(o.user)], payload),
@@ -2397,12 +2402,12 @@ export function createApp() {
     res.json({ success: true, data: reviews, reviewSummary: await reviewSummaryFor(p._id) });
   });
 
-  // Which Delivered+Paid order items of mine can still be reviewed + my own reviews.
+  // Which Paid (not Cancelled/Refunded) order items of mine can still be reviewed + my own reviews.
   app.get("/api/products/:id/reviews/eligibility", auth, async (req, res) => {
     const p: any = await findProductBySlugOrId(req.params.id);
     if (!p) return res.status(404).json({ success: false, message: "Product not found" });
     if (req.user.role !== "customer") return res.json({ success: true, eligible: [], myReviews: [] });
-    const orders: any[] = await Order.find({ user: req.user._id, status: "Delivered", paymentStatus: "Paid", "items.product": p._id })
+    const orders: any[] = await Order.find({ user: req.user._id, status: { $nin: ["Cancelled", "Refunded"] }, paymentStatus: "Paid", "items.product": p._id })
       .sort({ createdAt: -1 }).lean();
     const mine: any[] = await Review.find({ product: p._id, user: req.user._id }).lean();
     const reviewed = new Set(mine.map(r => `${r.order}:${r.orderItemId}`));
@@ -2429,8 +2434,8 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "কেনা অর্ডার বাছুন / Choose your purchased order" });
     const order: any = await Order.findOne({ _id: orderId, user: req.user._id });
     if (!order) return res.status(403).json({ success: false, message: "এই অর্ডার আপনার নয় / This order is not yours" });
-    if (order.status !== "Delivered" || order.paymentStatus !== "Paid")
-      return res.status(403).json({ success: false, message: "অর্ডার Delivered ও পেমেন্ট Paid হলেই রিভিউ দেওয়া যাবে / Review allowed only after the order is Delivered and payment is Paid" });
+    if (!reviewEligibleOrder(order))
+      return res.status(403).json({ success: false, message: "পেমেন্ট Paid হলেই রিভিউ দেওয়া যাবে (বাতিল/ফেরত অর্ডার বাদে) / Review allowed once payment is Paid (except cancelled/refunded orders)" });
     const item = (order.items || []).find((it: any) => String(it._id) === String(orderItemId) && String(it.product) === String(p._id));
     if (!item) return res.status(403).json({ success: false, message: "এই পণ্য ওই অর্ডারে নেই / Product not in that order" });
     if (await Review.exists({ order: order._id, orderItemId: String(orderItemId) }))
@@ -2494,7 +2499,7 @@ export function createApp() {
   // Admin moderation (admin/manager only — operator cannot moderate).
   // Filters: product (id or slug), rating 1-5, status visible/hidden,
   // reported=1. Response also carries verified-purchase info per row
-  // (order number + Delivered/Paid state), the filtered rating summary
+  // (order number + status/Paid state), the filtered rating summary
   // and per-product averages (visible reviews) for the filter UI.
   app.get("/api/admin/reviews", auth, managerOnly, async (req, res) => {
     const q: any = {};
@@ -2679,7 +2684,7 @@ export function createApp() {
   // King: My Orders / guest history cards must show each product picture
   // and open that product on click. Old orders may have no image snapshot
   // or slug, so enrich from the current product in one batch. Review
-  // eligibility is computed here (owner + Delivered + Paid + not yet
+  // eligibility is computed here (owner + Paid, not Cancelled/Refunded, + not yet
   // reviewed + product still active); the review POST re-verifies it.
   async function decorateOrders(orders: any[], viewerId?: any) {
     const rows = orders.map(publicOrder);
@@ -2693,7 +2698,7 @@ export function createApp() {
       ? await Review.find({ user: viewerId, order: { $in: orderIds } }).select("_id order orderItemId").lean() : [];
     const reviewed = new Map(reviews.map((r: any) => [`${r.order}:${r.orderItemId}`, String(r._id)]));
     for (const o of rows) {
-      const reviewReady = o.status === "Delivered" && o.paymentStatus === "Paid";
+      const reviewReady = reviewEligibleOrder(o);
       o.items = (o.items || []).map((i: any) => {
         const p = byId.get(String(i.product || ""));
         const reviewId = reviewed.get(`${o._id}:${i._id}`) || null;
@@ -3271,10 +3276,10 @@ export function createApp() {
 
   app.get("/api/orders/history", auth, async (req, res) => {
     const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100);
-    // Backfill the deduped review request for orders that became
-    // Delivered+Paid before this notification existed (idempotent).
+    // Backfill the deduped review request for Paid orders that became
+    // eligible before this rule/notification existed (idempotent).
     await Promise.allSettled(orders
-      .filter((o: any) => o.status === "Delivered" && o.paymentStatus === "Paid")
+      .filter((o: any) => reviewEligibleOrder(o))
       .map((o: any) => notifyReviewRequests(o)));
     res.json({ success: true, data: await orderHistoryData(orders, req.user._id) });
   });
@@ -4533,7 +4538,7 @@ export function createApp() {
     else if (status === "Cancelled" && prevStatus === "Pending")
       await resolveNewOrderAlarm(o, req.user, "cancelled");
     await notifyOrderOwner(o, status);
-    if (status === "Delivered") await notifyReviewRequests(o);
+    await notifyReviewRequests(o); // Paid orders notify on any status move too (deduped)
     if (status === "Cancelled") await notifyCancellation(o, req.user, prevStatus, note || "");
     else {
       if (o.assignedOperator && String(o.assignedOperator) !== String(req.user._id))
@@ -4623,7 +4628,7 @@ export function createApp() {
         message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`,
         type: "payment", category: "orders", link: "/orders", publishAt: new Date(),
         dedupeKey: `payment:${o._id}:${status}:${paid}` } }, { upsert: true });
-    // Delivered earlier + Paid now (e.g. Due cleared) also unlocks reviews.
+    // Paid now (any non-cancelled/refunded status) unlocks reviews.
     if (status === "Paid") await notifyReviewRequests(o);
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
     // Operator copy only when payment actually changed (Due/Paid/any status);

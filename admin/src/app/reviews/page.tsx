@@ -5,7 +5,7 @@ import { useLang } from "@/lib/i18n";
 
 // King: admin review moderation — filter by product/rating/status,
 // approve (show) / hide / delete, verified-purchase info (order +
-// Delivered/Paid), overall + per-product rating averages.
+// Paid, not Cancelled/Refunded), overall + per-product rating averages.
 export default function ReviewsPage() {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -54,7 +54,7 @@ export default function ReviewsPage() {
   return (
     <div className="min-w-0">
       <h1 className="text-2xl sm:text-3xl font-black">⭐ {L("রিভিউসমূহ", "Reviews")}</h1>
-      <p className="text-slate-500 mt-1 text-sm">{L("শুধু Delivered + Paid অর্ডারের যাচাইকৃত ক্রেতারাই রিভিউ দিতে পারে। রিপোর্ট হলে এখানে দেখা যাবে।", "Only verified buyers with Delivered + Paid orders can review. Reports appear here.")}</p>
+      <p className="text-slate-500 mt-1 text-sm">{L("শুধু Paid অর্ডারের যাচাইকৃত ক্রেতারাই রিভিউ দিতে পারে। রিপোর্ট হলে এখানে দেখা যাবে।", "Only verified buyers with Paid orders can review. Reports appear here.")}</p>
 
       {/* Averages + rating breakdown (current filter) */}
       {summary && (

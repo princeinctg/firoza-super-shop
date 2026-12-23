@@ -221,7 +221,7 @@ export const InventoryTx = mongoose.model("InventoryTx", new Schema({
   by: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 
-// King: verified-purchase reviews only — tied to one Delivered+Paid order item,
+// King: verified-purchase reviews only — tied to one Paid (not Cancelled/Refunded) order item,
 // one review per order item, images, report + admin moderation.
 const ReviewSchema = new Schema({
   product: { type: Schema.Types.ObjectId, ref: "Product", required: true, index: true },

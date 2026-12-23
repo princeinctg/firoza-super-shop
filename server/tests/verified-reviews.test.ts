@@ -146,15 +146,29 @@ describe("King: verified purchase reviews only", () => {
     const adminPage = readFileSync("../admin/src/app/reviews/page.tsx", "utf8");
     expect(adminPage).toContain("/api/admin/reviews");
   });
-  it("Delivered+Paid both required: Paid-but-not-Delivered cannot review", async () => {
-    const shippedPaid = await makeOrder(userB, "Paid", "REV-SHIPPED-PAID", "Shipped");
-    expect((await request(app).post(`/api/products/${product._id}/reviews`).set(auth(tokenB))
-      .send({ rating: 5, orderId: String(shippedPaid._id), orderItemId: String(shippedPaid.items[0]._id) })).status).toBe(403);
-    const elig = await request(app).get(`/api/products/${product._id}/reviews/eligibility`).set(auth(tokenB));
-    expect(elig.body.eligible.some((e: any) => e.orderNumber === "REV-SHIPPED-PAID")).toBe(false);
+  it("Paid only: Confirmed/Processing/Shipped Paid can review; Cancelled/Refunded cannot", async () => {
+    for (const [status, n] of [["Confirmed", "REV-CONFIRMED-PAID"], ["Processing", "REV-PROCESSING-PAID"], ["Shipped", "REV-SHIPPED-PAID"]] as const) {
+      const o = await makeOrder(userB, "Paid", n, status);
+      const elig = await request(app).get(`/api/products/${product._id}/reviews/eligibility`).set(auth(tokenB));
+      expect(elig.body.eligible.some((e: any) => e.orderNumber === n)).toBe(true);
+      expect((await request(app).post(`/api/products/${product._id}/reviews`).set(auth(tokenB))
+        .send({ rating: 5, orderId: String(o._id), orderItemId: String(o.items[0]._id) })).status).toBe(201);
+    }
+    for (const [status, n] of [["Cancelled", "REV-CANCELLED-PAID"], ["Refunded", "REV-REFUNDED-PAID"]] as const) {
+      const o = await makeOrder(userB, "Paid", n, status);
+      expect((await request(app).post(`/api/products/${product._id}/reviews`).set(auth(tokenB))
+        .send({ rating: 5, orderId: String(o._id), orderItemId: String(o.items[0]._id) })).status).toBe(403);
+      const elig = await request(app).get(`/api/products/${product._id}/reviews/eligibility`).set(auth(tokenB));
+      expect(elig.body.eligible.some((e: any) => e.orderNumber === n)).toBe(false);
+    }
+    // My Orders history: Confirmed+Paid item shows Write a Review state.
+    const histB = await request(app).get("/api/orders/history").set(auth(tokenB));
+    const cancelled = histB.body.data.orders.find((o: any) => o.orderNumber === "REV-CANCELLED-PAID");
+    expect(cancelled.items[0].reviewReady).toBe(false);
+    expect(cancelled.items[0].reviewEligible).toBe(false);
   });
 
-  it("auto dedup 'Write a Review' notification on Delivered+Paid, deep link #ratings", async () => {
+  it("auto dedup 'Write a Review' notification on Paid (any status), deep link #ratings", async () => {
     expect(tokenAdmin).toBeTruthy();
     const tokenC = await register("rev-c@example.com", "01733333334");
     const userC: any = await User.findOne({ email: "rev-c@example.com" });
@@ -179,9 +193,14 @@ describe("King: verified purchase reviews only", () => {
     notes = await Notification.find({ user: userC._id, title: "Write a Review" }).lean();
     expect(notes).toHaveLength(2);
     expect(new Set(notes.map((n: any) => n.dedupeKey)).size).toBe(2);
-    // eligibility now lists both items for C
+    // Confirmed + Paid (not delivered) also notifies exactly once.
+    const confirmed = await makeOrder(userC, "Unpaid", "REV-NOTIF-CONFIRMED", "Confirmed", "COD");
+    await request(app).patch(`/api/admin/orders/${confirmed._id}/payment`).set(auth(tokenAdmin)).send({ paymentStatus: "Paid" });
+    await request(app).patch(`/api/admin/orders/${confirmed._id}/payment`).set(auth(tokenAdmin)).send({ paymentStatus: "Paid" });
+    expect(await Notification.countDocuments({ user: userC._id, title: "Write a Review" })).toBe(3);
+    // eligibility now lists all three items for C
     const elig = await request(app).get(`/api/products/${product._id}/reviews/eligibility`).set(auth(tokenC));
-    expect(elig.body.eligible).toHaveLength(2);
+    expect(elig.body.eligible).toHaveLength(3);
   });
 
   it("admin filter product/rating + verified info + averages + approve/hide/delete", async () => {
@@ -195,7 +214,7 @@ describe("King: verified purchase reviews only", () => {
     const byProduct = await request(app).get(`/api/admin/reviews?product=${product.slug || product._id}`).set(auth(tokenAdmin));
     expect(byProduct.body.data.every((r: any) => String(r.product._id) === String(product._id))).toBe(true);
     expect(byProduct.body.data[0].order.orderNumber).toBeTruthy();
-    expect(byProduct.body.data[0].order.status).toBe("Delivered");
+    expect(["Delivered", "Confirmed", "Processing", "Shipped"]).toContain(byProduct.body.data[0].order.status);
     expect(byProduct.body.data[0].order.paymentStatus).toBe("Paid");
     expect(byProduct.body.data[0].verifiedPurchase).toBe(true);
     const rating = byProduct.body.data[0].rating;
@@ -219,7 +238,7 @@ describe("King: verified purchase reviews only", () => {
         expect(src, `${panel}/${comp}`).toContain('pathname === "/orders"');
       }
       const reviews = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
-      expect(reviews).toContain("Delivered and payment is Paid");
+      expect(reviews).toContain("payment for this product is Paid");
       expect(reviews).toContain("Write a Review");
       const page = readFileSync(`../${panel}/src/app/product/[id]/page.tsx`, "utf8");
       expect(page).toContain("#ratings");
@@ -227,7 +246,7 @@ describe("King: verified purchase reviews only", () => {
     const adminPage = readFileSync("../admin/src/app/reviews/page.tsx", "utf8");
     expect(adminPage).toContain("productAverages");
     expect(adminPage).toContain("Approve");
-    expect(adminPage).toContain("Delivered + Paid");
+    expect(adminPage).toContain("Paid orders can review");
   });
 
 
@@ -244,9 +263,9 @@ describe("King: verified purchase reviews only", () => {
     const unpaid = hist.body.data.orders.find((o: any) => o.orderNumber === "REV-UNPAID-1");
     expect(unpaid.items[0].reviewReady).toBe(false);
     expect(unpaid.items[0].reviewEligible).toBe(false);
-    // Fresh Delivered+Paid item is eligible and history backfills one
+    // Fresh Paid item is eligible and history backfills one
     // deduped review notification for it.
-    const fresh = await makeOrder(userA, "Paid", "REV-HISTORY-FRESH");
+    const fresh = await makeOrder(userA, "Paid", "REV-HISTORY-FRESH", "Confirmed");
     const before = await Notification.countDocuments({ user: userA._id, title: "Write a Review" });
     const hist2 = await request(app).get("/api/orders/history").set(auth(tokenA));
     const row = hist2.body.data.orders.find((o: any) => o.orderNumber === "REV-HISTORY-FRESH");
@@ -262,7 +281,7 @@ describe("King: verified purchase reviews only", () => {
       items: [{ product: product._id, name: product.name, price: product.price, quantity: 2 }],
       subtotal: product.price * 2, total: product.price * 2, deliveryCharge: 0,
       address: { fullName: "Guest", phone: "01799999999", area: "Halishahar", details: "House 2" },
-      paymentStatus: "Paid", status: "Delivered", paymentMethod: "COD",
+      paymentStatus: "Paid", status: "Processing", paymentMethod: "COD",
     });
     const track = await request(app).post("/api/guest/orders/track")
       .send({ orderNumber: guestOrder.orderNumber, phone: "01799999999" });

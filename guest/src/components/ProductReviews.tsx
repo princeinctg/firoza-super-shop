@@ -4,7 +4,7 @@ import { api, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // King: Daraz-style verified reviews. Only a customer whose order is
-// Delivered AND payment is Paid can review (backend enforces), one per
+// Paid (not Cancelled/Refunded) can review (backend enforces), one per
 // order item, own edit/delete,
 // report others. Guest panel = read-only public reviews.
 const STAR_LABELS_BN = ["", "খুব খারাপ", "খারাপ", "মোটামুটি", "ভালো", "অসাধারণ"];
@@ -202,18 +202,18 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
       )}
       {guest && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
-          {L("রিভিউ দিতে মূল customer site-এ লগইন করুন — Delivered ও Paid অর্ডারেই রিভিউ দেওয়া যায়।", "To write a review, login on the main customer site — reviews open after the order is Delivered and Paid.")}
+          {L("রিভিউ দিতে মূল customer site-এ লগইন করুন — Paid অর্ডারেই রিভিউ দেওয়া যায়।", "To write a review, login on the main customer site — reviews open once payment is Paid.")}
         </p>
       )}
       {!guest && !token() && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
-          {L("শুধু যাদের অর্ডার Delivered ও পেমেন্ট Paid হয়েছে, তারাই রিভিউ দিতে পারবেন।", "Only verified buyers whose order is Delivered and payment is Paid can review.")}{" "}
+          {L("শুধু যাদের পেমেন্ট Paid হয়েছে, তারাই রিভিউ দিতে পারবেন।", "Only verified buyers whose payment is Paid can review.")}{" "}
           <a href="/login" className="text-purple-700 font-black">{L("লগইন করুন", "Login")}</a>
         </p>
       )}
       {!guest && token() && eligible.length === 0 && myReviews.length === 0 && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
-          {L("এই পণ্যের অর্ডার Delivered ও পেমেন্ট Paid হলেই এখানে রিভিউ দিতে পারবেন।", "Once your order for this product is Delivered and payment is Paid, you can write a review here.")}
+          {L("এই পণ্যের পেমেন্ট Paid হলেই এখানে রিভিউ দিতে পারবেন।", "Once payment for this product is Paid, you can write a review here.")}
         </p>
       )}
 
