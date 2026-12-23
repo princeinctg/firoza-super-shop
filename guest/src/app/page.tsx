@@ -6,7 +6,7 @@ import OfferHero from "@/components/OfferHero";
 import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
-import { brandLogoSrc } from "@/lib/brand-logo";
+import { brandLogoSrc, brandMonogram } from "@/lib/brand-logo";
 import { Truck, ShieldCheck, CreditCard, RotateCcw, ShoppingBag, Star, Zap, Candy, Flower2, Sparkles, ArrowRight } from "lucide-react";
 import { CategoryIcon } from "@/components/icons";
 
@@ -131,7 +131,7 @@ export default function Home() {
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
                 <Link href={`/shop?brand=${b.slug}`} className="flex flex-col items-center justify-center gap-1.5 bg-white rounded-2xl shadow-sm py-4 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words min-h-[92px]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}<img decoding="async" src={brandLogoSrc(b)} alt={`${b.name} ${L("লোগো", "logo")}`} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}<img decoding="async" src={brandLogoSrc(b)} alt={`${b.name} ${L("লোগো", "logo")}`} className="h-12 max-w-[120px] object-contain" loading="lazy" onError={(e) => { const el = e.currentTarget; if (!el.dataset.fb) { el.dataset.fb = "1"; el.src = brandMonogram(b.name); } }} /><span className="text-xs">{b.name}</span>
                 </Link>
               </Reveal>
             ))}

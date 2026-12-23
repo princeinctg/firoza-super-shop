@@ -560,7 +560,7 @@ export function createApp() {
         const c = catById.get(String(prod.category));
         prod.category = c ? { _id: c._id, name: c.name, slug: c.slug } : prod.category;
         const b = prod.brand ? brandById.get(String(prod.brand)) : null;
-        prod.brand = b ? { _id: b._id, name: b.name, slug: b.slug } : null;
+        prod.brand = b ? { _id: b._id, name: b.name, slug: b.slug, logo: b.logo || "" } : null;
         // Live rating from visible reviews only — deleted/hidden review
         // drops the rating on the next snapshot (writes invalidate).
         const v = live.get(String(prod._id)) || { total: 0, average: 0 };
@@ -5105,6 +5105,12 @@ export function createApp() {
         b[k] = b[k].trim();
       }
     if (b.slug !== undefined && b.slug && !/^[a-z0-9-]+$/.test(b.slug)) return { error: "Invalid slug" };
+    // King: brand logo picture — uploaded Mongo image (/api/images/...),
+    // a built-in /brands file, or an https link; "" removes it (official/
+    // auto logo shows again). Never a data: blob or script URL in the DB.
+    if (path === "brands" && b.logo !== undefined && b.logo !== "" &&
+        !/^(https?:\/\/[^\s]+\/api\/images\/[a-f0-9]{24}|https:\/\/[^\s]+|\/api\/images\/[a-f0-9]{24}|\/brands\/[a-z0-9-]+\.svg(\?v=\d+)?)$/i.test(b.logo))
+      return { error: "Invalid brand logo — upload a picture or use an https image link / সঠিক লোগো ছবি দিন" };
     if (b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email)) return { error: "Invalid email" };
     if (b.sortOrder !== undefined) {
       const v = Number(b.sortOrder);

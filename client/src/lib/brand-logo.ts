@@ -3,12 +3,12 @@
 // 2) built-in official logo file for known brands, 3) auto-generated
 // monogram badge from the brand name (new brand = logo instantly, no code).
 const KNOWN: Record<string, string> = {
-  aci: "/brands/aci.svg", olympic: "/brands/olympic.svg",
-  cadbury: "/brands/cadbury.svg", cerave: "/brands/cerave.svg", ferrero: "/brands/ferrero.svg",
-  kitkat: "/brands/kitkat.svg", "l-oreal": "/brands/loreal.svg", loreal: "/brands/loreal.svg", "l-or-al": "/brands/loreal.svg",
-  lindt: "/brands/lindt.svg", maybelline: "/brands/maybelline.svg", nestle: "/brands/nestle.svg", nestl: "/brands/nestle.svg",
-  nivea: "/brands/nivea.svg", pran: "/brands/pran.svg", square: "/brands/square.svg", unilever: "/brands/unilever.svg",
-  "bombay-sweets": "/brands/bombay-sweets.svg",
+  aci: "/brands/aci.svg?v=2", olympic: "/brands/olympic.svg?v=2",
+  cadbury: "/brands/cadbury.svg?v=2", cerave: "/brands/cerave.svg?v=2", ferrero: "/brands/ferrero.svg?v=2",
+  kitkat: "/brands/kitkat.svg?v=2", "l-oreal": "/brands/loreal.svg?v=2", loreal: "/brands/loreal.svg?v=2", "l-or-al": "/brands/loreal.svg?v=2",
+  lindt: "/brands/lindt.svg?v=2", maybelline: "/brands/maybelline.svg?v=2", nestle: "/brands/nestle.svg?v=2", nestl: "/brands/nestle.svg?v=2",
+  nivea: "/brands/nivea.svg?v=2", pran: "/brands/pran.svg?v=2", square: "/brands/square.svg?v=2", unilever: "/brands/unilever.svg?v=2",
+  "bombay-sweets": "/brands/bombay-sweets.svg?v=2",
 };
 const PALETTES: [string, string][] = [
   ["#7c3aed", "#db2777"], ["#059669", "#0ea5e9"], ["#ea580c", "#dc2626"],
@@ -30,3 +30,7 @@ export function brandLogoSrc(b: { name?: string; slug?: string; logo?: string })
   if (KNOWN[byName]) return KNOWN[byName];
   return monogram(b?.name || slug || "?");
 }
+
+// King: if a logo file/upload fails to load, show the auto badge
+// instead of a broken/blank picture.
+export function brandMonogram(name?: string): string { return monogram(name || "?"); }
