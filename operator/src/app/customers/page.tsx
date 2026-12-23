@@ -47,17 +47,15 @@ export default function Customers() {
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mt-3 border-t pt-3">
-                <span className="inline-flex items-center gap-1.5"><AppIcon kind="receipt" size={15} className="text-purple-600" /> {c.orders} {L("অর্ডার", "orders")}</span>
-                <span className="text-amber-600 font-bold">{L("অপেক্ষমাণ", "Pending")} {c.pendingOrders || 0}</span>
-                <span className="text-green-700 font-bold">{L("Paid অর্ডার", "Paid orders")} {c.paidOrders || 0}</span>
-                <span className="text-amber-700 font-bold">{L("Unpaid অর্ডার", "Unpaid orders")} {c.unpaidOrders || 0}</span>
-                <span className="text-red-600 font-bold">{L("Due অর্ডার", "Due orders")} {c.dueOrders || 0}</span>
-                <span className="font-bold">{L("মোট", "Total")} {taka(c.total)}</span>
-                <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(c.paid)}</span>
-                <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka((c.due || 0) + (c.unpaid || 0))}</span>
-                <span className="ml-auto inline-flex items-center gap-1 text-purple-700 font-black">{L("বিস্তারিত", "Details")} <AppIcon kind="next" size={14} /></span>
+              <div className="mt-4 grid grid-cols-4 gap-2 border-t pt-4 text-center">
+                {[[L("অর্ডার","Orders"),c.orders||0,"text-slate-800 bg-slate-50"],[L("Pending","Pending"),c.pendingOrders||0,"text-amber-700 bg-amber-50"],[L("Paid","Paid"),c.paidOrders||0,"text-green-700 bg-green-50"],[L("Unpaid","Unpaid"),(c.unpaidOrders||0)+(c.dueOrders||0),"text-red-600 bg-red-50"]].map(([label,value,cls]:any)=>(<div key={label} className={`rounded-2xl px-1 py-2.5 ${cls}`}><b className="block text-lg leading-none">{value}</b><span className="mt-1 block text-[11px] font-bold">{label}</span></div>))}
               </div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
+                <div className="rounded-2xl bg-purple-50 px-2 py-2.5"><span className="block text-[11px] font-bold text-slate-500">{L("মোট","Total")}</span><b>{taka(c.total)}</b></div>
+                <div className="rounded-2xl bg-green-50 px-2 py-2.5 text-green-700"><span className="block text-[11px] font-bold">{L("Paid","Paid")}</span><b>{taka(c.paid)}</b></div>
+                <div className="rounded-2xl bg-red-50 px-2 py-2.5 text-red-600"><span className="block text-[11px] font-bold">{L("Due","Due")}</span><b>{taka((c.due||0)+(c.unpaid||0))}</b></div>
+              </div>
+              <span className="mt-3 flex items-center justify-center gap-1 rounded-full bg-purple-50 py-2.5 text-sm font-black text-purple-700">{L("বিস্তারিত দেখুন","View Details")} →</span>
               </Link>
             </div>
           </Reveal>
