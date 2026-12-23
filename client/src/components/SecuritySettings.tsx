@@ -3,7 +3,7 @@
 // operator/manager, this card then renders nothing). Everything optional,
 // default off except new-device alerts. Face verification is provider-ready
 // but NOT configured: consent is recorded, enrollment is refused honestly.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
@@ -24,6 +24,15 @@ export default function SecuritySettings() {
   const [totpSetup, setTotpSetup] = useState<any>(null);
   const [totpCode, setTotpCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const recoveryRef = useRef<HTMLDivElement>(null);
+  // Mobile: codes appear above the confirm box — auto-scroll so ALL
+  // codes are seen without hunting/scrolling manually.
+  useEffect(() => {
+    if (!recoveryCodes.length) return;
+    const t = setTimeout(() => recoveryRef.current
+      ?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+    return () => clearTimeout(t);
+  }, [recoveryCodes]);
   const [faceConsent, setFaceConsent] = useState(false);
   const [curPass, setCurPass] = useState("");
   const [newPass, setNewPass] = useState("");
@@ -145,10 +154,10 @@ export default function SecuritySettings() {
       </p>
       {msg && <p role="status" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3 break-words">{msg}</p>}
       {recoveryCodes.length > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4">
+        <div ref={recoveryRef} className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4 scroll-mt-32">
           <p className="font-black flex items-start gap-2"><KeyRound size={18} className="shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />{L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
-          <div className="grid grid-cols-2 gap-1 mt-2 font-mono text-sm">
-            {recoveryCodes.map(c => <button type="button" key={c} title={L("কপি করতে ট্যাপ করুন", "Tap to copy")} onClick={() => navigator.clipboard?.writeText(c).then(() => setMsg(L("কোড কপি হয়েছে", "Code copied"))).catch(() => {})} className="bg-white rounded px-2 py-1 text-center select-all font-mono">{c}</button>)}
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5 mt-2 font-mono text-base">
+            {recoveryCodes.map(c => <button type="button" key={c} title={L("কপি করতে ট্যাপ করুন", "Tap to copy")} onClick={() => navigator.clipboard?.writeText(c).then(() => setMsg(L("কোড কপি হয়েছে", "Code copied"))).catch(() => {})} className="bg-white rounded-lg px-2 py-2 text-center select-all font-mono font-bold break-all">{c}</button>)}
           </div>
           <div className="flex flex-wrap gap-2 mt-3">
             <button type="button" className="grad text-white text-sm font-black px-4 py-2 rounded-full inline-flex items-center gap-1.5"
@@ -316,46 +325,56 @@ export default function SecuritySettings() {
       </div>
 
       <div id="security-face" className="bg-slate-50 rounded-2xl p-4 mt-4 scroll-mt-32">
-        <p className="font-black flex items-center gap-2"><ScanFace size={18} className="text-purple-700" aria-hidden="true" />{L("Face যাচাই", "Face Verification")}</p>
-        <label className="flex items-start gap-2 mt-3 text-sm font-bold cursor-pointer">
-          <input type="checkbox" checked={faceConsent} disabled={busy} className="mt-1"
-            onChange={e => {
-              if (!e.target.checked && (data.faceEnabled || data.faceConsentAt)) {
-                // Withdrawing consent turns face off + deletes it:
-                // password + email code first (server enforces too).
-                startPending("disable-face", L("Face যাচাই বন্ধ ও সম্মতি তুলে নেওয়া", "Turn off face verification and withdraw consent"),
-                  body => api("/api/auth/security/face", { method: "PATCH",
-                    body: JSON.stringify({ consent: false, ...body }) })
-                    .then(async d => { setFaceConsent(false); await load(); return d; }));
-                return;
-              }
-              setFaceConsent(e.target.checked);
-              run(() => api("/api/auth/security/face", { method: "PATCH",
-                body: JSON.stringify({ consent: e.target.checked }) }),
-                e.target.checked ? L("সম্মতি সেভ হয়েছে", "Consent saved") : L("সম্মতি তুলে নেওয়া হয়েছে", "Consent withdrawn"));
-            }} />
-          <span>{L("আমি সম্মতি দিচ্ছি", "I agree")}
-            <span className="block text-xs font-semibold text-slate-500 mt-0.5">{L("Face মিল না হলে প্রমাণের ছবি এনক্রিপ্ট করে ৩০ দিন রাখা হবে, ইমেইলে সতর্কতা যাবে; ছবি শুধু আপনি ও দোকানের অ্যাডমিন দেখতে পারবেন। সম্মতি তুললে ছবি মুছে যাবে।",
-              "If face does not match, an evidence photo is kept encrypted for 30 days and an email alert is sent; only you and the shop admin can view it. Withdrawing consent deletes it.")}</span></span>
-        </label>
-{faceConsent && <FaceVerify mode="enroll" lang={lang} onDone={load} />}
-        {faceConsent && data.faceEnrolled && <FaceVerify mode="verify" lang={lang} onDone={load} />}
-        {data.faceEnabled && (
-          <button type="button" disabled={busy}
-            className="mt-3 border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full disabled:opacity-40"
-            onClick={() => startPending("disable-face", L("Face যাচাই বন্ধ", "Turn off face verification"),
-              body => api("/api/auth/security/face", { method: "PATCH",
-                body: JSON.stringify({ enabled: false, ...body }) }))}>
-            {L("ফেস যাচাই বন্ধ করুন", "Turn off face verification")}
-          </button>
+        <div className="flex items-center justify-between gap-3">
+          <p className="font-black flex items-center gap-2"><ScanFace size={19} className="text-purple-700" aria-hidden="true" />{L("Face যাচাই", "Face Verification")}</p>
+          <span role="status" className={`shrink-0 text-xs font-black px-3 py-1 rounded-full ${data.faceEnabled ? "bg-green-100 text-green-700" : "bg-slate-200 text-slate-600"}`}>
+            {data.faceEnabled ? L("● চালু", "● ON") : L("○ বন্ধ", "○ OFF")}
+          </span>
+        </div>
+        {!data.faceEnabled && (
+          <p className="text-xs font-semibold text-slate-500 mt-2">
+            {L("বাটনে চাপ দিলেই সম্মতি — পলক + মাথা ঘোরান। ছবি রাখা হয় না; ভুল Face হলে প্রমাণের ছবি ইমেইলে যাবে (এনক্রিপ্ট, ৩০ দিন)।",
+              "Tap the button to agree — blink + turn your head. No photo is stored; a wrong face emails an evidence photo (encrypted, 30 days).")}
+          </p>
         )}
-      </div>
-
-      <div className="mt-3">
-        <button type="button" disabled={busy} className="border-2 border-purple-200 text-purple-700 font-black px-5 py-2 rounded-full disabled:opacity-40"
-          onClick={() => api("/api/auth/security/face/attempts").then(d => setFaceAttempts(d.data || [])).catch(e => setMsg(e.message))}>
-          {L("Face চেষ্টা ও প্রমাণের ছবি", "Face attempts & evidence photo")}
-        </button>
+        {data.faceEnabled ? (
+          <FaceVerify mode="verify" lang={lang} onDone={load} fullWidth
+            label={L("Face যাচাই করুন", "Verify Face")} />
+        ) : data.faceEnrolled && faceConsent ? (
+          <button type="button" disabled={busy}
+            className="grad text-white font-black w-full px-5 py-3.5 rounded-full disabled:opacity-40 mt-3 inline-flex items-center justify-center gap-2"
+            onClick={() => run(() => api("/api/auth/security/face", { method: "PATCH",
+              body: JSON.stringify({ enabled: true }) }), L("Face চালু হয়েছে", "Face turned on"))}>
+            <ScanFace size={20} aria-hidden="true" />{L("Face চালু করুন", "Turn On Face")}
+          </button>
+        ) : (
+          <FaceVerify mode="enroll" lang={lang} onDone={load} fullWidth
+            label={L("Face চালু করুন", "Turn On Face")}
+            onBeforeStart={async () => {
+              if (!faceConsent) {
+                await api("/api/auth/security/face", { method: "PATCH",
+                  body: JSON.stringify({ consent: true }) });
+                setFaceConsent(true);
+              }
+            }} />
+        )}
+        <div className="flex items-center gap-4 mt-3 text-sm">
+          {(data.faceEnabled || data.faceConsentAt) && (
+            <button type="button" disabled={busy} className="font-black text-red-600 disabled:opacity-40"
+              onClick={() => startPending("disable-face", L("Face যাচাই বন্ধ ও সম্মতি তুলে নেওয়া", "Turn off face verification and withdraw consent"),
+                body => api("/api/auth/security/face", { method: "PATCH",
+                  body: JSON.stringify({ consent: false, ...body }) })
+                  .then(async d => { setFaceConsent(false); await load(); return d; }))}>
+              {L("বন্ধ করুন", "Turn off")}
+            </button>
+          )}
+          <button type="button" disabled={busy} className="font-black text-purple-700 disabled:opacity-40"
+            onClick={() => faceAttempts
+              ? setFaceAttempts(null)
+              : api("/api/auth/security/face/attempts").then(d => setFaceAttempts(d.data || [])).catch(e => setMsg(e.message))}>
+            {L("চেষ্টা ও প্রমাণের ছবি", "Attempts & evidence")}
+          </button>
+        </div>
         {faceAttempts && (faceAttempts.length === 0
           ? <p className="text-sm text-slate-500 mt-2">{L("কোনো Face চেষ্টা নেই", "No face attempts yet")}</p>
           : <div className="space-y-2 mt-2">{faceAttempts.slice(0, 10).map((a: any) => (

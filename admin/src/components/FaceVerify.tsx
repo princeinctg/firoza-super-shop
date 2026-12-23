@@ -46,8 +46,9 @@ export type FaceProof = {
   liveness: { blink: boolean; headTurn: boolean; frames: number; turnDirection: string };
   quality: { score: number; faceRatio: number }; attemptImage: string;
 };
-export default function FaceVerify({ mode, lang, onDone, challenge: givenChallenge, onProof }: {
+export default function FaceVerify({ mode, lang, onDone, challenge: givenChallenge, onProof, label, fullWidth, onBeforeStart }: {
   mode: "enroll" | "verify" | "forgot" | "password-change"; lang: string; onDone?: () => void;
+  label?: string; fullWidth?: boolean; onBeforeStart?: () => Promise<void>;
   // Forgot-password: server already issued the challenge (no login yet),
   // and the proof goes back with the forgot-password request itself.
   challenge?: FaceChallengeInfo | null;
@@ -75,6 +76,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
     setTimeout(() => videoRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
     try {
+      if (onBeforeStart) await onBeforeStart();
       // Parallel: challenge + models + camera together (was sequential).
       const [challenge, faceapi, stream] = await Promise.all([
         givenChallenge || api("/api/auth/security/face/challenge", {
@@ -165,10 +167,10 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   return (
     <div className="mt-3">
       <button type="button" disabled={busy} onClick={start}
-        className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40 inline-flex items-center gap-2">
-        <ScanFace size={17} aria-hidden="true" />{mode === "enroll" ? L("Face সেট করুন", "Set up Face")
+        className={`grad text-white font-black rounded-full disabled:opacity-40 inline-flex items-center justify-center gap-2 ${fullWidth ? "w-full px-5 py-3.5 text-base" : "px-5 py-2"}`}>
+        <ScanFace size={fullWidth ? 20 : 17} aria-hidden="true" />{label || (mode === "enroll" ? L("Face সেট করুন", "Set up Face")
           : mode === "forgot" ? L("Face যাচাই", "Verify Face")
-          : L("Face যাচাই", "Verify Face")}
+          : L("Face যাচাই", "Verify Face"))}
       </button>
       {open && (
         <div className="relative mt-3 w-full max-w-xs mx-auto overflow-hidden rounded-[2rem] bg-black">
