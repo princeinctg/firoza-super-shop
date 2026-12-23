@@ -23,11 +23,12 @@ const proof = (challenge: any, descriptor = DESC) => ({
   liveness: { blink: true, headTurn: true, frames: 12, turnDirection: challenge.turnDirection },
   quality: { score: 0.95, faceRatio: 0.4 },
 });
-async function enroll(token: string) {
+async function enroll(token: string, password = "Customer123") {
   await request(app).patch("/api/auth/security/face").set(auth(token)).send({ consent: true });
   const ch = (await request(app).post("/api/auth/security/face/challenge")
     .set(auth(token)).send({ purpose: "enroll" })).body.data;
-  const r = await request(app).post("/api/auth/security/face/enroll").set(auth(token)).send(proof(ch));
+  const r = await request(app).post("/api/auth/security/face/enroll").set(auth(token))
+    .send({ ...proof(ch), currentPassword: password });
   expect(r.status).toBe(200); expect(r.body.data.faceEnabled).toBe(true);
 }
 async function changeProof(token: string, descriptor = DESC) {
@@ -65,7 +66,7 @@ describe.each([
 ])("password change face -> email approve/reject (%s)", (_role, email, oldPass, newPass) => {
   it("wrong face: no approval request, owner+admin fail email, evidence pic saved", async () => {
     const token = await login(email, oldPass);
-    await enroll(token);
+    await enroll(token, oldPass);
     const bad = await request(app).post("/api/auth/security/password-change").set(auth(token))
       .send({ currentPassword: oldPass, newPassword: newPass, ...(await changeProof(token, WRONG)) });
     expect(bad.status).toBe(401); expect(bad.body.code).toBe("FACE_MISMATCH");

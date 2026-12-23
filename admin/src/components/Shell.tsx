@@ -301,7 +301,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       .then(d => {
         if (securityGateSeq.current !== seq) return;
         const sec = d?.data ?? d ?? {};
-        const hasHighSecurity = !!(sec.email2faEnabled || sec.totpEnabled || sec.faceEnabled);
+        const hasHighSecurity = !!(sec.email2faEnabled || sec.totpEnabled); // face alone does not gate login
         setSecurityGate(hasHighSecurity ? "ok" : "blocked");
         if (!hasHighSecurity && !path.startsWith("/security")) router.replace("/security");
       })
@@ -811,7 +811,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {NAV.filter(([, href]) => {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
-          if (href === "/security") return role === "admin"; // master security: admin only
+          if (href === "/security") return role === "admin" || role === "manager"; // master security: admin+manager
           return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}

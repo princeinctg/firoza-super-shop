@@ -120,6 +120,7 @@ const T = {
 
 export interface AgentResult { reply: string; escalated: boolean; products: any[]; source: "rule" | "gemini" }
 
+const escalationHits = new Map<string, number[]>();
 export async function agentReply(message: string, customerPhone?: string): Promise<AgentResult> {
   const text = (message || "").trim();
   const lower = text.toLowerCase();
@@ -149,7 +150,15 @@ export async function agentReply(message: string, customerPhone?: string): Promi
   if (ORDER_WORDS.some(w => lower.includes(w)) && !ESCALATION_WORDS.some(w => lower.includes(w)))
     return { reply: T.delivery[lang], escalated: false, products: [], source: "rule" };
 
-  // Cannot answer -> escalate to owner (Zakaria Islam Farhan) via WhatsApp
+  // Cannot answer -> escalate to owner (Zakaria Islam Farhan) via WhatsApp.
+  // Audit fix: escalation throttle — max 3 owner alerts per customer/IP
+  // per 15 minutes, so chat spam cannot flood the owner/bell.
+  const escKey = String(customerPhone || "anon").slice(0, 60);
+  const escNow = Date.now();
+  const escHits = (escalationHits.get(escKey) || []).filter(t => escNow - t < 15 * 60_000);
+  if (escHits.length >= 3)
+    return { reply: T.escalationPending[lang], escalated: true, products: [], source: "rule" };
+  escalationHits.set(escKey, [...escHits, escNow]);
   const ownerNotified = await notifyOwner(text, customerPhone);
   await Notification.create({
     audience: "admin", type: "whatsapp-escalation",

@@ -3,14 +3,18 @@ import { ArrowRight, Banknote, BarChart3, Bell, CalendarDays, ChevronDown, Chevr
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ResponsiveContainer, LineChart, Line, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
+import dynamic from "next/dynamic";
+const chartLoading = () => <div className="h-64 w-full animate-pulse bg-slate-50 rounded-2xl" />;
+const SalesChart = dynamic(() => import("@/components/DashboardCharts").then(m => m.SalesChart), { ssr: false, loading: chartLoading });
+const CategoryChart = dynamic(() => import("@/components/DashboardCharts").then(m => m.CategoryChart), { ssr: false, loading: chartLoading });
+const PaymentChart = dynamic(() => import("@/components/DashboardCharts").then(m => m.PaymentChart), { ssr: false, loading: chartLoading });
+const InventoryChart = dynamic(() => import("@/components/DashboardCharts").then(m => m.InventoryChart), { ssr: false, loading: chartLoading });
+const StockFlowChart = dynamic(() => import("@/components/DashboardCharts").then(m => m.StockFlowChart), { ssr: false, loading: chartLoading });
 import { Reveal } from "@/components/Shell";
 import ColorIcon, { iconKindForHref } from "@/components/ColorIcon";
-import { api, taka, fmtGraphDate } from "@/lib/api";
+import { api, taka } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 
-const truncLabel = (v: any, n = 14) => { const s = String(v ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
-const COLORS = ["#6d28d9", "#ec4899", "#06b6d4", "#2563eb", "#f59e0b", "#10b981"];
 export default function Dashboard() {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -53,13 +57,6 @@ export default function Dashboard() {
     ["dash.lowStock", s.lowStock, TriangleAlert], ["dash.outOfStock", s.outOfStock, PackageX],
   ];
   const sales = s.salesChart?.length ? s.salesChart : [{ date: t("dash.noDataYet"), sales: 0 }];
-  const ChartEl = chart === "bar" ? (
-    <BarChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#6d28d9" radius={[6, 6, 0, 0]} /></BarChart>
-  ) : chart === "area" ? (
-    <AreaChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Area dataKey="sales" stroke="#ec4899" fill="#ec489955" /></AreaChart>
-  ) : (
-    <LineChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Line type="monotone" dataKey="sales" stroke="#6d28d9" strokeWidth={3} dot={{ r: 3 }} /></LineChart>
-  );
   return (
     <div>
       {/* King: beautiful welcome + option cards at the front of admin home */}
@@ -224,7 +221,7 @@ export default function Dashboard() {
               ))}
             </div>
           </div>
-          <div className="h-72 w-full min-w-0"><ResponsiveContainer width="100%" height="100%">{ChartEl}</ResponsiveContainer></div>
+          <SalesChart sales={sales} chart={chart} />
           {!s.salesChart?.length && <p className="text-center text-sm text-slate-400">{t("dash.noSalesData")}</p>}
         </div>
       </Reveal>
@@ -234,9 +231,7 @@ export default function Dashboard() {
           <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
             <h2 className="font-black text-lg mb-3">{t("dash.categorySales")}</h2>
             {s.categorySales?.length ? (
-              <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                <BarChart data={s.categorySales} layout="vertical"><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={92} fontSize={10} interval={0} tickFormatter={(v: any) => truncLabel(v, 14)} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#ec4899" radius={[0, 6, 6, 0]} /></BarChart>
-              </ResponsiveContainer></div>
+              <CategoryChart data={s.categorySales} />
             ) : <p className="text-slate-400 text-sm">{t("dash.noCategorySales")}</p>}
           </div>
         </Reveal>
@@ -244,12 +239,7 @@ export default function Dashboard() {
           <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
             <h2 className="font-black text-lg mb-3">{t("dash.paymentMethods")}</h2>
             {s.paymentDist?.length ? (
-              <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                <PieChart><Pie data={s.paymentDist} dataKey="value" nameKey="name" innerRadius={50} outerRadius={76} label={({ percent }: any) => percent > 0.04 ? `${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
-                  {s.paymentDist.map((_: any, i: number) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
-              </ResponsiveContainer>
-              <div className="flex flex-wrap gap-2 justify-center">{s.paymentDist.map((x: any, i: number) => <span key={x.name} className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-xs font-black text-slate-700"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: COLORS[i % COLORS.length] }} />{x.name} • {taka(x.value)}</span>)}</div></div>
+              <PaymentChart data={s.paymentDist} />
             ) : <p className="text-slate-400 text-sm">{t("dash.noPayments")}</p>}
           </div>
         </Reveal>
@@ -260,14 +250,7 @@ export default function Dashboard() {
           <h2 className="font-black text-lg mb-1">{L("মজুদের চিত্র", "Inventory / Stock Graph")} </h2>
           <p className="text-xs text-slate-400 mb-3">{L("সবচেয়ে কম মজুদ আগে", "Lowest stock first")} • {L("মজুদ কম", "Low stock")} {s.lowStock} • {L("মজুদ শেষ", "Out of stock")} {s.outOfStock}</p>
           {s.inventoryChart?.length ? (
-            <div className="h-80"><ResponsiveContainer width="100%" height="100%">
-              <BarChart data={s.inventoryChart} layout="vertical">
-                <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={104} fontSize={10} interval={0} tickFormatter={(v: any) => truncLabel(v, 16)} />
-                <Tooltip formatter={(v: any, name: any) => [v, name]} />
-                <Bar dataKey="available" stackId="a" fill="#10b981" name={L("বিক্রির জন্য আছে", "Available")} />
-                <Bar dataKey="reserved" stackId="a" fill="#f59e0b" name={L("অর্ডারে সংরক্ষিত", "Reserved")} radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer></div>
+            <InventoryChart data={s.inventoryChart} availableLabel={L("বিক্রির জন্য আছে", "Available")} reservedLabel={L("অর্ডারে সংরক্ষিত", "Reserved")} />
           ) : <p className="text-slate-400 text-sm">{L("মজুদের তথ্য নেই", "No stock data")}</p>}
           <div className="mt-3 space-y-1.5">
             {(s.inventoryChart || []).filter((p: any) => p.low).slice(0, 5).map((p: any) => (
@@ -282,15 +265,7 @@ export default function Dashboard() {
           <h2 className="font-black text-lg mb-1">{L("মজুদ ঢোকা / বের হওয়ার চিত্র", "Stock In / Out Graph")}</h2>
           <p className="text-xs text-slate-400 mb-3">{L("দিন অনুযায়ী মজুদ ঢুকেছে / বের হয়েছে / বিক্রি", "Stock in / out / sold by day")}</p>
           {s.stockFlowChart?.length ? (
-            <div className="h-80"><ResponsiveContainer width="100%" height="100%">
-              <BarChart data={s.stockFlowChart}>
-                <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={36} />
-                <Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} />
-                <Bar dataKey="stockIn" fill="#10b981" name={L("মজুদ ঢুকেছে", "Stock In")} radius={[6, 6, 0, 0]} />
-                <Bar dataKey="stockOut" fill="#dc2626" name={L("মজুদ বের হয়েছে", "Stock Out")} radius={[6, 6, 0, 0]} />
-                <Bar dataKey="sold" fill="#6d28d9" name={L("বিক্রিত", "Sold")} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer></div>
+            <StockFlowChart data={s.stockFlowChart} labels={{ stockIn: L("মজুদ ঢুকেছে", "Stock In"), stockOut: L("মজুদ বের হয়েছে", "Stock Out"), sold: L("বিক্রিত", "Sold") }} />
           ) : <p className="text-slate-400 text-sm">{L("এই সময়ে মজুদ ঢোকা/বের হওয়া নেই", "No stock in/out in this period")}</p>}
         </div></Reveal>
       </div>

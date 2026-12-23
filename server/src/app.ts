@@ -47,9 +47,10 @@ export async function signToken(user: any, sessionId?: string) {
 }
 const refreshHash = (v: string) => crypto.createHash("sha256").update(v).digest("hex");
 const refreshTtlMs = (role: string) => (role === "customer" ? 90 : 365) * 24 * 3600_000;
-export async function issueSession(user: any, req?: Request, familyId?: string) {
+export async function issueSession(user: any, req?: Request, familyId?: string, forcedId?: any) {
   const raw = crypto.randomBytes(48).toString("base64url");
   const session: any = await AuthSession.create({
+    ...(forcedId ? { _id: forcedId } : {}),
     user: user._id, familyId: familyId || crypto.randomUUID(),
     refreshHash: refreshHash(raw), tokenVersion: user.tokenVersion || 0,
     deviceName: String(req?.body?.deviceName || req?.headers?.["x-device-name"] || "").slice(0, 120),
@@ -449,7 +450,9 @@ const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone
   security: isSecurityRole(u.role)
     ? { email2faEnabled: !!u.security?.email2faEnabled, totpEnabled: !!u.security?.totpEnabled, faceEnabled: !!u.security?.faceEnabled,
         highSecurityRequired: u.role === "admin",
-        highSecurityMet: !!(u.security?.email2faEnabled || u.security?.totpEnabled || u.security?.faceEnabled) }
+        // Face alone never challenges at login, so it cannot satisfy
+        // high security by itself — email 2FA or TOTP must also be on.
+        highSecurityMet: !!(u.security?.email2faEnabled || u.security?.totpEnabled) }
     : { email2faEnabled: false, totpEnabled: false, faceEnabled: false, highSecurityRequired: false, highSecurityMet: false } });
 
 export function createApp() {
@@ -749,13 +752,16 @@ export function createApp() {
     if (!Array.isArray(s.recoveryCodeHashes)) s.recoveryCodeHashes = [];
     return s;
   };
-  // King: admin MUST keep at least one high-security method on
-  // (Email 2FA / Authenticator TOTP / Face). Panel hard-gates setup;
-  // server refuses to switch the last one off.
+  // King: admin MUST keep at least one high-security method on.
+  // Audit fix: only Email 2FA / Authenticator TOTP count — face is an
+  // extra check (password change / reset) but does not challenge at
+  // login, so face-only admin was not actually gated. A face-only admin
+  // now sees the panel gate prompting email/TOTP (never locked out:
+  // login still works, setup page stays reachable).
   const highSecurityMethods = (user: any) => {
     const s = secOf(user);
-    return [s.email2faEnabled && "email2fa", s.totpEnabled && "totp",
-      s.faceEnabled && "face"].filter(Boolean) as string[];
+    return [s.email2faEnabled && "email2fa", s.totpEnabled && "totp"]
+      .filter(Boolean) as string[];
   };
   const lastHighSecurityBlock = (user: any, removing: string) =>
     user.role === "admin"
@@ -763,7 +769,7 @@ export function createApp() {
     && highSecurityMethods(user)[0] === removing;
   const lastHighSecurityError = (res: any) => res.status(400).json({ success: false,
     code: "ADMIN_HIGH_SECURITY_REQUIRED",
-    message: "Admin must keep at least one high security ON (Email 2FA / Authenticator / Face) — turn another one on first / অ্যাডমিনের অন্তত একটি হাই সিকিউরিটি চালু রাখতে হবে — আগে আরেকটি চালু করুন" });
+    message: "Admin must keep at least one login high security ON (Email 2FA / Authenticator) — Face alone does not count, turn another one on first / অ্যাডমিনের অন্তত একটি লগইন হাই সিকিউরিটি চালু রাখতে হবে (ইমেইল টু-স্টেপ / অথেনটিকেটর) — শুধু Face যথেষ্ট নয়, আগে আরেকটি চালু করুন" });
   const securitySummary = (user: any) => {
     const s = secOf(user);
     return {
@@ -835,20 +841,35 @@ export function createApp() {
       tokenHash: hashSecurityToken(token), expiresAt: new Date(Date.now() + 120_000) });
     return { challengeToken: token, turnDirection, expiresInSeconds: 120 };
   };
+  const faceAlertEmailAt = new Map<string, number>();
   const recordFaceAttempt = async (user: any, req: Request, purpose: string,
     result: "success" | "failed", attempt: number) => {
     const ctx = requestContext(req);
     const image = String(req.body?.attemptImage || "");
     const consented = !!secOf(user).faceConsentAt;
     // Evidence pic ONLY on a failed attempt + explicit consent (King).
-    const imageEnc = result === "failed" && consented && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)
-      && image.length <= 700_000 ? encryptSecret(image) : "";
+    // Audit fix: validate JPEG magic bytes + decoded size, not just the
+    // data-URL prefix — a renamed non-image must never be stored/mailed.
+    const imageBytes = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)
+      && image.length <= 700_000
+      ? Buffer.from(image.split(",")[1] || "", "base64") : null;
+    const imageOk = !!imageBytes && imageBytes.length >= 3
+      && imageBytes.length <= 520_000
+      && imageBytes[0] === 0xff && imageBytes[1] === 0xd8 && imageBytes[2] === 0xff;
+    const imageEnc = result === "failed" && consented && imageOk
+      ? encryptSecret(image) : "";
     const doc: any = await FaceAttempt.create({
       user: user._id, role: user.role, purpose, result, attempt, imageEnc,
       ip: ctx.ip, location: ctx.location, device: ctx.device, browser: ctx.browser,
     }).catch(() => null);
     if (result === "failed" && user.email) {
-      { // King: every wrong-face attempt emails owner (no 1h throttle hiding pic)
+      // Audit fix: alert emails throttled to 1 per 10 min per account+
+      // purpose (spam / Brevo quota); every attempt is still recorded
+      // with evidence and the staff bell below still fires.
+      const throttleKey = `${user._id}:${purpose}`;
+      const emailThrottled = Date.now() - (faceAlertEmailAt.get(throttleKey) || 0) < 10 * 60_000;
+      if (!emailThrottled) faceAlertEmailAt.set(throttleKey, Date.now());
+      {
 
         const subject = "🚨 Face verification failed — Firoza Super Shop";
         const body = [
@@ -874,12 +895,13 @@ export function createApp() {
         // fail -> owner email), deduped so admin gets one copy.
         const recipients = [...new Set([String(user.email).toLowerCase(),
           ...(await adminEmails().catch(() => [] as string[]))])];
-        const results = await Promise.all(recipients.map(to => sendMail(to, subject,
+        const results = emailThrottled ? [] : await Promise.all(recipients.map(to => sendMail(to, subject,
           `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h2 style="color:#dc2626">🚨 Face verification failed</h2><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${esc(body)}</pre></div>`, body,
           { type: "face-failure-alert", ...(imageEnc && image.startsWith("data:image/jpeg;base64,") ? { attachment: { name: "face-evidence.jpg", content: image.split(",")[1] } } : {}) }).catch(() => null)));
-        const sent = results.find(r => r?.status === "sent") || results[0];
+        const sent = results.find((r: any) => r?.status === "sent") || results[0];
         if (doc) {
-          doc.alertStatus = sent?.status === "sent" || process.env.NODE_ENV === "test" ? "sent" : "failed";
+          doc.alertStatus = emailThrottled ? "throttled"
+            : sent?.status === "sent" || process.env.NODE_ENV === "test" ? "sent" : "failed";
           if (doc.alertStatus === "sent") doc.alertSentAt = new Date();
           await doc.save().catch(() => {});
         }
@@ -904,7 +926,16 @@ export function createApp() {
         message: "Face verification temporarily locked. Please wait 15 minutes. / ফেস যাচাই সাময়িক বন্ধ, ১৫ মিনিট অপেক্ষা করুন" };
     if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
       || !(await consumeFaceChallenge(user._id, purpose, req.body))) {
-      await recordFaceAttempt(user, req, purpose, "failed", (template.failedAttempts || 0) + 1);
+      // Audit fix: liveness/shape failures count toward the same lockout
+      // as mismatches — garbage submissions cannot probe forever.
+      const bumped: any = await FaceTemplate.findOneAndUpdate({ _id: template._id },
+        { $inc: { failedAttempts: 1 } }, { new: true });
+      const attempts = bumped?.failedAttempts || 1;
+      if (attempts >= 5)
+        await FaceTemplate.updateOne({ _id: template._id },
+          { $set: { lockedUntil: new Date(Date.now() + 15 * 60_000) } });
+      await recordFaceAttempt(user, req, purpose, "failed", attempts);
+      await recordSecurityEvent(user, "face-verify-failed", "high", ctx, `${purpose} liveness`);
       return { ok: false, status: 400, code: "FACE_LIVENESS_REQUIRED",
         message: "Live camera face with blink + directed head turn is required / লাইভ ক্যামেরায় পলক ও নির্দেশিত মাথা ঘোরানো লাগবে" };
     }
@@ -1070,7 +1101,7 @@ export function createApp() {
   }
   const securityRoleOnly = (req: Request, res: Response, next: NextFunction) =>
     isSecurityRole(req.user?.role) ? next()
-      : res.status(403).json({ success: false, message: "Security settings are for customer and admin accounts only / নিরাপত্তা সেটিংস শুধু কাস্টমার ও অ্যাডমিনের জন্য" });
+      : res.status(403).json({ success: false, message: "Security settings are for customer, admin and manager accounts only / নিরাপত্তা সেটিংস শুধু কাস্টমার, অ্যাডমিন ও ম্যানেজারের জন্য" });
   // Sensitive change confirmation (King, 2026-12-23): turning a security
   // setting OFF, or viewing recovery codes again, needs BOTH steps —
   // current password first (verified before any code is sent), then the
@@ -1085,6 +1116,9 @@ export function createApp() {
     "disable-login-alerts": "turn OFF email on every login",
     "disable-new-device-alerts": "turn OFF email on new-device login",
     "disable-face": "turn OFF face verification",
+    "enable-email-2fa": "turn ON email two-step verification",
+    "enable-totp": "turn ON authenticator app (TOTP)",
+    "face-enroll": "enroll / replace your face verification",
     "change-email": "change your login email",
     "change-email-new": "verify your NEW login email",
     "recovery-codes": "view new recovery codes (old codes will stop working)",
@@ -1116,6 +1150,21 @@ export function createApp() {
   const settingsConfirmError = (res: Response) => res.status(400).json({ success: false,
     code: "SETTINGS_CONFIRMATION_REQUIRED",
     message: "Password + email code confirmation required — enter your current password, get the code by email, then confirm / পাসওয়ার্ড দিয়ে ইমেইলের কোড এনে নিশ্চিত করুন" });
+  // Audit fix: ENABLING security also needs re-authentication — a stolen
+  // session alone must not turn on attacker-controlled 2FA/face or mint
+  // recovery codes. Password accounts: current password. Passwordless
+  // (Google) accounts: password-verified email confirmation code bound
+  // to the enable action (confirm-code endpoint above).
+  async function requireEnableReauth(user: any, body: any, action: string): Promise<boolean> {
+    if (user.passwordHash)
+      return !!body?.currentPassword
+        && await verifyPassword(String(body.currentPassword), user.passwordHash);
+    if (user.email) return claimSettingsConfirmation(user, body, action);
+    return false;
+  }
+  const enableReauthError = (res: Response) => res.status(400).json({ success: false,
+    code: "REAUTH_REQUIRED",
+    message: "Enter your current password to turn this on / চালু করতে বর্তমান পাসওয়ার্ড দিন" });
   const apiBase = () => (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
   // Approve/reject block embedded in the SAME email as the reset OTP (one
   // mail, no extra Brevo send): context + two single-use POST forms.
@@ -1523,24 +1572,40 @@ export function createApp() {
     const target = email || normalizePhone(phone);
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
     const user: any = await User.findOne(email ? { email } : { phone: target });
-    // King: operator cannot change own email/password — admin controls it.
-    // Generic reply (no OTP issued) so account existence is not revealed.
-    if (!user || user.role === "operator") return res.json({ success: true, message: "If account exists, OTP sent" });
-    // King: forgot password dileo face ashbe when face is enabled
-    // (customer + admin). Face must pass BEFORE any OTP/reset request is
-    // created; a mismatch sends the failure alert and issues nothing.
-    if (isSecurityRole(user.role) && secOf(user).faceEnabled) {
-      const hasFaceProof = Array.isArray(req.body?.descriptor) || !!req.body?.challengeToken;
-      if (!hasFaceProof) {
+    // Audit fix (enumeration): the first response is IDENTICAL for every
+    // target — existing face account, non-face account, operator, or no
+    // account at all. Everyone gets the same generic verification step
+    // (face if set up on the account, otherwise "send OTP code"); the
+    // server silently decides. Face still passes BEFORE any OTP/reset
+    // request is created for face accounts (King).
+    const faceAccount = !!user && user.role !== "operator"
+      && isSecurityRole(user.role) && secOf(user).faceEnabled;
+    const hasFaceProof = Array.isArray(req.body?.descriptor);
+    const skipFace = req.body?.skipFace === true;
+    if (!hasFaceProof && !skipFace) {
+      const faceChallenge = faceAccount
+        ? await issueFaceChallenge(user._id, "forgot-password")
+        : { challengeToken: newSecurityToken(),
+            turnDirection: Math.random() < 0.5 ? "left" : "right",
+            expiresInSeconds: 120 };
+      return res.json({ success: true, requiresFace: true, faceChallenge,
+        message: "If this account has face verification, verify your face first — otherwise tap Send OTP code / এই অ্যাকাউন্টে Face চালু থাকলে আগে ফেস যাচাই করুন — না থাকলে OTP কোড পাঠান বাটনে চাপ দিন" });
+    }
+    if (faceAccount && skipFace && !hasFaceProof)
+      // Identical generic reply; no OTP is issued for a face account
+      // without face proof (nothing reveals that here).
+      return res.json({ success: true, message: "If account exists, OTP sent" });
+    if (faceAccount && hasFaceProof) {
+      const face = await verifyFaceForUser(user, req, "forgot-password");
+      if (!face.ok) {
         const faceChallenge = await issueFaceChallenge(user._id, "forgot-password");
         return res.json({ success: true, requiresFace: true, faceChallenge,
-          message: "Face verification required before password reset / পাসওয়ার্ড রিসেটের আগে ফেস যাচাই লাগবে" });
+          message: "Face verification could not be completed — please try again in good light / ফেস যাচাই সম্পন্ন হয়নি — ভালো আলোতে আবার চেষ্টা করুন" });
       }
-      const face = await verifyFaceForUser(user, req, "forgot-password");
-      if (!face.ok)
-        return res.status(face.status).json({ success: false, code: face.code,
-          requiresFace: true, message: face.message });
     }
+    // King: operator cannot change own email/password — admin controls it.
+    if (!user || user.role === "operator")
+      return res.json({ success: true, message: "If account exists, OTP sent" });
     const ctx = requestContext(req);
     // Master security (customer+admin): the reset email also carries
     // single-use Approve/Reject POST tokens + request context. A reject
@@ -1580,7 +1645,7 @@ export function createApp() {
           <h2 style="color:#6d28d9">🔐 Password reset requested</h2>${extra.html}</div>`,
         lines.join("\n"), { type: "security-reset-decision" }).catch(() => {});
     }
-    res.json({ success: true, message: "OTP sent", ...(r.devCode ? { devOtp: r.devCode } : {}) });
+    res.json({ success: true, message: "If account exists, OTP sent", ...(r.devCode ? { devOtp: r.devCode } : {}) });
   });
 
   // Approve/Reject decision: POST only (mail-scanner GET prefetch can never
@@ -1770,9 +1835,19 @@ export function createApp() {
       session.revokedAt = new Date(); await session.save().catch(() => {});
       return res.status(401).json({ success: false, message: "Session expired — please login again" });
     }
-    const issued = await issueSession(user, req, session.familyId);
-    session.revokedAt = new Date(); session.replacedBy = issued.sessionId;
-    session.lastUsedAt = new Date(); await session.save();
+    // Audit fix: atomic rotation claim — two concurrent refreshes with
+    // the same token cannot both mint sessions. The loser sees the
+    // just-rotated session and gets SESSION_ROTATED (no family revoke).
+    const nextId = new mongoose.Types.ObjectId();
+    const claimed: any = await AuthSession.findOneAndUpdate(
+      { _id: session._id, refreshHash: session.refreshHash,
+        revokedAt: { $exists: false }, expiresAt: { $gt: new Date() } },
+      { $set: { revokedAt: new Date(), replacedBy: String(nextId),
+          lastUsedAt: new Date() } }, { new: true });
+    if (!claimed)
+      return res.status(401).json({ success: false, code: "SESSION_ROTATED",
+        message: "Session expired — please login again" });
+    const issued = await issueSession(user, req, session.familyId, nextId);
     res.json({ success: true, user: publicUser(user), ...issued });
   });
   // Migration: a still-valid legacy access token (pre-refresh deploy) can
@@ -1855,6 +1930,9 @@ export function createApp() {
       : action === "disable-new-device-alerts" ? s.newDeviceAlertsEnabled !== false
       : action === "disable-face" ? !!(s.faceEnabled || s.faceConsentAt)
       : action === "change-email" ? true
+      : action === "enable-email-2fa" ? !s.email2faEnabled
+      : action === "enable-totp" ? !s.totpEnabled
+      : action === "face-enroll" ? true
       : !!(s.email2faEnabled || s.totpEnabled);
     if (!relevant)
       return res.status(400).json({ success: false, message: "That setting is not on / এই সেটিং চালু নেই" });
@@ -1871,7 +1949,7 @@ export function createApp() {
         message: "No email on this account — confirm with your password / এই অ্যাকাউন্টে ইমেইল নেই — পাসওয়ার্ড দিয়ে নিশ্চিত করুন" });
     // Admin email change: validate NEW email before sending any code.
     let adminNewEmail = "";
-    if (action === "change-email" && user.role === "admin") {
+    if (action === "change-email" && ["admin", "manager"].includes(user.role)) {
       adminNewEmail = String(req.body?.newEmail || "").trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminNewEmail) || adminNewEmail === (user.email || ""))
         return res.status(400).json({ success: false,
@@ -1909,7 +1987,7 @@ export function createApp() {
     // OLD email (above) and a second code to the NEW email, bound to
     // that exact address. Both codes are required to save.
     let newEmailToken = "", newCode = "";
-    if (action === "change-email" && user.role === "admin") {
+    if (action === "change-email" && ["admin", "manager"].includes(user.role)) {
       const newEmail = adminNewEmail;
       await TwoFactorChallenge.updateMany(
         { user: user._id, via: "settings", action: "change-email-new", consumedAt: { $exists: false } },
@@ -1960,6 +2038,9 @@ export function createApp() {
     if (disabling.length === 1
       && !(await claimSettingsConfirmation(user, req.body, disabling[0])))
       return settingsConfirmError(res);
+    if (req.body.email2faEnabled === true && !s.email2faEnabled
+      && !(await requireEnableReauth(user, req.body, "enable-email-2fa")))
+      return enableReauthError(res);
     let mintedCodes: string[] | null = null;
     if (req.body.email2faEnabled !== undefined) {
       const enable = req.body.email2faEnabled === true;
@@ -2001,6 +2082,8 @@ export function createApp() {
   // nothing is enabled until a correct code proves the app was paired.
   app.post("/api/auth/security/totp/setup", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user);
+    if (!(await requireEnableReauth(user, req.body, "enable-totp")))
+      return enableReauthError(res);
     if (s.totpEnabled)
       return res.status(400).json({ success: false, message: "Authenticator app is already on — turn it off first to re-pair / অথেনটিকেটর ইতিমধ্যে চালু আছে" });
     const secret = generateTotpSecret();
@@ -2014,6 +2097,11 @@ export function createApp() {
   });
   app.post("/api/auth/security/totp/enable", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
+    // Password accounts reauth again here; passwordless accounts already
+    // proved email ownership at setup (code consumed there) and now
+    // prove possession of the pending secret with the TOTP code.
+    if (user.passwordHash && !(await requireEnableReauth(user, req.body, "enable-totp")))
+      return enableReauthError(res);
     if (!s.totpPendingSecretEnc || !s.totpPendingAt
       || Date.now() - new Date(s.totpPendingAt).getTime() > 15 * 60_000)
       return res.status(400).json({ success: false, message: "Setup expired — start again / সেটআপের সময় শেষ — আবার শুরু করুন" });
@@ -2091,6 +2179,9 @@ export function createApp() {
       return lastHighSecurityError(res);
     if (turningFaceOff && !(await claimSettingsConfirmation(user, req.body, "disable-face")))
       return settingsConfirmError(res);
+    if (req.body.enabled === true && !s.faceEnabled
+      && !(await requireEnableReauth(user, req.body, "face-enroll")))
+      return enableReauthError(res);
     if (req.body.consent === true && !s.faceConsentAt) {
       s.faceConsentAt = new Date();
       await recordSecurityEvent(user, "face-consent-given", "low", ctx);
@@ -2121,6 +2212,10 @@ export function createApp() {
   });
   app.post("/api/auth/security/face/enroll", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const s = secOf(req.user);
+    // Reauth BEFORE consuming the liveness challenge, so a missing
+    // password does not burn the one-time challenge.
+    if (!(await requireEnableReauth(req.user, req.body, "face-enroll")))
+      return enableReauthError(res);
     if (!s.faceConsentAt)
       return res.status(400).json({ success: false, message: "Face verification needs your explicit consent first / আগে সম্মতি দিন" });
     if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
@@ -2249,9 +2344,9 @@ export function createApp() {
         .populate("user", "name email role").lean(),
       PasswordResetRequest.find({ status: "pending", expiresAt: { $gt: new Date() } })
         .sort({ createdAt: -1 }).limit(20).populate("user", "name email role").lean(),
-      User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.email2faEnabled": true }),
-      User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.totpEnabled": true }),
-      User.countDocuments({ role: { $in: ["customer", "admin"] }, "security.faceEnabled": true }),
+      User.countDocuments({ role: { $in: ["customer", "admin", "manager"] }, "security.email2faEnabled": true }),
+      User.countDocuments({ role: { $in: ["customer", "admin", "manager"] }, "security.totpEnabled": true }),
+      User.countDocuments({ role: { $in: ["customer", "admin", "manager"] }, "security.faceEnabled": true }),
       FaceAttempt.countDocuments({ result: "success", createdAt: { $gte: since7 } }),
       FaceAttempt.countDocuments({ result: "failed", createdAt: { $gte: since7 } }),
       FaceAttempt.countDocuments({ alertStatus: "sent", createdAt: { $gte: since7 } }),
@@ -2359,7 +2454,7 @@ export function createApp() {
           if (!(await claimSettingsConfirmation(req.user, req.body, "change-email")))
             return settingsConfirmError(res);
           // Admin: NEW email code too, bound to the exact new address.
-          if (req.user.role === "admin"
+          if (["admin", "manager"].includes(req.user.role)
             && !(await claimSettingsConfirmation(req.user, req.body, "change-email-new",
               { tokenKey: "newEmailToken", codeKey: "newEmailCode", targetEmail: email })))
             return res.status(400).json({ success: false, code: "NEW_EMAIL_CODE_REQUIRED",
@@ -3412,7 +3507,12 @@ export function createApp() {
     };
   };
 
-  app.post("/api/orders", auth, async (req, res) => {
+  // Audit fix: authenticated checkout was unlimited — cap per user+IP.
+  const orderLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30,
+    standardHeaders: true, legacyHeaders: false,
+    keyGenerator: (req: any) => `${req.user?._id || "anon"}:${req.ip || ""}`,
+    message: { success: false, message: "Too many orders — please wait a few minutes / অনেক অর্ডার হয়েছে — কিছুক্ষণ অপেক্ষা করুন" } });
+  app.post("/api/orders", auth, orderLimiter, async (req, res) => {
     const { address, addressId, paymentMethod = "COD", couponCode, items: directItems, marketingConsent, updateConsent,
       saveAddress, addressLabel, addressIsDefault } = req.body || {};
     let addr = address;
@@ -3568,7 +3668,9 @@ export function createApp() {
     if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
     const o: any = await Order.findOne({ orderNumber });
     const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
-    if (!o || orderPhone !== phone)
+    // Audit fix: registered orders are never guest-accessible (login only),
+    // same rule guest history already had.
+    if (!o || o.user || orderPhone !== phone)
       return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     res.json({ success: true, data: (await decorateOrders([o]))[0] });
   });
@@ -3580,7 +3682,7 @@ export function createApp() {
     if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
     const o: any = await Order.findOne({ orderNumber });
     const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
-    if (!o || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
+    if (!o || o.user || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     res.json({ success: true, data: slipData(o) });
   });
   // Guest cancel: order number + checkout phone, Pending/Confirmed only.
@@ -3591,7 +3693,7 @@ export function createApp() {
     if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
     const o: any = await Order.findOne({ orderNumber });
     const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
-    if (!o || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
+    if (!o || o.user || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     if (!["Pending", "Confirmed"].includes(o.status))
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
     // Atomic transition: a racing admin Deliver/Cancel cannot both win.
@@ -3712,7 +3814,10 @@ export function createApp() {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    if (o.status !== "Delivered") return res.status(400).json({ success: false, message: "Only delivered orders can be returned" });
+    // Audit fix: a second item can be returned while the first return is
+    // still open (status ReturnRequested), quantity-capped per item below.
+    if (!["Delivered", "ReturnRequested"].includes(o.status))
+      return res.status(400).json({ success: false, message: "Only delivered orders can be returned" });
     const line = o.items.find((i: any) => String(i.product) === String(req.body.productId));
     const qty = Number(req.body.quantity || 1);
     if (!line || !Number.isInteger(qty) || qty < 1 || qty > line.quantity)
@@ -3723,23 +3828,27 @@ export function createApp() {
       ? req.body.images.filter((x: any) => typeof x === "string" && x.length <= 1_600_000).slice(0, 5) : [];
     // Claim the transition first: concurrent return requests for the same
     // order cannot both pass the quantity check and double-create.
+    const prevReturnStatus = o.status;
     const claimed: any = await Order.findOneAndUpdate(
-      { _id: o._id, user: req.user._id, status: "Delivered" },
-      { $set: { status: "ReturnRequested" }, $push: { statusHistory: { status: "ReturnRequested" } } },
+      { _id: o._id, user: req.user._id, status: prevReturnStatus, __v: o.__v },
+      { $set: { status: "ReturnRequested" }, $inc: { __v: 1 },
+        ...(prevReturnStatus === "Delivered"
+          ? { $push: { statusHistory: { status: "ReturnRequested" } } } : {}) },
       { new: true });
     if (!claimed) return res.status(400).json({ success: false, message: "Only delivered orders can be returned" });
     let r: any;
     try {
       r = await ReturnRequest.create({ order: o._id, user: req.user._id, product: line.product, quantity: qty, reason: String(req.body.reason || "").slice(0, 200), description: String(req.body.description || "").slice(0, 1000), images });
     } catch (e) {
-      await Order.updateOne({ _id: o._id, status: "ReturnRequested" }, { $set: { status: "Delivered" } }).catch(() => {});
+      await Order.updateOne({ _id: o._id, status: "ReturnRequested" },
+        { $set: { status: prevReturnStatus } }).catch(() => {});
       throw e;
     }
     await notifyStaff({ title: "↩️ রিটার্নের অনুরোধ / Return request", message: orderSummary(o).text, type: "return", category: "support", link: "/orders?search=" + encodeURIComponent(o.orderNumber), roles: ["admin", "manager", "operator"], order: o, dedupeKey: `return:${r._id}` });
     // Order status changed Delivered -> ReturnRequested: operator email too.
     await emailOperatorOrder(claimed, { kind: "status",
-      eventKey: `status:${claimed._id}:Delivered->ReturnRequested:${(claimed.statusHistory || []).length}`,
-      actor: req.user, previousStatus: "Delivered" });
+      eventKey: `return:${r._id}`,
+      actor: req.user, previousStatus: prevReturnStatus });
     res.status(201).json({ success: true, data: r });
   });
   // ---------- NOTIFICATIONS (Daraz-style, King) ----------
@@ -3916,7 +4025,8 @@ export function createApp() {
     if (!title || !message) return res.status(400).json({ success: false, message: "Title and message required" });
     const target = ["operator", "staff", "admin"].includes(req.body?.target) ? req.body.target : "operator";
     const roles = target === "operator" ? ["operator"] : target === "admin" ? ["admin", "manager"] : ["admin", "manager", "operator"];
-    const link = typeof req.body?.link === "string" && /^\/[^\s]*$/.test(req.body.link) ? req.body.link : "/";
+    const link = typeof req.body?.link === "string"
+      && /^\/(?![\/\\])[^\s\\]*$/.test(req.body.link) ? req.body.link : "/";
     const r = await notifyStaff({ title: `📢 ${title}`, message, type: "admin-announcement",
       category: "tasks", link, roles: roles as any, actor: req.user });
     logActivity(req, "staff-announcement", `${target}: ${title}`);
@@ -4002,7 +4112,10 @@ export function createApp() {
     if (!b.title || b.title.length > 160) return { error: "Campaign title required (max 160)" };
     if ((b.message || "").length > 500) return { error: "Message too long (max 500)" };
     if (!["offers", "mega", "products"].includes(b.category)) return { error: "Category must be offers, mega or products" };
-    if (b.link && !/^\/[^\s]*$/.test(b.link)) return { error: "Link must be an internal path like /shop" };
+    if (b.link && !/^\/(?![\/\\])[^\s\\]*$/.test(b.link)) return { error: "Link must be an internal path like /shop" };
+    if (b.image && (b.image.length > 1_600_000
+      || !/^(https:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/.test(b.image)))
+      return { error: "Image must be an https URL or small image upload" };
     if (b.discountPercent !== undefined && (!Number.isFinite(b.discountPercent) || b.discountPercent < 0 || b.discountPercent > 100))
       return { error: "Discount must be 0-100" };
     if (b.publishAt && isNaN(new Date(b.publishAt).getTime())) return { error: "Invalid publish date" };
@@ -4298,7 +4411,7 @@ export function createApp() {
       ]);
     const data = { users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings };
     const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, (v as any[]).length]));
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+    const stamp = fmtDateOnly(new Date()); // DD-MM-YY Dhaka (King)
     const plain = JSON.stringify({ version: 1, shop: "Firoza Super Shop",
       generatedAt: new Date().toISOString(), counts, data });
     const envelope = { ...encryptBackup(plain, backupPassword),
@@ -4394,19 +4507,23 @@ export function createApp() {
     res.json({ success: true, data: reminder, notification });
   });
   app.get("/api/admin/stats", auth, adminOnly, blockOperator("Dashboard"), async (req, res) => {
-    const days = Number(req.query.days) || 30;
+    // Audit fix: bound days 1..365; Refunded/Cancelled excluded from
+    // revenue/COGS/sales/payment figures (refunds reported separately).
+    const days = Math.min(365, Math.max(1, Math.floor(Number(req.query.days) || 30)));
     const since = new Date(Date.now() - days * 86400_000);
-    const orders: any[] = await Order.find({ createdAt: { $gte: since }, status: { $ne: "Cancelled" } });
+    const allOrders: any[] = await Order.find({ createdAt: { $gte: since } });
+    const isRefunded = (o: any) => o.status === "Refunded" || o.paymentStatus === "Refunded";
+    const orders = allOrders.filter(o => o.status !== "Cancelled" && !isRefunded(o));
     const revenue = orders.reduce((s, o) => s + o.total, 0);
     const cogs = orders.reduce((s, o) => s + o.items.reduce((x: number, i: any) => x + (i.purchasePrice || 0) * i.quantity, 0), 0);
-    const refunds = orders.filter(o => o.status === "Refunded").reduce((s, o) => s + o.total, 0);
+    const refunds = allOrders.filter(isRefunded).reduce((s, o) => s + o.total, 0);
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const todayOrders = orders.filter(o => o.createdAt >= today);
     const products: any[] = await Product.find();
     const salesByDay: Record<string, number> = {};
     orders.forEach(o => { const d = o.createdAt.toISOString().slice(0, 10); salesByDay[d] = (salesByDay[d] || 0) + o.total; });
     const categorySales = await Order.aggregate([
-      { $match: { createdAt: { $gte: since }, status: { $ne: "Cancelled" } } },
+      { $match: { createdAt: { $gte: since }, status: { $nin: ["Cancelled", "Refunded"] }, paymentStatus: { $ne: "Refunded" } } },
       { $unwind: "$items" },
       { $lookup: { from: "products", localField: "items.product", foreignField: "_id", as: "p" } },
       { $unwind: "$p" },
@@ -4416,7 +4533,7 @@ export function createApp() {
       { $sort: { sales: -1 } },
     ]);
     const paymentDist = await Order.aggregate([
-      { $match: { createdAt: { $gte: since } } },
+      { $match: { createdAt: { $gte: since }, status: { $nin: ["Cancelled", "Refunded"] }, paymentStatus: { $ne: "Refunded" } } },
       { $group: { _id: "$paymentMethod", value: { $sum: "$total" }, count: { $sum: 1 } } },
     ]);
     const isOperator = req.user?.role === "operator";
@@ -4459,13 +4576,13 @@ export function createApp() {
           : (() => {
           const paid = orders.reduce((a, o) => a + paymentAmounts(o).paidAmount, 0);
           const due = orders.filter(o => o.paymentStatus === "Due").reduce((a, o) => a + paymentAmounts(o).dueAmount, 0);
-          const unpaid = orders.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)).reduce((a, o) => a + paymentAmounts(o).dueAmount, 0);
+          const unpaid = orders.filter(o => ["Unpaid", "Pending", "Failed"].includes(o.paymentStatus)).reduce((a, o) => a + paymentAmounts(o).dueAmount, 0);
           const total = paid + due + unpaid;
           const pct = (v: number) => total ? Math.round(v / total * 1000) / 10 : 0;
           return { total, paid, due, unpaid, paidPercent: pct(paid), duePercent: pct(due), unpaidPercent: pct(unpaid),
             paidOrders: orders.filter(o => o.paymentStatus === "Paid").length,
             dueOrders: orders.filter(o => o.paymentStatus === "Due").length,
-            unpaidOrders: orders.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)).length };
+            unpaidOrders: orders.filter(o => ["Unpaid", "Pending", "Failed"].includes(o.paymentStatus)).length };
         })(),
       },
     });
@@ -4859,14 +4976,18 @@ export function createApp() {
       // Idempotent retry (auditId): unique index alone races before it
       // is built, so check first. Bell/push once; email retried only
       // until one actually sent.
+      // Audit fix: dedupe binds operator+order+auditId — reusing an
+      // auditId for a DIFFERENT order (or by another operator) is a new
+      // call and must alert again before the phone is revealed.
+      const dedupeBase = auditId ? `operator-call:${who._id}:${o._id}:${auditId}` : "";
       const alreadyBell = auditId
-        ? await Notification.exists({ dedupeKey: `operator-call:${auditId}` }) : null;
+        ? await Notification.exists({ dedupeKey: dedupeBase }) : null;
       const alreadyMailed = auditId
-        ? await EmailLog.exists({ dedupeKey: { $regex: `^operator-call:${auditId}:` }, status: "sent" }) : null;
+        ? await EmailLog.exists({ dedupeKey: { $regex: `^${dedupeBase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:` }, status: "sent" }) : null;
       if (!alreadyBell) {
         logActivity(req, "operator-call", `${o.orderNumber}: ${custName} ${maskPhone(phone)}`);
         await Notification.create({ audience: "admin", adminOnly: true, category: "security",
-          recipientRoles: ["admin", "manager"], ...(auditId ? { dedupeKey: `operator-call:${auditId}` } : {}),
+          recipientRoles: ["admin", "manager"], ...(auditId ? { dedupeKey: dedupeBase } : {}),
           title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" })
           .catch((e: any) => { if (e?.code !== 11000) throw e; }); // queue retry: no duplicate bell
       }
@@ -4884,7 +5005,7 @@ export function createApp() {
             `<div style="font-family:Arial,sans-serif;padding:20px"><h2>📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/orders</p></div>`,
             `${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/orders`,
             { type: "operator-call", orderNumber: o.orderNumber,
-              ...(auditId ? { dedupeKey: `operator-call:${auditId}:${to}` } : {}) })));
+              ...(auditId ? { dedupeKey: `${dedupeBase}:${to}` } : {}) })));
           emailDelivered = emailResults.some(r => r.status === "sent" || r.status === "duplicate");
           if (!emailDelivered)
             console.error("operator-call email not delivered", o.orderNumber,
@@ -4941,12 +5062,16 @@ export function createApp() {
       byName: req.user.name, reason: note || "", previousStatus: prevStatus, at: new Date() };
     const push: any = { statusHistory: { status, note } };
     if (status === "Refunded") set.paymentStatus = "Refunded";
-    if (status === "Delivered" && o.paymentMethod === "COD" && o.paymentStatus !== "Due") {
+    if (status === "Delivered" && o.paymentMethod === "COD"
+      && !["Due", "Refunded", "Failed"].includes(o.paymentStatus)) {
       set.paymentStatus = "Paid"; set.paidAmount = o.total; set.dueAmount = 0;
       push.paymentHistory = { status: "Paid", paidAmount: o.total, dueAmount: 0, note: "COD delivered" };
     }
+    // __v in the claim: a racing payment edit (also __v-guarded) cannot
+    // interleave — exactly one of status/payment wins, other gets 409.
     const claimed: any = await Order.findOneAndUpdate(
-      { _id: o._id, status: prevStatus }, { $set: set, $push: push }, { new: true });
+      { _id: o._id, status: prevStatus, __v: o.__v },
+      { $set: set, $push: push, $inc: { __v: 1 } }, { new: true });
     if (!claimed) {
       const current: any = await Order.findById(o._id).catch(() => null);
       const taken = current?.acceptedBy && String(current.acceptedBy) !== String(req.user._id);
@@ -5025,10 +5150,15 @@ export function createApp() {
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     if (o.status === "Cancelled" && status === "Paid")
       return res.status(400).json({ success: false, message: "বাতিল অর্ডার Paid করা যাবে না / Cancelled order cannot be marked Paid" });
+    // Audit fix: Cancelled/Refunded orders cannot be moved back to a
+    // collectable payment state (Paid/Due/Pending).
+    if (["Cancelled", "Refunded"].includes(o.status)
+      && ["Paid", "Due", "Pending"].includes(status))
+      return res.status(400).json({ success: false, message: "বাতিল/ফেরত অর্ডারের পেমেন্ট বদলানো যাবে না / Cancelled/refunded order payment cannot be changed to Paid/Due/Pending" });
     const total = Number(o.total || 0);
     let paid = status === "Paid" ? total : Number(req.body?.paidAmount ?? o.paidAmount ?? 0);
     if (!Number.isFinite(paid) || paid < 0 || paid > total) return res.status(400).json({ success: false, message: "Paid amount must be between 0 and order total" });
-    if (status === "Unpaid" || status === "Pending") paid = 0;
+    if (["Unpaid", "Pending", "Failed", "Refunded"].includes(status)) paid = 0;
     const paidMethod = PAYMENT_METHODS.includes(req.body?.paidMethod) ? req.body.paidMethod
       : (o.paidMethod || o.paymentMethod || "COD");
     const set: any = { paymentStatus: status, paidAmount: paid, dueAmount: total - paid,
@@ -5046,7 +5176,9 @@ export function createApp() {
     // Optimistic concurrency on __v: two staff editing payment at once
     // cannot silently overwrite each other's history entry.
     const claimed: any = await Order.findOneAndUpdate(
-      { _id: o._id, __v: o.__v },
+      { _id: o._id, __v: o.__v,
+        ...(["Paid", "Due", "Pending"].includes(status)
+          ? { status: { $nin: ["Cancelled", "Refunded"] } } : {}) },
       { $set: set, $inc: { __v: 1 },
         $push: { paymentHistory: { status, paidAmount: paid, dueAmount: total - paid, method: paid > 0 ? paidMethod : undefined,
           note: typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined } } },
@@ -5294,11 +5426,21 @@ export function createApp() {
   // A guest order with the same phone/email as a registered customer
   // merges into that customer instead of showing twice.
   app.get("/api/admin/ledger", auth, operatorAllowed, async (req, res) => {
-    const [users, orders]: any[] = await Promise.all([
+    const ledgerOrderFilter = { status: { $nin: ["Cancelled", "Refunded"] }, paymentStatus: { $ne: "Refunded" } };
+    const [users, orders, totalCustomers, totalLedgerOrders]: any[] = await Promise.all([
       User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(1000),
-      Order.find({ status: { $nin: ["Cancelled", "Refunded"] }, paymentStatus: { $ne: "Refunded" } })
+      Order.find(ledgerOrderFilter)
         .populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
+      User.countDocuments({ role: "customer" }),
+      Order.countDocuments(ledgerOrderFilter),
     ]);
+    // Audit fix: truncation is reported, never silent wrong totals.
+    const ledgerMeta = {
+      totalCustomers, returnedCustomers: users.length,
+      totalOrders: totalLedgerOrders, returnedOrders: orders.length,
+      truncated: totalCustomers > users.length || totalLedgerOrders > orders.length,
+      limits: { customers: 1000, orders: 2000 },
+    };
     const map = new Map<string, any>();
     const byPhone = new Map<string, string>(), byEmail = new Map<string, string>();
     const blank = (base: any) => ({ orders: 0, total: 0, paid: 0, due: 0, unpaid: 0, paidMethods: {} as Record<string, { method: string; amount: number; orders: number }>,
@@ -5375,7 +5517,7 @@ export function createApp() {
       for (const m of c.paidMethods) { const r = acc[m.method] || (acc[m.method] = { method: m.method, amount: 0, orders: 0 }); r.amount += m.amount; r.orders += m.orders; }
       return acc;
     }, {})).sort((a: any, b: any) => b.amount - a.amount);
-    res.json({ success: true, data: forOperator(req, { customers, paidByMethod, paymentGroups, topProducts, totals: { ...totals, customers: customers.length,
+    res.json({ success: true, data: forOperator(req, { customers, paidByMethod, paymentGroups, topProducts, meta: ledgerMeta, totals: { ...totals, customers: customers.length,
       registeredCustomers: customers.filter(c => !c.isGuest).length,
       guestCustomers: customers.filter(c => c.isGuest).length,
       paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } }) });
@@ -5738,6 +5880,18 @@ export function createApp() {
     }
     const updated: any = await ReturnRequest.findByIdAndUpdate(r._id, { $set: set }, { new: true, runValidators: true });
     Object.assign(r, updated.toObject());
+    // Audit fix: rejecting the last open return restores the order to
+    // Delivered (it was stuck in ReturnRequested forever, blocking any
+    // future return). Other open returns keep ReturnRequested.
+    if (r.status === "Rejected") {
+      const open = await ReturnRequest.countDocuments(
+        { order: r.order, status: { $nin: ["Rejected", "Refunded", "Replaced"] } });
+      if (!open)
+        await Order.updateOne({ _id: r.order, status: "ReturnRequested" },
+          { $set: { status: "Delivered" },
+            $push: { statusHistory: { status: "Delivered", note: "Return rejected" } } })
+          .catch(() => {});
+    }
     // Only inspected resalable items go back to sellable stock, exactly
     // once — claimed atomically so racing staff cannot double-restock.
     if (r.status === "Inspected" && r.condition === "resalable" && r.product) {
@@ -5932,7 +6086,10 @@ export function createApp() {
     const sub = req.body?.subscription || req.body;
     const endpoint = typeof sub?.endpoint === "string" ? sub.endpoint : "";
     let endpointOk = false;
-    try { endpointOk = new URL(endpoint).protocol === "https:" && endpoint.length <= 1000; } catch {}
+    try { const u = new URL(endpoint);
+      endpointOk = u.protocol === "https:" && endpoint.length <= 1000
+        && /(^|\.)(fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.apple\.com)$/.test(u.hostname);
+    } catch {}
     if (!endpointOk || typeof sub?.keys?.p256dh !== "string" || typeof sub?.keys?.auth !== "string"
       || sub.keys.p256dh.length > 200 || sub.keys.auth.length > 100)
       return res.status(400).json({ success: false, message: "Invalid push subscription" });
@@ -6014,7 +6171,7 @@ export function createApp() {
   app.post("/api/agent/chat", rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {
     const { message, phone } = req.body || {};
     if (!message) return res.status(400).json({ success: false, message: "Message required" });
-    const r = await agentReply(String(message).slice(0, 1000), phone);
+    const r = await agentReply(String(message).slice(0, 1000), phone || req.ip);
     res.json({ success: true, reply: r.reply, escalated: r.escalated, products: r.products, source: r.source });
   });
 

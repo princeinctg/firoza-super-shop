@@ -181,7 +181,7 @@ describe("OTP + Google account safety", () => {
     await request(app).post("/api/auth/register").send({
       name: "Phone Reset", phone: "01712345009", password: "secret123", updateConsent: true,
     });
-    const forgot = await request(app).post("/api/auth/forgot-password").send({ phone: "+8801712345009" });
+    const forgot = await request(app).post("/api/auth/forgot-password").send({ phone: "+8801712345009", skipFace: true });
     expect(forgot.status).toBe(200);
     expect(forgot.body.devOtp).toMatch(/^\d{6}$/);
     const reset = await request(app).post("/api/auth/reset-password")
@@ -257,7 +257,7 @@ describe("RBAC settings gap + legacy roles + push ownership", () => {
   });
 
   it("operator cannot steal or unsubscribe the admin push subscription", async () => {
-    const endpoint = "https://push.example.com/admin-device";
+    const endpoint = "https://fcm.googleapis.com/fcm/send/admin-device";
     const sub = { endpoint, keys: { p256dh: "p256dh-key", auth: "auth-key" } };
     expect((await request(app).post("/api/admin/push/subscribe").set(auth(adminToken)).send({ subscription: sub })).status).toBe(200);
     expect((await request(app).post("/api/admin/push/subscribe").set(auth(opToken)).send({ subscription: sub })).status).toBe(409);

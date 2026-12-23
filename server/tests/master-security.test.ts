@@ -92,7 +92,7 @@ describe("email 2FA + recovery codes (default off, opt-in)", () => {
     expect(before.body.data.email2faEnabled).toBe(false);
     expect(before.body.data.faceEnabled).toBe(false);
     const on = await request(app).patch("/api/auth/security").set(auth(token))
-      .send({ email2faEnabled: true });
+      .send({ email2faEnabled: true, currentPassword: "Customer123" });
     expect(on.status).toBe(200); expect(on.body.data.email2faEnabled).toBe(true);
     recovery = on.body.recoveryCodes;
     expect(recovery).toHaveLength(10);
@@ -145,7 +145,7 @@ describe("TOTP authenticator 2FA", () => {
     const token = (await request(app).post("/api/auth/login").set("User-Agent", UA1)
       .send({ email: "admin@firoza.shop", password: "Admin123" })).body.token;
     expect(token).toBeTruthy();
-    const setup = await request(app).post("/api/auth/security/totp/setup").set(auth(token)).send({});
+    const setup = await request(app).post("/api/auth/security/totp/setup").set(auth(token)).send({ currentPassword: "Admin123" });
     expect(setup.status).toBe(200);
     expect(setup.body.data.qrDataUrl).toMatch(/^data:image\/png;base64,/);
     expect(setup.body.data.otpauthUrl).toContain("otpauth://totp/");
@@ -153,10 +153,10 @@ describe("TOTP authenticator 2FA", () => {
     const stored: any = await User.findOne({ email: "admin@firoza.shop" });
     expect(stored.security.totpPendingSecretEnc).not.toContain(secret); // encrypted at rest
     const bad = await request(app).post("/api/auth/security/totp/enable").set(auth(token))
-      .send({ code: "000000" === totpCode(secret) ? "111111" : "000000" });
+      .send({ code: "000000" === totpCode(secret) ? "111111" : "000000", currentPassword: "Admin123" });
     expect(bad.status).toBe(400);
     const on = await request(app).post("/api/auth/security/totp/enable").set(auth(token))
-      .send({ code: totpCode(secret) });
+      .send({ code: totpCode(secret), currentPassword: "Admin123" });
     expect(on.status).toBe(200); expect(on.body.data.totpEnabled).toBe(true);
     expect(on.body.recoveryCodes).toHaveLength(10);
     const login = await request(app).post("/api/auth/login").set("User-Agent", UA1)
@@ -232,7 +232,7 @@ describe("password reset approve/reject email (single-use POST tokens)", () => {
       passwordHash: await bcrypt.hash("Secret123", 10), role: "customer", emailVerified: true });
     const forgot = await request(app).post("/api/auth/forgot-password").set("User-Agent", UA2)
       .set("cf-ipcity", "Dhaka").set("cf-ipcountry", "BD")
-      .send({ email: "reject@test.shop" });
+      .send({ email: "reject@test.shop", skipFace: true });
     expect(forgot.status).toBe(200);
     const mail = mails.find(m => m.to[0].email === "reject@test.shop");
     expect(mail).toBeTruthy();
@@ -263,7 +263,7 @@ describe("password reset approve/reject email (single-use POST tokens)", () => {
       .type("form").send({ token: reject, decision: "reject" });
     expect(replay.status).toBe(400); // single-use
     const again = await request(app).post("/api/auth/forgot-password")
-      .send({ email: "reject@test.shop" });
+      .send({ email: "reject@test.shop", skipFace: true });
     expect(again.status).toBe(200); expect(again.body.devOtp).toBeUndefined(); // 15-min pause, generic
     const login = await request(app).post("/api/auth/login")
       .send({ email: "reject@test.shop", password: "Secret123" });
@@ -274,7 +274,7 @@ describe("password reset approve/reject email (single-use POST tokens)", () => {
     await User.create({ name: "Reset Approve", email: "approve@test.shop",
       passwordHash: await bcrypt.hash("Secret123", 10), role: "customer", emailVerified: true });
     await request(app).post("/api/auth/forgot-password").set("User-Agent", UA1)
-      .send({ email: "approve@test.shop" });
+      .send({ email: "approve@test.shop", skipFace: true });
     const mail = mails.find(m => m.to[0].email === "approve@test.shop");
     const code = mail.subject.match(/\d{6}/)[0];
     const { approve } = tokensFrom(mail);
@@ -302,15 +302,15 @@ describe("face verification (consented, default off, open-source)", () => {
       return { challengeToken: c.challengeToken, quality,
         liveness: { blink: true, headTurn: true, frames: 12, turnDirection: c.turnDirection } }; };
     const noConsent = await request(app).post("/api/auth/security/face/enroll").set(auth(token))
-      .send({ descriptor, ...(await live("enroll")) });
+      .send({ descriptor, currentPassword: "Customer123", ...(await live("enroll")) });
     expect(noConsent.status).toBe(400);
     const consent = await request(app).patch("/api/auth/security/face").set(auth(token))
       .send({ consent: true });
     expect(consent.status).toBe(200); expect(consent.body.data.faceEnabled).toBe(false);
     const noLiveness = await request(app).post("/api/auth/security/face/enroll").set(auth(token))
-      .send({ descriptor });
+      .send({ descriptor, currentPassword: "Customer123" });
     expect(noLiveness.status).toBe(400); expect(noLiveness.body.code).toBe("FACE_LIVENESS_REQUIRED");
-    const enrollBody = { descriptor, ...(await live("enroll")) };
+    const enrollBody = { descriptor, currentPassword: "Customer123", ...(await live("enroll")) };
     const enroll = await request(app).post("/api/auth/security/face/enroll").set(auth(token))
       .send(enrollBody);
     const replay = await request(app).post("/api/auth/security/face/enroll").set(auth(token))

@@ -17,7 +17,7 @@ afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); vi.resto
 
 describe("Forgot password OTP reset", () => {
   it("end-to-end: OTP -> wrong code rejected -> reset -> old password fails, new works, OTP single-use", async () => {
-    const forgot = await request(app).post("/api/auth/forgot-password").send({ email: "Customer@Firoza.Shop" });
+    const forgot = await request(app).post("/api/auth/forgot-password").send({ email: "Customer@Firoza.Shop", skipFace: true });
     expect(forgot.status).toBe(200);
     const code = forgot.body.devOtp; // dev only; production delivers via Brevo
     expect(code).toMatch(/^\d{6}$/);
@@ -50,7 +50,7 @@ describe("Forgot password OTP reset", () => {
     const prevEnv = process.env.NODE_ENV, prevKey = process.env.BREVO_API_KEY, prevFrom = process.env.EMAIL_FROM;
     process.env.NODE_ENV = "production"; delete process.env.BREVO_API_KEY; delete process.env.EMAIL_FROM;
     try {
-      const r = await request(app).post("/api/auth/forgot-password").send({ email: "admin@firoza.shop" });
+      const r = await request(app).post("/api/auth/forgot-password").send({ email: "admin@firoza.shop", skipFace: true });
       expect(r.status).toBe(503);
       expect(r.body.success).toBe(false);
       expect(r.body.message).toContain("not configured");
@@ -68,7 +68,7 @@ describe("Forgot password OTP reset", () => {
     const fetchMock = vi.fn(async () => ({ ok: true }));
     vi.stubGlobal("fetch", fetchMock);
     try {
-      const r = await request(app).post("/api/auth/forgot-password").send({ email: "admin@firoza.shop" });
+      const r = await request(app).post("/api/auth/forgot-password").send({ email: "admin@firoza.shop", skipFace: true });
       expect(r.status).toBe(200); expect(r.body.devOtp).toBeUndefined();
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, opts]: any[] = fetchMock.mock.calls[0] as any;

@@ -14,7 +14,9 @@ import type { Request } from "express";
  * reports configured=false and every enrollment attempt is refused.
  */
 
-export const SECURITY_ROLES = ["customer", "admin"] as const;
+// Audit fix: manager gets the same 2FA/face/password-email protections
+// as admin (manager has money/PII/settings power); operator excluded.
+export const SECURITY_ROLES = ["customer", "admin", "manager"] as const;
 export const isSecurityRole = (role: any) => (SECURITY_ROLES as readonly string[]).includes(String(role || ""));
 
 // ---------------------------------------------------------------- context

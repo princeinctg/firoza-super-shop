@@ -395,12 +395,12 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     // Queue retry with same auditId: no duplicate bell or email (King call-mail bug)
     const auditCall = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({ auditId: "call-test-1" });
     expect(auditCall.status).toBe(200);
-    const bellCount = await Notification.countDocuments({ dedupeKey: "operator-call:call-test-1" });
-    const mailCount = await EmailLog.countDocuments({ dedupeKey: /^operator-call:call-test-1:/ });
+    const bellCount = await Notification.countDocuments({ dedupeKey: /:call-test-1$/ });
+    const mailCount = await EmailLog.countDocuments({ dedupeKey: /:call-test-1:/ });
     const auditRetry = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({ auditId: "call-test-1", queued: true });
     expect(auditRetry.status).toBe(200);
-    expect(await Notification.countDocuments({ dedupeKey: "operator-call:call-test-1" })).toBe(bellCount);
-    expect(await EmailLog.countDocuments({ dedupeKey: /^operator-call:call-test-1:/ })).toBe(mailCount);
+    expect(await Notification.countDocuments({ dedupeKey: /:call-test-1$/ })).toBe(bellCount);
+    expect(await EmailLog.countDocuments({ dedupeKey: /:call-test-1:/ })).toBe(mailCount);
     await new Promise(r => setTimeout(r, 300));
     expect(await ActivityLog.countDocuments({ action: "operator-call" })).toBeGreaterThan(0);
     // Operator never sees the call alert; admin does

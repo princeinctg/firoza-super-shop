@@ -201,7 +201,7 @@ export default function AdminProfile() {
                   <div>
                     <p className="text-sm font-bold text-slate-600">{L("Face চালু আছে — ইমেইল বদলাতে Face যাচাই করুন:", "Face is on — verify your face to change email:")}</p>
                     {faceProof
-                      ? <p className="text-sm font-black text-green-700 mt-1">{L("✅ Face যাচাই হয়েছে — এখন সেভ করুন", "✅ Face verified — now save")}</p>
+                      ? <p className="text-sm font-black text-green-700 mt-1">{L("Face যাচাই হয়েছে — এখন সেভ করুন", "Face verified — now save")}</p>
                       : <FaceVerify mode="password-change" lang={lang} onProof={async proof => setFaceProof(proof)} />}
                   </div>
                 )}

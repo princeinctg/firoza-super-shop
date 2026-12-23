@@ -105,8 +105,9 @@ describe("audit fixes 2026-12-23", () => {
     const fs = await import("fs");
     const path = await import("path");
     const read = (p: string) => fs.readFileSync(path.join(process.cwd(), "..", p), "utf8");
-    for (const f of ["admin/src/app/page.tsx", "admin/src/app/ledger/page.tsx",
-      "operator/src/app/ledger/page.tsx"]) {
+    for (const f of ["admin/src/components/DashboardCharts.tsx",
+      "admin/src/components/LedgerCharts.tsx",
+      "operator/src/components/LedgerCharts.tsx"]) {
       const src = read(f);
       expect(src, f).not.toContain("truncLabel(name, 12)} ${(percent");
       expect(src, f).toContain("label={({ percent }: any)");

@@ -124,11 +124,15 @@ export async function customerEmailOf(order: any): Promise<string> {
   return "";
 }
 
-const amounts = (o: any) => {
+// Aligned with app.ts paymentAmounts: Refunded/Failed paid = 0 always,
+// even if a stale paidAmount is left on the order.
+export const amounts = (o: any) => {
   const total = Number(o.total || 0);
+  if (o.paymentStatus === "Refunded" || o.status === "Refunded")
+    return { paid: 0, due: 0 };
   let paid = Number(o.paidAmount || 0);
   if (o.paymentStatus === "Paid") paid = total;
-  if (["Unpaid", "Pending", "Failed"].includes(o.paymentStatus) && !o.paidAmount) paid = 0;
+  if (["Unpaid", "Pending", "Failed"].includes(o.paymentStatus)) paid = 0;
   paid = Math.max(0, Math.min(total, paid));
   return { paid, due: Math.max(0, total - paid) };
 };
@@ -194,7 +198,11 @@ export function slipHtml(order: any, heading: string, note = ""): string {
       <td class="fss-amt" style="padding:11px 12px;border-bottom:1px solid #E2E8F0;font-size:13px;text-align:right;font-weight:bold;white-space:nowrap;">${taka(Number(i.price || 0) * Number(i.quantity || 0))}</td>
     </tr>`).join("");
   const badge = o.paymentStatus === "Paid"
-    ? `<span style="background:#dcfce7;color:#15803d;display:inline-block;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;">✅ পরিশোধিত / PAID</span>`
+    ? `<span style="background:#dcfce7;color:#15803d;display:inline-block;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;">পরিশোধিত / PAID</span>`
+    : (o.paymentStatus === "Refunded" || o.status === "Refunded")
+    ? `<span style="background:#fee2e2;color:#b91c1c;display:inline-block;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;">ফেরত / REFUNDED</span>`
+    : o.paymentStatus === "Failed"
+    ? `<span style="background:#fee2e2;color:#b91c1c;display:inline-block;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;">ব্যর্থ / FAILED</span>`
     : `<span style="background:#FEF3C7;color:#B45309;display:inline-block;padding:3px 10px;border-radius:999px;font-weight:bold;font-size:12px;">Unpaid / বাকি ${taka(due)}</span>`;
   const card = (label: string, value: string) =>
     `<td class="fss-card" width="50%" valign="top" style="padding:0 6px 12px 0;">
@@ -567,7 +575,10 @@ export async function buildStatement(period: "monthly" | "yearly", ref = new Dat
     label = `${fmtDateOnly(from)} – ${fmtDateOnly(new Date(to.getTime() - 1))}`; // DD-MM-YY range (King)
   }
   const orders: any[] = await Order.find({ createdAt: { $gte: from, $lt: to } }).sort({ createdAt: 1 });
-  const live = orders.filter(o => o.status !== "Cancelled");
+  // Refunded (status or payment) excluded from sales/COGS/by-payment/
+// top-products; listed once separately in `refunds` below.
+  const live = orders.filter(o => o.status !== "Cancelled" && o.status !== "Refunded"
+    && o.paymentStatus !== "Refunded");
   const sum = (list: any[], f: (o: any) => number) => list.reduce((a, o) => a + f(o), 0);
   const cogs = sum(live, o => (o.items || []).reduce((x: number, i: any) => x + (i.purchasePrice || 0) * i.quantity, 0));
   const sales = sum(live, o => Number(o.total || 0));
@@ -593,7 +604,7 @@ export async function buildStatement(period: "monthly" | "yearly", ref = new Dat
     cogs, grossProfit: sales - cogs,
     paid: sum(live, o => amounts(o).paid),
     due: sum(live.filter(o => o.paymentStatus === "Due"), o => amounts(o).due),
-    unpaid: sum(live.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)), o => amounts(o).due),
+    unpaid: sum(live.filter(o => ["Unpaid", "Pending", "Failed"].includes(o.paymentStatus)), o => amounts(o).due),
     refunds: sum(orders.filter(o => o.status === "Refunded" || o.paymentStatus === "Refunded"), o => Number(o.total || 0)),
     byPayment: [...byPay.values()].sort((a, b) => b.total - a.total),
     topProducts: [...byProduct.values()].sort((a, b) => b.qty - a.qty).slice(0, 10),

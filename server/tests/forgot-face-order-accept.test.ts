@@ -23,12 +23,12 @@ const proof = (challenge: any, descriptor = DESC) => ({
   liveness: { blink: true, headTurn: true, frames: 12, turnDirection: challenge.turnDirection },
   quality: { score: 0.95, faceRatio: 0.4 },
 });
-async function enrollFace(token: string) {
+async function enrollFace(token: string, password = "Customer123") {
   await request(app).patch("/api/auth/security/face").set(auth(token)).send({ consent: true });
   const ch = (await request(app).post("/api/auth/security/face/challenge")
     .set(auth(token)).send({ purpose: "enroll" })).body.data;
   const r = await request(app).post("/api/auth/security/face/enroll")
-    .set(auth(token)).send(proof(ch));
+    .set(auth(token)).send({ ...proof(ch), currentPassword: password });
   expect(r.status).toBe(200);
   expect(r.body.data.faceEnabled).toBe(true);
 }
@@ -55,8 +55,9 @@ describe("forgot password + face enabled (customer)", () => {
 
     const bad = await request(app).post("/api/auth/forgot-password")
       .send({ email: "customer@firoza.shop", ...proof(first.body.faceChallenge, WRONG) });
-    expect(bad.status).toBe(401);
-    expect(bad.body.code).toBe("FACE_MISMATCH");
+    expect(bad.status).toBe(200); // generic shape, no mismatch leak
+    expect(bad.body.requiresFace).toBe(true);
+    expect(bad.body.code).toBeUndefined();
     expect(await Otp.countDocuments({ target: "customer@firoza.shop", purpose: "reset" })).toBe(0);
     const cust: any = await User.findOne({ email: "customer@firoza.shop" });
     expect(await FaceAttempt.countDocuments({ user: cust._id, purpose: "forgot-password", result: "failed" })).toBe(1);
@@ -75,11 +76,16 @@ describe("forgot password + face enabled (customer)", () => {
     expect(await login("customer@firoza.shop", "FaceReset123")).toBeTruthy();
   });
 
-  it("face OFF account: forgot stays OTP-only (no face step)", async () => {
+  it("face OFF account: same generic step, skipFace sends OTP", async () => {
     const bcrypt = (await import("bcryptjs")).default;
     await User.create({ name: "No Face", email: "noface@example.com", phone: "01755555551",
       passwordHash: await bcrypt.hash("secret123", 10), role: "customer", emailVerified: true });
-    const r = await request(app).post("/api/auth/forgot-password").send({ email: "noface@example.com" });
+    const first = await request(app).post("/api/auth/forgot-password").send({ email: "noface@example.com" });
+    expect(first.status).toBe(200);
+    expect(first.body.requiresFace).toBe(true); // identical generic step
+    expect(first.body.devOtp).toBeUndefined();
+    const r = await request(app).post("/api/auth/forgot-password")
+      .send({ email: "noface@example.com", skipFace: true });
     expect(r.status).toBe(200);
     expect(r.body.requiresFace).toBeUndefined();
     expect(r.body.devOtp).toMatch(/^\d{6}$/);
@@ -89,7 +95,7 @@ describe("forgot password + face enabled (customer)", () => {
 describe("forgot password + face enabled (admin)", () => {
   it("admin also gets face before OTP", async () => {
     const token = await login("admin@firoza.shop", "Admin123");
-    await enrollFace(token);
+    await enrollFace(token, "Admin123");
     const first = await request(app).post("/api/auth/forgot-password")
       .send({ email: "admin@firoza.shop" });
     expect(first.body.requiresFace).toBe(true);
@@ -265,7 +271,7 @@ describe("operator new-device login alert + password control", () => {
     const forgot = await request(app).post("/api/auth/forgot-password")
       .send({ email: "device-op@firoza.shop" });
     expect(forgot.body.devOtp).toBeUndefined();
-    expect(forgot.body.requiresFace).toBeUndefined();
+    expect(forgot.body.requiresFace).toBe(true); // generic step, no leak
     const reset = await request(app).post("/api/auth/reset-password")
       .send({ email: "device-op@firoza.shop", code: "123456", newPassword: "Hacked123" });
     expect(reset.status).toBe(400);

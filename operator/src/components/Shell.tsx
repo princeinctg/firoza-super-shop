@@ -73,8 +73,22 @@ function normalizeNotif(n: any, t: TFunc): Notif {
     orderNumber,
     total: total != null ? Number(total) : undefined,
     href: (() => { const raw = String(n.link || n.href || "");
-      if (/^\/[^\s]*$/.test(raw) && !raw.startsWith("//")) return raw;
-      if (type.includes("security") || type.includes("operator-call")) return "/operators";
+      // Audit fix: only operator-panel routes are valid here — server
+      // links like /operators, /security, /settings 404 in this panel.
+      const OPERATOR_ROUTES = ["/", "/categories", "/coupon-abuse", "/customers",
+        "/ledger", "/marketing", "/orders", "/products", "/reminders",
+        "/reviews", "/support"];
+      if (/^\/(?![\/\\])[^\s\\]*$/.test(raw)) {
+        const clean = raw.split("?")[0].replace(/\/+$/, "") || "/";
+        if (OPERATOR_ROUTES.some(r => clean === r || (r !== "/" && clean.startsWith(r + "/"))))
+          return raw;
+        if (clean === "/inventory") return "/products";
+        if (clean === "/returns") return "/support";
+        // /operators /security /settings /statement /coupons /profile
+        // /activity /operator etc. have no operator page: go home.
+        return "/";
+      }
+      if (type.includes("security") || type.includes("operator-call")) return "/";
       if (type.includes("reminder")) return "/reminders";
       if (type.includes("review")) return "/reviews";
       if (type.includes("complaint") || type.includes("support") || type.includes("return")) return "/support";

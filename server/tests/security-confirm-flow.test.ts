@@ -27,7 +27,7 @@ describe("password + email code to turn settings off / view recovery codes", () 
     token = (await request(app).post("/api/auth/login")
       .send({ email: "customer@firoza.shop", password: "Customer123" })).body.token;
     const on = await request(app).patch("/api/auth/security").set(auth(token))
-      .send({ email2faEnabled: true, loginAlertsEnabled: true });
+      .send({ email2faEnabled: true, loginAlertsEnabled: true, currentPassword: "Customer123" });
     expect(on.status).toBe(200);
     expect(on.body.recoveryCodes).toHaveLength(10); // setup shows recovery codes
     const mailsBefore = await EmailLog.countDocuments({ type: "security-confirm-code" });
@@ -80,7 +80,7 @@ describe("password + email code to turn settings off / view recovery codes", () 
     const admin = (await request(app).post("/api/auth/login")
       .send({ email: "admin@firoza.shop", password: "Admin123" })).body.token;
     const on = await request(app).patch("/api/auth/security").set(auth(admin))
-      .send({ email2faEnabled: true });
+      .send({ email2faEnabled: true, currentPassword: "Admin123" });
     expect(on.status).toBe(200); expect(on.body.recoveryCodes).toHaveLength(10);
     // King: admin must keep >=1 high security — TOTP on before email 2FA off.
     await User.updateOne({ email: "admin@firoza.shop" }, { $set: { "security.totpEnabled": true } });

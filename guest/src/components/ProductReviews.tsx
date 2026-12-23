@@ -115,7 +115,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
     catch (e: any) { setMsg(e?.message || ""); }
   }
   async function report(r: any) {
-    if (guest || !token()) { setMsg(L("রিপোর্ট করতে লগইন করুন", "Login to report")); return; }
+    if (guest || !token()) { setMsg(L("রিপোর্ট করতে মূল কাস্টমার ওয়েবসাইটে লগইন করুন", "Login on the main customer website to report")); return; }
     try { await api(`/api/reviews/${r._id}/report`, { method: "POST", body: JSON.stringify({ reason: "" }) });
       setMsg(L("রিপোর্ট পাঠানো হয়েছে, অ্যাডমিন দেখবে", "Reported — admin will check")); }
     catch (e: any) { setMsg(e?.message || ""); }

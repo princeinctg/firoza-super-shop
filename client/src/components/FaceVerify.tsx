@@ -5,7 +5,7 @@
 // Convenience-grade, not bank-grade — email/TOTP alternative stays.
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { ScanFace } from "lucide-react";
+import { ScanFace, Eye, ArrowLeft, ArrowRight, Check } from "lucide-react";
 
 declare global { interface Window { faceapi?: any } }
 const SCRIPT = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
@@ -46,9 +46,10 @@ export type FaceProof = {
   liveness: { blink: boolean; headTurn: boolean; frames: number; turnDirection: string };
   quality: { score: number; faceRatio: number }; attemptImage: string;
 };
-export default function FaceVerify({ mode, lang, onDone, challenge: givenChallenge, onProof, label, fullWidth, onBeforeStart }: {
+export default function FaceVerify({ mode, lang, onDone, challenge: givenChallenge, onProof, label, fullWidth, onBeforeStart, extraBody }: {
   mode: "enroll" | "verify" | "forgot" | "password-change"; lang: string; onDone?: () => void;
   label?: string; fullWidth?: boolean; onBeforeStart?: () => Promise<void>;
+  extraBody?: () => any;
   // Forgot-password: server already issued the challenge (no login yet),
   // and the proof goes back with the forgot-password request itself.
   challenge?: FaceChallengeInfo | null;
@@ -151,7 +152,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
         await onProof(proof);
       } else {
         await api(`/api/auth/security/face/${mode}`, {
-          method: "POST", body: JSON.stringify(proof),
+          method: "POST", body: JSON.stringify({ ...proof, ...(extraBody ? extraBody() : {}) }),
         });
       }
       setStatus((mode === "enroll"
@@ -178,7 +179,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 62% 46% at 50% 44%, transparent 62%, rgba(0,0,0,.72) 63%)" }} />
           <div className={`pointer-events-none absolute left-1/2 top-[44%] h-[62%] w-[72%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-4 border-dashed ${step === "done" ? "border-green-400" : "border-white"}`} />
           <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-black/70 px-3 py-2 text-center text-white">
-            <p className="text-lg font-black">{step === "blink" ? "◉ " : step === "left" ? "← " : step === "right" ? "→ " : step === "done" ? "✓ " : ""}{status}</p>
+            <p className="text-lg font-black flex items-center justify-center gap-2">{step === "blink" ? <Eye size={20} aria-hidden="true" /> : step === "left" ? <ArrowLeft size={20} aria-hidden="true" /> : step === "right" ? <ArrowRight size={20} aria-hidden="true" /> : step === "done" ? <Check size={20} aria-hidden="true" /> : null}{status}</p>
             <p className="text-xs font-bold text-white/80">{L("পলক • বাম • ডান • উপর • নিচ", "Blink • Left • Right • Up • Down")}</p>
           </div>
         </div>

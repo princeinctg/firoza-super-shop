@@ -41,7 +41,7 @@ describe("date format DD-MM-YY everywhere", () => {
     }
   });
   it("admin graphs tick + tooltip use DD-MM-YY", () => {
-    const page = read("admin/src/app/page.tsx");
+    const page = read("admin/src/components/DashboardCharts.tsx"); // charts dynamic-imported
     expect(page).toContain("tickFormatter={(v: any) => fmtGraphDate(v)}");
     expect(page).toContain("labelFormatter={(v: any) => fmtGraphDate(v)}");
   });

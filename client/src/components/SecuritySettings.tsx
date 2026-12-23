@@ -50,6 +50,10 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
     return () => clearTimeout(t);
   }, [totpSetup]);
   const [totpCode, setTotpCode] = useState("");
+  const [totpPassword, setTotpPassword] = useState("");
+  const [facePassword, setFacePassword] = useState("");
+  const [faceConfirmToken, setFaceConfirmToken] = useState("");
+  const [faceConfirmCode, setFaceConfirmCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const recoveryRef = useRef<HTMLDivElement>(null);
   // Mobile: codes appear above the confirm box — auto-scroll so ALL
@@ -103,13 +107,15 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
     } catch (e: any) { setMsg(e.message); }
     finally { setBusy(false); }
   }
-  const startPending = (action: string, label: string, execute: (body: any) => Promise<any>) => {
-    setPending({ action, label, execute });
+  const startPending = (action: string, label: string, execute: (body: any) => Promise<any>, enable = false) => {
+    setPending({ action, label, execute, enable });
     setTimeout(() => document.getElementById("security-confirm")
       ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
     setConfirmPassword(""); setConfirmCode(""); setConfirmationToken("");
-    setMsg(L("আগে বর্তমান পাসওয়ার্ড দিন — তারপর ইমেইলে কোড যাবে।",
-      "Enter your current password first — then a code will be emailed to you."));
+    setMsg(enable
+      ? L("চালু করতে বর্তমান পাসওয়ার্ড দিন।", "Enter your current password to turn this on.")
+      : L("আগে বর্তমান পাসওয়ার্ড দিন — তারপর ইমেইলে কোড যাবে।",
+        "Enter your current password first — then a code will be emailed to you."));
   };
   const toggle = (key: string, value: boolean, action?: string, label?: string) => {
     if (!value && action) {
@@ -117,11 +123,23 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
         { method: "PATCH", body: JSON.stringify({ [key]: false, ...body }) }));
       return;
     }
+    if (value && key === "email2faEnabled") {
+      startPending("enable-email-2fa", L("ইমেইল টু-স্টেপ চালু", "Turn on email two-step"),
+        body => api("/api/auth/security", { method: "PATCH",
+          body: JSON.stringify({ email2faEnabled: true, ...body }) }), true);
+      return;
+    }
     run(() => api("/api/auth/security", { method: "PATCH",
       body: JSON.stringify({ [key]: value }) }), L("সেভ হয়েছে", "Saved"));
   };
   async function requestEmailCode() {
     if (!pending || busy) return;
+    if (pending.enable && data.hasPassword) { // enabling: password reauth
+      const d = await run(() => pending.execute({ currentPassword: confirmPassword }),
+        L("চালু হয়েছে", "Turned on"));
+      if (d) { setPending(null); setConfirmPassword(""); }
+      return;
+    }
     if (!data.hasEmail) { // phone-only: password-only confirm, no email exists
       const d = await run(() => pending.execute({ currentPassword: confirmPassword }),
         L("নিশ্চিত হয়েছে", "Confirmed"));
@@ -151,9 +169,9 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
     if (d) {
       setCurPass(""); setNewPass(""); setConfirmPass("");
       setPassMsg(d.data?.changedDirectly
-        ? L("✅ পাসওয়ার্ড বদলে গেছে। অন্য ডিভাইস লগআউট হয়েছে।", "✅ Password changed. Other devices were signed out.")
-        : L("✅ ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে।",
-          "✅ Approve / Reject sent to your email. Tap Approve in the email and the new password starts working."));
+        ? L("পাসওয়ার্ড বদলে গেছে। অন্য ডিভাইস লগআউট হয়েছে।", "Password changed. Other devices were signed out.")
+        : L("ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে।",
+          "Approve / Reject sent to your email. Tap Approve in the email and the new password starts working."));
     }
   }
 
@@ -196,7 +214,7 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
                 a.download = "firoza-recovery-codes.txt"; a.click();
                 setTimeout(() => URL.revokeObjectURL(a.href), 4000);
                 setMsg(L("ডাউনলোড হয়েছে", "Downloaded"));
-              }}>{L("⬇ ডাউনলোড", "⬇ Download")}</button>
+              }}>{L("ডাউনলোড", "Download")}</button>
             <button type="button" className="border-2 border-purple-300 text-purple-700 text-sm font-black px-4 py-2 rounded-full inline-flex items-center gap-1.5"
               onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg(L("সব কপি হয়েছে", "All copied"))).catch(() => {})}>
               <Copy size={15} aria-hidden="true" />{L("সব কপি", "Copy all")}
@@ -259,8 +277,13 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
           L("Google Authenticator জাতীয় অ্যাপের কোড দিয়ে লগইন যাচাই।", "Verify login with an authenticator app code."),
           !!data.totpEnabled, async v => {
             if (v) {
-              const d = await run(() => api("/api/auth/security/totp/setup", { method: "POST", body: "{}" }));
-              if (d?.data) setTotpSetup(d.data);
+              startPending("enable-totp", L("অথেনটিকেটর চালু", "Turn on authenticator"),
+                async body => {
+                  const d = await api("/api/auth/security/totp/setup",
+                    { method: "POST", body: JSON.stringify(body) });
+                  if (d?.data) setTotpSetup(d.data);
+                  return { ok: true };
+                }, true);
             } else {
               startPending("disable-totp", L("অথেনটিকেটর বন্ধ", "Turn off authenticator"),
                 body => api("/api/auth/security/totp/disable",
@@ -291,6 +314,11 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
             {L("স্ক্যান না হলে এই কী লিখুন:", "Or enter this key manually:")}{" "}
             <b className="font-mono select-all">{totpSetup.secret}</b>
           </p>
+          {data.hasPassword && (
+            <input type="password" autoComplete="current-password" value={totpPassword}
+              onChange={e => setTotpPassword(e.target.value)} className={`${input} mt-3 max-w-sm mx-auto block`}
+              placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
+          )}
           <div className="flex gap-2 mt-3 max-w-sm mx-auto">
             <input value={totpCode} onChange={e => setTotpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
               inputMode="numeric" autoComplete="one-time-code" placeholder="123456" className={input} />
@@ -298,7 +326,7 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
               className="grad text-white font-black px-5 rounded-full disabled:opacity-40 shrink-0"
               onClick={async () => {
                 const d = await run(() => api("/api/auth/security/totp/enable",
-                  { method: "POST", body: JSON.stringify({ code: totpCode }) }),
+                  { method: "POST", body: JSON.stringify({ code: totpCode, currentPassword: totpPassword }) }),
                   L("অথেনটিকেটর চালু হয়েছে", "Authenticator turned on"));
                 if (d) { setTotpSetup(null); setTotpCode(""); }
               }}>{L("চালু করুন", "Enable")}</button>
@@ -335,10 +363,12 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
               placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
             {!confirmationToken ? (
               <div className="flex gap-2 flex-wrap">
-                <button type="button" disabled={busy || !confirmPassword}
+                <button type="button" disabled={busy || (data.hasPassword && !confirmPassword)}
                   className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40"
                   onClick={requestEmailCode}>
-                  {data.hasEmail ? L("ইমেইলে কোড পাঠান", "Email me the code") : L("পাসওয়ার্ড দিয়ে নিশ্চিত করুন", "Confirm with password")}
+                  {pending.enable && data.hasPassword
+                    ? L("পাসওয়ার্ড দিয়ে চালু করুন", "Turn on with password")
+                    : data.hasEmail ? L("ইমেইলে কোড পাঠান", "Email me the code") : L("পাসওয়ার্ড দিয়ে নিশ্চিত করুন", "Confirm with password")}
                 </button>
                 <button type="button" disabled={busy} className="border-2 border-slate-200 font-black px-5 py-2 rounded-full"
                   onClick={() => setPending(null)}>{L("বাতিল", "Cancel")}</button>
@@ -384,20 +414,52 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
         ) : data.faceEnrolled && faceConsent ? (
           <button type="button" disabled={busy}
             className="grad text-white font-black w-full px-5 py-3.5 rounded-full disabled:opacity-40 mt-3 inline-flex items-center justify-center gap-2"
-            onClick={() => run(() => api("/api/auth/security/face", { method: "PATCH",
-              body: JSON.stringify({ enabled: true }) }), L("Face চালু হয়েছে", "Face turned on"))}>
+            onClick={() => startPending("face-enroll", L("Face চালু", "Turn on Face"),
+              body => api("/api/auth/security/face", { method: "PATCH",
+                body: JSON.stringify({ enabled: true, ...body }) }), true)}>
             <ScanFace size={20} aria-hidden="true" />{L("Face চালু করুন", "Turn On Face")}
           </button>
         ) : (
+          <>
+          {data.hasPassword ? (
+            <input type="password" autoComplete="current-password" value={facePassword}
+              onChange={e => setFacePassword(e.target.value)} className={`${input} mt-3`}
+              placeholder={L("বর্তমান পাসওয়ার্ড (Face চালু করতে লাগবে)", "Current password (required to turn on Face)")} />
+          ) : (
+            <div className="mt-3 space-y-2">
+              <p className="text-sm text-slate-500">{L("পাসওয়ার্ড নেই — ইমেইলের কোড দিয়ে নিশ্চিত করুন।", "No password on this account — confirm with an emailed code.")}</p>
+              <div className="flex gap-2 flex-wrap">
+                <button type="button" disabled={busy}
+                  className="border-2 border-purple-300 text-purple-700 font-black px-4 py-2 rounded-full disabled:opacity-40"
+                  onClick={async () => {
+                    const d = await run(() => api("/api/auth/security/confirm-code",
+                      { method: "POST", body: JSON.stringify({ action: "face-enroll" }) }),
+                      L("কোড ইমেইলে পাঠানো হয়েছে", "Code sent to your email"));
+                    if (d?.confirmationToken) setFaceConfirmToken(d.confirmationToken);
+                  }}>{L("ইমেইলে কোড পাঠান", "Email me the code")}</button>
+                <input value={faceConfirmCode} inputMode="numeric" autoComplete="one-time-code"
+                  onChange={e => setFaceConfirmCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className={`${input} max-w-[180px]`} placeholder={L("ইমেইলের কোড", "Email code")} />
+              </div>
+            </div>
+          )}
           <FaceVerify mode="enroll" lang={lang} onDone={load} fullWidth
             label={L("Face চালু করুন", "Turn On Face")}
+            extraBody={() => data.hasPassword
+              ? { currentPassword: facePassword }
+              : { confirmationToken: faceConfirmToken, confirmCode: faceConfirmCode }}
             onBeforeStart={async () => {
+              if (data.hasPassword && !facePassword)
+                throw new Error(L("আগে বর্তমান পাসওয়ার্ড দিন", "Enter your current password first"));
+              if (!data.hasPassword && (!faceConfirmToken || faceConfirmCode.length !== 6))
+                throw new Error(L("আগে ইমেইলের কোড দিন", "Enter the emailed code first"));
               if (!faceConsent) {
                 await api("/api/auth/security/face", { method: "PATCH",
                   body: JSON.stringify({ consent: true }) });
                 setFaceConsent(true);
               }
             }} />
+          </>
         )}
         <div className="flex items-center gap-4 mt-3 text-sm">
           {(data.faceEnabled || data.faceConsentAt) && (

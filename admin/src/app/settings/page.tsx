@@ -45,7 +45,7 @@ export default function AdminSettings() {
       // via Profile → Security) then email Approve/Reject decides.
       await api("/api/auth/security/password-change", { method: "POST", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
       setCurPass(""); setNewPass(""); setConfirmPass("");
-      setPassMsg(L("✅ ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে, অন্য ডিভাইস লগআউট হবে। Face চালু থাকলে Profile → Security থেকে Face যাচাইসহ বদলান।", "✅ Approve / Reject sent to your email. Tap Approve and the new password starts working; other devices are logged out. If Face is on, change it from Profile → Security with Face verification."));
+      setPassMsg(L("ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে, অন্য ডিভাইস লগআউট হবে। Face চালু থাকলে Profile → Security থেকে Face যাচাইসহ বদলান।", "Approve / Reject sent to your email. Tap Approve and the new password starts working; other devices are logged out. If Face is on, change it from Profile → Security with Face verification."));
     } catch (e: any) { setPassMsg(e.message); }
     setPassBusy(false);
   }
@@ -136,7 +136,8 @@ export default function AdminSettings() {
       const blob = await r.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `firoza-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`;
+      a.download = `firoza-backup-${(() => { const d = new Date(Date.now() + 6 * 3600_000);
+        return `${String(d.getUTCDate()).padStart(2, "0")}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCFullYear()).slice(2)}`; })()}.encrypted.json`;
       a.click(); URL.revokeObjectURL(a.href);
       setBackupPass(""); setBackupPass2(""); setBackupCurPass("");
       setBackupMsg(L("এনক্রিপ্টেড ব্যাকআপ ডাউনলোড হয়েছে — অডিট ইমেইল পাঠানো হয়েছে। পেনড্রাইভে কপি হলেও ব্যাকআপ পাসওয়ার্ড ছাড়া পড়া যাবে না; পাসওয়ার্ড মনে রাখুন, কারো কাছে পাঠাবেন না।",

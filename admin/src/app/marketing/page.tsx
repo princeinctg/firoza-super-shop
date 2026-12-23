@@ -20,6 +20,13 @@ export default function AdminMarketing() {
   const emptyCamp = { _id: "", title: "", message: "", category: "mega",
     discountPercent: "", link: "/shop", image: "", publishAt: "", expiresAt: "", activeCampaign: true };
   const [camp, setCamp] = useState<any>(emptyCamp);
+  // Audit fix: datetime-local is Dhaka wall time. Fill from UTC instant
+  // shifted +6h; save by parsing the value as +06:00 (browser timezone
+  // must not shift the campaign by hours).
+  const toDhakaLocal = (v: any) => v
+    ? new Date(new Date(v).getTime() + 6 * 3600_000).toISOString().slice(0, 16) : "";
+  const fromDhakaLocal = (v: any) => v
+    ? new Date(`${v}:00+06:00`).toISOString() : undefined;
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const loadCampaigns = () => { if (!isOperator())
     api("/api/admin/notification-campaigns").then(d => setCampaigns(d.data || [])).catch(() => {}); };
@@ -28,7 +35,7 @@ export default function AdminMarketing() {
     try {
       const body = { ...camp, discountPercent: camp.discountPercent === "" ? undefined : Number(camp.discountPercent),
         image: camp.image?.trim() || undefined,
-        publishAt: camp.publishAt || undefined, expiresAt: camp.expiresAt || undefined };
+        publishAt: fromDhakaLocal(camp.publishAt), expiresAt: fromDhakaLocal(camp.expiresAt) };
       if (camp._id) await api(`/api/admin/notification-campaigns/${camp._id}`, { method: "PATCH", body: JSON.stringify(body) });
       else await api("/api/admin/notification-campaigns", { method: "POST", body: JSON.stringify(body) });
       setCamp(emptyCamp); loadCampaigns();
@@ -219,8 +226,8 @@ export default function AdminMarketing() {
                   <button type="button" className="text-purple-700 font-bold" onClick={() => setCamp({
                     _id: c._id, title: c.title || "", message: c.message || "", category: c.category || "mega",
                     discountPercent: c.discountPercent ?? "", link: c.link || "/shop", image: c.image || "",
-                    publishAt: c.publishAt ? new Date(c.publishAt).toISOString().slice(0, 16) : "",
-                    expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 16) : "",
+                    publishAt: toDhakaLocal(c.publishAt),
+                    expiresAt: toDhakaLocal(c.expiresAt),
                     activeCampaign: !!c.activeCampaign })}>{L("এডিট", "Edit")}</button>
                   <button type="button" className="text-red-600 font-bold" onClick={() => deleteCampaign(c._id)}>{L("মুছুন", "Delete")}</button>
                 </span>
