@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import AppIcon from "@/components/AppIcon";
 
 // King: operator can reply to customer reviews (verified shop badge
 // under the review on customer/guest). No moderation powers here —
@@ -32,22 +33,25 @@ export default function OperatorReviewsPage() {
     setBusy(r._id);
     try {
       await api(`/api/staff/reviews/${r._id}/reply`, { method: "PUT", body: JSON.stringify({ text }) });
-      setMsg(L("উত্তর প্রকাশ হয়েছে ✅ কাস্টমার notification পেয়েছে", "Reply published ✅ customer notified"));
+      setMsg(L("উত্তর প্রকাশ হয়েছে, কাস্টমার notification পেয়েছে", "Reply published, customer notified"));
       load();
     } catch (e: any) { setMsg(e?.message || ""); }
     setBusy("");
   }
   async function deleteReply(r: any) {
     if (!confirm(L("আপনার উত্তর মুছে ফেলবেন?", "Delete your reply?"))) return;
-    try { await api(`/api/staff/reviews/${r._id}/reply`, { method: "DELETE" }); setMsg(L("উত্তর মুছে গেছে ✅", "Reply deleted ✅")); load(); }
+    try { await api(`/api/staff/reviews/${r._id}/reply`, { method: "DELETE" }); setMsg(L("উত্তর মুছে গেছে", "Reply deleted")); load(); }
     catch (e: any) { setMsg(e?.message || ""); }
   }
 
-  const stars = (n: number) => { const v = Math.min(5, Math.max(0, Math.round(Number(n) || 0))); return "★".repeat(v) + "☆".repeat(5 - v); };
+  const stars = (n: number) => { const v = Math.min(5, Math.max(0, Math.round(Number(n) || 0)));
+    return (<span className="inline-flex items-center gap-0.5" role="img" aria-label={`${v}/5`}>
+      {[1, 2, 3, 4, 5].map(i => <AppIcon key={i} kind="star" size={15} className={i <= v ? "fill-amber-400 text-amber-500" : "text-slate-300"} />)}
+    </span>); };
 
   return (
     <div className="min-w-0">
-      <h1 className="text-2xl sm:text-3xl font-black">⭐ {L("রিভিউসমূহ", "Reviews")}</h1>
+      <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black"><AppIcon kind="star" size={26} className="fill-amber-400 text-amber-500" />{L("রিভিউসমূহ", "Reviews")}</h1>
       <p className="text-slate-500 mt-1 text-sm">{L("কাস্টমার রিভিউতে উত্তর দিন — উত্তরটি যাচাইকৃত দোকান ব্যাজসহ রিভিউয়ের নিচে দেখাবে।", "Reply to customer reviews — your reply shows under the review with the Verified Shop badge.")}</p>
       {msg && <p className="mt-3 bg-purple-50 border border-purple-100 text-purple-800 font-bold rounded-2xl px-4 py-2.5 text-sm">{msg}</p>}
       <div className="mt-4 space-y-3">
@@ -59,8 +63,8 @@ export default function OperatorReviewsPage() {
               <article key={r._id} className={`bg-white rounded-2xl shadow-sm p-4 min-w-0 ${r.status === "hidden" ? "opacity-60" : ""}`}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <b className="break-words">{r.product?.name || "-"}</b>
-                  <span className="text-amber-500 font-black">{stars(r.rating)}</span>
-                  {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
+                  {stars(r.rating)}
+                  {r.verifiedPurchase && <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full"><AppIcon kind="verified" size={13} />{L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
                   {r.status === "hidden" && <span className="bg-slate-200 text-slate-600 text-xs font-black px-2 py-0.5 rounded-full">{L("লুকানো", "Hidden")}</span>}
                   <span className="text-xs text-slate-400 ml-auto">{new Date(r.createdAt).toLocaleDateString()}</span>
                 </div>
@@ -70,8 +74,8 @@ export default function OperatorReviewsPage() {
                   {r.images.map((src: string, i: number) => <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0"><img src={src} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>)}
                 </div>}
                 <div className="mt-3 bg-purple-50 border border-purple-100 rounded-2xl p-3">
-                  <p className="font-black text-sm flex flex-wrap items-center gap-2">💬 {L("দোকানের উত্তর", "Shop reply")}
-                    <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত দোকান", "Verified Shop")}</span>
+                  <p className="font-black text-sm flex flex-wrap items-center gap-2"><AppIcon kind="message" size={16} className="text-purple-600" />{L("দোকানের উত্তর", "Shop reply")}
+                    <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full"><AppIcon kind="verified" size={12} />{L("যাচাইকৃত দোকান", "Verified Shop")}</span>
                     {r.reply?.text && <span className="text-xs text-slate-500 font-bold">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")} • {r.reply.byName} • {r.reply.at ? new Date(r.reply.at).toLocaleDateString() : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>}
                   </p>
                   {ownReply ? (<>
@@ -80,9 +84,9 @@ export default function OperatorReviewsPage() {
                       placeholder={L("কাস্টমারকে উত্তর লিখুন…", "Reply to the customer…")}
                       className="mt-2 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 bg-white outline-none focus:border-purple-400 text-sm" />
                     <div className="mt-2 flex flex-wrap gap-2 text-sm font-black">
-                      <button disabled={busy === r._id} onClick={() => saveReply(r)} className="grad text-white px-4 py-2 rounded-full disabled:opacity-50">
+                      <button disabled={busy === r._id} onClick={() => saveReply(r)} className="grad inline-flex items-center gap-1.5 text-white px-4 py-2 rounded-full disabled:opacity-50"><AppIcon kind="send" size={14} />
                         {busy === r._id ? L("পাঠানো হচ্ছে…", "Sending…") : r.reply?.text ? L("উত্তর বদলান", "Edit reply") : L("উত্তর দিন", "Post reply")}</button>
-                      {r.reply?.text && <button onClick={() => deleteReply(r)} className="bg-red-100 text-red-700 px-4 py-2 rounded-full">{L("উত্তর মুছুন", "Delete reply")}</button>}
+                      {r.reply?.text && <button onClick={() => deleteReply(r)} className="inline-flex items-center gap-1.5 bg-red-100 text-red-700 px-4 py-2 rounded-full"><AppIcon kind="trash" size={14} />{L("উত্তর মুছুন", "Delete reply")}</button>}
                     </div>
                   </>) : (
                     <p className="mt-1.5 text-slate-700 break-words">{r.reply.text}

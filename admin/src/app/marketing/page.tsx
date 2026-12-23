@@ -1,4 +1,6 @@
 "use client";
+import { Bell, Check, Save, Download, Flame, Lock, MessageCircle, Target, ThumbsUp, TriangleAlert, Users, Zap, Sparkles,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -29,7 +31,7 @@ export default function AdminMarketing() {
       if (camp._id) await api(`/api/admin/notification-campaigns/${camp._id}`, { method: "PATCH", body: JSON.stringify(body) });
       else await api("/api/admin/notification-campaigns", { method: "POST", body: JSON.stringify(body) });
       setCamp(emptyCamp); loadCampaigns();
-      setMsg(L("✅ নোটিফিকেশন ক্যাম্পেইন সেভ হয়েছে", "✅ Notification campaign saved"));
+      setMsg(L("নোটিফিকেশন ক্যাম্পেইন সেভ হয়েছে", "Notification campaign saved"));
     } catch (err: any) { setMsg(err.message); }
   };
   const deleteCampaign = async (id: string) => {
@@ -57,7 +59,7 @@ export default function AdminMarketing() {
     try {
       const d = await api("/api/admin/settings/marketing",
         { method: "POST", body: JSON.stringify(form) });
-      setStatus(d.data); setMsg(L("✅ মার্কেটিং সেটিংস সেভ হয়েছে", "✅ Marketing settings saved"));
+      setStatus(d.data); setMsg(L("মার্কেটিং সেটিংস সেভ হয়েছে", "Marketing settings saved"));
     } catch (err: any) { setMsg(err.message); }
   };
 
@@ -79,20 +81,20 @@ export default function AdminMarketing() {
       a.href = URL.createObjectURL(blob);
       a.download = "firoza-meta-audience-hashed.csv";
       a.click(); URL.revokeObjectURL(a.href);
-      setMsg(L("✅ হ্যাশ করা কাস্টমার লিস্ট ডাউনলোড হয়েছে — Meta Ads Manager-এ Custom Audience হিসেবে আপলোড করুন", "✅ Hashed customer list downloaded — upload it in Meta Ads Manager as a Custom Audience"));
+      setMsg(L("হ্যাশ করা কাস্টমার লিস্ট ডাউনলোড হয়েছে — Meta Ads Manager-এ Custom Audience হিসেবে আপলোড করুন", "Hashed customer list downloaded — upload it in Meta Ads Manager as a Custom Audience"));
     } catch (err: any) { setMsg(err.message); }
   };
 
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500 bg-white";
   const badge = (ok: boolean, yes: string, no: string) => (
     <span className={`font-black text-sm px-3 py-1 rounded-full ${ok ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
-      {ok ? "✅ " + yes : "⚠️ " + no}
+      {ok ? <><Check size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{yes}</> : <><TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{no}</>}
     </span>
   );
 
   return (
     <div className="max-w-3xl">
-      <h1 className="text-2xl sm:text-3xl font-black mb-4">🎯 {L("মার্কেটিং", "Marketing")}</h1>
+      <h1 className="text-2xl sm:text-3xl font-black mb-4"><Target size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("মার্কেটিং", "Marketing")}</h1>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold">{msg}</p>}
 
       <div className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
@@ -104,10 +106,10 @@ export default function AdminMarketing() {
           {badge(!!status?.whatsappConfigured, L("WhatsApp অটো মেসেজ চালু", "WhatsApp auto message on"), L("WhatsApp অটো মেসেজ বন্ধ", "WhatsApp auto message off"))}
         </div>
         <p className="text-sm text-slate-600 bg-amber-50 rounded-xl p-3">
-          💬 {status?.whatsappNote ? pickServerMessage(status.whatsappNote) : L("WhatsApp অটো মেসেজের জন্য Meta টোকেন লাগবে।", "WhatsApp auto messages need a Meta token.")}
+          <MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {status?.whatsappNote ? pickServerMessage(status.whatsappNote) : L("WhatsApp অটো মেসেজের জন্য Meta টোকেন লাগবে।", "WhatsApp auto messages need a Meta token.")}
         </p>
         <p className="text-sm text-slate-600 bg-blue-50 rounded-xl p-3">
-          📘 {status?.facebookNote ? pickServerMessage(status.facebookNote) :
+          <ThumbsUp size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {status?.facebookNote ? pickServerMessage(status.facebookNote) :
             L("Facebook Page যোগ করলেই কাস্টমারের তথ্য অটো আসে না — শুধু সম্মতি দেওয়া কাস্টমারের তথ্যই ব্যবহার করা যায়।", "Adding a Facebook Page does not bring customer data automatically — only consented customers' data can be used.")}
         </p>
       </div>
@@ -148,7 +150,7 @@ export default function AdminMarketing() {
             className="w-4 h-4 accent-purple-700" />
           {L("কাস্টমারের সম্মতির ব্যানার দেখাও (সম্মতি ছাড়া Pixel চলবে না)", "Show customer consent banner (Pixel will not run without consent)")}
         </label>
-        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold">🔒 {L("মার্কেটিং সেটিং বদলানো শুধু অ্যাডমিনের জন্য — অপারেটর শুধু দেখতে পারবে।", "Changing marketing settings is admin-only — operators can only view.")}</p> : <button className="grad text-white font-black px-6 py-3 rounded-full">{L("সেভ করুন", "Save")}</button>}
+        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold"><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মার্কেটিং সেটিং বদলানো শুধু অ্যাডমিনের জন্য — অপারেটর শুধু দেখতে পারবে।", "Changing marketing settings is admin-only — operators can only view.")}</p> : <button className="grad text-white font-black px-6 py-3 rounded-full"><Save size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("সেভ করুন", "Save")}</button>}
         <p className="text-xs text-slate-500">
           {L("Conversions API টোকেন আর WhatsApp টোকেন এখানে বসে না — সেগুলো সার্ভারের env-এ (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) নিরাপদে থাকে, কখনো ওয়েবসাইটে দেখা যায় না।", "The Conversions API token and WhatsApp token are not entered here — they stay safely in the server env (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) and never appear on the website.")}
         </p>
@@ -157,18 +159,18 @@ export default function AdminMarketing() {
 
       {!isOperator() && (
       <div className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
-        <h2 className="font-black text-lg">🔔 {L("অফার / ধামাকা নোটিফিকেশন ক্যাম্পেইন", "Offer / Mega Deal notification campaigns")}</h2>
+        <h2 className="font-black text-lg"><Bell size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অফার / ধামাকা নোটিফিকেশন ক্যাম্পেইন", "Offer / Mega Deal notification campaigns")}</h2>
         <p className="text-sm text-slate-600">{L("নতুন কাস্টমার পুরোনো নোটিফিকেশন পাবে না। “সবার জন্য চালু” টিক দিলে মেয়াদ থাকা পর্যন্ত নতুন সাইনআপও এই ক্যাম্পেইন দেখবে।", "New customers never receive old notifications. Tick “active for everyone” and new signups also see this campaign while it is valid.")}</p>
         <form onSubmit={saveCampaign} className="space-y-3">
           <input required value={camp.title} onChange={e => setCamp({ ...camp, title: e.target.value })}
-            placeholder={L("শিরোনাম — যেমন 💥 ধামাকা অফার!", "Title — e.g. 💥 Dhamaka offer!")} className={input} />
+            placeholder={L("শিরোনাম — যেমন ধামাকা অফার!", "Title — e.g. Dhamaka offer!")} className={input} />
           <textarea value={camp.message} onChange={e => setCamp({ ...camp, message: e.target.value })}
             placeholder={L("বিস্তারিত লিখুন", "Write details")} className={input} rows={2} />
           <div className="grid sm:grid-cols-3 gap-3">
             <select value={camp.category} onChange={e => setCamp({ ...camp, category: e.target.value })} className={input}>
-              <option value="mega">💥 {L("ধামাকা / মেগা অফার", "Mega / Dhamaka")}</option>
-              <option value="offers">🔥 {L("অফার", "Offer")}</option>
-              <option value="products">🆕 {L("পণ্য", "Product")}</option>
+              <option value="mega">{L("ধামাকা / মেগা অফার", "Mega / Dhamaka")}</option>
+              <option value="offers">{L("অফার", "Offer")}</option>
+              <option value="products">{L("পণ্য", "Product")}</option>
             </select>
             <input type="number" min={0} max={100} value={camp.discountPercent}
               onChange={e => setCamp({ ...camp, discountPercent: e.target.value })}
@@ -201,13 +203,13 @@ export default function AdminMarketing() {
           <div className="space-y-2">
             {campaigns.map((c: any) => (
               <div key={c._id} className="flex flex-wrap items-center gap-2 border rounded-2xl px-3 py-2 text-sm">
-                <b className="min-w-0 break-words">{c.category === "mega" ? "💥" : c.category === "offers" ? "🔥" : "🆕"} {c.title}</b>
+                <b className="min-w-0 break-words">{c.category === "mega" ? <Zap size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> : c.category === "offers" ? <Flame size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> : <Sparkles size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />} {c.title}</b>
                 <span className="text-xs text-slate-500">
                   {c.publishAt && new Date(c.publishAt) > new Date()
                     ? L("নির্ধারিত", "Scheduled") + " " + new Date(c.publishAt).toLocaleString()
                     : L("প্রকাশিত", "Published")}
                   {c.expiresAt ? " • " + L("মেয়াদ", "until") + " " + new Date(c.expiresAt).toLocaleDateString() : ""}
-                  {c.activeCampaign ? " • ✅ " + L("সবার জন্য চালু", "active for all") : ""}
+                  {c.activeCampaign ? <> • <Check size={13} strokeWidth={2.2} aria-hidden="true" className="mr-0.5 inline-block shrink-0 align-[-2px]" />{L("সবার জন্য চালু", "active for all")}</> : ""}
                 </span>
                 <span className="ml-auto flex gap-2">
                   <button type="button" className="text-purple-700 font-bold" onClick={() => setCamp({
@@ -223,21 +225,21 @@ export default function AdminMarketing() {
           </div>
         )}
       </div>
-      )}
+    )}
 
       <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
-        <h2 className="font-black text-lg">👥 {L("বিজ্ঞাপনের কাস্টমার লিস্ট (Custom Audience)", "Ad customer list (Custom Audience)")}</h2>
+        <h2 className="font-black text-lg"><Users size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("বিজ্ঞাপনের কাস্টমার লিস্ট (Custom Audience)", "Ad customer list (Custom Audience)")}</h2>
         <p className="text-sm text-slate-600">
           {L("শুধু যেসব কাস্টমার মার্কেটিংয়ে সম্মতি দিয়েছে তাদের তথ্য, হ্যাশ (গোপন কোড) করে CSV দেওয়া হয় — আসল ইমেইল/মোবাইল ফাইলে থাকে না।", "Only customers who consented to marketing are included, hashed (secret-coded) in the CSV — real emails/mobiles are not in the file.")}
           {audience && <> {L("এখন সম্মতি দেওয়া কাস্টমার:", "Consented customers now:")} <b>{audience.consentedCount}</b>
             {L(` (মোট নিবন্ধিত ${audience.totalCustomers} জন)।`, ` (of ${audience.totalCustomers} registered).`)}</>}
         </p>
-        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold">🔒 {L("কাস্টমার লিস্ট ডাউনলোড শুধু অ্যাডমিনের জন্য।", "Customer list download is admin-only.")}</p> : <button onClick={() => downloadCsv()}
+        {isOperator() ? <p className="bg-amber-50 text-amber-800 rounded-xl p-3 text-sm font-bold"><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমার লিস্ট ডাউনলোড শুধু অ্যাডমিনের জন্য।", "Customer list download is admin-only.")}</p> : <button onClick={() => downloadCsv()}
           className="bg-[#1877F2] text-white font-black px-6 py-3 rounded-full">
-          ⬇️ {L("হ্যাশ করা CSV ডাউনলোড", "Download hashed CSV")}
+          <Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("হ্যাশ করা CSV ডাউনলোড", "Download hashed CSV")}
         </button>}
         <p className="text-xs text-slate-500">
-          {L("Meta Ads Manager → Audiences → Create Custom Audience → Customer list-এ এই ফাইল আপলোড করলে ওই কাস্টমারদের আবার বিজ্ঞাপন দেখানো যাবে।", "Upload this file in Meta Ads Manager → Audiences → Create Custom Audience → Customer list to show ads to those customers again (retargeting).")}
+          {L("Meta Ads Manager > Audiences > Create Custom Audience > Customer list-এ এই ফাইল আপলোড করলে ওই কাস্টমারদের আবার বিজ্ঞাপন দেখানো যাবে।", "Upload this file in Meta Ads Manager > Audiences > Create Custom Audience > Customer list to show ads to those customers again (retargeting).")}
         </p>
       </div>
     </div>

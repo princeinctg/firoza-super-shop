@@ -2,6 +2,7 @@
 import { taka } from "@/lib/api";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { useLang, type TKey } from "@/lib/i18n";
+import AppIcon from "@/components/AppIcon";
 // Printable customer slip / invoice — design by King (2026-12-21):
 // gradient header, greeting box, info-card grid, bordered item table,
 // soft totals box, pill buttons. Fully responsive (1 column on mobile).
@@ -26,7 +27,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     [L("অবস্থা", "Status"), (
       <span key="s">{statusLabel(order.status)}<br />
         <span className={`inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-bold ${isPaid ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
-          {isPaid ? L("✅ পরিশোধিত", "✅ PAID") : `${L("বাকি", "Unpaid")} ${taka(due)}`}
+          {isPaid ? <span className="inline-flex items-center gap-1"><AppIcon kind="checkCircle" size={13} />{L("পরিশোধিত", "PAID")}</span> : `${L("বাকি", "Unpaid")} ${taka(due)}`}
         </span>
       </span>
     )],
@@ -96,7 +97,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
           </div>
           {/* Actions */}
           <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
-            <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98]">{L("ফিরে যান", "Go Back")}</button>
+            <button onClick={onClose} className="flex min-w-[140px] flex-1 items-center justify-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98]"><AppIcon kind="back" size={15} />{L("ফিরে যান", "Go Back")}</button>
           </div>
         </div>
         <div className="border-t border-[#E2E8F0] bg-[#FAFAFA] px-5 py-3.5 text-center text-xs text-[#64748B]">

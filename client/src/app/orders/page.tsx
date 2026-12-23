@@ -6,6 +6,7 @@ import { api, taka, token } from "@/lib/api";
 import { saveLastOrder, readOwnLastOrder } from "@/lib/session";
 import { paymentMethodLabel, statusLabel, useLang } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
+import { ShoppingBag, Star, Check, X, Receipt, Package, Search } from "lucide-react";
 
 const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
 
@@ -31,17 +32,17 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
                 <Link href={productHref} className="flex items-center gap-3 min-w-[170px] flex-1" aria-label={x.productName || x.name}>
                   {x.image
                     ? <img src={x.image} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
-                    : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-2xl shrink-0" aria-hidden="true">🛍️</span>}
+                    : <span className="w-14 h-14 rounded-xl bg-purple-100 text-purple-500 grid place-items-center shrink-0" aria-hidden="true"><ShoppingBag size={26} /></span>}
                   <span className="min-w-0">
                     <span className="block font-bold text-sm break-words">{x.productName || x.name}</span>
                     <span className="block text-xs text-slate-500">×{x.quantity}{x.price != null ? ` • ${taka(x.price * x.quantity)}` : ""}</span>
                   </span>
                 </Link>
                 {x.reviewEligible && (
-                  <Link href={reviewHref} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0">⭐ {L("রিভিউ দিন", "Write a Review")}</Link>
+                  <Link href={reviewHref} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1.5"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দিন", "Write a Review")}</Link>
                 )}
                 {x.reviewed && (
-                  <Link href={`${productHref}#ratings`} className="bg-green-100 text-green-700 font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0">✓ {L("রিভিউ দেওয়া", "Reviewed")}</Link>
+                  <Link href={`${productHref}#ratings`} className="bg-green-100 text-green-700 font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1.5"><Check size={14} aria-hidden="true" />{L("রিভিউ দেওয়া", "Reviewed")}</Link>
                 )}
               </div>
             );
@@ -54,9 +55,9 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
         )}
         <div className="flex flex-wrap gap-2 mt-3">
           {onCancel && ["Pending", "Confirmed"].includes(o.status) && (
-            <button onClick={onCancel} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full">❌ {t("cancelOrder")}</button>
+            <button onClick={onCancel} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><X size={15} aria-hidden="true" />{t("cancelOrder")}</button>
           )}
-          <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">{L("🧾 স্লিপ", "🧾 Slip")} / {t("invoicePrint")}</button>
+          <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><Receipt size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
         </div>
       </div>
     </Reveal>
@@ -93,11 +94,11 @@ export default function Orders() {
     try {
       if (token() && o._id && !o.isGuest) await api(`/api/orders/${o._id}/cancel`, { method: "POST" });
       else await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone: o.guestPhone || o.address?.phone || trackForm.phone }) });
-      setCancelMsg(L(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে`, `✅ Order ${o.orderNumber} cancelled`));
+      setCancelMsg(L(`অর্ডার ${o.orderNumber} বাতিল হয়েছে`, `Order ${o.orderNumber} cancelled`));
       if (tracked?.orderNumber === o.orderNumber) setTracked({ ...tracked, status: "Cancelled" });
       if (token()) load();
       else if (trackForm.phone) track(o.orderNumber, trackForm.phone);
-    } catch (e: any) { setCancelMsg("❌ " + e.message); }
+    } catch (e: any) { setCancelMsg(e.message); }
   }
   const dedupe = (list: any[]) => Array.from(new Map(list.map((o: any) => [o.orderNumber || o._id, o])).values());
   const load = () => { setLoadState(s => (s === "done" ? s : "loading")); return api("/api/orders/history").then(d => { const list = dedupe(d.data.orders); setOrders(list); setSummary(d.data.summary); setLoadState("done");
@@ -137,13 +138,13 @@ export default function Orders() {
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
   return (
     <div className="pt-6 max-w-4xl mx-auto">
-      <h1 className="text-3xl font-black mb-5">{t("myOrders")} 📦</h1>
+      <h1 className="text-3xl font-black mb-5 flex items-center gap-2.5"><Package size={30} className="text-purple-700" aria-hidden="true" />{t("myOrders")}</h1>
       <h2 className="font-black text-lg mb-3">{L("খরচের হিসাব", "Cost History")}</h2>
       <CostSummary summary={summary} />
 
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
-          <h2 className="font-black text-lg">{t("trackYourOrder")}</h2>
+          <h2 className="font-black text-lg flex items-center gap-2"><Search size={19} className="text-purple-700" aria-hidden="true" />{t("trackYourOrder")}</h2>
           <p className="text-sm text-slate-500 mt-1">{t("trackHelp")}</p>
           <form className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 mt-4"
             onSubmit={e => { e.preventDefault(); track(trackForm.orderNumber, trackForm.phone); }}>
@@ -180,7 +181,7 @@ export default function Orders() {
         </div>)}
       {loggedIn && loadState === "done" && orders.length === 0 && !tracked && (
         <div className="bg-white rounded-3xl p-8 text-center mb-3">
-          <p className="text-5xl mb-3">📦</p>
+          <p className="mb-3 grid place-items-center text-purple-300"><Package size={56} strokeWidth={1.4} aria-hidden="true" /></p>
           <p className="text-slate-500 mb-4">{L("এখনো কোনো অর্ডার নেই।", "No orders yet.")}</p>
           <Link href="/shop" className="grad text-white font-bold px-6 py-3 rounded-full inline-block">{t("startShopping")}</Link>
         </div>)}

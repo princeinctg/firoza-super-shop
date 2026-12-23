@@ -141,7 +141,7 @@ function makeCustomAudio(loop: boolean): HTMLAudioElement | null {
     return a;
   } catch { return null; }
 }
-/** Play custom sound once; resolves false if it cannot play (→ default). */
+/** Play custom sound once; resolves false if it cannot play (falls back to default). */
 async function playCustomOnce(): Promise<boolean> {
   const a = makeCustomAudio(false);
   if (!a) return false;

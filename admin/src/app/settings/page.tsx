@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { QrCode, Upload, Trash2, Save } from "lucide-react";
+import { QrCode, Upload, Trash2, Save,
+  ArrowRight, Banknote, BarChart3, Bike, Camera, Check, CreditCard, Download, Hourglass, Landmark, LockKeyhole, Mail, Mailbox, MessageCircle, Phone, Plus, ReceiptText, Smartphone, X,
+} from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api, API, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -35,8 +37,8 @@ export default function AdminSettings() {
   const [passMsg, setPassMsg] = useState("");
   const [passBusy, setPassBusy] = useState(false);
   async function changePassword() {
-    if (newPass.length < 6) { setPassMsg("❌ " + L("নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে", "New password must be at least 6 characters")); return; }
-    if (newPass !== confirmPass) { setPassMsg("❌ " + L("দুইবার দেওয়া নতুন পাসওয়ার্ড মেলেনি", "The two new passwords do not match")); return; }
+    if (newPass.length < 6) { setPassMsg(L("নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে", "New password must be at least 6 characters")); return; }
+    if (newPass !== confirmPass) { setPassMsg(L("দুইবার দেওয়া নতুন পাসওয়ার্ড মেলেনি", "The two new passwords do not match")); return; }
     setPassBusy(true); setPassMsg("");
     try {
       const d = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
@@ -45,8 +47,8 @@ export default function AdminSettings() {
       // refresh token behind and forced a logout at next expiry.
       storeStaffSession(d);
       setCurPass(""); setNewPass(""); setConfirmPass("");
-      setPassMsg("✅ " + L("পাসওয়ার্ড বদল হয়েছে — অন্য সব ডিভাইস থেকে লগআউট হয়ে গেছে। নতুন পাসওয়ার্ড নিরাপদ জায়গায় রাখুন, কারো সঙ্গে শেয়ার করবেন না।", "Password changed — all other devices are logged out. Keep the new password somewhere safe and do not share it."));
-    } catch (e: any) { setPassMsg("❌ " + e.message); }
+      setPassMsg(L("পাসওয়ার্ড বদল হয়েছে — অন্য সব ডিভাইস থেকে লগআউট হয়ে গেছে। নতুন পাসওয়ার্ড নিরাপদ জায়গায় রাখুন, কারো সঙ্গে শেয়ার করবেন না।", "Password changed — all other devices are logged out. Keep the new password somewhere safe and do not share it."));
+    } catch (e: any) { setPassMsg(e.message); }
     setPassBusy(false);
   }
   const fileRef = useRef<HTMLInputElement>(null);
@@ -54,7 +56,7 @@ export default function AdminSettings() {
     try {
       const d = await api("/api/admin/settings/payment-qr");
       setQr(d.data); setInstructions(d.data.instructions || ""); setAccountName(d.data.accountName || "");
-    } catch (e: any) { setMsg("❌ " + e.message); }
+    } catch (e: any) { setMsg(e.message); }
   }
   useEffect(() => {
     load();
@@ -68,23 +70,23 @@ export default function AdminSettings() {
     if (methodBusy) return;
     const next = { ...methods, [name]: methods[name] === false ? true : false };
     if (!Object.values(next).some(Boolean)) {
-      setMethodMsg("❌ " + L("অন্তত একটি পেমেন্ট মাধ্যম চালু রাখতে হবে", "At least one payment method must stay active"));
+      setMethodMsg(L("অন্তত একটি পেমেন্ট মাধ্যম চালু রাখতে হবে", "At least one payment method must stay active"));
       return;
     }
     const prev = methods; setMethods(next); setMethodMsg(""); setMethodBusy(name);
     try {
       const d = await api("/api/admin/settings/payment-methods", { method: "POST", body: JSON.stringify({ methods: next }) });
       setMethods(d.data);
-      setMethodMsg("✅ " + L("সেভ হয়েছে — বন্ধ মাধ্যম চেকআউটে দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
-    } catch (e: any) { setMethods(prev); setMethodMsg("❌ " + e.message); }
+      setMethodMsg(L("সেভ হয়েছে — বন্ধ মাধ্যম চেকআউটে দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
+    } catch (e: any) { setMethods(prev); setMethodMsg(e.message); }
     setMethodBusy("");
   }
 
   function onFile(files: FileList | null) {
     const file = files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) { setMsg("❌ " + L("শুধু ছবি আপলোড করুন", "Upload an image only")); return; }
-    if (file.size > 4 * 1024 * 1024) { setMsg("❌ " + L("ছবি ৪MB-এর বেশি", "Image larger than 4MB")); return; }
+    if (!file.type.startsWith("image/")) { setMsg(L("শুধু ছবি আপলোড করুন", "Upload an image only")); return; }
+    if (file.size > 4 * 1024 * 1024) { setMsg(L("ছবি ৪MB-এর বেশি", "Image larger than 4MB")); return; }
     const reader = new FileReader();
     reader.onload = () => { setDataUrl(String(reader.result)); setPreview(String(reader.result)); setMsg(""); };
     reader.readAsDataURL(file);
@@ -98,8 +100,8 @@ export default function AdminSettings() {
         body: JSON.stringify({ dataUrl: dataUrl || undefined, instructions, accountName }),
       });
       setQr(d.data); setDataUrl(""); setPreview("");
-      setMsg("✅ " + L("Bangla QR সেভ হয়েছে — চেকআউটে এখন দেখা যাবে", "Bangla QR saved — now shown in checkout") + (d.provider ? ` (${d.provider})` : ""));
-    } catch (e: any) { setMsg("❌ " + e.message); }
+      setMsg(L("Bangla QR সেভ হয়েছে — চেকআউটে এখন দেখা যাবে", "Bangla QR saved — now shown in checkout") + (d.provider ? ` (${d.provider})` : ""));
+    } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   }
 
@@ -109,8 +111,8 @@ export default function AdminSettings() {
     try {
       const d = await api("/api/admin/settings/payment-qr", { method: "DELETE" });
       setQr(d.data); setInstructions(""); setAccountName(""); setPreview(""); setDataUrl("");
-      setMsg("✅ " + L("QR মুছে ফেলা হয়েছে", "QR removed"));
-    } catch (e: any) { setMsg("❌ " + e.message); }
+      setMsg(L("QR মুছে ফেলা হয়েছে", "QR removed"));
+    } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   }
 
@@ -134,8 +136,8 @@ export default function AdminSettings() {
       a.href = URL.createObjectURL(blob);
       a.download = `firoza-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click(); URL.revokeObjectURL(a.href);
-      setBackupMsg("✅ " + L("ব্যাকআপ ডাউনলোড হয়েছে — ফাইলটা নিরাপদ জায়গায় রাখুন", "Backup downloaded — keep the file somewhere safe"));
-    } catch (e: any) { setBackupMsg("❌ " + e.message); }
+      setBackupMsg(L("ব্যাকআপ ডাউনলোড হয়েছে — ফাইলটা নিরাপদ জায়গায় রাখুন", "Backup downloaded — keep the file somewhere safe"));
+    } catch (e: any) { setBackupMsg(e.message); }
     setBackupBusy(false);
   }
 
@@ -152,7 +154,7 @@ export default function AdminSettings() {
       </Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
-          <h2 className="font-black text-lg">🔐 {L("অ্যাডমিন পাসওয়ার্ড বদলান", "Change Admin Password")}</h2>
+          <h2 className="font-black text-lg"><LockKeyhole size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অ্যাডমিন পাসওয়ার্ড বদলান", "Change Admin Password")}</h2>
           <p className="text-sm text-slate-500">{L("মালিক নিজে শক্ত পাসওয়ার্ড বসান (বড়-ছোট অক্ষর, সংখ্যা মিশিয়ে)। পাসওয়ার্ড বদলালে অন্য সব ডিভাইস থেকে অ্যাডমিন লগআউট হয়ে যাবে। পাসওয়ার্ড চ্যাটে বা কারো কাছে পাঠাবেন না।",
             "The owner sets a strong password here (mix upper/lowercase letters and numbers). Changing it logs the admin out on all other devices. Never send the password in chat or to anyone.")}</p>
           <input type="password" autoComplete="current-password" value={curPass} onChange={e => setCurPass(e.target.value)} className={input}
@@ -164,18 +166,18 @@ export default function AdminSettings() {
           {passMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{passMsg}</p>}
           <button type="button" disabled={passBusy || !curPass || !newPass || !confirmPass} onClick={changePassword}
             className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
-            {passBusy ? L("বদল হচ্ছে…", "Changing…") : "🔐 " + L("পাসওয়ার্ড বদলান", "Change password")}
+            {passBusy ? L("বদল হচ্ছে…", "Changing…") : <><LockKeyhole size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("পাসওয়ার্ড বদলান", "Change password")}</>}
           </button>
         </div>
       </Reveal>
       <Reveal><div id="alerts" className="scroll-mt-32"><AlertControls /></div></Reveal>
       {adminRole() === "admin" && <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
-        <h2 className="font-black text-lg">💾 {L("ডেটাবেস ব্যাকআপ", "Database backup")}</h2>
+        <h2 className="font-black text-lg"><Save size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("ডেটাবেস ব্যাকআপ", "Database backup")}</h2>
         <p className="text-sm text-slate-500">{L("সব ডেটার JSON ব্যাকআপ ডাউনলোড করুন। ফাইলে কাস্টমার তথ্য থাকে — নিরাপদ জায়গায় রাখুন, কারো কাছে পাঠাবেন না।", "Download a JSON backup of all data. It contains customer data — keep it somewhere safe, never share it.")}</p>
         {backupMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{backupMsg}</p>}
         <button type="button" disabled={backupBusy} onClick={() => downloadBackup()}
           className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
-          {backupBusy ? L("তৈরি হচ্ছে…", "Preparing…") : "💾 " + L("ব্যাকআপ ডাউনলোড", "Download backup")}
+          {backupBusy ? L("তৈরি হচ্ছে…", "Preparing…") : <><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("ব্যাকআপ ডাউনলোড", "Download backup")}</>}
         </button>
       </div></Reveal>}
       {adminRole() === "admin" && <Reveal><OperatorControl /></Reveal>}
@@ -185,7 +187,7 @@ export default function AdminSettings() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={shown} alt="Bangla QR" className="w-64 max-w-full mx-auto rounded-2xl border p-2" />
           ) : (
-            <p className="text-center text-slate-400 bg-slate-50 rounded-2xl py-10 px-4">📷 {L("এখনো QR যোগ করা হয়নি — চেকআউটে কাস্টমার দেখবে অ্যাডমিন শীঘ্রই যোগ করবেন", "No QR added yet — checkout shows admin will add it soon")}</p>
+            <p className="text-center text-slate-400 bg-slate-50 rounded-2xl py-10 px-4"><Camera size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("এখনো QR যোগ করা হয়নি — চেকআউটে কাস্টমার দেখবে অ্যাডমিন শীঘ্রই যোগ করবেন", "No QR added yet — checkout shows admin will add it soon")}</p>
           )}
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => onFile(e.target.files)} />
           <button type="button" onClick={() => fileRef.current?.click()}
@@ -211,21 +213,21 @@ export default function AdminSettings() {
       </Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
-          <h2 className="font-black text-lg">💳 {L("পেমেন্ট মাধ্যম চালু / বন্ধ", "Payment Methods On / Off")}</h2>
+          <h2 className="font-black text-lg"><CreditCard size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("পেমেন্ট মাধ্যম চালু / বন্ধ", "Payment Methods On / Off")}</h2>
           <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও অতিথি চেকআউটে দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
           {[
-            { title: L("💵 ক্যাশ", "💵 Cash"), items: [["COD", L("💵 ক্যাশ অন ডেলিভারি", "💵 Cash on Delivery")]] },
-            { title: L("📱 মোবাইল ব্যাংকিং", "📱 Mobile Banking"), items: [["bKash", "📱 bKash"], ["Nagad", "📱 Nagad"], ["Rocket", "📱 Rocket"], ["Upay", "📱 Upay"], ["OKWallet", "👛 OK Wallet"], ["BanglaQR", "📷 Bangla QR"]] },
-            { title: L("🏦 ব্যাংক", "🏦 Bank"), items: [["Bank", L("🏦 ব্যাংক", "🏦 Bank")]] },
-            { title: L("💳 কার্ড পেমেন্ট", "💳 Card Payment"), items: [["Visa", L("💳 Visa কার্ড", "💳 Visa Card")], ["Mastercard", "💳 Mastercard"]] },
+            { icon: Banknote, title: L("ক্যাশ", "Cash"), items: [["COD", L("ক্যাশ অন ডেলিভারি", "Cash on Delivery")]] },
+            { icon: Smartphone, title: L("মোবাইল ব্যাংকিং", "Mobile Banking"), items: [["bKash", "bKash"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["OKWallet", "OK Wallet"], ["BanglaQR", "Bangla QR"]] },
+            { icon: Landmark, title: L("ব্যাংক", "Bank"), items: [["Bank", L("ব্যাংক", "Bank")]] },
+            { icon: CreditCard, title: L("কার্ড পেমেন্ট", "Card Payment"), items: [["Visa", L("Visa কার্ড", "Visa Card")], ["Mastercard", "Mastercard"]] },
           ].map(group => (
             <div key={group.title} className="space-y-2">
-              <h3 className="font-black text-sm pt-2">{group.title}</h3>
+              <h3 className="font-black text-sm pt-2"><group.icon size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{group.title}</h3>
               {group.items.map(([name, label]) => {
                 const on = methods[name] !== false;
                 return (
                   <div key={name} className="flex items-center justify-between border rounded-2xl px-4 py-3">
-                    <span className="font-bold flex items-center gap-3"><PaymentLogo method={name} /><span>{label.replace(/^[^ ]+ /, "")}</span></span>
+                    <span className="font-bold flex items-center gap-3"><PaymentLogo method={name} /><span>{label}</span></span>
                     <button type="button" disabled={!!methodBusy} onClick={() => toggleMethod(name)} aria-pressed={on} aria-label={label}
                       className={`relative w-14 h-8 rounded-full transition-colors ${on ? "bg-green-500" : "bg-slate-300"}`}>
                       <span className={`absolute top-1 w-6 h-6 bg-white rounded-full shadow transition-all ${on ? "left-7" : "left-1"}`} />
@@ -243,24 +245,24 @@ export default function AdminSettings() {
       </Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
-          <h2 className="font-black text-lg">🛵 {L("এলাকা অনুযায়ী ডেলিভারি চার্জ", "Delivery Charge by Area")}</h2>
+          <h2 className="font-black text-lg"><Bike size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("এলাকা অনুযায়ী ডেলিভারি চার্জ", "Delivery Charge by Area")}</h2>
           <p className="text-sm text-slate-500">{L("কাস্টমার ঠিকানায় এলাকার নাম লিখলেই সেই চার্জ বসবে। Halishahar L Block = ৳0 (ফ্রি)।", "Charge applies when the customer writes the area in the address. Halishahar L Block = ৳0 (free).")}</p>
           {areas.map((a, i) => (
             <div key={i} className="flex gap-2 items-center">
               <input value={a.name} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} className="border rounded-xl px-3 py-2 flex-1 min-w-0 font-bold" />
               <input type="number" min="0" value={a.charge} aria-label={L("ডেলিভারি চার্জ ৳", "Delivery charge ৳")} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, charge: e.target.value } : x))} className="border rounded-xl px-3 py-2 w-24" />
-              <button type="button" onClick={() => setAreas(areas.filter((_, j) => j !== i))} className="text-red-600 font-black px-2">✕</button>
+              <button type="button" onClick={() => setAreas(areas.filter((_, j) => j !== i))} className="text-red-600 font-black px-2"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setAreas([...areas, { name: "", charge: 60 }])} className="border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full">+ {L("এলাকা যোগ", "Add area")}</button>
+            <button type="button" onClick={() => setAreas([...areas, { name: "", charge: 60 }])} className="border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full"><Plus size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("এলাকা যোগ", "Add area")}</button>
             <button type="button" onClick={async () => {
                 const clean = areas.map((a: any) => ({ name: String(a.name || "").trim(), charge: Number(a.charge) }));
-                if (clean.some((a: any) => !a.name)) { setAreaMsg("❌ " + L("প্রতিটি এলাকার নাম লিখুন", "Write a name for every area")); return; }
-                if (clean.some((a: any) => !Number.isFinite(a.charge) || a.charge < 0)) { setAreaMsg("❌ " + L("চার্জ ০ বা তার বেশি হতে হবে", "Charge must be 0 or more")); return; }
+                if (clean.some((a: any) => !a.name)) { setAreaMsg(L("প্রতিটি এলাকার নাম লিখুন", "Write a name for every area")); return; }
+                if (clean.some((a: any) => !Number.isFinite(a.charge) || a.charge < 0)) { setAreaMsg(L("চার্জ ০ বা তার বেশি হতে হবে", "Charge must be 0 or more")); return; }
                 const seen = new Set<string>();
-                for (const a of clean) { const k = a.name.toLowerCase(); if (seen.has(k)) { setAreaMsg("❌ " + L(`"${a.name}" এলাকা দুইবার আছে`, `Area "${a.name}" is duplicated`)); return; } seen.add(k); }
-                try { const d = await api("/api/admin/settings/delivery-areas", { method: "POST", body: JSON.stringify({ areas: clean }) }); setAreas(d.data); setAreaMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setAreaMsg("❌ " + e.message); }
+                for (const a of clean) { const k = a.name.toLowerCase(); if (seen.has(k)) { setAreaMsg(L(`"${a.name}" এলাকা দুইবার আছে`, `Area "${a.name}" is duplicated`)); return; } seen.add(k); }
+                try { const d = await api("/api/admin/settings/delivery-areas", { method: "POST", body: JSON.stringify({ areas: clean }) }); setAreas(d.data); setAreaMsg(L("সেভ হয়েছে", "Saved")); } catch (e: any) { setAreaMsg(e.message); }
               }}
               className="grad text-white font-black px-6 py-2 rounded-full">{L("সেভ করুন", "Save")}</button>
           </div>
@@ -270,14 +272,14 @@ export default function AdminSettings() {
 
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
-          <h2 className="font-black text-lg">📧 {L("অর্ডার ইমেইল, স্টেটমেন্ট ও মালিক অ্যালার্ট", "Order Email, Statements & Owner Alert")}</h2>
+          <h2 className="font-black text-lg"><Mail size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অর্ডার ইমেইল, স্টেটমেন্ট ও মালিক অ্যালার্ট", "Order Email, Statements & Owner Alert")}</h2>
           <p className="text-sm text-slate-500">{L("ডেলিভারি / বাতিল / পরিশোধিত-বাকি বদল হলেই অ্যাডমিন ইমেইলে অটোমেটিক মেইল যাবে (কর্মচারী চুরি ঠেকাতে)। মাস শেষে মাসিক ও বছরে বার্ষিক স্টেটমেন্টও এই ইমেইলে যাবে। কাস্টমার অর্ডার/ডেলিভারি/পরিশোধিত-বাকিতে স্লিপ ইমেইল পাবে।",
             "Delivered / cancelled / Paid-Due changes auto-email the admin (anti-theft). Monthly and yearly statements go to this email. Customers get slip emails on order, delivery and Paid/Due change.")}</p>
           <div className="flex flex-wrap gap-2">
             <input type="text" inputMode="email" autoComplete="email" value={notifEmail} onChange={e => setNotifEmail(e.target.value)} className={input + " flex-1 min-w-[220px]"}
               placeholder={L("নিজের ইচ্ছামতো ইমেইল — যেমন owner@gmail.com (একাধিক হলে কমা দিন)", "Your own email — e.g. owner@gmail.com (comma-separate multiple)")} />
             <button type="button" className="grad text-white font-black px-6 py-2.5 rounded-full"
-              onClick={async () => { try { const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: notifEmail }) }); setNotif((n: any) => ({ ...n, ...d.data })); setNotifMsg("✅ " + L("সেভ হয়েছে", "Saved")); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
+              onClick={async () => { try { const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: notifEmail }) }); setNotif((n: any) => ({ ...n, ...d.data })); setNotifMsg(L("সেভ হয়েছে", "Saved")); } catch (e: any) { setNotifMsg(e.message); } }}>
               {L("ইমেইল সেভ করুন", "Save email")}</button>
             <button type="button" disabled={!notifEmail} className="border-2 border-red-200 text-red-600 font-black px-6 py-2.5 rounded-full disabled:opacity-40"
               onClick={async () => {
@@ -285,19 +287,19 @@ export default function AdminSettings() {
                 try {
                   const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: "" }) });
                   setNotifEmail(""); setNotif((n: any) => ({ ...n, ...d.data }));
-                  setNotifMsg("🗑️ " + L("ইমেইল মুছে ফেলা হয়েছে", "Email removed"));
-                } catch (e: any) { setNotifMsg("❌ " + e.message); }
-              }}>🗑️ {L("মুছুন", "Remove")}</button>
+                  setNotifMsg(L("ইমেইল মুছে ফেলা হয়েছে", "Email removed"));
+                } catch (e: any) { setNotifMsg(e.message); }
+              }}><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মুছুন", "Remove")}</button>
           </div>
           {notif && (
             <div className="text-sm space-y-1.5 bg-slate-50 rounded-2xl p-3">
-              <p>{notif.emailConfigured ? "✅" : "❌"} {L("ইমেইল পাঠানো (Brevo)", "Email sending (Brevo)")}</p>
-              <p>{notif.whatsappConfigured ? "✅" : "⏳"} {L("নতুন অর্ডারে WhatsApp মেসেজ (Meta সেটআপ লাগবে)", "WhatsApp message on new order (needs Meta setup)")}</p>
-              <p>{notif.autoCallConfigured ? "✅" : "⏳"} {L("নতুন অর্ডারে অটো ফোন কল (Twilio কলিং API লাগবে — ছাড়া অটো কল সম্ভব নয়)", "Auto phone call on new order (needs Twilio calling API — not possible without it)")}</p>
-              <p>📬 {L("মেইল যাবে", "Mail goes to")}: <b>{(notif.effectiveAdminEmails || []).join(", ") || "—"}</b></p>
+              <p>{notif.emailConfigured ? <Check size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-2px] text-green-600" /> : <X size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-2px] text-red-600" />} {L("ইমেইল পাঠানো (Brevo)", "Email sending (Brevo)")}</p>
+              <p>{notif.whatsappConfigured ? <Check size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-2px] text-green-600" /> : <Hourglass size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-2px] text-amber-600" />} {L("নতুন অর্ডারে WhatsApp মেসেজ (Meta সেটআপ লাগবে)", "WhatsApp message on new order (needs Meta setup)")}</p>
+              <p>{notif.autoCallConfigured ? <Check size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-2px] text-green-600" /> : <Hourglass size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-2px] text-amber-600" />} {L("নতুন অর্ডারে অটো ফোন কল (Twilio কলিং API লাগবে — ছাড়া অটো কল সম্ভব নয়)", "Auto phone call on new order (needs Twilio calling API — not possible without it)")}</p>
+              <p><Mailbox size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মেইল যাবে", "Mail goes to")}: <b>{(notif.effectiveAdminEmails || []).join(", ") || "—"}</b></p>
               <div className="flex flex-wrap gap-2 pt-1">
-                {notif.whatsappLink && <a href={notif.whatsappLink} target="_blank" rel="noreferrer" className="bg-green-500 text-white font-black px-4 py-2 rounded-full">💬 WhatsApp</a>}
-                {notif.telLink && <a href={notif.telLink} className="grad text-white font-black px-4 py-2 rounded-full">📞 {L("মালিককে কল", "Call owner")}</a>}
+                {notif.whatsappLink && <a href={notif.whatsappLink} target="_blank" rel="noreferrer" className="bg-green-500 text-white font-black px-4 py-2 rounded-full"><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> WhatsApp</a>}
+                {notif.telLink && <a href={notif.telLink} className="grad text-white font-black px-4 py-2 rounded-full"><Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মালিককে কল", "Call owner")}</a>}
               </div>
             </div>
           )}
@@ -305,11 +307,11 @@ export default function AdminSettings() {
             {(["monthly", "yearly"] as const).map(period => (
               <span key={period} className="flex gap-2">
                 <button type="button" className="border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full"
-                  onClick={async () => { try { const d = await api(`/api/admin/statements/preview?period=${period}`); setStatement(d.data); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
-                  📊 {period === "monthly" ? L("এই মাসের স্টেটমেন্ট", "This month statement") : L("এই বছরের স্টেটমেন্ট", "This year statement")}</button>
+                  onClick={async () => { try { const d = await api(`/api/admin/statements/preview?period=${period}`); setStatement(d.data); } catch (e: any) { setNotifMsg(e.message); } }}>
+                  <BarChart3 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {period === "monthly" ? L("এই মাসের স্টেটমেন্ট", "This month statement") : L("এই বছরের স্টেটমেন্ট", "This year statement")}</button>
                 <button type="button" className="grad text-white font-black px-4 py-2 rounded-full"
-                  onClick={async () => { try { const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period }) }); setStatement(d.data.statement); setNotifMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status === "sent" ? L("পাঠানো হয়েছে", "sent") : r.status === "failed" ? L("ব্যর্থ", "failed") : r.status}`).join(", ")); api("/api/admin/email-logs").then(x => setEmailLogs(x.data)).catch(() => {}); } catch (e: any) { setNotifMsg("❌ " + e.message); } }}>
-                  ✉️ {L("ইমেইলে পাঠাও", "Email it")}</button>
+                  onClick={async () => { try { const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period }) }); setStatement(d.data.statement); setNotifMsg(d.data.results.map((r: any) => `${r.to || "—"}: ${r.status === "sent" ? L("পাঠানো হয়েছে", "sent") : r.status === "failed" ? L("ব্যর্থ", "failed") : r.status}`).join(", ")); api("/api/admin/email-logs").then(x => setEmailLogs(x.data)).catch(() => {}); } catch (e: any) { setNotifMsg(e.message); } }}>
+                  <Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইলে পাঠাও", "Email it")}</button>
               </span>
             ))}
           </div>
@@ -324,11 +326,11 @@ export default function AdminSettings() {
           {notifMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 break-words">{notifMsg}</p>}
           {emailLogs.length > 0 && (
             <div>
-              <h3 className="font-black text-sm mb-2">🧾 {L("সাম্প্রতিক ইমেইল রেকর্ড", "Recent email records")}</h3>
+              <h3 className="font-black text-sm mb-2"><ReceiptText size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("সাম্প্রতিক ইমেইল রেকর্ড", "Recent email records")}</h3>
               <div className="space-y-1 max-h-56 overflow-y-auto">
                 {emailLogs.slice(0, 20).map((l: any) => (
                   <p key={l._id} className="text-xs bg-slate-50 rounded-lg px-3 py-2 break-words">
-                    {l.status === "sent" ? "✅" : l.status === "failed" ? "❌" : "⏳"} {l.type} → {l.to || "—"} • {l.subject} • {new Date(l.createdAt).toLocaleString()}
+                    {l.status === "sent" ? <Check size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-green-600" /> : l.status === "failed" ? <X size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-red-600" /> : <Hourglass size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-amber-600" />} {l.type} <ArrowRight size={12} strokeWidth={2.2} aria-hidden="true" className="mx-0.5 inline-block shrink-0 align-[-1px]" /> {l.to || "—"} • {l.subject} • {new Date(l.createdAt).toLocaleString()}
                   </p>
                 ))}
               </div>

@@ -5,6 +5,7 @@ import { Reveal } from "@/components/Shell";
 import AlertControls from "@/components/AlertControls";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import AppIcon from "@/components/AppIcon";
 import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, stopCustomAlarm, type AlarmSoundSetting } from "@/lib/alerts";
 import {
   fetchReminders, normalizeReminder, dueAt, loadLocalReminders, saveLocalReminders,
@@ -72,7 +73,7 @@ export default function AdminReminders() {
       } else {
         // Validation/permission error: show it, keep the form, no local copy
         // (a local fallback here created duplicates and hid real errors).
-        setMsg("❌ " + (err?.message || ""));
+        setMsg(err?.message || "");
       }
     } finally {
       setBusy(false);
@@ -90,7 +91,7 @@ export default function AdminReminders() {
       try {
         await api(`/api/admin/reminders/${r.id}`, { method: "PATCH", body: JSON.stringify({ isActive: next }) });
       } catch (err: any) {
-        setMsg("❌ " + err.message);
+        setMsg(err.message);
         load();
       }
     }
@@ -106,7 +107,7 @@ export default function AdminReminders() {
       try {
         await api(`/api/admin/reminders/${r.id}`, { method: "DELETE" });
       } catch (err: any) {
-        setMsg("❌ " + err.message);
+        setMsg(err.message);
         load();
       }
     }
@@ -152,7 +153,7 @@ export default function AdminReminders() {
       });
       setAlarmSound(res.data); setAlarmSoundLocal(res.data);
       setMsg(t("alarm.savedCustom", { name: file.name }));
-    } catch (err: any) { setMsg("❌ " + err.message); }
+    } catch (err: any) { setMsg(err.message); }
     finally { setAlarmBusy(false); }
   }
   async function selectAlarmMode(mode: "default" | "custom") {
@@ -161,7 +162,7 @@ export default function AdminReminders() {
       const res = await api("/api/admin/settings/alarm-sound", { method: "POST", body: JSON.stringify({ mode }) });
       setAlarmSound(res.data); setAlarmSoundLocal(res.data);
       setMsg(mode === "custom" ? t("alarm.savedCustom", { name: res.data.customName }) : t("alarm.savedDefault"));
-    } catch (err: any) { setMsg("❌ " + err.message); }
+    } catch (err: any) { setMsg(err.message); }
     finally { setAlarmBusy(false); }
   }
   async function removeAlarmSound() {
@@ -171,7 +172,7 @@ export default function AdminReminders() {
       stopCustomAlarm();
       setAlarmSound(res.data); setAlarmSoundLocal(res.data);
       setMsg(t("alarm.removed"));
-    } catch (err: any) { setMsg("❌ " + err.message); }
+    } catch (err: any) { setMsg(err.message); }
     finally { setAlarmBusy(false); }
   }
 
@@ -180,7 +181,7 @@ export default function AdminReminders() {
 
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("reminders.title")}</h1>
+      <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black mb-4"><AppIcon kind="alarm" size={27} className="text-purple-600" />{t("reminders.title")}</h1>
       <div className="mb-5"><AlertControls /></div>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       {!serverOk && (
@@ -225,7 +226,7 @@ export default function AdminReminders() {
 
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5">
-          <h2 className="font-black text-lg mb-1">{t("reminders.stockTitle")}</h2>
+          <h2 className="flex items-center gap-2 font-black text-lg mb-1"><AppIcon kind="warning" size={19} className="text-amber-500" />{t("reminders.stockTitle")}</h2>
           <p className="text-sm text-slate-500 mb-3">{t("reminders.stockHint")}</p>
           <div className="flex flex-wrap items-end gap-2">
             <div className="w-36 min-w-0">
@@ -234,70 +235,70 @@ export default function AdminReminders() {
                 onChange={e => setStockMinutes(e.target.value)} className={input} />
             </div>
             <button onClick={saveStockInterval}
-              className="bg-purple-50 text-purple-700 font-black rounded-xl px-5 py-2.5 whitespace-nowrap shrink-0">{t("reminders.save")}</button>
+              className="inline-flex items-center gap-1.5 bg-purple-50 text-purple-700 font-black rounded-xl px-5 py-2.5 whitespace-nowrap shrink-0"><AppIcon kind="save" size={15} />{t("reminders.save")}</button>
           </div>
           <div className="border-t mt-4 pt-4">
-            <h3 className="font-black">{t("reminders.productAlarmTitle")}</h3>
+            <h3 className="flex items-center gap-2 font-black"><AppIcon kind="package" size={17} className="text-purple-600" />{t("reminders.productAlarmTitle")}</h3>
             <p className="text-sm text-slate-500 mt-1 mb-3">{t("reminders.productAlarmHint")}</p>
             <div className="flex flex-wrap gap-2">
               <button onClick={() => { const v = !alarmOn; setAlarmOn(v); setProductAlarmEnabled(v); }}
-                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap ${alarmOn ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
-                {alarmOn ? t("reminders.productAlarmOn") : t("reminders.productAlarmOff")}
+                className={`inline-flex items-center gap-1.5 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap ${alarmOn ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                <AppIcon kind={alarmOn ? "bellRing" : "bellOff"} size={15} />{alarmOn ? t("reminders.productAlarmOn") : t("reminders.productAlarmOff")}
               </button>
               <button onClick={() => { const v = !voiceOn; setVoiceOn(v); setProductVoiceEnabled(v); }}
-                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap ${voiceOn ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
-                {voiceOn ? t("reminders.productVoiceOn") : t("reminders.productVoiceOff")}
+                className={`inline-flex items-center gap-1.5 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap ${voiceOn ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                <AppIcon kind={voiceOn ? "mic" : "mute"} size={15} />{voiceOn ? t("reminders.productVoiceOn") : t("reminders.productVoiceOff")}
               </button>
               <button onClick={async () => { await unlockAudio(); playStockOutAlarm(undefined, true); }}
-                className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
-                {t("reminders.stockOutTest")}
+                className="inline-flex items-center gap-1.5 bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                <AppIcon kind="alert" size={15} />{t("reminders.stockOutTest")}
               </button>
               <button onClick={testProductAlarm}
-                className="grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
-                {t("reminders.productAlarmTest")}
+                className="grad inline-flex items-center gap-1.5 text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                <AppIcon kind="play" size={15} />{t("reminders.productAlarmTest")}
               </button>
             </div>
           </div>
           <div className="border-t mt-4 pt-4">
-            <h3 className="font-black">{t("alarm.title")}</h3>
+            <h3 className="flex items-center gap-2 font-black"><AppIcon kind="music" size={17} className="text-purple-600" />{t("alarm.title")}</h3>
             <p className="text-sm text-slate-500 mt-1 mb-3">{t("alarm.hint")}</p>
             <div className="flex flex-wrap gap-2 items-center">
               {!true && <button disabled={alarmBusy} onClick={() => selectAlarmMode("default")}
-                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "default" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
-                {t("alarm.default")}{alarmSound.mode === "default" ? " " + t("alarm.selected") : ""}
+                className={`inline-flex items-center gap-1.5 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "default" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                <AppIcon kind="bell" size={15} />{t("alarm.default")}{alarmSound.mode === "default" ? " " + t("alarm.selected") : ""}
               </button>}
               {!true && <button disabled={alarmBusy || !alarmSound.hasCustom} onClick={() => selectAlarmMode("custom")}
-                className={`font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "custom" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
-                {t("alarm.custom")}{alarmSound.mode === "custom" ? " " + t("alarm.selected") : ""}
+                className={`inline-flex items-center gap-1.5 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50 ${alarmSound.mode === "custom" ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                <AppIcon kind="music" size={15} />{t("alarm.custom")}{alarmSound.mode === "custom" ? " " + t("alarm.selected") : ""}
               </button>}
-              {!true && <label className={`grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap cursor-pointer ${alarmBusy ? "opacity-50 pointer-events-none" : ""}`}>
-                {alarmBusy ? t("alarm.uploading") : t("alarm.upload")}
+              {!true && <label className={`grad inline-flex items-center gap-1.5 text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap cursor-pointer ${alarmBusy ? "opacity-50 pointer-events-none" : ""}`}>
+                <AppIcon kind="upload" size={15} />{alarmBusy ? t("alarm.uploading") : t("alarm.upload")}
                 <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" className="hidden"
                   onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAlarmSound(f); }} />
               </label>}
               <button onClick={async () => { await unlockAudio(); previewAlarmSound("default"); }}
-                className="bg-purple-50 text-purple-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
-                {t("alarm.default")} {t("alarm.preview")}
+                className="inline-flex items-center gap-1.5 bg-purple-50 text-purple-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                <AppIcon kind="play" size={15} />{t("alarm.default")} {t("alarm.preview")}
               </button>
               {alarmSound.hasCustom && (
                 <button onClick={async () => { await unlockAudio(); previewAlarmSound("custom"); }}
-                  className="bg-purple-50 text-purple-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
-                  {t("alarm.custom")} {t("alarm.preview")}
+                  className="inline-flex items-center gap-1.5 bg-purple-50 text-purple-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                  <AppIcon kind="play" size={15} />{t("alarm.custom")} {t("alarm.preview")}
                 </button>
               )}
               <button onClick={() => stopCustomAlarm()}
-                className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
-                {t("alarm.stop")}
+                className="inline-flex items-center gap-1.5 bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap">
+                <AppIcon kind="stop" size={14} />{t("alarm.stop")}
               </button>
               {alarmSound.hasCustom && !true && (
                 <button disabled={alarmBusy} onClick={removeAlarmSound}
-                  className="bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50">
-                  {t("alarm.remove")}
+                  className="inline-flex items-center gap-1.5 bg-red-50 text-red-700 font-black text-sm px-4 py-2 rounded-full whitespace-nowrap disabled:opacity-50">
+                  <AppIcon kind="trash" size={15} />{t("alarm.remove")}
                 </button>
               )}
             </div>
             <p className="text-xs text-slate-400 mt-2 break-words">
-              {alarmSound.hasCustom ? `🎵 ${alarmSound.customName}` : t("alarm.noCustom")}
+              {alarmSound.hasCustom ? <span className="inline-flex items-center gap-1.5"><AppIcon kind="music" size={14} />{alarmSound.customName}</span> : t("alarm.noCustom")}
             </p>
           </div>
 
@@ -313,7 +314,7 @@ export default function AdminReminders() {
           <div className="space-y-2">
             {reminders.map(r => (
               <div key={r.id} className={`flex flex-wrap items-center gap-3 border rounded-2xl px-4 py-3 ${r.isActive ? "" : "opacity-55"}`}>
-                <span className="text-2xl shrink-0">⏰</span>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-purple-50 text-purple-600"><AppIcon kind="alarm" size={22} /></span>
                 <div className="min-w-0 flex-1">
                   <b className="block leading-snug break-words">{r.title}</b>
                   {r.message && <span className="block text-sm text-slate-500 break-words">{r.message}</span>}
@@ -324,8 +325,8 @@ export default function AdminReminders() {
                   </span>
                 </div>
                 <button onClick={() => toggle(r)}
-                  className={`font-black text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 ${r.isActive ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
-                  {r.isActive ? t("reminders.on") : t("reminders.off")}
+                  className={`inline-flex items-center gap-1.5 font-black text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 ${r.isActive ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
+                  <AppIcon kind="dot" size={13} className={r.isActive ? "text-green-500" : "text-slate-300"} />{r.isActive ? t("reminders.on") : t("reminders.off")}
                 </button>
                 <button onClick={() => remove(r)} aria-label={t("reminders.delete")}
                   className="text-red-600 bg-red-50 p-2 rounded-full shrink-0">

@@ -10,8 +10,8 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   if (!order) return null;
-  const statusLabel = (s: string) => (["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(s) ? t(`status.${s}` as TKey) : s);
-  const payLabel = (s: string) => (["Paid","Due","Unpaid","Pending","Failed","Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
+  const statusLabel = (s: string) => (["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(s) ? t(`status.${s}`as TKey) : s);
+  const payLabel = (s: string) => (["Paid","Due","Unpaid","Pending","Failed","Refunded"].includes(s) ? t(`pay.${s}`as TKey) : s);
   const paid = order.paidAmount ?? (order.paymentStatus === "Paid" ? order.total : 0);
   const due = order.dueAmount ?? Math.max(0, order.total - paid);
   const isPaid = order.paymentStatus === "Paid";
@@ -27,7 +27,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     [L("অবস্থা", "Status"), (
       <span key="s">{statusLabel(order.status)}<br />
         <span className={`inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-bold ${isPaid ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
-          {isPaid ? L("✅ পরিশোধিত", "✅ PAID") : `${L("বাকি", "Unpaid")} ${taka(due)}`}
+          {isPaid ? L("পরিশোধিত", "PAID") : `${L("বাকি", "Unpaid")} ${taka(due)}`}
         </span>
       </span>
     )],

@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   if (!p) return { title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি — Firoza Super Shop" };
   const price = p.effectivePrice ?? p.discountPrice ?? p.price;
   const title = `${p.name} — ৳${Number(price).toLocaleString("en-IN")} | Firoza Super Shop`;
-  const description = `${String(p.description || "").slice(0, 140)} | ✅ আসল পণ্য • ক্যাশ অন ডেলিভারি • হালিশহর এল ব্লকে ডেলিভারি ফ্রি • Firoza Super Shop`;
+  const description = `${String(p.description || "").slice(0, 140)} | আসল পণ্য • ক্যাশ অন ডেলিভারি • হালিশহর এল ব্লকে ডেলিভারি ফ্রি • Firoza Super Shop`;
   const url = `${SITE}/product/${p.slug || p._id}`;
   const image = p.images?.[0] || `${SITE}/pwa-icon/512`;
   return {

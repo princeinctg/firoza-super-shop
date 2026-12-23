@@ -7,6 +7,7 @@ import { api, API } from "@/lib/api";
 import { setSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
+import { Lock, ScanFace, Sparkles, ArrowLeft } from "lucide-react";
 export default function Login() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -77,7 +78,7 @@ export default function Login() {
         router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
         const d = await requestForgot();
-        if (d.requiresFace) { setOk(L("🔐 এই অ্যাকাউন্টে Face চালু আছে — আগে ফেস যাচাই করুন, তারপর OTP যাবে।", "🔐 Face verification is ON for this account — verify your face first, then the OTP will be sent.")); return; }
+        if (d.requiresFace) { setOk(L("এই অ্যাকাউন্টে Face চালু আছে — আগে ফেস যাচাই করুন, তারপর OTP যাবে।", "Face verification is ON for this account — verify your face first, then the OTP will be sent.")); return; }
         setOk(t("otpSent")); setMode("reset"); setCooldown(60);
       } else {
         await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), code, newPassword }) });
@@ -90,7 +91,7 @@ export default function Login() {
   return (
     <div className="pt-8 pb-24 md:pb-10 max-w-md mx-auto px-1">
       <Reveal><form onSubmit={submit} className="bg-white rounded-3xl shadow p-7 space-y-3">
-        <h1 className="text-2xl font-black text-center">{mode === "login" ? t("welcomeBack") : mode === "twofa" ? L("🔐 টু-স্টেপ যাচাই", "🔐 Two-Step Verification") : t("forgotTitle")}</h1>
+        <h1 className="text-2xl font-black text-center flex items-center justify-center gap-2">{mode === "twofa" && <Lock size={22} className="text-purple-700" aria-hidden="true" />}{mode === "login" ? t("welcomeBack") : mode === "twofa" ? L("টু-স্টেপ যাচাই", "Two-Step Verification") : t("forgotTitle")}</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("loginTo") : mode === "twofa" ? L("ইমেইল/অথেনটিকেটর অ্যাপের কোড অথবা রিকভারি কোড দিন।", "Enter the code from your email/authenticator app, or a recovery code.") : t("forgotSub")}</p>
         <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} placeholder={t("email")} className={input} autoComplete="email" />
         {mode === "login" && <>
@@ -118,7 +119,7 @@ export default function Login() {
         </>}
         {(mode === "forgot" || mode === "reset") && faceChallenge && (
           <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
-            <p className="font-black">🔐 {L("ফেস যাচাই", "Face verification")}</p>
+            <p className="font-black flex items-center justify-center gap-2"><ScanFace size={19} className="text-purple-700" aria-hidden="true" />{L("ফেস যাচাই", "Face verification")}</p>
             <p className="text-sm text-slate-500">{L("Face চালু আছে — ফেস মিললেই OTP ইমেইলে যাবে।", "Face is ON — the OTP is emailed only after your face matches.")}</p>
             <FaceVerify mode="forgot" lang={lang} challenge={faceChallenge}
               onProof={async (proof) => {
@@ -154,11 +155,11 @@ export default function Login() {
           </button>
           <div className="border-t pt-3 space-y-2">
             <p className="text-center text-sm font-bold">{t("newCustomer")}</p>
-            <Link href={registerHref} className="block text-center border-2 border-purple-600 text-purple-700 font-black w-full py-3 rounded-full">✨ {t("signup")} — {t("createAccount")}</Link>
+            <Link href={registerHref} className="flex items-center justify-center gap-2 text-center border-2 border-purple-600 text-purple-700 font-black w-full py-3 rounded-full"><Sparkles size={17} aria-hidden="true" />{t("signup")} — {t("createAccount")}</Link>
           </div>
         </> : (
           <p className="text-center text-sm"><button type="button" onClick={() => { setMode("login"); setMsg(""); }}
-            className="text-purple-700 font-bold">{t("backToLogin")}</button></p>
+            className="text-purple-700 font-bold inline-flex items-center gap-1.5"><ArrowLeft size={15} aria-hidden="true" />{t("backToLogin")}</button></p>
         )}
       </form></Reveal>
     </div>

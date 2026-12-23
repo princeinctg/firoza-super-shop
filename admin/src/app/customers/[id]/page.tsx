@@ -1,4 +1,5 @@
 "use client";
+import { ArrowLeft, Check, ChevronDown, Download, FileText, Heart, Lock, Mail, MapPin, MessageCircle, NotebookPen, Phone, ReceiptText, Smartphone, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -28,7 +29,7 @@ function Section({ title, badge, open, onToggle, children }: any) {
         <h2 className="text-base sm:text-lg font-black flex items-center gap-2">{title}
           {badge != null && <span className="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-purple-100 text-purple-700">{badge}</span>}
         </h2>
-        <span className={`text-slate-400 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}>▾</span>
+        <span className={`text-slate-400 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}><ChevronDown size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
       </button>
       {open && <div className="px-5 sm:px-6 pb-5">{children}</div>}
     </section>
@@ -38,8 +39,8 @@ function Section({ title, badge, open, onToggle, children }: any) {
 export default function CustomerDetail() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
-  const statusLabel = (s: string) => (["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(s) ? t(`status.${s}` as TKey) : s);
-  const payLabel = (s: string) => (["Paid","Due","Unpaid","Pending","Failed","Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
+  const statusLabel = (s: string) => (["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(s) ? t(`status.${s}`as TKey) : s);
+  const payLabel = (s: string) => (["Paid","Due","Unpaid","Pending","Failed","Refunded"].includes(s) ? t(`pay.${s}`as TKey) : s);
   const { id } = useParams<{ id: string }>();
   const [d, setD] = useState<any>(null);
   const [msg, setMsg] = useState("");
@@ -56,12 +57,12 @@ export default function CustomerDetail() {
     api(`/api/admin/customers/${encodeURIComponent(String(id))}`)
       .then(r => setD(r.data)).catch(e => setMsg(e.message));
   }, [id]);
-  if (msg && !d) return <div className="bg-white rounded-2xl p-8 text-center text-red-600">{msg}<br /><Link className="text-purple-700 font-bold" href="/customers">← {L("কাস্টমার তালিকা", "Customer list")}</Link></div>;
+  if (msg && !d) return <div className="bg-white rounded-2xl p-8 text-center text-red-600">{msg}<br /><Link className="text-purple-700 font-bold" href="/customers"><ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমার তালিকা", "Customer list")}</Link></div>;
   if (!d) return <div className="bg-white rounded-2xl h-40 animate-pulse" />;
   const c = d.customer, s = d.summary;
   const wa = c.phone ? `https://wa.me/880${String(c.phone).replace(/\D/g, "").replace(/^880/, "").replace(/^0/, "")}` : "";
   const verifiedPill = (ok: boolean) => ok
-    ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200">✓ {L("হ্যাঁ", "Yes")}</span>
+    ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("হ্যাঁ", "Yes")}</span>
     : <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">{L("না", "No")}</span>;
   const info: [string, any][] = [
     [L("নাম", "Name"), c.name], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
@@ -77,7 +78,7 @@ export default function CustomerDetail() {
   const btn = "inline-flex items-center justify-center gap-2 px-4 min-h-[48px] rounded-xl text-sm font-bold transition active:scale-[0.98]";
   return (
     <div className="space-y-4 sm:space-y-5">
-      <Link href="/customers" className="inline-flex items-center gap-1.5 text-purple-700 font-bold text-sm">← {L("সব কাস্টমার", "All customers")}</Link>
+      <Link href="/customers" className="inline-flex items-center gap-1.5 text-purple-700 font-bold text-sm"><ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার", "All customers")}</Link>
 
       {/* Profile header card — stacked on mobile (King prototype) */}
       <Reveal><section className="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 sm:p-6">
@@ -94,31 +95,31 @@ export default function CustomerDetail() {
             </div>
             <div className="space-y-2 text-sm text-slate-600">
               <p className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2 min-w-0"><span className="shrink-0">✉️</span>
+                <span className="inline-flex items-center gap-2 min-w-0"><span className="shrink-0"><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                   <span className="font-medium [overflow-wrap:anywhere]">{c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span></span>
                 <CopyEmail email={c.email} compact />
               </p>
               <p className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2"><span className="shrink-0">📱</span>
+                <span className="inline-flex items-center gap-2"><span className="shrink-0"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                   <span className="font-medium tabular-nums">{c.phone || "—"}</span></span>
                 <CopyNumber phone={c.phone} compact />
               </p>
-              <p className="flex items-start gap-2"><span className="shrink-0">📍</span>
+              <p className="flex items-start gap-2"><span className="shrink-0"><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                 <span className="leading-snug break-words min-w-0">{[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span></p>
             </div>
           </div>
         </div>
         <div className="my-5 border-t border-slate-100" />
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
-          {c.phone && <a href={`tel:${c.phone}`} className={`${btn} grad text-white shadow-sm`}>📞 {L("কল করুন", "Call")}</a>}
-          {wa && <a href={wa} target="_blank" rel="noreferrer" className={`${btn} bg-green-600 text-white shadow-sm hover:bg-green-700`}>💬 WhatsApp</a>}
-          {c.email && <a href={`mailto:${c.email}`} className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`}>✉️ {L("ইমেইল", "Email")}</a>}
+          {c.phone && <a href={`tel:${c.phone}`} className={`${btn} grad text-white shadow-sm`}><Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কল করুন", "Call")}</a>}
+          {wa && <a href={wa} target="_blank" rel="noreferrer" className={`${btn} bg-green-600 text-white shadow-sm hover:bg-green-700`}><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> WhatsApp</a>}
+          {c.email && <a href={`mailto:${c.email}`} className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইল", "Email")}</a>}
           <CopyNumber phone={c.phone} />
           {!isOperator() && <>
             <button onClick={() => { showToast(L("CSV ফাইল ডাউনলোড হচ্ছে...", "Exporting Info Sheet CSV...")); downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => showToast(e.message)); }}
-              className={`${btn} grad text-white shadow-sm`}>⬇️ {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
+              className={`${btn} grad text-white shadow-sm`}><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
             <button onClick={() => { showToast(L("PDF ফাইল তৈরি হচ্ছে...", "Generating Info Sheet PDF...")); printCustomerPdf(String(id), d).catch(e => showToast(e.message)); }}
-              className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`}>📄 {L("তথ্য শিট PDF", "Info Sheet PDF")}</button></>}
+              className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`}><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট PDF", "Info Sheet PDF")}</button></>}
         </div>
       </section></Reveal>
 
@@ -132,7 +133,7 @@ export default function CustomerDetail() {
           </div>))}
       </section>
       <section className="bg-white rounded-2xl shadow-sm border border-slate-200/70 px-4 py-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">
-        <span>🧾 {L("মোট অর্ডার", "Total orders")} {s.orders || 0}</span>
+        <span><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মোট অর্ডার", "Total orders")} {s.orders || 0}</span>
         <span className="text-amber-600">{L("অপেক্ষমাণ", "Pending")} {s.pendingOrders || 0}</span>
         <span className="text-green-700">{L("Paid অর্ডার", "Paid orders")} {s.paidOrders || 0}</span>
         <span className="text-amber-700">{L("Unpaid অর্ডার", "Unpaid orders")} {s.unpaidOrders || 0}</span>
@@ -150,7 +151,7 @@ export default function CustomerDetail() {
             </div>))}
         </dl>
         <div className="mt-4 flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-500">
-          <span className="shrink-0">🔒</span>
+          <span className="shrink-0"><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
           <p>{L("পাসওয়ার্ড ও OTP কখনো দেখানো হয় না — কাস্টমার ভুলে গেলে তাকে নতুন করে ঠিক করতে বলুন।", "Passwords and OTPs are never shown — if the customer forgets, ask them to reset it.")}</p>
         </div>
       </Section></Reveal>
@@ -161,18 +162,18 @@ export default function CustomerDetail() {
           {(c.addresses || []).map((a: any, i: number) => (
             <div key={i} className="rounded-xl p-3.5 bg-purple-50 border border-purple-100 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-purple-700">{a.label || L("ঠিকানা", "Address")}{a.isDefault ? ` ⭐ ${L("মূল", "Default")}` : ""}</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-purple-700">{a.label || L("ঠিকানা", "Address")}{a.isDefault ? <> <Star size={12} strokeWidth={2.2} aria-hidden="true" className="mr-0.5 inline-block shrink-0 align-[-1px]" />{L("মূল", "Default")}</> : ""}</span>
                 <CopyNumber phone={a.phone || c.phone} compact />
               </div>
               <p className="text-sm font-semibold break-words">{a.fullName || c.name} <span className="text-slate-400">•</span> <span className="tabular-nums">{a.phone || c.phone}</span></p>
               <p className="text-xs text-slate-600 break-words">{addrLine(a) || "—"}</p>
-              {a.instructions && <p className="text-xs text-amber-700 bg-amber-50 inline-block px-2 py-0.5 rounded-md border border-amber-200/70 break-words">📝 {a.instructions}</p>}
+              {a.instructions && <p className="text-xs text-amber-700 bg-amber-50 inline-block px-2 py-0.5 rounded-md border border-amber-200/70 break-words"><NotebookPen size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {a.instructions}</p>}
             </div>))}
           {!c.addresses?.length && <p className="text-slate-400 text-sm">{L("কোনো ঠিকানা দেওয়া নেই", "No address given")}</p>}
         </div>
         {!!c.wishlist?.length && <>
           <h3 className="font-black mt-5 mb-2">{L("পছন্দের তালিকা", "Wishlist")}</h3>
-          <ul className="text-sm space-y-1">{c.wishlist.map((w: any) => <li key={w.id}>❤️ {w.name} — {taka(w.price)}</li>)}</ul>
+          <ul className="text-sm space-y-1">{c.wishlist.map((w: any) => <li key={w.id}><Heart size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {w.name} — {taka(w.price)}</li>)}</ul>
         </>}
       </Section></Reveal>
 
@@ -190,11 +191,11 @@ export default function CustomerDetail() {
                 <b className="ml-auto text-purple-700 tabular-nums">{taka(o.total)}</b>
               </div>
               <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-xs text-slate-400 break-words">📍 {addrLine(o.address)} • {new Date(o.createdAt).toLocaleString()}</p>
+              <p className="text-xs text-slate-400 break-words"><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {addrLine(o.address)} • {new Date(o.createdAt).toLocaleString()}</p>
               <p className="text-sm mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(o.paidAmount)}</span>
                 <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(o.dueAmount)}</span>
-                <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">🧾 {L("স্লিপ", "Slip")}</button>
+                <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full"><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("স্লিপ", "Slip")}</button>
               </p>
             </div></Reveal>
           ))}
@@ -214,7 +215,7 @@ export default function CustomerDetail() {
       {toast && (
         <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
           <div className="toast-in flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-900 text-white text-sm font-medium shadow-xl">
-            <span className="text-green-400">✓</span><span>{toast}</span>
+            <span className="text-green-400"><Check size={16} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span><span>{toast}</span>
           </div>
         </div>)}
     </div>

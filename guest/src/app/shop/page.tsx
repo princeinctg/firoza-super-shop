@@ -2,7 +2,8 @@
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, Zap, LayoutGrid } from "lucide-react";
+import { CategoryIcon } from "@/components/icons";
 import { ProductCard } from "@/components/ui";
 import ShareButton from "@/components/ShareButton";
 import { api, FALLBACK_CATEGORIES } from "@/lib/api";
@@ -50,15 +51,15 @@ function ShopInner() {
   }, [category, sort, search, params, page]);
 
   const pill = (active: boolean) =>
-    `px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 ${active ? "grad text-white shadow-sm" : "bg-white text-slate-700 border border-slate-200/80 hover:border-purple-300"}`;
+    `px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 inline-flex items-center gap-1.5 ${active ? "grad text-white shadow-sm" : "bg-white text-slate-700 border border-slate-200/80 hover:border-purple-300"}`;
 
   return (
     <div className="pt-4 space-y-4 min-w-0">
       {/* King shop template: horizontal category pills (real categories) */}
       <section aria-label={t("categories")} className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
-        <Link href="/shop" className={pill(!category && !params.get("flash") && !params.get("imported"))}>{t("allProducts")}</Link>
+        <Link href="/shop" className={pill(!category && !params.get("flash") && !params.get("imported"))}><LayoutGrid size={14} aria-hidden="true" />{t("allProducts")}</Link>
         {cats.map(c => (
-          <Link key={c._id} href={`/shop?category=${c.slug}`} className={pill(category === c.slug)}>{c.icon} {categoryLabel(c.name, lang)}</Link>
+          <Link key={c._id} href={`/shop?category=${c.slug}`} className={pill(category === c.slug)}><CategoryIcon slug={c.slug} name={c.name} size={14} />{categoryLabel(c.name, lang)}</Link>
         ))}
       </section>
 
@@ -66,12 +67,12 @@ function ShopInner() {
       <section className="flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-baseline gap-2 min-w-0">
           <h1 className="text-lg sm:text-xl font-black tracking-tight capitalize break-words min-w-0">
-            {category ? categoryLabel(category, lang) : params.get("flash") ? `⚡ ${t("flashSale")}` : params.get("imported") ? t("importedProducts") : search ? `“${search}”` : t("shop")}
+            {category ? categoryLabel(category, lang) : params.get("flash") ? <span className="inline-flex items-center gap-1.5"><Zap size={19} className="text-pink-600" fill="currentColor" aria-hidden="true" />{t("flashSale")}</span> : params.get("imported") ? t("importedProducts") : search ? `“${search}”` : t("shop")}
           </h1>
           <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">{total} {t("items")}</span>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <ShareButton title={lang === "en" ? "Firoza Super Shop — All Products" : "Firoza Super Shop — সব পণ্য"} text={lang === "en" ? "🛍️ See all products at Firoza Super Shop — authentic products, cash on delivery, free delivery in Halishahar L Block" : "🛍️ Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি"} path="/shop" />
+          <ShareButton title={lang === "en" ? "Firoza Super Shop — All Products" : "Firoza Super Shop — সব পণ্য"} text={lang === "en" ? "See all products at Firoza Super Shop — authentic products, cash on delivery, free delivery in Halishahar L Block" : "Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি"} path="/shop" />
           <select value={sort} onChange={e => setSort(e.target.value)} aria-label={L("সাজান", "Sort products")}
             className="h-9 pl-3 pr-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/40 shadow-sm cursor-pointer max-w-[46vw]">
             <option value="newest">{t("sortNewest")}</option>

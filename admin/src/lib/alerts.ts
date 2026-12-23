@@ -67,11 +67,11 @@ function audioCtx(): AudioContext | null {
 }
 
 /**
- * Call from a user gesture to unlock audio. King refresh-sound fix:
- * automatic unlock (any tap / visibility return after refresh) must be
- * SILENT — the confirmation blip made every refresh + first option tap
- * sound like an alarm. Only explicit sound-test buttons pass silent=false.
- */
+* Call from a user gesture to unlock audio. King refresh-sound fix:
+* automatic unlock (any tap / visibility return after refresh) must be
+* SILENT — the confirmation blip made every refresh + first option tap
+* sound like an alarm. Only explicit sound-test buttons pass silent=false.
+*/
 export async function unlockAudio(silent = false): Promise<boolean> {
   const c = audioCtx();
   if (!c) return false;
@@ -141,7 +141,7 @@ function makeCustomAudio(loop: boolean): HTMLAudioElement | null {
     return a;
   } catch { return null; }
 }
-/** Play custom sound once; resolves false if it cannot play (→ default). */
+/** Play custom sound once; resolves false if it cannot play (falls back to default). */
 async function playCustomOnce(): Promise<boolean> {
   const a = makeCustomAudio(false);
   if (!a) return false;
@@ -174,9 +174,9 @@ function orderAlarmBurst() {
 }
 
 /**
- * King rule: new-order alarm keeps ringing LONG/REPEATING until the admin
- * ACCEPTS/CONFIRMS the order — it stops on accept, not on dismiss.
- */
+* King rule: new-order alarm keeps ringing LONG/REPEATING until the admin
+* ACCEPTS/CONFIRMS the order — it stops on accept, not on dismiss.
+*/
 let orderAlarmTimer: ReturnType<typeof setInterval> | null = null;
 let orderAlarmStartedAt = 0;
 export function startOrderAlarm() {
@@ -259,11 +259,11 @@ export function speakBengali(text: string) {
 }
 
 /**
- * Distinct product-add alarm — a rising three-tone chime (different from the
- * order alarm's alternating high beeps), then a Bengali voice:
- * "প্রোডাক্ট যোগ করুন" (+ product names when known). Settings toggles in
- * /reminders: alarm on/off, voice on/off.
- */
+* Distinct product-add alarm — a rising three-tone chime (different from the
+* order alarm's alternating high beeps), then a Bengali voice:
+* "প্রোডাক্ট যোগ করুন" (+ product names when known). Settings toggles in
+* /reminders: alarm on/off, voice on/off.
+*/
 export function playProductAddAlarm(productNames?: string, force = false) {
   if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
   if (customSelected()) playCustomOnce().then(ok => { if (!ok) playProductAddAlarmDefault(); });
@@ -287,10 +287,10 @@ function playProductAddAlarmDefault() {
 }
 
 /**
- * Stock-OUT alarm (King): urgent descending tone, then Bengali voice
- * "প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন" naming the product.
- * Same settings toggles as the product-add alarm.
- */
+* Stock-OUT alarm (King): urgent descending tone, then Bengali voice
+* "প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন" naming the product.
+* Same settings toggles as the product-add alarm.
+*/
 export function playStockOutAlarm(productNames?: string, force = false) {
   if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
   if (customSelected()) playCustomOnce().then(ok => { if (!ok) playStockOutAlarmDefault(); });
@@ -314,11 +314,11 @@ function playStockOutAlarmDefault() {
 }
 
 /**
- * King: operator CRIME alert — a distinct police-style siren (nothing like
- * the order/product alarms), then a Bengali voice twice:
- * "ক্রিমিনাল পাওয়া গেছে!" Always the built-in siren, never the custom
- * alarm sound, so admin instantly knows it is a crime, not an order.
- */
+* King: operator CRIME alert — a distinct police-style siren (nothing like
+* the order/product alarms), then a Bengali voice twice:
+* "ক্রিমিনাল পাওয়া গেছে!" Always the built-in siren, never the custom
+* alarm sound, so admin instantly knows it is a crime, not an order.
+*/
 export function playCrimeAlarm() {
   if (typeof window === "undefined") return;
   const c = audioCtx();

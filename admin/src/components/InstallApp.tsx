@@ -1,4 +1,5 @@
 "use client";
+import { Apple, Download, Smartphone, Store, X } from "lucide-react";
 // King: beautiful app download/install option on every panel (PWA).
 // Android/Chrome: real install prompt. iPhone: Share -> Add to Home Screen
 // steps. Hidden when already installed, on login/register, or dismissed
@@ -10,7 +11,6 @@ import { initPwaAutoUpdate } from "@/lib/pwa-update";
 
 const APP_BN = "ফিরোজা অ্যাডমিন অ্যাপ";
 const APP_EN = "Firoza Admin App";
-const APP_ICON = "/logo-mark.svg";
 
 export default function InstallApp() {
   const { lang } = useLang();
@@ -59,11 +59,11 @@ export default function InstallApp() {
         <div aria-hidden className="absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/20" />
         <div aria-hidden className="absolute right-16 -bottom-14 w-28 h-28 rounded-full bg-white/10" />
         <button onClick={dismiss} aria-label={L("বন্ধ করুন", "Dismiss")}
-          className="absolute top-2.5 right-3 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/20 font-black">✕</button>
+          className="absolute top-2.5 right-3 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/20 font-black"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
         <div className="relative flex items-center gap-3">
-          <img src={APP_ICON} alt="Firoza Super Shop Admin logo" className="shrink-0 w-14 h-14 rounded-2xl bg-white object-cover shadow-lg" />
+          <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white text-purple-700 shadow-lg"><Store size={30} strokeWidth={2.1} aria-hidden="true" /></span>
           <span className="min-w-0 pr-6">
-            <b className="block text-base leading-snug">{L(APP_BN, APP_EN)} 📲</b>
+            <b className="block text-base leading-snug"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L(APP_BN, APP_EN)}</b>
             <span className="block text-[13px] opacity-95 leading-snug">
               {L("ফোনে অ্যাপ হিসেবে বসান — এক চাপে খুলবে, দ্রুত চলবে!", "Install as an app — opens in one tap, runs faster!")}
             </span>
@@ -71,12 +71,12 @@ export default function InstallApp() {
         </div>
         <button onClick={install}
           className="relative mt-3 w-full bg-white text-purple-800 font-black text-base py-3 rounded-full shadow-lg active:scale-[0.98] transition">
-          ⬇️ {L("অ্যাপ ইনস্টল করুন", "Install App")}
+          <Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অ্যাপ ইনস্টল করুন", "Install App")}
         </button>
         {iosHelp && (
           <p className="relative mt-3 bg-white/20 rounded-2xl p-3 text-sm leading-relaxed">
-            🍎 {L("iPhone-এ: নিচের Share (⬆️) বাটন চাপুন → “Add to Home Screen” → Add।",
-                  "On iPhone: tap Share (⬆️) below → “Add to Home Screen” → Add.")}
+            <Apple size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("iPhone-এ: নিচের Share বাটন চাপুন, তারপর “Add to Home Screen”, তারপর Add।",
+            "On iPhone: tap Share below, then “Add to Home Screen”, then Add.")}
           </p>
         )}
       </div>

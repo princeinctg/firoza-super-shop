@@ -1,4 +1,5 @@
 "use client";
+import { Check, Save, Undo2 } from "lucide-react";
 // Admin returns workflow (server: /api/admin/returns). Restock happens
 // server-side exactly once, only for Inspected + resalable items.
 import { useCallback, useEffect, useState } from "react";
@@ -17,14 +18,14 @@ export default function AdminReturns() {
   const [refund, setRefund] = useState<Record<string, string>>({});
   const load = useCallback(() => {
     api("/api/admin/returns").then(d => setRows(d.data || []))
-      .catch(e => { setRows([]); setMsg("❌ " + e.message); });
+      .catch(e => { setRows([]); setMsg(e.message); });
   }, []);
   useEffect(load, [load]);
   const patch = async (r: any, data: any) => {
     try {
       await api(`/api/admin/returns/${r._id}`, { method: "PATCH", body: JSON.stringify(data) });
-      setMsg("✅ " + L("রিটার্ন আপডেট হয়েছে", "Return updated")); load();
-    } catch (e: any) { setMsg("❌ " + e.message); }
+      setMsg(L("রিটার্ন আপডেট হয়েছে", "Return updated")); load();
+    } catch (e: any) { setMsg(e.message); }
   };
   const statusLabel = (s: string) => ({
     Requested: L("অনুরোধ", "Requested"), Approved: L("অনুমোদিত", "Approved"),
@@ -38,7 +39,7 @@ export default function AdminReturns() {
   const field = "w-full min-w-0 rounded-full border border-purple-200 bg-white px-4 py-2.5 text-sm font-bold outline-none focus:border-purple-500";
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="text-2xl sm:text-3xl font-black mb-1">↩️ {L("রিটার্নসমূহ", "Returns")}</h1>
+      <h1 className="text-2xl sm:text-3xl font-black mb-1"><Undo2 size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("রিটার্নসমূহ", "Returns")}</h1>
       <p className="text-sm text-slate-500 mb-4">{L("পরীক্ষা করে ভালো (আবার বিক্রিযোগ্য) হলেই মজুদে ফিরবে — একবারই। নষ্ট হলে damaged হিসেবে গণনা হবে।", "Stock returns only after inspection marks it resalable — exactly once. Damaged items are counted as damaged.")}</p>
       {msg && <p role="status" className="mb-3 rounded-2xl bg-purple-50 p-3 text-sm font-bold text-purple-800">{msg}</p>}
       {rows === null && <div className="bg-white rounded-3xl h-40 animate-pulse" />}
@@ -50,11 +51,11 @@ export default function AdminReturns() {
               <b className="break-words">{r.product?.name || L("পণ্য", "Product")} ×{r.quantity || 1}</b>
               <span className="text-xs font-black px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">{statusLabel(r.status)}</span>
               <span className="text-xs font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">{condLabel(r.condition || "unknown")}</span>
-              {r.restocked && <span className="text-xs font-black px-2.5 py-1 rounded-full bg-green-100 text-green-700">✅ {L("মজুদে ফিরেছে", "Restocked")}</span>}
+              {r.restocked && <span className="text-xs font-black px-2.5 py-1 rounded-full bg-green-100 text-green-700"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মজুদে ফিরেছে", "Restocked")}</span>}
               <span className="ml-auto text-xs text-slate-400">{r.createdAt ? new Date(r.createdAt).toLocaleString() : ""}</span>
             </div>
             <p className="text-sm text-slate-600 break-words">
-              {r.order?.orderNumber ? `🧾 ${r.order.orderNumber} • ` : ""}{r.user?.name || ""}{r.user?.email ? ` • ${r.user.email}` : ""}
+              {r.order?.orderNumber ? ` ${r.order.orderNumber} • ` : ""}{r.user?.name || ""}{r.user?.email ? ` • ${r.user.email}` : ""}
             </p>
             {(r.reason || r.description) && <p className="text-sm break-words">{[r.reason, r.description].filter(Boolean).join(" — ")}</p>}
             {r.images?.length > 0 && (
@@ -62,7 +63,7 @@ export default function AdminReturns() {
                 {r.images.map((src: string, i: number) => (
                   <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0">
                     <img src={src} alt="" className="w-20 h-20 object-cover rounded-xl border" /></a>
-                ))}
+                  ))}
               </div>
             )}
             <div className="grid grid-cols-1 min-[430px]:grid-cols-3 gap-3">
@@ -81,9 +82,9 @@ export default function AdminReturns() {
                   <button type="button" className="grad shrink-0 rounded-full px-4 text-sm font-black text-white"
                     onClick={() => {
                       const v = Number(refund[r._id] ?? r.refundAmount ?? 0);
-                      if (!Number.isFinite(v) || v < 0) { setMsg("❌ " + L("সঠিক টাকার পরিমাণ দিন", "Enter a valid amount")); return; }
+                      if (!Number.isFinite(v) || v < 0) { setMsg(L("সঠিক টাকার পরিমাণ দিন", "Enter a valid amount")); return; }
                       patch(r, { refundAmount: v });
-                    }}>💾</button>
+                    }}><Save size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
                 </span></label>
             </div>
             {r.refundAmount != null && <p className="text-sm font-bold">{L("ফেরত", "Refund")}: {taka(r.refundAmount)}</p>}

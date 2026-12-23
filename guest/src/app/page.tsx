@@ -5,6 +5,8 @@ import HeroCarousel from "@/components/HeroCarousel";
 import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
+import { Truck, ShieldCheck, CreditCard, RotateCcw, ShoppingBag, Star, Zap, Candy, Flower2, Sparkles, ArrowRight } from "lucide-react";
+import { CategoryIcon } from "@/components/icons";
 
 const BRAND_LOGOS: Record<string, string> = {
   cadbury: "/brands/cadbury.svg", cerave: "/brands/cerave.svg", ferrero: "/brands/ferrero.svg",
@@ -64,23 +66,23 @@ export default function Home() {
 
       <Reveal className="mt-5">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[["🚚", t("trustDelivery"), t("trustDeliverySub")], ["🛡️", t("trustAuthentic"), t("trustAuthenticSub")], ["💳", t("trustPayment"), t("trustPaymentSub")], ["↩️", t("trustReturn"), t("trustReturnSub")]].map(([icon, title, s]) => (
+          {[[Truck, t("trustDelivery"), t("trustDeliverySub")], [ShieldCheck, t("trustAuthentic"), t("trustAuthenticSub")], [CreditCard, t("trustPayment"), t("trustPaymentSub")], [RotateCcw, t("trustReturn"), t("trustReturnSub")]].map(([Icon, title, s]: any) => (
             <div key={title} className="bg-white rounded-2xl p-3 sm:p-4 shadow-sm flex gap-2.5 sm:gap-3 items-center min-w-0">
-              <span className="text-xl sm:text-2xl bg-purple-50 rounded-full p-2 shrink-0">{icon}</span>
+              <span className="bg-purple-50 text-purple-700 rounded-full p-2.5 shrink-0 grid place-items-center"><Icon size={22} strokeWidth={1.9} aria-hidden="true" /></span>
               <span className="min-w-0"><b className="block text-sm">{title}</b><span className="text-xs text-slate-500">{s}</span></span>
             </div>
           ))}
         </div>
       </Reveal>
 
-      <section className="mt-10"><SectionTitle title={L("🛍️ সব প্রোডাক্ট","🛍️ All Products")} sub={L("সব প্রোডাক্টের ছবি, দাম ও তথ্য — পছন্দ করে কিনুন","Every product with photo, price and details — pick and buy")} href="/shop" />{grid(all)}</section>
+      <section className="mt-10"><SectionTitle title={<span className="inline-flex items-center gap-2"><ShoppingBag size={26} className="text-purple-600" aria-hidden="true" />{L("সব প্রোডাক্ট","All Products")}</span>} sub={L("সব প্রোডাক্টের ছবি, দাম ও তথ্য — পছন্দ করে কিনুন","Every product with photo, price and details — pick and buy")} href="/shop" />{grid(all)}</section>
       <section className="mt-10">
         <SectionTitle title={t("shopByCategory")} sub={t("shopByCategorySub")} href="/shop" />
         <div className="flex gap-4 overflow-x-auto no-scrollbar pb-2 lg:grid lg:grid-cols-8 lg:overflow-visible">
           {cats.slice(0, 16).map((c, i) => (
             <Reveal key={c._id} delay={(i % 8) * 0.05} className="shrink-0 w-24 lg:w-auto">
               <Link href={`/shop?category=${c.slug}`} className="block text-center group">
-                <span className="mx-auto grid place-items-center w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50 text-4xl group-hover:scale-110 transition shadow-sm">{c.icon || "🛍️"}</span>
+                <span className="mx-auto grid place-items-center w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50 text-purple-600 group-hover:scale-110 transition shadow-sm"><CategoryIcon slug={c.slug} name={c.name} size={38} strokeWidth={1.6} /></span>
                 <span className="mt-2 block text-xs sm:text-sm font-semibold leading-tight">{categoryLabel(c.name, lang)}</span>
               </Link>
             </Reveal>
@@ -88,14 +90,14 @@ export default function Home() {
         </div>
       </section>
 
-      {topRated.length > 0 && <section className="mt-10"><SectionTitle title={L("⭐ সেরা রেটিং পণ্য", "⭐ Top Rated Products")} sub={L("আসল ক্রেতা রিভিউ অনুযায়ী সবার আগে", "Real customer reviews first")} href="/shop?sort=rating" />{grid(topRated)}</section>}
+      {topRated.length > 0 && <section className="mt-10"><SectionTitle title={<span className="inline-flex items-center gap-2"><Star size={26} className="text-amber-400" fill="currentColor" aria-hidden="true" />{L("সেরা রেটিং পণ্য", "Top Rated Products")}</span>} sub={L("আসল ক্রেতা রিভিউ অনুযায়ী সবার আগে", "Real customer reviews first")} href="/shop?sort=rating" />{grid(topRated)}</section>}
 
       {(!loaded || flash.length > 0) && <section className="mt-10">
         <Reveal>
           <div className="grad text-white rounded-3xl px-5 py-4 flex flex-wrap items-center gap-3 mb-4">
-            <div className="min-w-0"><h2 className="text-xl sm:text-2xl font-black">⚡ {t("flashSale")}</h2><p className="text-sm text-white/85">{t("flashSub")}</p></div>
+            <div className="min-w-0"><h2 className="text-xl sm:text-2xl font-black inline-flex items-center gap-1.5"><Zap size={24} fill="currentColor" aria-hidden="true" />{t("flashSale")}</h2><p className="text-sm text-white/85">{t("flashSub")}</p></div>
             <div className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg" aria-label={L("বাকি সময়", "Time left")}><FlashCountdown /></div>
-            <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 py-2 rounded-full text-sm">{t("viewAllDeals")}</Link>
+            <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 py-2 rounded-full text-sm inline-flex items-center gap-1">{t("viewAllDeals")}<ArrowRight size={15} aria-hidden="true" /></Link>
           </div>
         </Reveal>
         {grid(flash)}
@@ -103,11 +105,11 @@ export default function Home() {
 
       <Reveal className="mt-10">
         <div className="grid sm:grid-cols-3 gap-3">
-          {[[L("🍫 সপ্তাহান্তের অফার", "🍫 WEEKEND DEAL"), L("আমদানি করা চকলেট — ২টি কিনলেই ১টি ফ্রি*", "Imported Chocolates Buy 2 Get 1 Free*"), "/shop?category=chocolate-confectionery", "from-purple-600 to-blue-600"],
-            [L("🌸 সুগন্ধির সংগ্রহ", "🌸 FRAGRANCE COLLECTION"), L("বিলাসবহুল সুগন্ধি ৳১,২০০ থেকে", "Luxury Scents from ৳1,200"), "/shop?category=perfumes-fragrances", "from-slate-800 to-purple-800"],
-            [L("✨ উজ্জ্বলতার সেল", "✨ GLOW UP SALE"), L("ত্বকের যত্নের পণ্যে সর্বোচ্চ ৩০% ছাড়", "Skincare Essentials Up to 30% OFF"), "/shop?category=skin-care", "from-pink-400 to-rose-300"]].map(([title, s, href, bg]) => (
+          {[[Candy, L("সপ্তাহান্তের অফার", "WEEKEND DEAL"), L("আমদানি করা চকলেট — ২টি কিনলেই ১টি ফ্রি*", "Imported Chocolates Buy 2 Get 1 Free*"), "/shop?category=chocolate-confectionery", "from-purple-600 to-blue-600"],
+            [Flower2, L("সুগন্ধির সংগ্রহ", "FRAGRANCE COLLECTION"), L("বিলাসবহুল সুগন্ধি ৳১,২০০ থেকে", "Luxury Scents from ৳1,200"), "/shop?category=perfumes-fragrances", "from-slate-800 to-purple-800"],
+            [Sparkles, L("উজ্জ্বলতার সেল", "GLOW UP SALE"), L("ত্বকের যত্নের পণ্যে সর্বোচ্চ ৩০% ছাড়", "Skincare Essentials Up to 30% OFF"), "/shop?category=skin-care", "from-pink-400 to-rose-300"]].map(([Icon, title, s, href, bg]: any) => (
             <Link key={title} href={href} className={`bg-gradient-to-r ${bg} text-white rounded-3xl p-5 hover:scale-[1.02] transition`}>
-              <b className="text-sm">{title}</b><p className="mt-1 font-bold">{s}</p><span className="inline-block mt-3 bg-white text-purple-700 text-sm font-bold px-4 py-1.5 rounded-full">{t("shopNow")}</span>
+              <b className="text-sm inline-flex items-center gap-1.5"><Icon size={16} aria-hidden="true" />{title}</b><p className="mt-1 font-bold">{s}</p><span className="inline-block mt-3 bg-white text-purple-700 text-sm font-bold px-4 py-1.5 rounded-full">{t("shopNow")}</span>
             </Link>
           ))}
         </div>
@@ -118,8 +120,8 @@ export default function Home() {
 
       <Reveal className="mt-12">
         <div className="grad text-white rounded-3xl p-6 sm:p-8 flex flex-wrap items-center gap-4">
-          <div className="min-w-0"><p className="text-sm font-bold">{t("limitedOffer")}</p><h2 className="text-3xl font-black">{t("getOff")}</h2><p className="text-white/90">{t("offerSub")}</p></div>
-          <Link href="/shop" className="ml-auto bg-white text-purple-700 font-black px-6 py-3 rounded-full">{t("orderNow")}</Link>
+          <div className="min-w-0"><p className="text-sm font-bold inline-flex items-center gap-1.5"><Sparkles size={16} aria-hidden="true" />{t("limitedOffer")}</p><h2 className="text-3xl font-black">{t("getOff")}</h2><p className="text-white/90">{t("offerSub")}</p></div>
+          <Link href="/shop" className="ml-auto bg-white text-purple-700 font-black px-6 py-3 rounded-full inline-flex items-center gap-1.5">{t("orderNow")}<ArrowRight size={17} aria-hidden="true" /></Link>
         </div>
       </Reveal>
 

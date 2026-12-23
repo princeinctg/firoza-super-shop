@@ -1,4 +1,5 @@
 "use client";
+import { ClipboardList, KeyRound, LockKeyhole, ReceiptText, ScanFace, ShieldCheck, Smartphone } from "lucide-react";
 // Master security settings (customer + admin only; server enforces 403 for
 // operator/manager, this card then renders nothing). Everything optional,
 // default off except new-device alerts. Face verification is provider-ready
@@ -35,9 +36,9 @@ export default function SecuritySettings() {
       if (d?.recoveryCodes) setRecoveryCodes(d.recoveryCodes);
       if (d?.data) setData((prev: any) => ({ ...prev, ...d.data }));
       else await load();
-      if (okMsg) setMsg("✅ " + okMsg);
+      if (okMsg) setMsg(okMsg);
       return d;
-    } catch (e: any) { setMsg("❌ " + e.message); }
+    } catch (e: any) { setMsg(e.message); }
     finally { setBusy(false); }
   }
   const confirmBody = () => ({
@@ -68,20 +69,20 @@ export default function SecuritySettings() {
 
   return (
     <section className="bg-white rounded-3xl shadow-sm p-6 mt-6 text-left max-w-2xl mx-auto w-full">
-      <h2 className="text-xl font-black">🔐 {L("নিরাপত্তা সেটিংস", "Security Settings")}</h2>
+      <h2 className="text-xl font-black"><LockKeyhole size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিরাপত্তা সেটিংস", "Security Settings")}</h2>
       <p className="text-sm text-slate-500 mt-1">
         {L("সবই ঐচ্ছিক — নিজে চালু না করলে কিছুই চালু হবে না।", "Everything is optional — nothing turns on unless you enable it.")}
       </p>
       {msg && <p role="status" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3 break-words">{msg}</p>}
       {recoveryCodes.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4">
-          <p className="font-black">🗝️ {L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
+          <p className="font-black"><KeyRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
           <div className="grid grid-cols-2 gap-1 mt-2 font-mono text-sm">
             {recoveryCodes.map(c => <span key={c} className="bg-white rounded px-2 py-1 text-center select-all">{c}</span>)}
           </div>
           <button type="button" className="mt-3 text-sm font-black text-purple-700"
-            onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg("✅ " + L("কপি হয়েছে", "Copied"))).catch(() => {})}>
-            📋 {L("সব কপি করুন", "Copy all")}
+            onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg(L("কপি হয়েছে", "Copied"))).catch(() => {})}>
+            <ClipboardList size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কপি করুন", "Copy all")}
           </button>
         </div>
       )}
@@ -137,7 +138,7 @@ export default function SecuritySettings() {
       )}
 
       <div className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2">
-        <p className="font-black text-sm">🛡️ {L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
+        <p className="font-black text-sm"><ShieldCheck size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
         <p className="text-sm text-slate-500">
           {L("টু-স্টেপ বন্ধ/রিকভারি কোড বদলাতে বর্তমান পাসওয়ার্ড অথবা যাচাই কোড লাগবে।",
             "Turning off two-step or regenerating recovery codes needs your current password or a verification code.")}
@@ -160,7 +161,7 @@ export default function SecuritySettings() {
         </div>
         {(data.email2faEnabled || data.totpEnabled) && (
           <p className="text-sm text-slate-600">
-            🗝️ {L(`রিকভারি কোড বাকি: ${data.recoveryCodesRemaining}টি`, `Recovery codes left: ${data.recoveryCodesRemaining}`)}{" "}
+            <KeyRound size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L(`রিকভারি কোড বাকি: ${data.recoveryCodesRemaining}টি`, `Recovery codes left: ${data.recoveryCodesRemaining}`)}{" "}
             <button type="button" disabled={busy} className="font-black text-purple-700"
               onClick={() => run(() => api("/api/auth/security/recovery/regenerate",
                 { method: "POST", body: JSON.stringify(confirmBody()) }),
@@ -172,7 +173,7 @@ export default function SecuritySettings() {
       </div>
 
       <div className="bg-slate-50 rounded-2xl p-4 mt-4">
-        <p className="font-black">😊 {L("ফেস যাচাই (ঐচ্ছিক)", "Face verification (optional)")}</p>
+        <p className="font-black"><ScanFace size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ফেস যাচাই (ঐচ্ছিক)", "Face verification (optional)")}</p>
         <p className="text-sm text-slate-500 mt-1">
 {L("ফ্রি ওপেন-সোর্স লাইভ ক্যামেরা ফেস যাচাই — পলক ও মাথা ঘোরানো লাগবে। ছবি সংরক্ষণ হয় না, শুধু encrypted descriptor থাকে। ব্যাংক-মানের নয়; ইমেইল/TOTP বিকল্প আছে।",
             "Free open-source live-camera face check — blink + head turn required. No photo stored, only an encrypted descriptor. Not bank-grade; email/TOTP alternative available.")}
@@ -202,7 +203,7 @@ export default function SecuritySettings() {
 
       {Array.isArray(data.knownDevices) && data.knownDevices.length > 0 && (
         <div className="mt-5">
-          <p className="font-black">📱 {L("চেনা ডিভাইস", "Known devices")}</p>
+          <p className="font-black"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("চেনা ডিভাইস", "Known devices")}</p>
           <div className="space-y-2 mt-2">
             {data.knownDevices.map((d: any) => (
               <div key={d.id} className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2 text-sm">
@@ -225,7 +226,7 @@ export default function SecuritySettings() {
 
       {Array.isArray(data.events) && data.events.length > 0 && (
         <div className="mt-5">
-          <p className="font-black">🧾 {L("সাম্প্রতিক নিরাপত্তা ঘটনা", "Recent security activity")}</p>
+          <p className="font-black"><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সাম্প্রতিক নিরাপত্তা ঘটনা", "Recent security activity")}</p>
           <div className="space-y-1.5 mt-2">
             {data.events.slice(0, 10).map((e: any) => (
               <p key={e._id} className="text-sm text-slate-600 break-words">

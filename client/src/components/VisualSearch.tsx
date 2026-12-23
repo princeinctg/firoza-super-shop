@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, X, ImagePlus, Search, Loader2, Trash2 } from "lucide-react";
+import { Camera, X, ImagePlus, Search, Loader2, Trash2, SearchX, ShoppingBag, RotateCcw } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
@@ -95,7 +95,7 @@ export default function VisualSearchButton() {
           onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <div className="bg-white w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 sm:p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg sm:text-xl font-black">📷 {L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}</h2>
+              <h2 className="text-lg sm:text-xl font-black flex items-center gap-2"><Camera size={21} className="text-purple-700" aria-hidden="true" />{L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}</h2>
               <button onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")} className="p-2 rounded-full hover:bg-purple-50"><X /></button>
             </div>
             <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden"
@@ -119,7 +119,7 @@ export default function VisualSearchButton() {
                     {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
                     {busy ? L("AI খুঁজছে…", "AI searching…") : L("ছবি দিয়ে খুঁজুন", "Search by image")}
                   </button>
-                  <button onClick={() => camRef.current?.click()} className="border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold">{L("আবার তুলুন", "Retake")}</button>
+                  <button onClick={() => camRef.current?.click()} className="border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1.5"><RotateCcw size={15} aria-hidden="true" />{L("আবার তুলুন", "Retake")}</button>
                   <button onClick={reset} className="border-2 border-red-200 text-red-600 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1"><Trash2 size={16} />{L("মুছুন", "Remove")}</button>
                 </div>
               </div>
@@ -131,7 +131,7 @@ export default function VisualSearchButton() {
             )}
             {results !== null && (results.length === 0 ? (
               <div className="mt-6 text-center py-8">
-                <div className="text-5xl">🔍</div>
+                <div className="grid place-items-center text-purple-300"><SearchX size={52} strokeWidth={1.4} aria-hidden="true" /></div>
                 <p className="font-bold mt-2">{L("মিল পাওয়া যায়নি", "No matching product found")}</p>
                 <p className="text-sm text-slate-500">{L("পরিষ্কার ছবি দিয়ে আবার চেষ্টা করুন, বা নাম লিখে খুঁজুন।", "Try a clearer photo, or search by name.")}</p>
               </div>
@@ -142,7 +142,7 @@ export default function VisualSearchButton() {
                     className="border rounded-2xl overflow-hidden hover:shadow-lg transition min-w-0">
                     <div className="relative aspect-[4/3] bg-purple-50">
                       {p.images?.[0] ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
-                        : <div className="absolute inset-0 grid place-items-center text-4xl">🛍️</div>}
+                        : <div className="absolute inset-0 grid place-items-center text-purple-300"><ShoppingBag size={40} strokeWidth={1.4} aria-hidden="true" /></div>}
                       <span className="absolute top-1.5 left-1.5 grad text-white text-[11px] font-black px-2 py-0.5 rounded-full">{p.similarity}% {L("মিল", "match")}</span>
                     </div>
                     <div className="p-2.5">

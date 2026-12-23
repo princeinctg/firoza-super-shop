@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Reveal } from "@/components/Shell";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import AppIcon from "@/components/AppIcon";
 export default function AdminCategories() {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -27,15 +28,15 @@ export default function AdminCategories() {
   };
   const row = (kind: string, c: any) => (
     <div key={c._id} className="flex flex-wrap items-center gap-2 py-2 border-b last:border-0 text-sm">
-      {kind === "categories" && <span>{c.icon || "🛍️"}</span>}
+      {kind === "categories" && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-600"><AppIcon kind="tag" size={16} /></span>}
       {editId === c._id ? (
         <>
           <input autoFocus value={editName} onChange={e => setEditName(e.target.value)}
             aria-label={L("নতুন নাম", "New name")}
             className="flex-1 min-w-[120px] border rounded-xl px-3 py-2 outline-none focus:border-purple-500 bg-white" />
           <button onClick={() => { if (editName.trim()) patch(kind, c._id, { name: editName.trim() }); }}
-            className="grad text-white font-bold px-3 py-2 rounded-xl">💾</button>
-          <button onClick={() => setEditId("")} className="bg-slate-100 font-bold px-3 py-2 rounded-xl">✕</button>
+            aria-label={L("সেভ করুন", "Save")} className="grad grid place-items-center text-white font-bold px-3 py-2 rounded-xl"><AppIcon kind="save" size={16} /></button>
+          <button onClick={() => setEditId("")} aria-label={L("বাতিল", "Cancel")} className="grid place-items-center bg-slate-100 font-bold px-3 py-2 rounded-xl"><AppIcon kind="x" size={16} /></button>
         </>
       ) : (
         <>
@@ -43,14 +44,14 @@ export default function AdminCategories() {
           {c.slug && <span className="text-slate-400 text-xs break-all">{c.slug}</span>}
           <button onClick={() => { setEditId(c._id); setEditName(c.name); }}
             aria-label={L(`${c.name} নাম বদলান`, `Rename ${c.name}`)}
-            className="bg-purple-50 text-purple-700 font-bold px-2.5 py-1.5 rounded-full text-xs">✏️</button>
+            className="grid place-items-center bg-purple-50 text-purple-700 font-bold px-2.5 py-1.5 rounded-full text-xs"><AppIcon kind="edit" size={14} /></button>
           <button onClick={() => patch(kind, c._id, { isActive: !c.isActive })} aria-pressed={!!c.isActive}
             className={`font-bold px-2 ${c.isActive ? "text-green-600" : "text-slate-400"}`}>
-            {c.isActive ? t("cats.active") : t("cats.inactive")}</button>
+            <span className="inline-flex items-center gap-1"><AppIcon kind="dot" size={13} />{c.isActive ? t("cats.active") : t("cats.inactive")}</span></button>
           {c.isActive && (
             <button onClick={() => deactivate(kind, c)}
               aria-label={L(`${c.name} বন্ধ করুন`, `Deactivate ${c.name}`)}
-              className="text-red-500 font-bold px-1">🗑️</button>
+              className="grid place-items-center text-red-500 font-bold px-1"><AppIcon kind="trash" size={16} /></button>
           )}
         </>
       )}
@@ -59,15 +60,15 @@ export default function AdminCategories() {
   const input = "border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white flex-1 min-w-0";
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("cats.title")}</h1>
+      <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black mb-4"><AppIcon kind="layers" size={26} className="text-purple-600" />{t("cats.title")}</h1>
       {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <Reveal>
           <div className="bg-white rounded-3xl shadow-sm p-4">
-            <h2 className="font-black mb-3">{t("cats.categories", { count: cats?.length || 0 })}</h2>
+            <h2 className="flex items-center gap-2 font-black mb-3"><AppIcon kind="folder" size={18} className="text-purple-600" />{t("cats.categories", { count: cats?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!name.trim()) return; api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: name.trim() }) }).then(() => { setName(""); load(); }).catch(err => setMsg(err.message)); }}>
               <input required value={name} onChange={e => setName(e.target.value)} placeholder={t("cats.newCategory")} className={input} />
-              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap">{t("cats.add")}</button>
+              <button className="grad inline-flex items-center gap-1.5 text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><AppIcon kind="plus" size={15} />{t("cats.add")}</button>
             </form>
             {cats === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
             <div className="max-h-[520px] overflow-auto">{(cats || []).map(c => row("categories", c))}</div>
@@ -76,10 +77,10 @@ export default function AdminCategories() {
         </Reveal>
         <Reveal delay={0.08}>
           <div className="bg-white rounded-3xl shadow-sm p-4">
-            <h2 className="font-black mb-3">{t("cats.brands", { count: brands?.length || 0 })}</h2>
+            <h2 className="flex items-center gap-2 font-black mb-3"><AppIcon kind="tag" size={18} className="text-purple-600" />{t("cats.brands", { count: brands?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!brand.trim()) return; api("/api/admin/brands", { method: "POST", body: JSON.stringify({ name: brand.trim() }) }).then(() => { setBrand(""); load(); }).catch(err => setMsg(err.message)); }}>
               <input required value={brand} onChange={e => setBrand(e.target.value)} placeholder={t("cats.newBrand")} className={input} />
-              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap">{t("cats.add")}</button>
+              <button className="grad inline-flex items-center gap-1.5 text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><AppIcon kind="plus" size={15} />{t("cats.add")}</button>
             </form>
             {brands === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
             <div className="max-h-[520px] overflow-auto">{(brands || []).map(b => row("brands", b))}</div>

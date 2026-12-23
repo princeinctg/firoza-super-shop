@@ -6,11 +6,12 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useLang } from "@/lib/i18n";
+import { X, Download, Share, Smartphone } from "lucide-react";
 import { initPwaAutoUpdate } from "@/lib/pwa-update";
 
 const APP_BN = "ফিরোজা সুপার শপ অ্যাপ";
 const APP_EN = "Firoza Super Shop App";
-const APP_ICON = "🛍️";
+const APP_ICON = "/logo-mark.svg";
 
 export default function InstallApp() {
   const { lang } = useLang();
@@ -59,24 +60,24 @@ export default function InstallApp() {
         <div aria-hidden className="absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/20" />
         <div aria-hidden className="absolute right-16 -bottom-14 w-28 h-28 rounded-full bg-white/10" />
         <button onClick={dismiss} aria-label={L("বন্ধ করুন", "Dismiss")}
-          className="absolute top-2.5 right-3 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/20 font-black">✕</button>
+          className="absolute top-2.5 right-3 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/20 font-black"><X size={16} aria-hidden="true" /></button>
         <div className="relative flex items-center gap-3">
-          <span className="shrink-0 w-14 h-14 rounded-2xl bg-white grid place-items-center text-3xl shadow-lg">{APP_ICON}</span>
+          <img src={APP_ICON} alt="Firoza Super Shop logo" className="shrink-0 w-14 h-14 rounded-2xl bg-white object-cover shadow-lg" />
           <span className="min-w-0 pr-6">
-            <b className="block text-base leading-snug">{L(APP_BN, APP_EN)} 📲</b>
+            <b className="flex items-center gap-1.5 text-base leading-snug">{L(APP_BN, APP_EN)}<Smartphone size={17} aria-hidden="true" /></b>
             <span className="block text-[13px] opacity-95 leading-snug">
               {L("ফোনে অ্যাপ হিসেবে বসান — এক চাপে খুলবে, দ্রুত চলবে!", "Install as an app — opens in one tap, runs faster!")}
             </span>
           </span>
         </div>
         <button onClick={install}
-          className="relative mt-3 w-full bg-white text-purple-800 font-black text-base py-3 rounded-full shadow-lg active:scale-[0.98] transition">
-          ⬇️ {L("অ্যাপ ইনস্টল করুন", "Install App")}
+          className="relative mt-3 w-full bg-white text-purple-800 font-black text-base py-3 rounded-full shadow-lg active:scale-[0.98] transition inline-flex items-center justify-center gap-2">
+          <Download size={19} aria-hidden="true" />{L("অ্যাপ ইনস্টল করুন", "Install App")}
         </button>
         {iosHelp && (
           <p className="relative mt-3 bg-white/20 rounded-2xl p-3 text-sm leading-relaxed">
-            🍎 {L("iPhone-এ: নিচের Share (⬆️) বাটন চাপুন → “Add to Home Screen” → Add।",
-                  "On iPhone: tap Share (⬆️) below → “Add to Home Screen” → Add.")}
+            <Share size={16} className="inline-block align-text-bottom mr-1.5" aria-hidden="true" />{L("iPhone-এ: নিচের Share বাটন চাপুন → “Add to Home Screen” → Add।",
+                  "On iPhone: tap Share below → “Add to Home Screen” → Add.")}
           </p>
         )}
       </div>

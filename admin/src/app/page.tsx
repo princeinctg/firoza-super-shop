@@ -1,4 +1,6 @@
 "use client";
+import { ArrowRight, Banknote, BarChart3, Bell, CalendarDays, ChevronDown, ChevronUp, CircleCheck, Hourglass, Lightbulb, LucideIcon, PackageCheck, Pencil, Plus, ReceiptText, RefreshCw, ShoppingBag, TrendingUp, TriangleAlert, Wallet, X, PackageX,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
@@ -39,15 +41,15 @@ export default function Dashboard() {
   if (msg) return (
     <div className="bg-white rounded-3xl p-8 text-center text-red-600">
       <p className="break-words">{msg} {t("dash.backendError")}</p>
-      <button onClick={loadStats} className="mt-4 bg-white border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full">🔄 {L("আবার চেষ্টা", "Retry")}</button>
+      <button onClick={loadStats} className="mt-4 bg-white border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার চেষ্টা", "Retry")}</button>
     </div>);
   if (!s) return <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-3xl h-28 animate-pulse" />)}</div>;
-  const kpis: [TKey, any][] = [
-    ["dash.totalSales", taka(s.totalSales)], ["dash.todaySales", taka(s.todaySales)],
-    ["dash.totalOrders", s.totalOrders], ["dash.pendingOrders", s.pendingOrders],
-    ["dash.completed", s.completedOrders], ["dash.productsSold", s.productsSold],
-    ["dash.totalProducts", s.totalProducts], ["dash.grossProfit", taka(s.grossProfit)],
-    ["dash.lowStock", s.lowStock], ["dash.outOfStock", s.outOfStock],
+  const kpis: [TKey, any, LucideIcon][] = [
+    ["dash.totalSales", taka(s.totalSales), Banknote], ["dash.todaySales", taka(s.todaySales), CalendarDays],
+    ["dash.totalOrders", s.totalOrders, ReceiptText], ["dash.pendingOrders", s.pendingOrders, Hourglass],
+    ["dash.completed", s.completedOrders, CircleCheck], ["dash.productsSold", s.productsSold, PackageCheck],
+    ["dash.totalProducts", s.totalProducts, ShoppingBag], ["dash.grossProfit", taka(s.grossProfit), TrendingUp],
+    ["dash.lowStock", s.lowStock, TriangleAlert], ["dash.outOfStock", s.outOfStock, PackageX],
   ];
   const sales = s.salesChart?.length ? s.salesChart : [{ date: t("dash.noDataYet"), sales: 0 }];
   const ChartEl = chart === "bar" ? (
@@ -64,10 +66,10 @@ export default function Dashboard() {
         <div aria-hidden className="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-white/20" />
         <div aria-hidden className="absolute right-24 -bottom-16 w-40 h-40 rounded-full bg-white/10" />
         <div className="relative">
-          <p className="text-sm font-black opacity-90">🛍️ FIROZA SUPER SHOP • {L("অ্যাডমিন প্যানেল", "Admin Panel")}</p>
+          <p className="text-sm font-black opacity-90"><ShoppingBag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> FIROZA SUPER SHOP • {L("অ্যাডমিন প্যানেল", "Admin Panel")}</p>
           <h1 className="text-2xl sm:text-4xl font-black mt-2 leading-tight">
             {(() => { const h = new Date().getHours(); return h < 12 ? L("শুভ সকাল", "Good morning") : h < 18 ? L("শুভ দুপুর", "Good afternoon") : L("শুভ সন্ধ্যা", "Good evening"); })()}
-            {me?.name ? `, ${me.name}` : ""} 👋
+            {me?.name ? `, ${me.name}` : ""} 
           </h1>
           <p className="mt-2 text-sm sm:text-base font-medium opacity-95 max-w-xl">
             {L("আসসালামু আলাইকুম! আজকের দোকানের সব হিসাব, অর্ডার আর স্টক এক জায়গায়।", "Assalamu Alaikum! Today's sales, orders and stock — all in one place.")}
@@ -76,12 +78,12 @@ export default function Dashboard() {
             {me?.avatar
               ? <img src={me.avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
               : <span className="w-8 h-8 rounded-full bg-white/30 flex items-center justify-center shrink-0">{String(me?.name || "A")[0]?.toUpperCase()}</span>}
-            <span className="truncate">{me?.title || L("আমার প্রোফাইল সাজান", "Set up my profile")} ✏️</span>
+            <span className="truncate">{me?.title || L("আমার প্রোফাইল সাজান", "Set up my profile")} <Pencil size={13} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-1px]" /></span>
           </Link>
           <div className="flex flex-wrap gap-2 mt-4">
-            <Link href="/orders" className="bg-white text-purple-800 font-black px-4 py-2 rounded-full text-sm shadow">🔔 {L(`অপেক্ষমাণ অর্ডার: ${s.pendingOrders}`, `Pending orders: ${s.pendingOrders}`)}</Link>
-            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm">💰 {L("আজকের বিক্রি", "Today's sales")}: {taka(s.todaySales)}</span>
-            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm">⚠️ {L("স্টক কম", "Low stock")}: {s.lowStock}</span>
+            <Link href="/orders" className="bg-white text-purple-800 font-black px-4 py-2 rounded-full text-sm shadow"><Bell size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L(`অপেক্ষমাণ অর্ডার: ${s.pendingOrders}`, `Pending orders: ${s.pendingOrders}`)}</Link>
+            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm"><Wallet size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আজকের বিক্রি", "Today's sales")}: {taka(s.todaySales)}</span>
+            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("স্টক কম", "Low stock")}: {s.lowStock}</span>
           </div>
         </div>
       </div></Reveal>
@@ -95,68 +97,68 @@ export default function Dashboard() {
             <b className="block mt-1">{s.pendingOrders > 0
               ? L(`${s.pendingOrders}টা নতুন অর্ডার অপেক্ষা করছে`, `${s.pendingOrders} new order(s) waiting`)
               : L("নতুন অর্ডার নেই", "No new orders")}</b>
-            <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} →</span>
+            <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
           </Link>
           <Link href="/products" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${(s.lowStock + s.outOfStock) > 0 ? "bg-amber-50 border border-amber-200" : "bg-green-50 border border-green-200"}`}>
             <ColorIcon kind={(s.lowStock + s.outOfStock) > 0 ? "warning" : "check"} size={34} />
             <b className="block mt-1">{(s.lowStock + s.outOfStock) > 0
               ? L(`স্টক কম ${s.lowStock}টা • শেষ ${s.outOfStock}টা`, `Low stock ${s.lowStock} • Out ${s.outOfStock}`)
               : L("স্টক ঠিক আছে", "Stock is fine")}</b>
-            <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} →</span>
+            <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
           </Link>
           <Link href="/ledger" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${(s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0) > 0 ? "bg-rose-50 border border-rose-200" : "bg-green-50 border border-green-200"}`}>
             <ColorIcon kind="receipt" size={34} />
             <b className="block mt-1">{L("বাকি + অপরিশোধিত", "Due + Unpaid")}: {taka((s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0))}</b>
-            <span className="text-sm text-purple-700 font-black">{L("হিসাব খুলুন", "Open ledger")} →</span>
+            <span className="text-sm text-purple-700 font-black">{L("হিসাব খুলুন", "Open ledger")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
           </Link>
         </div>
         <div className="flex flex-wrap gap-2 mt-4">
-          <Link href="/products?new=1" className="grad text-white font-black px-5 py-3 rounded-full shadow">➕ {L("নতুন প্রোডাক্ট যোগ করুন", "Add new product")}</Link>
-          <Link href="/orders" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full">🛍️ {L("অর্ডার দেখুন", "View orders")}</Link>
-          <Link href="/statement" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full">📊 {L("আজকের হিসাব", "Today's accounts")}</Link>
+          <Link href="/products?new=1" className="grad text-white font-black px-5 py-3 rounded-full shadow"><Plus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নতুন প্রোডাক্ট যোগ করুন", "Add new product")}</Link>
+          <Link href="/orders" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full"><ShoppingBag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অর্ডার দেখুন", "View orders")}</Link>
+          <Link href="/statement" className="bg-purple-50 text-purple-800 font-black px-5 py-3 rounded-full"><BarChart3 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আজকের হিসাব", "Today's accounts")}</Link>
         </div>
         {showHelp && (
           <div className="mt-4 bg-purple-50/70 rounded-3xl p-4 text-sm leading-relaxed">
             <div className="flex items-start gap-2">
-              <b>💡 {L("সহজে কাজ করুন — ৩ ধাপ", "Work easily — 3 steps")}</b>
+              <b><Lightbulb size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সহজে কাজ করুন — ৩ ধাপ", "Work easily — 3 steps")}</b>
               <button className="ml-auto shrink-0 font-black text-slate-400 px-2" aria-label={L("বন্ধ করুন", "Dismiss")}
-                onClick={() => { setShowHelp(false); try { localStorage.setItem("firoza-admin-help", "0"); } catch {} }}>✕</button>
+                onClick={() => { setShowHelp(false); try { localStorage.setItem("firoza-admin-help", "0"); } catch {} }}><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
             </div>
             <p className="mt-1 text-slate-600">
-              1️⃣ {L("নতুন অর্ডার এলে অ্যালার্ম বাজবে — অর্ডারে গিয়ে সবুজ বাটনে এক চাপে গ্রহণ করুন।", "New order rings the alarm — open Orders and accept with one tap.")}<br />
-              2️⃣ {L("প্রোডাক্টের দাম/স্টক বদলাতে উপরের খোঁজার ঘরে নাম লিখুন, চাপলেই এডিট খুলবে।", "To change price/stock, type the name in search above and tap to edit.")}<br />
-              3️⃣ {L("মোবাইলে নিচের বাটন দিয়ে হোম • অর্ডার • প্রোডাক্ট • কাস্টমার এক চাপে যাওয়া যাবে।", "On mobile, the bottom buttons jump to Home • Orders • Products • Customers.")}
+              <span className="mr-1.5 inline-grid h-5 w-5 place-items-center rounded-full bg-purple-600 text-[11px] font-black text-white align-[-4px]">1</span>{L("নতুন অর্ডার এলে অ্যালার্ম বাজবে — অর্ডারে গিয়ে সবুজ বাটনে এক চাপে গ্রহণ করুন।", "New order rings the alarm — open Orders and accept with one tap.")}<br />
+              <span className="mr-1.5 inline-grid h-5 w-5 place-items-center rounded-full bg-purple-600 text-[11px] font-black text-white align-[-4px]">2</span>{L("প্রোডাক্টের দাম/স্টক বদলাতে উপরের খোঁজার ঘরে নাম লিখুন, চাপলেই এডিট খুলবে।", "To change price/stock, type the name in search above and tap to edit.")}<br />
+              <span className="mr-1.5 inline-grid h-5 w-5 place-items-center rounded-full bg-purple-600 text-[11px] font-black text-white align-[-4px]">3</span>{L("মোবাইলে নিচের বাটন দিয়ে হোম • অর্ডার • প্রোডাক্ট • কাস্টমার এক চাপে যাওয়া যাবে।", "On mobile, the bottom buttons jump to Home • Orders • Products • Customers.")}
             </p>
           </div>
         )}
       </div></Reveal>
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4 mb-6">
         {([
-          ["🛍️", L("অর্ডার", "Orders"), L("অর্ডার গ্রহণ ও স্ট্যাটাস", "Accept & manage orders"), "/orders", "from-purple-600 to-pink-500"],
-          ["📦", L("প্রোডাক্ট", "Products"), L("দাম, ছবি ও স্টক", "Price, photo & stock"), "/products", "from-blue-600 to-cyan-500"],
-          ["👥", L("কাস্টমার", "Customers"), L("কাস্টমারের সব তথ্য", "All customer info"), "/customers", "from-pink-600 to-rose-500"],
-          ["🧾", L("কাস্টমার হিসাব", "Customer Ledger"), L("Paid / Due / Unpaid", "Paid / Due / Unpaid"), "/ledger", "from-emerald-600 to-teal-500"],
-          ["📊", L("স্টেটমেন্ট", "Statement"), L("মাসিক ও বার্ষিক হিসাব", "Monthly & yearly accounts"), "/statement", "from-indigo-600 to-purple-500"],
-          ["🗂️", L("ক্যাটাগরি", "Categories"), L("প্রোডাক্টের বিভাগ", "Product categories"), "/categories", "from-amber-500 to-orange-500"],
-          ["🎟️", L("কুপন", "Coupons"), L("ছাড়ের কুপন সাজান", "Manage discount coupons"), "/coupons", "from-fuchsia-600 to-pink-500"],
-          ["⏰", L("রিমাইন্ডার", "Reminders"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders", "from-red-500 to-orange-500"],
-          ["🎯", L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন", "Facebook & ads"), "/marketing", "from-sky-600 to-blue-500"],
-          ["🧑‍💼", L("অপারেটর কন্ট্রোল", "Operator Control"), L("অপারেটর যোগ ও ব্লক", "Add & block operators"), "/operators", "from-violet-600 to-indigo-500"],
-          ["⚙️", L("সেটিংস", "Settings"), L("পেমেন্ট, QR ও ইমেইল", "Payments, QR & email"), "/settings", "from-slate-600 to-slate-800"],
-          ["⭐", L("রিভিউ", "Reviews"), L("কাস্টমারের রিভিউ অনুমোদন", "Approve customer reviews"), "/reviews", "from-amber-500 to-yellow-500"],
-          ["🎧", L("সাপোর্ট", "Support"), L("অভিযোগ ও ঘোষণা", "Complaints & announcements"), "/support", "from-teal-600 to-emerald-500"],
-          ["↩️", L("রিটার্ন", "Returns"), L("রিটার্ন পরীক্ষা ও ফেরত", "Inspect returns & refunds"), "/returns", "from-rose-600 to-red-500"],
-          ["📦", L("মজুদ লগ", "Inventory Log"), L("মজুদ ঢোকা/বের হওয়ার রেকর্ড", "Stock movement records"), "/inventory", "from-cyan-600 to-sky-500"],
-          ["🧾", L("কার্যকলাপ লগ", "Activity Log"), L("কে কখন কী করেছে", "Who did what, when"), "/activity", "from-purple-700 to-indigo-600"],
-          ["👤", L("প্রোফাইল", "Profile"), L("নিজের প্রোফাইল ও পাসওয়ার্ড", "Your profile & password"), "/profile", "from-pink-600 to-purple-500"],
-        ] as [string, string, string, string, string][]).filter((_, i) => showAllOptions || i < 4).map(([icon, title, sub, href, grad], i) => (
+          [L("অর্ডার", "Orders"), L("অর্ডার গ্রহণ ও স্ট্যাটাস", "Accept & manage orders"), "/orders", "from-purple-600 to-pink-500"],
+          [L("প্রোডাক্ট", "Products"), L("দাম, ছবি ও স্টক", "Price, photo & stock"), "/products", "from-blue-600 to-cyan-500"],
+          [L("কাস্টমার", "Customers"), L("কাস্টমারের সব তথ্য", "All customer info"), "/customers", "from-pink-600 to-rose-500"],
+          [L("কাস্টমার হিসাব", "Customer Ledger"), L("Paid / Due / Unpaid", "Paid / Due / Unpaid"), "/ledger", "from-emerald-600 to-teal-500"],
+          [L("স্টেটমেন্ট", "Statement"), L("মাসিক ও বার্ষিক হিসাব", "Monthly & yearly accounts"), "/statement", "from-indigo-600 to-purple-500"],
+          [L("ক্যাটাগরি", "Categories"), L("প্রোডাক্টের বিভাগ", "Product categories"), "/categories", "from-amber-500 to-orange-500"],
+          [L("কুপন", "Coupons"), L("ছাড়ের কুপন সাজান", "Manage discount coupons"), "/coupons", "from-fuchsia-600 to-pink-500"],
+          [L("রিমাইন্ডার", "Reminders"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders", "from-red-500 to-orange-500"],
+          [L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন", "Facebook & ads"), "/marketing", "from-sky-600 to-blue-500"],
+          [L("অপারেটর কন্ট্রোল", "Operator Control"), L("অপারেটর যোগ ও ব্লক", "Add & block operators"), "/operators", "from-violet-600 to-indigo-500"],
+          [L("সেটিংস", "Settings"), L("পেমেন্ট, QR ও ইমেইল", "Payments, QR & email"), "/settings", "from-slate-600 to-slate-800"],
+          [L("রিভিউ", "Reviews"), L("কাস্টমারের রিভিউ অনুমোদন", "Approve customer reviews"), "/reviews", "from-amber-500 to-yellow-500"],
+          [L("সাপোর্ট", "Support"), L("অভিযোগ ও ঘোষণা", "Complaints & announcements"), "/support", "from-teal-600 to-emerald-500"],
+          [L("রিটার্ন", "Returns"), L("রিটার্ন পরীক্ষা ও ফেরত", "Inspect returns & refunds"), "/returns", "from-rose-600 to-red-500"],
+          [L("মজুদ লগ", "Inventory Log"), L("মজুদ ঢোকা/বের হওয়ার রেকর্ড", "Stock movement records"), "/inventory", "from-cyan-600 to-sky-500"],
+          [L("কার্যকলাপ লগ", "Activity Log"), L("কে কখন কী করেছে", "Who did what, when"), "/activity", "from-purple-700 to-indigo-600"],
+          [L("প্রোফাইল", "Profile"), L("নিজের প্রোফাইল ও পাসওয়ার্ড", "Your profile & password"), "/profile", "from-pink-600 to-purple-500"],
+        ] as [string, string, string, string][]).filter((_, i) => showAllOptions || i < 4).map(([title, sub, href, grad], i) => (
           <Reveal key={href} delay={(i % 4) * 0.05}>
             <Link href={href} className="flex items-center gap-2.5 sm:gap-3 bg-white rounded-2xl border border-slate-100 shadow-[0_3px_14px_rgba(76,29,149,0.07)] hover:shadow-lg hover:-translate-y-0.5 transition p-3 sm:p-4 h-full min-w-0">
               <ColorIcon kind={iconKindForHref(href)} size={50} className="w-11 h-11 sm:w-[52px] sm:h-[52px]" />
               <span className="min-w-0">
                 <b className="block text-sm sm:text-lg leading-snug break-words">{title}</b>
                 <span className="block text-[11px] sm:text-sm text-slate-500 mt-0.5 leading-snug">{sub}</span>
-                <span className="block mt-1 text-xs sm:text-sm font-black text-purple-700">{L("খুলুন", "Open")} →</span>
+                <span className="block mt-1 text-xs sm:text-sm font-black text-purple-700">{L("খুলুন", "Open")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
               </span>
             </Link>
           </Reveal>
@@ -164,31 +166,31 @@ export default function Dashboard() {
       </div>
       <button onClick={() => setShowAllOptions(v => !v)}
         className="w-full -mt-2 mb-6 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base px-5 py-4">
-        {showAllOptions ? L("কম অপশন দেখুন ▲", "Show fewer options ▲") : L("সব অপশন দেখুন ▼", "Show all options ▼")}
+        {showAllOptions ? <><ChevronUp size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("কম অপশন দেখুন", "Show fewer options")}</> : <><ChevronDown size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("সব অপশন দেখুন", "Show all options")}</>}
       </button>
       <div className="flex flex-wrap gap-3 items-center mb-5">
-        <h1 className="text-2xl sm:text-3xl font-black">{t("dash.title")}</h1>
+        <h1 className="text-2xl sm:text-3xl font-black"><BarChart3 size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{t("dash.title")}</h1>
         <select value={days} onChange={e => { setDays(Number(e.target.value)); daysRef.current = Number(e.target.value); }} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
           <option value={1}>{t("dash.today")}</option><option value={7}>{t("dash.last7")}</option><option value={30}>{t("dash.last30")}</option><option value={365}>{t("dash.thisYear")}</option>
         </select>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
-        {kpis.filter((_, i) => showAllKpis || i < 4).map(([label, value], i) => (
+        {kpis.filter((_, i) => showAllKpis || i < 4).map(([label, value, KpiIcon], i) => (
           <Reveal key={label} delay={(i % 5) * 0.05}>
-            <div className="bg-white rounded-3xl shadow-sm p-4 h-full"><p className="text-xs sm:text-sm text-slate-500 font-medium">{t(label)}</p><p className="text-lg sm:text-2xl font-black mt-1 break-words">{value}</p></div>
+            <div className="bg-white rounded-3xl shadow-sm p-4 h-full"><p className="flex items-center gap-1.5 text-xs sm:text-sm text-slate-500 font-medium"><KpiIcon size={16} strokeWidth={2.2} aria-hidden="true" className="shrink-0 text-purple-600" />{t(label)}</p><p className="text-lg sm:text-2xl font-black mt-1 break-words">{value}</p></div>
           </Reveal>
         ))}
       </div>
       <button onClick={() => setShowAllKpis(v => !v)}
         className="w-full mt-3 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base px-5 py-3.5">
-        {showAllKpis ? L("কম হিসাব দেখুন ▲", "Show fewer numbers ▲") : L("আরো হিসাব দেখুন ▼", "Show more numbers ▼")}
+        {showAllKpis ? <><ChevronUp size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("কম হিসাব দেখুন", "Show fewer numbers")}</> : <><ChevronDown size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("আরো হিসাব দেখুন", "Show more numbers")}</>}
       </button>
 
       {s.paymentSummary && (
         <Reveal className="mt-5"><div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5">
           <div className="flex flex-wrap gap-2 items-center">
             <h2 className="font-black text-lg">{L("পরিশোধিত বনাম বাকি", "Paid vs Due")}</h2>
-            <a href="/ledger" className="ml-auto text-purple-700 font-bold text-sm">{L("কাস্টমার হিসাব দেখুন", "View customer ledger")} →</a>
+            <a href="/ledger" className="ml-auto text-purple-700 font-bold text-sm">{L("কাস্টমার হিসাব দেখুন", "View customer ledger")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></a>
           </div>
           <div className="grid grid-cols-3 gap-3 mt-4 text-center">
             <div><p className="text-xs text-slate-500 font-bold">{L("পরিশোধিত", "Paid")} {s.paymentSummary.paidPercent}%</p><p className="text-lg sm:text-2xl font-black text-green-700">{taka(s.paymentSummary.paid)}</p></div>
@@ -207,8 +209,8 @@ export default function Dashboard() {
 
       <button onClick={() => { const n = !showCharts; setShowCharts(n); try { localStorage.setItem("firoza-admin-charts", n ? "1" : "0"); } catch {} }}
         className="w-full mt-5 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base sm:text-lg px-5 py-4 flex items-center gap-2">
-        📈 {L("বিস্তারিত গ্রাফ ও রিপোর্ট", "Detailed graphs & reports")}
-        <span className="ml-auto text-purple-700">{showCharts ? L("লুকান ▲", "Hide ▲") : L("দেখুন ▼", "Show ▼")}</span>
+        <TrendingUp size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("বিস্তারিত গ্রাফ ও রিপোর্ট", "Detailed graphs & reports")}
+        <span className="ml-auto inline-flex items-center gap-1 text-purple-700">{showCharts ? <>{L("লুকান", "Hide")} <ChevronUp size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></> : <>{L("দেখুন", "Show")} <ChevronDown size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></>}</span>
       </button>
       {showCharts && (<>
       <Reveal className="mt-5">
@@ -253,7 +255,7 @@ export default function Dashboard() {
 
       <div className="grid lg:grid-cols-2 gap-4 mt-4">
         <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 h-full">
-          <h2 className="font-black text-lg mb-1">{L("মজুদের চিত্র", "Inventory / Stock Graph")} 📦</h2>
+          <h2 className="font-black text-lg mb-1">{L("মজুদের চিত্র", "Inventory / Stock Graph")} </h2>
           <p className="text-xs text-slate-400 mb-3">{L("সবচেয়ে কম মজুদ আগে", "Lowest stock first")} • {L("মজুদ কম", "Low stock")} {s.lowStock} • {L("মজুদ শেষ", "Out of stock")} {s.outOfStock}</p>
           {s.inventoryChart?.length ? (
             <div className="h-80"><ResponsiveContainer width="100%" height="100%">
@@ -268,7 +270,7 @@ export default function Dashboard() {
           <div className="mt-3 space-y-1.5">
             {(s.inventoryChart || []).filter((p: any) => p.low).slice(0, 5).map((p: any) => (
               <p key={p.name} className="text-xs flex justify-between gap-2">
-                <span className="truncate">⚠️ {p.name}</span>
+                <span className="truncate"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {p.name}</span>
                 <b className={p.available === 0 ? "text-red-600" : "text-amber-600"}>{p.available} {L("বাকি", "left")} ({p.stockPercent}%)</b>
               </p>
             ))}

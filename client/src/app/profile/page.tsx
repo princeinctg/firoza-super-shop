@@ -7,6 +7,7 @@ import { useLang } from "@/lib/i18n";
 import { AddressBookManager } from "@/components/SavedAddresses";
 import SecuritySettings from "@/components/SecuritySettings";
 import ProfileIcon, { ProfileIconKind } from "@/components/ProfileIcon";
+import { User, Sparkles, Camera } from "lucide-react";
 
 export default function Profile() {
   const { lang, t } = useLang();
@@ -44,7 +45,7 @@ export default function Profile() {
       setUser(d.user);
       localStorage.setItem("firoza-user", JSON.stringify(d.user));
       window.dispatchEvent(new Event("firoza-user"));
-      setMsg(L("✅ প্রোফাইল ছবি আপডেট হয়েছে", "✅ Profile picture updated"));
+      setMsg(L("প্রোফাইল ছবি আপডেট হয়েছে", "Profile picture updated"));
     } catch (err: any) { setMsg(err.message); }
     setBusy(false);
   }
@@ -52,11 +53,11 @@ export default function Profile() {
   if (hasToken === null) return <div className="pt-16 text-center text-slate-500 animate-pulse">{t("loading")}</div>;
   if (!hasToken) return (
     <div className="pt-10 max-w-md mx-auto text-center bg-white rounded-3xl p-8 shadow-sm">
-      <p className="text-6xl mb-3">👤</p>
+      <p className="mb-3 grid place-items-center text-purple-300"><User size={64} strokeWidth={1.4} aria-hidden="true" /></p>
       <h1 className="text-2xl font-black mb-2">{L("আমার প্রোফাইল", "My Profile")}</h1>
       <p className="mb-5 text-slate-600">{L("প্রোফাইল, অর্ডারের হিসাব আর ছবি পেতে লগইন করুন। অ্যাকাউন্ট না থাকলে সাইন আপ করুন — এক মিনিটেই হয়ে যাবে।", "Login to see your profile, order history and picture. No account? Sign up — it takes a minute.")}</p>
       <div className="flex flex-col sm:flex-row gap-3 justify-center">
-        <Link href="/register" className="grad text-white font-black px-8 py-3.5 rounded-full inline-block text-base shadow">{L("✨ সাইন আপ করুন", "✨ Sign Up")}</Link>
+        <Link href="/register" className="grad text-white font-black px-8 py-3.5 rounded-full inline-flex items-center gap-2 text-base shadow"><Sparkles size={17} aria-hidden="true" />{L("সাইন আপ করুন", "Sign Up")}</Link>
         <Link href="/login" className="border-2 border-purple-600 text-purple-700 font-black px-8 py-3.5 rounded-full inline-block text-base">{L("লগইন করুন", "Login")}</Link>
       </div>
       <p className="text-sm text-slate-500 mt-4">{L("পণ্য দেখতে অ্যাকাউন্ট লাগবে না, কিনতে লগইন লাগবে —", "Browsing needs no account; buying needs login —")} <Link href="/shop" className="text-purple-700 font-bold">{t("startShopping")}</Link></p>
@@ -76,7 +77,7 @@ export default function Profile() {
   };
   return (
     <div className="pt-6 pb-36 md:pb-24 max-w-3xl mx-auto w-full min-w-0">
-      <h1 className="text-3xl font-black mb-5">{L("আমার প্রোফাইল", "My Profile")} 👤</h1>
+      <h1 className="text-3xl font-black mb-5 flex items-center gap-2.5"><User size={30} className="text-purple-700" aria-hidden="true" />{L("আমার প্রোফাইল", "My Profile")}</h1>
       <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-pink-500 text-white rounded-[1.75rem] shadow-xl p-6 sm:p-8 text-center">
         {user?.avatar
           ? <img src={user.avatar} alt={t("profile")} className="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover mx-auto border-4 border-white/70 shadow-lg" />
@@ -84,8 +85,8 @@ export default function Profile() {
         <h2 className="text-xl sm:text-2xl font-black mt-4 break-words">{user?.name}</h2>
         <p className="text-sm text-white/85 break-all">{user?.email || user?.phone}</p>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={onFile} />
-        <button disabled={busy} onClick={() => fileRef.current?.click()} className="bg-white text-purple-800 font-black px-6 py-2.5 rounded-full mt-5 disabled:opacity-40 shadow">
-          {busy ? L("আপলোড হচ্ছে...", "Uploading...") : L("📷 প্রোফাইল ছবি বদলান", "📷 Change Profile Picture")}
+        <button disabled={busy} onClick={() => fileRef.current?.click()} className="bg-white text-purple-800 font-black px-6 py-2.5 rounded-full mt-5 disabled:opacity-40 shadow inline-flex items-center gap-2">
+          <Camera size={17} aria-hidden="true" />{busy ? L("আপলোড হচ্ছে...", "Uploading...") : L("প্রোফাইল ছবি বদলান", "Change Profile Picture")}
         </button>
         {msg && <p className="text-sm mt-3 font-bold">{msg}</p>}
       </div>

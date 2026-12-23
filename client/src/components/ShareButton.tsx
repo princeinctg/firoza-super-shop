@@ -86,7 +86,7 @@ export default function ShareButton({ title, text, path, big = false, compact = 
               </a>
               <button type="button" onClick={copy} className={`${tile} border-purple-200/70 bg-purple-50 hover:bg-purple-100 dark:border-purple-800/60 dark:bg-purple-950/40`}>
                 <span className={`${tileIcon} grad`} aria-hidden="true">{copied ? <Check size={18} /> : <Link2 size={18} />}</span>
-                <span className="text-xs font-bold text-purple-700 dark:text-purple-300">{copied ? L("কপি হয়েছে ✅", "Copied ✅") : L("লিংক কপি", "Copy Link")}</span>
+                <span className="text-xs font-bold text-purple-700 dark:text-purple-300">{copied ? L("কপি হয়েছে", "Copied") : L("লিংক কপি", "Copy Link")}</span>
               </button>
             </div>
             {canNativeShare && (
@@ -99,7 +99,7 @@ export default function ShareButton({ title, text, path, big = false, compact = 
             <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-slate-100 p-2.5 dark:border-slate-700 dark:bg-slate-800/70">
               <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-600 dark:text-slate-300">{url}</span>
               <button type="button" onClick={copy} className="shrink-0 rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-purple-700">
-                {copied ? L("হয়েছে ✅", "Copied ✅") : L("কপি", "Copy")}
+                {copied ? L("হয়েছে", "Copied") : L("কপি", "Copy")}
               </button>
             </div>
           </div>

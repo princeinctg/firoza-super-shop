@@ -1,4 +1,5 @@
 "use client";
+import { Camera } from "lucide-react";
 // Free open-source face verification (face-api.js, runs on-device).
 // Live camera only after the user taps; blink + head-turn liveness
 // challenge; only the 128-d descriptor leaves the device, no photo.
@@ -89,7 +90,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           if (challenge.turnDirection === "left" ? ratio < 0.32 : ratio > 0.68) headTurn = true;
           quality = Math.max(quality, det.detection.score || 0);
           faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
-          setStatus(`${blink ? "✅" : "👁️"} ${L("পলক", "Blink")}  ${headTurn ? "✅" : "↔️"} ${L("মাথা ঘোরানো", "Head turn")}`);
+          setStatus(`${L("পলক", "Blink")}: ${blink ? L("হয়েছে", "done") : "…"} • ${L("মাথা ঘোরানো", "Head turn")}: ${headTurn ? L("হয়েছে", "done") : "…"}`);
         }
         await new Promise(r => setTimeout(r, 180));
       }
@@ -111,12 +112,12 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           method: "POST", body: JSON.stringify(proof),
         });
       }
-      setStatus("✅ " + (mode === "enroll"
+      setStatus((mode === "enroll"
         ? L("ফেস নিবন্ধন হয়েছে", "Face enrolled")
         : L("ফেস মিলেছে", "Face verified")));
       stop(); onDone?.();
     } catch (e: any) {
-      setStatus("❌ " + (e?.message || "Face verification failed"));
+      setStatus((e?.message || "Face verification failed"));
       stop();
     } finally { setBusy(false); }
   }
@@ -125,7 +126,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
     <div className="mt-3">
       <button type="button" disabled={busy} onClick={start}
         className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40">
-        📷 {mode === "enroll" ? L("লাইভ ক্যামেরায় ফেস নিবন্ধন", "Enroll face with live camera")
+        <Camera size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {mode === "enroll" ? L("লাইভ ক্যামেরায় ফেস নিবন্ধন", "Enroll face with live camera")
           : mode === "forgot" ? L("ফেস যাচাই করে OTP নিন", "Verify face to get OTP")
           : L("লাইভ ক্যামেরায় ফেস যাচাই", "Verify face with live camera")}
       </button>

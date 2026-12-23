@@ -1,4 +1,5 @@
 "use client";
+import { ArrowRight, Download, FileText, Lock, Mail, MapPin, ReceiptText, Smartphone, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
@@ -22,16 +23,16 @@ export default function Customers() {
   }, [q]);
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমারসমূহ", "Customers")} 👥</h1>
+      <h1 className="text-2xl sm:text-3xl font-black mb-1"><Users size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{L("কাস্টমারসমূহ", "Customers")}</h1>
       <p className="text-sm text-slate-500 mb-4">{L("রেজিস্ট্রেশনে যা যা দিয়েছে সব দেখুন — নাম, ইমেইল, মোবাইল, এলাকা, ঠিকানা, অর্ডার ও বাকি। কাস্টমারকে সাহায্য করতে নামে চাপুন।", "See everything given at registration — name, email, mobile, area, address, orders and due. Tap a name to help the customer.")}</p>
       {isOperator() ? (
-        <p className="bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold">🔒 {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
+        <p className="bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold"><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
       ) : (
       <div className="flex flex-wrap gap-2 mb-5">
         <button onClick={() => downloadCustomerCsv("/api/admin/customers/export.csv" + (q ? "?search=" + encodeURIComponent(q) : ""), "firoza-customers-info-sheet.csv").catch(e => setMsg(e.message))}
-          className="grad text-white font-bold px-4 py-2 rounded-full text-sm">⬇️ {L("সব কাস্টমার CSV", "All Customers CSV")}</button>
+          className="grad text-white font-bold px-4 py-2 rounded-full text-sm"><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার CSV", "All Customers CSV")}</button>
         <button onClick={() => printAllCustomersPdf(q).catch(e => setMsg(e.message))}
-          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm">📄 {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
+          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
         <span className="text-xs text-slate-400 self-center">{L("PDF চাপলে ছাপার জানালা খুলবে — সেখান থেকে PDF হিসেবে সংরক্ষণ করুন", "PDF opens the print window — save as PDF from there")}</span>
       </div>)}
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / ইমেইল / মোবাইল / এলাকা খুঁজুন", "Search name / email / mobile / area")}
@@ -49,17 +50,17 @@ export default function Customers() {
                   : <span className="w-14 h-14 rounded-full grad text-white text-xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
                 <div className="min-w-0 flex-1">
                   <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
-                  <p className="text-sm text-slate-600 break-all flex flex-wrap items-center gap-2"><span>✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span><CopyEmail email={c.email} compact /></p>
-                  <p className="text-sm text-slate-500 break-words">📱 {c.phone || "—"}</p>
-                  <p className="text-sm text-slate-500 break-words">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
+                  <p className="text-sm text-slate-600 break-all flex flex-wrap items-center gap-2"><span><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span><CopyEmail email={c.email} compact /></p>
+                  <p className="text-sm text-slate-500 break-words"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {c.phone || "—"}</p>
+                  <p className="text-sm text-slate-500 break-words"><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
                   <p className="text-xs text-slate-400 mt-1">
-                    {c.emailVerified ? L("✅ ইমেইল যাচাই", "✅ Email verified") : L("ইমেইল যাচাই হয়নি", "Email not verified")} • {c.phoneVerified ? L("✅ মোবাইল যাচাই", "✅ Mobile verified") : L("মোবাইল যাচাই হয়নি", "Mobile not verified")}
+                    {c.emailVerified ? L("ইমেইল যাচাই", "Email verified") : L("ইমেইল যাচাই হয়নি", "Email not verified")} • {c.phoneVerified ? L("মোবাইল যাচাই", "Mobile verified") : L("মোবাইল যাচাই হয়নি", "Mobile not verified")}
                     {c.registeredAt ? ` • ${L("যোগ", "Joined")}: ${new Date(c.registeredAt).toLocaleDateString()}` : ""}
                   </p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mt-3 border-t pt-3">
-                <span>🧾 {c.orders} {L("অর্ডার", "orders")}</span>
+                <span><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {c.orders} {L("অর্ডার", "orders")}</span>
                 <span className="text-amber-600 font-bold">{L("অপেক্ষমাণ", "Pending")} {c.pendingOrders || 0}</span>
                 <span className="text-green-700 font-bold">{L("Paid অর্ডার", "Paid orders")} {c.paidOrders || 0}</span>
                 <span className="text-amber-700 font-bold">{L("Unpaid অর্ডার", "Unpaid orders")} {c.unpaidOrders || 0}</span>
@@ -67,15 +68,15 @@ export default function Customers() {
                 <span className="font-bold">{L("মোট", "Total")} {taka(c.total)}</span>
                 <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(c.paid)}</span>
                 <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka((c.due || 0) + (c.unpaid || 0))}</span>
-                <span className="ml-auto text-purple-700 font-black">{L("বিস্তারিত", "Details")} →</span>
+                <span className="ml-auto text-purple-700 font-black">{L("বিস্তারিত", "Details")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
               </div>
               </Link>
               {!isOperator() && <div className="flex flex-wrap gap-2 mt-3">
                 <CopyNumber phone={c.phone} />
                 <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(c.key)}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs">⬇️ {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
+                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs"><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
                 <button onClick={() => printCustomerPdf(c.key).catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs">📄 {L("তথ্য শিট PDF", "Info Sheet PDF")}</button>
+                  className="bg-purple-50 text-purple-700 font-bold px-3 py-1.5 rounded-full text-xs"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট PDF", "Info Sheet PDF")}</button>
               </div>}
             </div>
           </Reveal>

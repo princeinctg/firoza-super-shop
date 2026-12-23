@@ -5,6 +5,7 @@
 // Convenience-grade, not bank-grade — email/TOTP alternative stays.
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { ScanFace } from "lucide-react";
 
 declare global { interface Window { faceapi?: any } }
 const SCRIPT = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
@@ -89,7 +90,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           if (challenge.turnDirection === "left" ? ratio < 0.32 : ratio > 0.68) headTurn = true;
           quality = Math.max(quality, det.detection.score || 0);
           faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
-          setStatus(`${blink ? "✅" : "👁️"} ${L("পলক", "Blink")}  ${headTurn ? "✅" : "↔️"} ${L("মাথা ঘোরানো", "Head turn")}`);
+          setStatus(`${L("পলক", "Blink")}: ${blink ? L("হয়েছে", "done") : "…"}  ${L("মাথা ঘোরানো", "Head turn")}: ${headTurn ? L("হয়েছে", "done") : "…"}`);
         }
         await new Promise(r => setTimeout(r, 180));
       }
@@ -111,12 +112,12 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           method: "POST", body: JSON.stringify(proof),
         });
       }
-      setStatus("✅ " + (mode === "enroll"
+      setStatus((mode === "enroll"
         ? L("ফেস নিবন্ধন হয়েছে", "Face enrolled")
         : L("ফেস মিলেছে", "Face verified")));
       stop(); onDone?.();
     } catch (e: any) {
-      setStatus("❌ " + (e?.message || "Face verification failed"));
+      setStatus(e?.message || "Face verification failed");
       stop();
     } finally { setBusy(false); }
   }
@@ -124,8 +125,8 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   return (
     <div className="mt-3">
       <button type="button" disabled={busy} onClick={start}
-        className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40">
-        📷 {mode === "enroll" ? L("লাইভ ক্যামেরায় ফেস নিবন্ধন", "Enroll face with live camera")
+        className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40 inline-flex items-center gap-2">
+        <ScanFace size={17} aria-hidden="true" />{mode === "enroll" ? L("লাইভ ক্যামেরায় ফেস নিবন্ধন", "Enroll face with live camera")
           : mode === "forgot" ? L("ফেস যাচাই করে OTP নিন", "Verify face to get OTP")
           : L("লাইভ ক্যামেরায় ফেস যাচাই", "Verify face with live camera")}
       </button>

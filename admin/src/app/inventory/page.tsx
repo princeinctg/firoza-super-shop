@@ -1,4 +1,5 @@
 "use client";
+import { Package, ReceiptText } from "lucide-react";
 // Admin inventory movement log (server: /api/admin/inventory, latest 200).
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
@@ -14,7 +15,7 @@ export default function AdminInventory() {
   const [type, setType] = useState("");
   useEffect(() => {
     api("/api/admin/inventory").then(d => setRows(d.data || []))
-      .catch(e => { setRows([]); setMsg("❌ " + e.message); });
+      .catch(e => { setRows([]); setMsg(e.message); });
   }, []);
   const types = useMemo(() => Array.from(new Set((rows || []).map(r => r.type))), [rows]);
   const shown = (rows || []).filter(r =>
@@ -28,7 +29,7 @@ export default function AdminInventory() {
   } as Record<string, string>)[s] || s;
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="text-2xl sm:text-3xl font-black mb-1">📦 {L("মজুদ লগ", "Inventory Log")}</h1>
+      <h1 className="text-2xl sm:text-3xl font-black mb-1"><Package size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("মজুদ লগ", "Inventory Log")}</h1>
       <p className="text-sm text-slate-500 mb-4">{L("সর্বশেষ ২০০টি মজুদ ঢোকা/বের হওয়ার রেকর্ড।", "Latest 200 stock movements.")}</p>
       {msg && <p role="status" className="mb-3 rounded-2xl bg-red-50 p-3 text-sm font-bold text-red-600">{msg}</p>}
       <div className="flex flex-wrap gap-2 mb-4">
@@ -48,7 +49,7 @@ export default function AdminInventory() {
             <span className="text-xs font-black px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">{typeLabel(r.type)}</span>
             <b className="min-w-0 break-words">{r.product?.name || "—"}</b>
             <span className="font-black">×{r.quantity ?? 0}</span>
-            {r.orderNumber && <span className="text-sm text-slate-500">🧾 {r.orderNumber}</span>}
+            {r.orderNumber && <span className="text-sm text-slate-500"><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {r.orderNumber}</span>}
             {r.note && <span className="text-sm text-slate-500 break-words">{r.note}</span>}
             <span className="ml-auto text-xs text-slate-400">{r.createdAt ? new Date(r.createdAt).toLocaleString() : ""}</span>
           </div></Reveal>

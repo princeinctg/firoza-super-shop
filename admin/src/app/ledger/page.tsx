@@ -1,4 +1,5 @@
 "use client";
+import { Mail, MapPin, NotebookText, Smartphone, UserRound, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis } from "recharts";
 import Link from "next/link";
@@ -33,7 +34,7 @@ export default function Ledger() {
       || (c.email || "").toLowerCase().includes(q.toLowerCase())));
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমার হিসাব", "Customer Ledger")} 🧾</h1>
+      <h1 className="text-2xl sm:text-3xl font-black mb-1"><NotebookText size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{L("কাস্টমার হিসাব", "Customer Ledger")}</h1>
       <p className="text-sm text-slate-500 mb-5">{L(`সব কাস্টমার — ইমেইল ${t.registeredCustomers ?? ""} জন, অতিথি ${t.guestCustomers ?? ""} জন। কার কত পরিশোধিত, কত বাকি — সব এক জায়গায়`, `All customers — ${t.registeredCustomers ?? ""} email, ${t.guestCustomers ?? ""} guest. Who paid how much, who owes how much — all in one place`)}</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {[
@@ -71,11 +72,11 @@ export default function Ledger() {
         </div>
       </div>
       <div className="flex flex-wrap gap-2 mb-3">
-        {([["all", L(`সবাই (${t.customers})`, `All (${t.customers})`)],
-           ["email", L(`📧 ইমেইল কাস্টমার (${t.registeredCustomers ?? 0})`, `📧 Email customers (${t.registeredCustomers ?? 0})`)],
-           ["guest", L(`👤 অতিথি কাস্টমার (${t.guestCustomers ?? 0})`, `👤 Guest customers (${t.guestCustomers ?? 0})`)]] as const).map(([v, label]) => (
+        {([["all", Users, L(`সবাই (${t.customers})`, `All (${t.customers})`)],
+           ["email", Mail, L(`ইমেইল কাস্টমার (${t.registeredCustomers ?? 0})`, `Email customers (${t.registeredCustomers ?? 0})`)],
+           ["guest", UserRound, L(`অতিথি কাস্টমার (${t.guestCustomers ?? 0})`, `Guest customers (${t.guestCustomers ?? 0})`)]] as const).map(([v, TabIcon, label]) => (
           <button key={v} type="button" onClick={() => setTab(v)}
-            className={`px-4 py-2 rounded-full text-sm font-black ${tab === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}>{label}</button>
+            className={`px-4 py-2 rounded-full text-sm font-black ${tab === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}><TabIcon size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{label}</button>
         ))}
       </div>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম / মোবাইল / ইমেইল খুঁজুন", "Search customer name / mobile / email")}
@@ -88,9 +89,9 @@ export default function Ledger() {
                   ? <img src={c.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
                   : <span className="w-11 h-11 shrink-0 rounded-full grad text-white text-lg font-black flex items-center justify-center">{displayName(c)[0]?.toUpperCase()}</span>}
                 <div className="flex-1 min-w-0">
-                  <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug">👤 {displayName(c)}</b>
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 break-all mt-0.5"><span>✉️ {c.email || L("ইমেইল দেওয়া নেই", "No email given")} • 📱 {c.phone || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span><CopyEmail email={c.email} compact /></span>
-                  <span className="block text-xs text-slate-500 break-words mt-0.5">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span>
+                  <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug"><UserRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {displayName(c)}</b>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 break-all mt-0.5"><span><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {c.email || L("ইমেইল দেওয়া নেই", "No email given")} • <Smartphone size={13} strokeWidth={2.2} aria-hidden="true" className="mr-0.5 inline-block shrink-0 align-[-2px]" />{c.phone || "—"} • {c.isGuest ? <><UserRound size={13} strokeWidth={2.2} aria-hidden="true" className="mr-0.5 inline-block shrink-0 align-[-2px]" />{L("অতিথি", "Guest")}</> : <><Mail size={13} strokeWidth={2.2} aria-hidden="true" className="mr-0.5 inline-block shrink-0 align-[-2px]" />{L("ইমেইল কাস্টমার", "Email customer")}</>} • {c.orders} {L("অর্ডার", "orders")}</span><CopyEmail email={c.email} compact /></span>
+                  <span className="block text-xs text-slate-500 break-words mt-0.5"><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span>
                 </div>
                 <span className="shrink-0 flex flex-col items-end gap-1"><b className="text-purple-700">{taka(c.total)}</b><CopyNumber phone={c.phone} compact /></span>
               </div>

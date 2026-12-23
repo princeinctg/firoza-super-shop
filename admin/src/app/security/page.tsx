@@ -1,4 +1,5 @@
 "use client";
+import { BarChart3, Check, KeyRound, ReceiptText, RefreshCw, ScrollText, ShieldCheck, Siren, X } from "lucide-react";
 // Admin security dashboard (server: /api/admin/security/dashboard, admin
 // role only — operator/manager get 403). Risk events, unacknowledged
 // alerts, pending reset requests, 2FA adoption, audit trail.
@@ -20,7 +21,7 @@ export default function AdminSecurity() {
   const [msg, setMsg] = useState("");
   const load = () => api("/api/admin/security/dashboard")
     .then(d => setData(d.data))
-    .catch(e => setMsg("❌ " + e.message));
+    .catch(e => setMsg(e.message));
   useEffect(() => { load(); }, []);
 
   const eventRow = (e: any, ack = false) => (
@@ -42,8 +43,8 @@ export default function AdminSecurity() {
       {ack && (
         <button type="button" className="mt-2 text-sm font-black text-purple-700"
           onClick={() => api(`/api/admin/security/events/${e._id}/ack`, { method: "POST", body: "{}" })
-            .then(load).catch(err => setMsg("❌ " + err.message))}>
-          ✅ {L("দেখেছি বলে চিহ্নিত করুন", "Mark as seen")}
+            .then(load).catch(err => setMsg(err.message))}>
+          <Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("দেখেছি বলে চিহ্নিত করুন", "Mark as seen")}
         </button>
       )}
     </div>
@@ -51,7 +52,7 @@ export default function AdminSecurity() {
 
   if (!data) return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="text-2xl sm:text-3xl font-black mb-4">🛡️ {L("নিরাপত্তা ড্যাশবোর্ড", "Security Dashboard")}</h1>
+      <h1 className="text-2xl sm:text-3xl font-black mb-4"><ShieldCheck size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিরাপত্তা ড্যাশবোর্ড", "Security Dashboard")}</h1>
       {msg ? <p className="bg-red-50 text-red-600 rounded-2xl p-4 font-bold">{msg}</p>
         : <div className="bg-white rounded-3xl h-40 animate-pulse" />}
     </div>
@@ -66,10 +67,10 @@ export default function AdminSecurity() {
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <Reveal>
-        <h1 className="text-2xl sm:text-3xl font-black">🛡️ {L("নিরাপত্তা ড্যাশবোর্ড", "Security Dashboard")}</h1>
+        <h1 className="text-2xl sm:text-3xl font-black"><ShieldCheck size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিরাপত্তা ড্যাশবোর্ড", "Security Dashboard")}</h1>
         <p className="text-sm text-slate-500 mt-1">
           {L("ঝুঁকির ঘটনা, সতর্কতা ও অডিট — শুধু অ্যাডমিনের জন্য।", "Risk events, alerts and audit — admin only.")}
-          {" "}<button type="button" onClick={load} className="font-black text-purple-700">🔄 {L("আবার লোড", "Reload")}</button>
+          {" "}<button type="button" onClick={load} className="font-black text-purple-700"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার লোড", "Reload")}</button>
         </p>
       </Reveal>
       {msg && <p className="bg-red-50 text-red-600 rounded-2xl p-3 font-bold">{msg}</p>}
@@ -85,13 +86,13 @@ export default function AdminSecurity() {
           data.face?.configured ? data.face.provider
             : L("প্রোভাইডার যুক্ত নেই — চালু হয়নি", "No provider configured — not active"))}
         {stat(L("নিরাপত্তা ইমেইল", "Security email"),
-          data.emailConfigured ? "✅" : "❌",
+          data.emailConfigured ? <Check size={16} strokeWidth={2.4} aria-hidden="true" className="inline-block shrink-0 text-green-600" /> : <X size={16} strokeWidth={2.4} aria-hidden="true" className="inline-block shrink-0 text-red-600" />,
           data.emailConfigured ? "Brevo" : L("BREVO_API_KEY + EMAIL_FROM লাগবে", "Needs BREVO_API_KEY + EMAIL_FROM"))}
       </div>
 
       {(data.byType || []).length > 0 && (
         <div className="bg-white rounded-3xl shadow-sm p-5">
-          <h2 className="font-black mb-2">📊 {L("৭ দিনে ঘটনার ধরন", "Event types (7 days)")}</h2>
+          <h2 className="font-black mb-2"><BarChart3 size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("৭ দিনে ঘটনার ধরন", "Event types (7 days)")}</h2>
           <div className="flex flex-wrap gap-2">
             {data.byType.map((x: any) => (
               <span key={x.type} className="bg-purple-50 text-purple-700 text-sm font-bold px-3 py-1.5 rounded-full">
@@ -103,15 +104,15 @@ export default function AdminSecurity() {
       )}
 
       <div>
-        <h2 className="font-black text-lg mb-2">🚨 {L("সতর্কতা (দেখা হয়নি)", "Alerts (unseen)")}</h2>
+        <h2 className="font-black text-lg mb-2"><Siren size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("সতর্কতা (দেখা হয়নি)", "Alerts (unseen)")}</h2>
         {(data.alerts || []).length === 0
-          ? <p className="bg-white rounded-3xl p-6 text-center text-slate-400">{L("কোনো সতর্কতা নেই 🎉", "No alerts 🎉")}</p>
+          ? <p className="bg-white rounded-3xl p-6 text-center text-slate-400">{L("কোনো সতর্কতা নেই", "No alerts")}</p>
           : <div className="space-y-2">{data.alerts.map((e: any) => eventRow(e, true))}</div>}
       </div>
 
       {(data.pendingResets || []).length > 0 && (
         <div>
-          <h2 className="font-black text-lg mb-2">🔑 {L("অপেক্ষমাণ পাসওয়ার্ড রিসেট", "Pending password resets")}</h2>
+          <h2 className="font-black text-lg mb-2"><KeyRound size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অপেক্ষমাণ পাসওয়ার্ড রিসেট", "Pending password resets")}</h2>
           <div className="space-y-2">
             {data.pendingResets.map((r: any) => (
               <div key={r._id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">
@@ -127,13 +128,13 @@ export default function AdminSecurity() {
       )}
 
       <div>
-        <h2 className="font-black text-lg mb-2">🧾 {L("সাম্প্রতিক নিরাপত্তা ঘটনা", "Recent security events")}</h2>
+        <h2 className="font-black text-lg mb-2"><ReceiptText size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("সাম্প্রতিক নিরাপত্তা ঘটনা", "Recent security events")}</h2>
         <div className="space-y-2">{(data.recent || []).map((e: any) => eventRow(e))}</div>
       </div>
 
       {(data.audit || []).length > 0 && (
         <div>
-          <h2 className="font-black text-lg mb-2">📜 {L("অডিট লগ (লগইন/পাসওয়ার্ড/সেশন)", "Audit log (login/password/session)")}</h2>
+          <h2 className="font-black text-lg mb-2"><ScrollText size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অডিট লগ (লগইন/পাসওয়ার্ড/সেশন)", "Audit log (login/password/session)")}</h2>
           <div className="space-y-2">
             {data.audit.map((a: any) => (
               <div key={a._id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">

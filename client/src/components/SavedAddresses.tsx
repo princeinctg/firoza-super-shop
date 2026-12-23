@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { Save, CircleCheck, MapPin, Plus, Home, Building2, Pencil, NotebookPen, Trash2, Star } from "lucide-react";
 
 export type SavedAddress = {
   _id: string; label?: string; fullName?: string; phone?: string; email?: string;
@@ -25,20 +26,20 @@ export function SavedAddressPicker({ addresses, selectedId, onSelect, onNew, onD
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   if (!addresses.length) return (
     <div className="border-2 border-dashed border-purple-300 bg-purple-50 rounded-2xl p-3 space-y-1">
-      <p className="text-sm font-black">{L("💾 Save করা তথ্য (একাধিক রাখা যায়)", "💾 Saved info (keep multiple)")}</p>
+      <p className="text-sm font-black flex items-center gap-1.5"><Save size={15} className="text-purple-700" aria-hidden="true" />{L("Save করা তথ্য (একাধিক রাখা যায়)", "Saved info (keep multiple)")}</p>
       <p className="text-xs text-slate-600">{L("নিচে নাম/মোবাইল/ঠিকানা লিখে অর্ডার দিলেই তথ্য save থাকবে — পরের অর্ডারে এখান থেকে বেছে নিতে পারবেন। আরো তথ্য যোগ করতে প্রোফাইল পেজে যান।", "Fill name/mobile/address below and order — it saves here for next time. Add more from your Profile page.")}</p>
     </div>
   );
   return (
     <div className="space-y-2">
-      <p className="text-sm font-black">{L("💾 Save করা তথ্য — একটা বেছে নিন", "💾 Saved info — choose one")}</p>
+      <p className="text-sm font-black flex items-center gap-1.5"><Save size={15} className="text-purple-700" aria-hidden="true" />{L("Save করা তথ্য — একটা বেছে নিন", "Saved info — choose one")}</p>
       <div className="grid sm:grid-cols-2 gap-2">
         {sortAddresses(addresses).map(a => (
           <div key={a._id}
             className={`border-2 rounded-2xl p-3 text-left min-w-0 ${selectedId === a._id ? "border-purple-600 bg-purple-50" : "border-slate-200 bg-white"}`}>
             <button type="button" onClick={() => onSelect(a)} className="w-full text-left min-w-0">
               <span className="font-black text-sm flex flex-wrap items-center gap-1.5">
-                {selectedId === a._id ? "✅" : "📍"} {a.label || L("ঠিকানা", "Address")}
+                {selectedId === a._id ? <CircleCheck size={16} className="text-green-600" aria-hidden="true" /> : <MapPin size={16} className="text-purple-600" aria-hidden="true" />} {a.label || L("ঠিকানা", "Address")}
                 {a.isDefault && <span className="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">{L("ডিফল্ট", "Default")}</span>}
               </span>
               <span className="block text-sm font-bold mt-1 break-words">{a.fullName} • {a.phone}</span>
@@ -47,18 +48,18 @@ export function SavedAddressPicker({ addresses, selectedId, onSelect, onNew, onD
             </button>
             <span className="flex flex-wrap gap-2 mt-2 text-xs font-bold">
               {!a.isDefault && (
-                <button type="button" onClick={() => onMakeDefault(a)} className="text-purple-700 underline">
-                  {L("ডিফল্ট করুন", "Make default")}
+                <button type="button" onClick={() => onMakeDefault(a)} className="text-purple-700 underline inline-flex items-center gap-1">
+                  <Star size={12} aria-hidden="true" />{L("ডিফল্ট করুন", "Make default")}
                 </button>)}
-              <button type="button" onClick={() => onDelete(a)} className="text-red-600 underline">
-                {L("মুছুন", "Delete")}
+              <button type="button" onClick={() => onDelete(a)} className="text-red-600 underline inline-flex items-center gap-1">
+                <Trash2 size={12} aria-hidden="true" />{L("মুছুন", "Delete")}
               </button>
             </span>
           </div>
         ))}
         <button type="button" onClick={onNew}
           className={`border-2 border-dashed rounded-2xl p-3 font-black text-sm min-h-[76px] ${!selectedId ? "border-purple-600 bg-purple-50 text-purple-700" : "border-slate-300 text-slate-600"}`}>
-          ➕ {L("নতুন তথ্য যোগ করুন", "Add new info")}
+          <span className="inline-flex items-center gap-1.5"><Plus size={16} aria-hidden="true" />{L("নতুন তথ্য যোগ করুন", "Add new info")}</span>
         </button>
       </div>
       <p className="text-xs text-slate-500">
@@ -77,14 +78,14 @@ export function LabelChips({ value, onChange }: { value: string; onChange: (v: s
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const isOther = value !== "Home" && value !== "Office";
   const chip = (active: boolean) =>
-    `text-sm font-black px-4 py-2 rounded-full border-2 min-h-[44px] ${active ? "border-purple-600 bg-purple-600 text-white" : "border-slate-200 bg-white text-slate-600"}`;
+    `text-sm font-black px-4 py-2 rounded-full border-2 min-h-[44px] inline-flex items-center gap-1.5 ${active ? "border-purple-600 bg-purple-600 text-white" : "border-slate-200 bg-white text-slate-600"}`;
   return (
     <div className="min-w-0 space-y-2">
       <p className="text-xs font-bold text-slate-500">{L("তথ্যের নাম", "Info label")}</p>
       <div className="flex flex-wrap gap-2" role="group" aria-label={L("তথ্যের নাম", "Info label")}>
-        <button type="button" aria-pressed={value === "Home"} onClick={() => onChange("Home")} className={chip(value === "Home")}>🏠 {L("বাসা", "Home")}</button>
-        <button type="button" aria-pressed={value === "Office"} onClick={() => onChange("Office")} className={chip(value === "Office")}>🏢 {L("অফিস", "Office")}</button>
-        <button type="button" aria-pressed={isOther} onClick={() => onChange("Other")} className={chip(isOther)}>📍 {L("অন্য", "Other")}</button>
+        <button type="button" aria-pressed={value === "Home"} onClick={() => onChange("Home")} className={chip(value === "Home")}><Home size={15} aria-hidden="true" />{L("বাসা", "Home")}</button>
+        <button type="button" aria-pressed={value === "Office"} onClick={() => onChange("Office")} className={chip(value === "Office")}><Building2 size={15} aria-hidden="true" />{L("অফিস", "Office")}</button>
+        <button type="button" aria-pressed={isOther} onClick={() => onChange("Other")} className={chip(isOther)}><MapPin size={15} aria-hidden="true" />{L("অন্য", "Other")}</button>
       </div>
       {isOther && (
         <input placeholder={L("নিজের নাম লিখুন (যেমন: মামার বাসা)", "Custom name (e.g. Uncle's house)")}
@@ -99,7 +100,7 @@ export function AreaChips({ value, onChange, showCharge }: { value: string; onCh
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const label = (a: string) => a === "Halishahar L Block"
-    ? L("হালিশহর এল ব্লক", a) + (showCharge ? L(" • ডেলিভারি ফ্রি 🎉", " • Free delivery 🎉") : "")
+    ? L("হালিশহর এল ব্লক", a) + (showCharge ? L(" • ডেলিভারি ফ্রি", " • Free delivery") : "")
     : a === "Halishahar" ? L("হালিশহর", a) + (showCharge ? L(" • ডেলিভারি ৳৪০", " • Delivery ৳40") : "")
     : L("অন্য এলাকা", a) + (showCharge ? L(" • ডেলিভারি ৳৬০", " • Delivery ৳60") : "");
   return (
@@ -153,7 +154,7 @@ export function AddressBookManager() {
         : await api("/api/addresses", { method: "POST", body: JSON.stringify(form) });
       setAddresses(d.addresses || []);
       setShowForm(false); setEditingId("");
-      setMsg(L("✅ তথ্য save হয়েছে", "✅ Info saved"));
+      setMsg(L("তথ্য save হয়েছে", "Info saved"));
     } catch (err: any) { setMsg(err.message); }
     setBusy(false);
   }
@@ -175,9 +176,9 @@ export function AddressBookManager() {
   return (
     <div className="bg-white rounded-3xl shadow-sm p-5 sm:p-6 mt-5 text-left">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-black text-lg">{L("💾 আমার save করা ডেলিভারির তথ্য", "💾 My Saved Delivery Info")}</h2>
-        <button type="button" onClick={startAdd} className="grad text-white font-black px-4 py-2 rounded-full text-sm">
-          ➕ {L("নতুন যোগ করুন", "Add New")}
+        <h2 className="font-black text-lg flex items-center gap-2"><Save size={19} className="text-purple-700" aria-hidden="true" />{L("আমার save করা ডেলিভারির তথ্য", "My Saved Delivery Info")}</h2>
+        <button type="button" onClick={startAdd} className="grad text-white font-black px-4 py-2 rounded-full text-sm inline-flex items-center gap-1.5">
+          <Plus size={15} aria-hidden="true" />{L("নতুন যোগ করুন", "Add New")}
         </button>
       </div>
       <p className="text-sm text-slate-500 mt-1">
@@ -192,24 +193,24 @@ export function AddressBookManager() {
         {sortAddresses(addresses).map(a => (
           <div key={a._id} className="border-2 border-slate-200 rounded-2xl p-3 min-w-0">
             <p className="font-black text-sm flex flex-wrap items-center gap-1.5">
-              📍 {a.label || L("ঠিকানা", "Address")}
+              <MapPin size={15} className="text-purple-600" aria-hidden="true" />{a.label || L("ঠিকানা", "Address")}
               {a.isDefault && <span className="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full">{L("ডিফল্ট", "Default")}</span>}
             </p>
             <p className="text-sm font-bold mt-1 break-words">{a.fullName} • {a.phone}</p>
             <p className="text-xs text-slate-500 break-words">{a.area} — {a.details || a.address}</p>
             {a.email && <p className="text-xs text-slate-500 break-all">{a.email}</p>}
-            {a.instructions && <p className="text-xs text-slate-500 break-words">📝 {a.instructions}</p>}
+            {a.instructions && <p className="text-xs text-slate-500 break-words flex items-start gap-1"><NotebookPen size={12} className="shrink-0 mt-0.5" aria-hidden="true" />{a.instructions}</p>}
             <div className="flex flex-wrap gap-3 mt-2 text-xs font-bold">
-              <button type="button" onClick={() => startEdit(a)} className="text-purple-700 underline">{L("✏️ বদলান", "✏️ Edit")}</button>
-              {!a.isDefault && <button type="button" onClick={() => makeDefault(a)} className="text-purple-700 underline">{L("ডিফল্ট করুন", "Make default")}</button>}
-              <button type="button" onClick={() => remove(a)} className="text-red-600 underline">{L("মুছুন", "Delete")}</button>
+              <button type="button" onClick={() => startEdit(a)} className="text-purple-700 underline inline-flex items-center gap-1"><Pencil size={12} aria-hidden="true" />{L("বদলান", "Edit")}</button>
+              {!a.isDefault && <button type="button" onClick={() => makeDefault(a)} className="text-purple-700 underline inline-flex items-center gap-1"><Star size={12} aria-hidden="true" />{L("ডিফল্ট করুন", "Make default")}</button>}
+              <button type="button" onClick={() => remove(a)} className="text-red-600 underline inline-flex items-center gap-1"><Trash2 size={12} aria-hidden="true" />{L("মুছুন", "Delete")}</button>
             </div>
           </div>
         ))}
       </div>
       {showForm && (
         <form onSubmit={save} className="mt-5 border-t pt-4 space-y-3">
-          <h3 className="font-black">{editingId ? L("✏️ তথ্য বদলান", "✏️ Edit Info") : L("➕ নতুন তথ্য", "➕ New Info")}</h3>
+          <h3 className="font-black flex items-center gap-2">{editingId ? <><Pencil size={17} className="text-purple-700" aria-hidden="true" />{L("তথ্য বদলান", "Edit Info")}</> : <><Plus size={17} className="text-purple-700" aria-hidden="true" />{L("নতুন তথ্য", "New Info")}</>}</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             <LabelChips value={form.label} onChange={v => setForm({ ...form, label: v })} />
             <input required minLength={2} placeholder={L("পুরো নাম *", "Full name *")} value={form.fullName} onChange={set("fullName")} className={input} />
@@ -224,8 +225,8 @@ export function AddressBookManager() {
             {L("এটাই ডিফল্ট তথ্য (অর্ডারে আগে আসবে)", "Make this the default (comes first at checkout)")}
           </label>
           <div className="flex flex-wrap gap-2">
-            <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40">
-              {busy ? L("Save হচ্ছে...", "Saving...") : L("💾 Save করুন", "💾 Save")}
+            <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40 inline-flex items-center gap-2">
+              <Save size={16} aria-hidden="true" />{busy ? L("Save হচ্ছে...", "Saving...") : L("Save করুন", "Save")}
             </button>
             <button type="button" onClick={() => { setShowForm(false); setEditingId(""); }} className="border-2 border-slate-200 font-bold px-6 py-2.5 rounded-full">
               {L("বাতিল", "Cancel")}

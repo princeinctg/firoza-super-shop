@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
+import { Lock, KeyRound, Copy, ShieldCheck, ScanFace, Smartphone, ScrollText, Trash2, RefreshCw, Mail } from "lucide-react";
 
 export default function SecuritySettings() {
   const { lang } = useLang();
@@ -35,9 +36,9 @@ export default function SecuritySettings() {
       if (d?.recoveryCodes) setRecoveryCodes(d.recoveryCodes);
       if (d?.data) setData((prev: any) => ({ ...prev, ...d.data }));
       else await load();
-      if (okMsg) setMsg("✅ " + okMsg);
+      if (okMsg) setMsg(okMsg);
       return d;
-    } catch (e: any) { setMsg("❌ " + e.message); }
+    } catch (e: any) { setMsg(e.message); }
     finally { setBusy(false); }
   }
   const confirmBody = () => ({
@@ -68,20 +69,20 @@ export default function SecuritySettings() {
 
   return (
     <section className="bg-white rounded-3xl shadow-sm p-6 mt-6 text-left max-w-2xl mx-auto w-full">
-      <h2 className="text-xl font-black">🔐 {L("নিরাপত্তা সেটিংস", "Security Settings")}</h2>
+      <h2 className="text-xl font-black flex items-center gap-2"><Lock size={21} className="text-purple-700" aria-hidden="true" />{L("নিরাপত্তা সেটিংস", "Security Settings")}</h2>
       <p className="text-sm text-slate-500 mt-1">
         {L("সবই ঐচ্ছিক — নিজে চালু না করলে কিছুই চালু হবে না।", "Everything is optional — nothing turns on unless you enable it.")}
       </p>
       {msg && <p role="status" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3 break-words">{msg}</p>}
       {recoveryCodes.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4">
-          <p className="font-black">🗝️ {L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
+          <p className="font-black flex items-start gap-2"><KeyRound size={18} className="shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />{L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
           <div className="grid grid-cols-2 gap-1 mt-2 font-mono text-sm">
             {recoveryCodes.map(c => <span key={c} className="bg-white rounded px-2 py-1 text-center select-all">{c}</span>)}
           </div>
-          <button type="button" className="mt-3 text-sm font-black text-purple-700"
-            onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg("✅ " + L("কপি হয়েছে", "Copied"))).catch(() => {})}>
-            📋 {L("সব কপি করুন", "Copy all")}
+          <button type="button" className="mt-3 text-sm font-black text-purple-700 inline-flex items-center gap-1.5"
+            onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg(L("কপি হয়েছে", "Copied"))).catch(() => {})}>
+            <Copy size={15} aria-hidden="true" />{L("সব কপি করুন", "Copy all")}
           </button>
         </div>
       )}
@@ -137,7 +138,7 @@ export default function SecuritySettings() {
       )}
 
       <div className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2">
-        <p className="font-black text-sm">🛡️ {L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
+        <p className="font-black text-sm flex items-center gap-2"><ShieldCheck size={17} className="text-purple-700" aria-hidden="true" />{L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
         <p className="text-sm text-slate-500">
           {L("টু-স্টেপ বন্ধ/রিকভারি কোড বদলাতে বর্তমান পাসওয়ার্ড অথবা যাচাই কোড লাগবে।",
             "Turning off two-step or regenerating recovery codes needs your current password or a verification code.")}
@@ -151,28 +152,28 @@ export default function SecuritySettings() {
             placeholder={L("অথবা যাচাই/রিকভারি কোড", "Or verification/recovery code")} />
           {data.hasEmail && (
             <button type="button" disabled={busy}
-              className="border-2 border-purple-200 text-purple-700 font-black px-4 rounded-full shrink-0 disabled:opacity-40"
+              className="border-2 border-purple-200 text-purple-700 font-black px-4 rounded-full shrink-0 disabled:opacity-40 inline-flex items-center gap-1.5"
               onClick={() => run(() => api("/api/auth/security/confirm-code", { method: "POST", body: "{}" }),
                 L("কোড ইমেইলে পাঠানো হয়েছে", "Code sent to your email"))}>
-              {L("ইমেইলে কোড পাঠান", "Email me a code")}
+              <Mail size={15} aria-hidden="true" />{L("ইমেইলে কোড পাঠান", "Email me a code")}
             </button>
           )}
         </div>
         {(data.email2faEnabled || data.totpEnabled) && (
           <p className="text-sm text-slate-600">
-            🗝️ {L(`রিকভারি কোড বাকি: ${data.recoveryCodesRemaining}টি`, `Recovery codes left: ${data.recoveryCodesRemaining}`)}{" "}
-            <button type="button" disabled={busy} className="font-black text-purple-700"
+            <KeyRound size={15} className="inline-block align-text-bottom mr-1 text-purple-700" aria-hidden="true" />{L(`রিকভারি কোড বাকি: ${data.recoveryCodesRemaining}টি`, `Recovery codes left: ${data.recoveryCodesRemaining}`)}{" "}
+            <button type="button" disabled={busy} className="font-black text-purple-700 inline-flex items-center gap-1"
               onClick={() => run(() => api("/api/auth/security/recovery/regenerate",
                 { method: "POST", body: JSON.stringify(confirmBody()) }),
                 L("নতুন রিকভারি কোড তৈরি হয়েছে", "New recovery codes generated"))}>
-              {L("নতুন কোড বানান", "Regenerate")}
+              <RefreshCw size={13} aria-hidden="true" />{L("নতুন কোড বানান", "Regenerate")}
             </button>
           </p>
         )}
       </div>
 
       <div className="bg-slate-50 rounded-2xl p-4 mt-4">
-        <p className="font-black">😊 {L("ফেস যাচাই (ঐচ্ছিক)", "Face verification (optional)")}</p>
+        <p className="font-black flex items-center gap-2"><ScanFace size={18} className="text-purple-700" aria-hidden="true" />{L("ফেস যাচাই (ঐচ্ছিক)", "Face verification (optional)")}</p>
         <p className="text-sm text-slate-500 mt-1">
 {L("ফ্রি ওপেন-সোর্স লাইভ ক্যামেরা ফেস যাচাই — পলক ও মাথা ঘোরানো লাগবে। ছবি সংরক্ষণ হয় না, শুধু encrypted descriptor থাকে। ব্যাংক-মানের নয়; ইমেইল/TOTP বিকল্প আছে।",
             "Free open-source live-camera face check — blink + head turn required. No photo stored, only an encrypted descriptor. Not bank-grade; email/TOTP alternative available.")}
@@ -202,7 +203,7 @@ export default function SecuritySettings() {
 
       {Array.isArray(data.knownDevices) && data.knownDevices.length > 0 && (
         <div className="mt-5">
-          <p className="font-black">📱 {L("চেনা ডিভাইস", "Known devices")}</p>
+          <p className="font-black flex items-center gap-2"><Smartphone size={18} className="text-purple-700" aria-hidden="true" />{L("চেনা ডিভাইস", "Known devices")}</p>
           <div className="space-y-2 mt-2">
             {data.knownDevices.map((d: any) => (
               <div key={d.id} className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2 text-sm">
@@ -212,10 +213,10 @@ export default function SecuritySettings() {
                     {[d.location, d.ip, d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : ""].filter(Boolean).join(" • ")}
                   </p>
                 </div>
-                <button type="button" disabled={busy} className="text-red-600 font-black shrink-0"
+                <button type="button" disabled={busy} className="text-red-600 font-black shrink-0 inline-flex items-center gap-1"
                   onClick={() => run(() => api(`/api/auth/security/devices/${d.id}`, { method: "DELETE" }),
                     L("ডিভাইস সরানো হয়েছে", "Device removed"))}>
-                  {L("সরান", "Remove")}
+                  <Trash2 size={14} aria-hidden="true" />{L("সরান", "Remove")}
                 </button>
               </div>
             ))}
@@ -225,7 +226,7 @@ export default function SecuritySettings() {
 
       {Array.isArray(data.events) && data.events.length > 0 && (
         <div className="mt-5">
-          <p className="font-black">🧾 {L("সাম্প্রতিক নিরাপত্তা ঘটনা", "Recent security activity")}</p>
+          <p className="font-black flex items-center gap-2"><ScrollText size={18} className="text-purple-700" aria-hidden="true" />{L("সাম্প্রতিক নিরাপত্তা ঘটনা", "Recent security activity")}</p>
           <div className="space-y-1.5 mt-2">
             {data.events.slice(0, 10).map((e: any) => (
               <p key={e._id} className="text-sm text-slate-600 break-words">

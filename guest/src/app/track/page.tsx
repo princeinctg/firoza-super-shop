@@ -5,6 +5,7 @@ import { Reveal } from "@/components/ui";
 import { api, taka } from "@/lib/api";
 import { useLang, statusLabel, paymentLabel } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
+import { Package, Search, ShoppingBag, Star, ReceiptText, CircleX, ChevronRight, ArrowRight } from "lucide-react";
 
 const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
 
@@ -54,10 +55,10 @@ export default function TrackOrder() {
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
   return (
     <div className="pt-6 max-w-4xl mx-auto">
-      <h1 className="text-3xl font-black mb-5">{t("trackTitle")}</h1>
+      <h1 className="text-3xl font-black mb-5 inline-flex items-center gap-2"><Package size={28} className="text-purple-600" aria-hidden="true" />{t("trackTitle")}</h1>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
-          <h2 className="font-black text-lg">{t("trackYourOrder")}</h2>
+          <h2 className="font-black text-lg inline-flex items-center gap-1.5"><Search size={18} className="text-purple-600" aria-hidden="true" />{t("trackYourOrder")}</h2>
           <p className="text-sm text-slate-500 mt-1">{t("trackHelp")}</p>
           <form className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 mt-4"
             onSubmit={e => { e.preventDefault(); track(form.orderNumber, form.phone); }}>
@@ -65,8 +66,8 @@ export default function TrackOrder() {
               onChange={e => setForm({ ...form, orderNumber: e.target.value })} className={input} />
             <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone}
               onChange={e => setForm({ ...form, phone: e.target.value })} className={input} />
-            <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40">
-              {busy ? t("checking") : t("track")}
+            <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40 inline-flex items-center justify-center gap-1.5">
+              <Search size={16} aria-hidden="true" />{busy ? t("checking") : t("track")}
             </button>
           </form>
           {msg && <p className="text-sm bg-red-50 text-red-600 rounded-xl p-3 mt-3">{msg}</p>}
@@ -91,7 +92,7 @@ export default function TrackOrder() {
                     <Link href={productHref} className="flex items-center gap-3 min-w-[170px] flex-1" aria-label={x.productName || x.name}>
                       {x.image
                         ? <img src={x.image} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
-                        : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-2xl shrink-0" aria-hidden="true">🛍️</span>}
+                        : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-purple-400 shrink-0" aria-hidden="true"><ShoppingBag size={24} strokeWidth={1.6} /></span>}
                       <span className="min-w-0">
                         <span className="block font-bold text-sm break-words">{x.productName || x.name}</span>
                         <span className="block text-xs text-slate-500">×{x.quantity}</span>
@@ -99,7 +100,7 @@ export default function TrackOrder() {
                     </Link>
                     {x.price != null && <b className="shrink-0">{taka(x.price * x.quantity)}</b>}
                     {x.reviewReady && (
-                      <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0">⭐ {L("রিভিউ দিন", "Write a Review")}</Link>
+                      <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দিন", "Write a Review")}</Link>
                     )}
                   </div>
                 );
@@ -113,20 +114,20 @@ export default function TrackOrder() {
             </div>
             <p className="text-sm mt-2"><b className={order.paymentStatus === "Paid" ? "text-green-700" : "text-red-600"}>{paymentLabel(order.paymentMethod, lang)} • {statusLabel(order.paymentStatus, lang)} • {L("পরিশোধিত", "Paid")} {taka(order.paidAmount ?? 0)} • {L("বাকি", "Due")} {taka(order.dueAmount ?? order.total)}</b>{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
             {(order.statusHistory?.length > 1) && (
-              <p className="text-xs text-slate-400 mt-2">{order.statusHistory.map((h: any) => statusLabel(h.status, lang)).join(" → ")}</p>
+              <p className="text-xs text-slate-400 mt-2 flex flex-wrap items-center gap-1">{order.statusHistory.map((h: any, hi: number) => <span key={hi} className="inline-flex items-center gap-1">{hi > 0 && <ChevronRight size={12} aria-hidden="true" />}{statusLabel(h.status, lang)}</span>)}</p>
             )}
             <div className="flex flex-wrap gap-2 mt-3">
-              <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">{L("🧾 স্লিপ", "🧾 Slip")} / {t("invoicePrint")}</button>
+              <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><ReceiptText size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
               {["Pending", "Confirmed"].includes(order.status) && (
                 <button disabled={busy} onClick={async () => {
                   if (!window.confirm(L(`অর্ডার ${order.orderNumber} বাতিল করবেন?`, `Cancel order ${order.orderNumber}?`))) return;
                   setBusy(true);
                   try {
                     const d = await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: order.orderNumber, phone: form.phone || order.guestPhone || order.address?.phone }) });
-                    setOrder(d.data); setMsg(L(`✅ অর্ডার ${order.orderNumber} বাতিল হয়েছে`, `✅ Order ${order.orderNumber} cancelled`));
-                  } catch (e: any) { setMsg("❌ " + e.message); }
+                    setOrder(d.data); setMsg(L(`অর্ডার ${order.orderNumber} বাতিল হয়েছে`, `Order ${order.orderNumber} cancelled`));
+                  } catch (e: any) { setMsg(e.message); }
                   setBusy(false);
-                }} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full disabled:opacity-40">❌ {t("cancelOrder")}</button>
+                }} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full disabled:opacity-40 inline-flex items-center gap-1.5"><CircleX size={15} aria-hidden="true" />{t("cancelOrder")}</button>
               )}
             </div>
           </div>
@@ -145,7 +146,7 @@ export default function TrackOrder() {
                   <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{statusLabel(o.status, lang)}</span>
                   <span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{statusLabel(o.paymentStatus, lang)}</span>
                   <span>{L("মোট", "Total")} {taka(o.total)} • {L("পরিশোধিত", "Paid")} {taka(o.paidAmount ?? 0)} • {L("বাকি", "Due")} {taka(o.dueAmount ?? o.total)}</span>
-                  <button onClick={() => openSlip(o)} className="ml-auto grad text-white font-bold px-4 py-1.5 rounded-full">{L("🧾 স্লিপ", "🧾 Slip")}</button>
+                  <button onClick={() => openSlip(o)} className="ml-auto grad text-white font-bold px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><ReceiptText size={15} aria-hidden="true" />{L("স্লিপ", "Slip")}</button>
                 </div>
                 <div className="mt-3 space-y-2">
                   {(o.items || []).map((x: any, i: number) => {
@@ -155,14 +156,14 @@ export default function TrackOrder() {
                         <Link href={productHref} className="flex items-center gap-3 min-w-[170px] flex-1" aria-label={x.productName || x.name}>
                           {x.image
                             ? <img src={x.image} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
-                            : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-2xl shrink-0" aria-hidden="true">🛍️</span>}
+                            : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-purple-400 shrink-0" aria-hidden="true"><ShoppingBag size={24} strokeWidth={1.6} /></span>}
                           <span className="min-w-0">
                             <span className="block font-bold text-sm break-words">{x.productName || x.name}</span>
                             <span className="block text-xs text-slate-500">×{x.quantity}{x.price != null ? ` • ${taka(x.price * x.quantity)}` : ""}</span>
                           </span>
                         </Link>
                         {x.reviewReady && (
-                          <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0">⭐ {L("রিভিউ দিন", "Write a Review")}</Link>
+                          <Link href={`${productHref}#ratings`} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দিন", "Write a Review")}</Link>
                         )}
                       </div>
                     );
@@ -175,7 +176,7 @@ export default function TrackOrder() {
       )}
       {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
       <p className="text-center text-sm text-slate-500">
-        <Link href="/shop" className="text-purple-700 font-bold">{t("continueShopping")} →</Link>
+        <Link href="/shop" className="text-purple-700 font-bold inline-flex items-center gap-1">{t("continueShopping")}<ArrowRight size={15} aria-hidden="true" /></Link>
       </p>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { MessageCircle, X, Send } from "lucide-react";
+import { MessageCircle, X, Send, Bot } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { usePathname } from "next/navigation";
@@ -48,7 +48,7 @@ export default function ChatWidget() {
             className="fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70dvh)" }}>
             <div className="grad text-white px-4 py-3 flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <b>{t("chatTitle")}</b>
+                <b className="inline-flex items-center gap-1.5"><Bot size={17} aria-hidden="true" />{t("chatTitle")}</b>
                 <p className="text-xs text-white/85">{t("chatSub")}</p>
               </div>
               <button onClick={() => setOpen(false)} aria-label={t("close")} className="shrink-0 grid h-8 w-8 place-items-center rounded-full bg-white/20 hover:bg-white/30 transition"><X size={17} /></button>

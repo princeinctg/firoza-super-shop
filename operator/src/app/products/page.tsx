@@ -4,6 +4,7 @@ import { Pencil, X, Upload, ImagePlus, Star, Camera } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api, taka } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
+import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -217,7 +218,7 @@ export default function AdminProducts() {
       }
       load();
     } catch (err: any) {
-      setMsg("❌ " + err.message);
+      setMsg(err.message);
     } finally {
       setSaving(false);
     }
@@ -277,13 +278,14 @@ export default function AdminProducts() {
 
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("products.title")}</h1>
-      <p className="text-sm text-purple-700 font-bold -mt-2 mb-4">{t("products.heroNote")}</p>
+      <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black mb-4"><AppIcon kind="package" size={27} className="text-purple-600" />{t("products.title")}</h1>
+      <p className="flex items-start gap-1.5 text-sm text-purple-700 font-bold -mt-2 mb-4"><AppIcon kind="flame" size={16} className="mt-0.5 text-orange-500" />{t("products.heroNote")}</p>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <Reveal>
         <form ref={formRef} onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-[128px] lg:scroll-mt-6">
           <div className="flex flex-wrap items-center gap-2 mb-4">
-            <h2 className="font-black text-lg min-w-0 break-words">
+            <h2 className="flex items-center gap-2 font-black text-lg min-w-0 break-words">
+              <AppIcon kind={editingId ? "edit" : "plus"} size={19} className="text-purple-600" />
               {editingId ? t("products.editTitle", { name: form.name || t("products.editFallback") }) : t("products.addNew")}
             </h2>
             {editingId && (
@@ -377,16 +379,16 @@ export default function AdminProducts() {
           {/* flags */}
           <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4">
             {([
-              ["isImported", "products.flagImported"],
-              ["isFlashSale", "products.flagFlashSale"],
-              ["isBestSeller", "products.flagBestSeller"],
-              ["isActive", "products.flagActive"],
-            ] as [keyof FormState, TKey][]).map(([key, textKey]) => (
+              ["isImported", "products.flagImported", "globe"],
+              ["isFlashSale", "products.flagFlashSale", "zap"],
+              ["isBestSeller", "products.flagBestSeller", "trophy"],
+              ["isActive", "products.flagActive", "checkCircle"],
+            ] as [keyof FormState, TKey, AppIconKind][]).map(([key, textKey, icon]) => (
               <label key={key} className="flex items-center gap-2 font-medium text-sm cursor-pointer">
                 <input type="checkbox" checked={!!form[key]}
                   onChange={e => set({ [key]: e.target.checked } as Partial<FormState>)}
                   className="w-5 h-5 accent-purple-600" />
-                {t(textKey)}
+                <AppIcon kind={icon} size={15} className="text-purple-600" />{t(textKey)}
               </label>
             ))}
           </div>
@@ -462,12 +464,13 @@ export default function AdminProducts() {
 
           <div className="flex flex-wrap gap-2 mt-5">
             <button disabled={saving || !!upload}
-              className="grad text-white font-black rounded-xl px-6 py-3 disabled:opacity-50 whitespace-nowrap">
+              className="grad inline-flex items-center gap-2 text-white font-black rounded-xl px-6 py-3 disabled:opacity-50 whitespace-nowrap">
+              <AppIcon kind={editingId ? "save" : "plus"} size={17} />
               {saving ? t("products.saving") : editingId ? t("products.saveChanges") : t("products.addProduct")}
             </button>
             {editingId && (
               <button type="button" onClick={cancelEdit}
-                className="font-bold rounded-xl px-5 py-3 bg-purple-50 text-purple-700 whitespace-nowrap">{t("products.cancel")}</button>
+                className="inline-flex items-center gap-1.5 font-bold rounded-xl px-5 py-3 bg-purple-50 text-purple-700 whitespace-nowrap"><AppIcon kind="x" size={15} />{t("products.cancel")}</button>
             )}
           </div>
         </form>
@@ -483,7 +486,7 @@ export default function AdminProducts() {
             <article key={p._id} className={`bg-white rounded-3xl shadow-sm p-3.5 ${editingId === p._id ? "ring-2 ring-purple-500" : ""}`}>
               <div className="flex gap-3 items-start min-w-0">
                 {thumb ? <img src={thumb} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
-                  : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-xl shrink-0">📦</span>}
+                  : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-purple-400 shrink-0"><AppIcon kind="package" size={26} /></span>}
                 <div className="min-w-0 flex-1">
                   <b className="block break-words leading-snug">{p.name}</b>
                   <span className="block text-xs text-slate-400 break-words">{[p.sku, p.brand?.name, p.packageSize, p.category?.name].filter(Boolean).join(" • ")}</span>
@@ -492,15 +495,15 @@ export default function AdminProducts() {
                     <span className={`ml-2 text-sm ${p.availableStock === 0 ? "text-red-600" : p.availableStock <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : "text-slate-500"}`}>
                       {t("products.colStock")}: {p.availableStock}</span>
                   </span>
-                  <span className="block text-xs text-slate-400">{t("products.colReserved")}: {p.reservedStock} • {t("products.colSold")}: {p.soldCount} • {p.isActive ? t("products.active") : t("products.inactive")}</span>
+                  <span className="block text-xs text-slate-400">{t("products.colReserved")}: {p.reservedStock} • {t("products.colSold")}: {p.soldCount} • <span className="inline-flex items-center gap-0.5"><AppIcon kind="dot" size={11} className={p.isActive ? "text-green-500" : "text-slate-300"} />{p.isActive ? t("products.active") : t("products.inactive")}</span></span>
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5 mt-3">
                 <button onClick={() => startEdit(p)} className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-2 rounded-full text-sm"><Pencil size={13} /> {t("products.edit")}</button>
-                <button onClick={() => stock(p._id, "StockIn")} className="bg-green-50 text-green-700 font-bold px-3 py-2 rounded-full text-sm">{t("products.stockIn")}</button>
-                <button onClick={() => stock(p._id, "StockOut")} className="bg-red-50 text-red-600 font-bold px-3 py-2 rounded-full text-sm">{t("products.stockOut")}</button>
+                <button onClick={() => stock(p._id, "StockIn")} className="inline-flex items-center gap-1 bg-green-50 text-green-700 font-bold px-3 py-2 rounded-full text-sm"><AppIcon kind="plus" size={13} />{t("products.stockIn")}</button>
+                <button onClick={() => stock(p._id, "StockOut")} className="inline-flex items-center gap-1 bg-red-50 text-red-600 font-bold px-3 py-2 rounded-full text-sm"><AppIcon kind="minus" size={13} />{t("products.stockOut")}</button>
                 <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-3 py-2 rounded-full text-sm">{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+                  className="inline-flex items-center gap-1 bg-purple-50 text-purple-700 font-bold px-3 py-2 rounded-full text-sm"><AppIcon kind={p.isActive ? "eyeOff" : "eye"} size={13} />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
               </div>
             </article>
           );
@@ -526,7 +529,7 @@ export default function AdminProducts() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumb} alt="" className="w-12 h-12 object-cover rounded-xl border bg-purple-50" />
                       ) : (
-                        <span className="w-12 h-12 grid place-items-center rounded-xl bg-purple-50 text-xl">📦</span>
+                        <span className="w-12 h-12 grid place-items-center rounded-xl bg-purple-50 text-purple-400"><AppIcon kind="package" size={23} /></span>
                       )}
                     </td>
                     <td className="font-medium max-w-[200px] break-words">
@@ -534,24 +537,26 @@ export default function AdminProducts() {
                       <span className="block text-xs text-slate-400">
                         {p.sku}{p.brand?.name ? ` • ${p.brand.name}` : ""}{p.packageSize ? ` • ${p.packageSize}` : ""}
                       </span>
-                      <span className="text-xs">
-                        {p.isFlashSale ? "⚡ " : ""}{p.isBestSeller ? "🏆 " : ""}{p.isImported ? "🌍" : ""}
+                      <span className="flex items-center gap-1 text-amber-500">
+                        {p.isFlashSale && <AppIcon kind="zap" size={13} className="fill-amber-100" />}
+                        {p.isBestSeller && <AppIcon kind="trophy" size={13} />}
+                        {p.isImported && <AppIcon kind="globe" size={13} className="text-blue-500" />}
                       </span>
                     </td>
                     <td>{p.category?.name}</td>
                     <td>{taka(p.discountPrice || p.price)}{p.discountPrice ? <span className="text-slate-400 line-through ml-1">{taka(p.price)}</span> : ""}</td>
                     <td><b className={p.availableStock === 0 ? "text-red-600" : p.availableStock <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : ""}>{p.availableStock}</b></td>
                     <td>{p.reservedStock}</td><td>{p.soldCount}</td>
-                    <td>{p.isActive ? t("products.active") : t("products.inactive")}</td>
+                    <td><span className="inline-flex items-center gap-1"><AppIcon kind="dot" size={12} className={p.isActive ? "text-green-500" : "text-slate-300"} />{p.isActive ? t("products.active") : t("products.inactive")}</span></td>
                     <td className="whitespace-nowrap">
                       <button onClick={() => startEdit(p)}
                         className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-1.5 rounded-full mr-1">
                         <Pencil size={13} /> {t("products.edit")}
                       </button>
-                      <button onClick={() => stock(p._id, "StockIn")} className="text-green-700 font-bold px-2">{t("products.stockIn")}</button>
-                      <button onClick={() => stock(p._id, "StockOut")} className="text-red-600 font-bold px-2">{t("products.stockOut")}</button>
+                      <button onClick={() => stock(p._id, "StockIn")} className="inline-flex items-center gap-1 text-green-700 font-bold px-2"><AppIcon kind="plus" size={13} />{t("products.stockIn")}</button>
+                      <button onClick={() => stock(p._id, "StockOut")} className="inline-flex items-center gap-1 text-red-600 font-bold px-2"><AppIcon kind="minus" size={13} />{t("products.stockOut")}</button>
                       <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
-                        className="text-purple-700 font-bold px-2">{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+                        className="inline-flex items-center gap-1 text-purple-700 font-bold px-2"><AppIcon kind={p.isActive ? "eyeOff" : "eye"} size={13} />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
                     </td>
                   </tr>
                 );

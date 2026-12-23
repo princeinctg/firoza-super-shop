@@ -4,6 +4,7 @@ import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis
 import Link from "next/link";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 
 export default function Ledger() {
   const { lang } = useLang();
@@ -31,7 +32,7 @@ export default function Ledger() {
     (!q || displayName(c).toLowerCase().includes(q.toLowerCase())));
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-1">{L("কাস্টমার হিসাব", "Customer Ledger")} 🧾</h1>
+      <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black mb-1"><AppIcon kind="receipt" size={27} className="text-purple-600" />{L("কাস্টমার হিসাব", "Customer Ledger")}</h1>
       <p className="text-sm text-slate-500 mb-5">{L(`সব কাস্টমার — ইমেইল ${t.registeredCustomers ?? ""} জন, অতিথি ${t.guestCustomers ?? ""} জন। কার কত পরিশোধিত, কত বাকি — সব এক জায়গায়`, `All customers — ${t.registeredCustomers ?? ""} email, ${t.guestCustomers ?? ""} guest. Who paid how much, who owes how much — all in one place`)}</p>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {[
@@ -69,11 +70,11 @@ export default function Ledger() {
         </div>
       </div>
       <div className="flex flex-wrap gap-2 mb-3">
-        {([["all", L(`সবাই (${t.customers})`, `All (${t.customers})`)],
-           ["email", L(`📧 ইমেইল কাস্টমার (${t.registeredCustomers ?? 0})`, `📧 Email customers (${t.registeredCustomers ?? 0})`)],
-           ["guest", L(`👤 অতিথি কাস্টমার (${t.guestCustomers ?? 0})`, `👤 Guest customers (${t.guestCustomers ?? 0})`)]] as const).map(([v, label]) => (
-          <button key={v} type="button" onClick={() => setTab(v)}
-            className={`px-4 py-2 rounded-full text-sm font-black ${tab === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}>{label}</button>
+        {([["all", "users", L(`সবাই (${t.customers})`, `All (${t.customers})`)],
+           ["email", "mail", L(`ইমেইল কাস্টমার (${t.registeredCustomers ?? 0})`, `Email customers (${t.registeredCustomers ?? 0})`)],
+           ["guest", "user", L(`অতিথি কাস্টমার (${t.guestCustomers ?? 0})`, `Guest customers (${t.guestCustomers ?? 0})`)]] as [typeof tab, AppIconKind, string][]).map(([v, icon, label]) => (
+          <button key={v} type="button" onClick={() => setTab(v)} aria-pressed={tab === v}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-black ${tab === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}><AppIcon kind={icon} size={15} />{label}</button>
         ))}
       </div>
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম খুঁজুন", "Search customer name")}
@@ -86,9 +87,9 @@ export default function Ledger() {
                   ? <img src={c.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
                   : <span className="w-11 h-11 shrink-0 rounded-full grad text-white text-lg font-black flex items-center justify-center">{displayName(c)[0]?.toUpperCase()}</span>}
                 <div className="flex-1 min-w-0">
-                  <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug">👤 {displayName(c)}</b>
-                  <span className="block text-xs text-slate-500 break-all mt-0.5">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("👤 অতিথি", "👤 Guest") : L("📧 ইমেইল কাস্টমার", "📧 Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
-                  <span className="block text-xs text-slate-500 break-words mt-0.5">📍 {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span>
+                  <b className="flex items-center gap-1.5 text-base sm:text-lg font-black text-slate-800 break-words leading-snug"><AppIcon kind="user" size={17} className="text-purple-600" /> {displayName(c)}</b>
+                  <span className="block text-xs text-slate-500 break-all mt-0.5">{[c.email, c.phone].filter(Boolean).join(" • ") || "—"} • {c.isGuest ? L("অতিথি", "Guest") : L("ইমেইল কাস্টমার", "Email customer")} • {c.orders} {L("অর্ডার", "orders")}</span>
+                  <span className="flex items-start gap-1 text-xs text-slate-500 break-words mt-0.5"><AppIcon kind="pin" size={13} className="mt-0.5" /> {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span>
                 </div>
                 <b className="shrink-0 text-purple-700">{taka(c.total)}</b>
               </div>

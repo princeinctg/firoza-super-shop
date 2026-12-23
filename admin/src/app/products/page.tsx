@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pencil, X, Upload, ImagePlus, Star, Camera } from "lucide-react";
+import { Pencil, X, Upload, ImagePlus, Star, Camera,
+  CircleCheck, Flame, Globe, LucideIcon, Package, PackageMinus, PackagePlus, Plus, Power, Save, Trophy, Zap,
+} from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
@@ -217,7 +219,7 @@ export default function AdminProducts() {
       }
       load();
     } catch (err: any) {
-      setMsg("❌ " + err.message);
+      setMsg(err.message);
     } finally {
       setSaving(false);
     }
@@ -277,14 +279,14 @@ export default function AdminProducts() {
 
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("products.title")}</h1>
-      <p className="text-sm text-purple-700 font-bold -mt-2 mb-4">{t("products.heroNote")}</p>
+      <h1 className="text-2xl sm:text-3xl font-black mb-4"><Package size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{t("products.title")}</h1>
+      <p className="text-sm text-purple-700 font-bold -mt-2 mb-4"><Flame size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.heroNote")}</p>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <Reveal>
         <form ref={formRef} onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-[128px] lg:scroll-mt-6">
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <h2 className="font-black text-lg min-w-0 break-words">
-              {editingId ? t("products.editTitle", { name: form.name || t("products.editFallback") }) : t("products.addNew")}
+              {editingId ? <><Pencil size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.editTitle", { name: form.name || t("products.editFallback") })}</> : <><Plus size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.addNew")}</>}
             </h2>
             {editingId && (
               <button type="button" onClick={cancelEdit}
@@ -377,16 +379,16 @@ export default function AdminProducts() {
           {/* flags */}
           <div className="flex flex-wrap gap-x-5 gap-y-2 mt-4">
             {([
-              ["isImported", "products.flagImported"],
-              ["isFlashSale", "products.flagFlashSale"],
-              ["isBestSeller", "products.flagBestSeller"],
-              ["isActive", "products.flagActive"],
-            ] as [keyof FormState, TKey][]).map(([key, textKey]) => (
+              ["isImported", "products.flagImported", Globe],
+              ["isFlashSale", "products.flagFlashSale", Zap],
+              ["isBestSeller", "products.flagBestSeller", Trophy],
+              ["isActive", "products.flagActive", CircleCheck],
+            ] as [keyof FormState, TKey, LucideIcon][]).map(([key, textKey, FlagIcon]) => (
               <label key={key} className="flex items-center gap-2 font-medium text-sm cursor-pointer">
                 <input type="checkbox" checked={!!form[key]}
                   onChange={e => set({ [key]: e.target.checked } as Partial<FormState>)}
                   className="w-5 h-5 accent-purple-600" />
-                {t(textKey)}
+                <FlagIcon size={15} strokeWidth={2.2} aria-hidden="true" className="shrink-0 text-purple-600" />{t(textKey)}
               </label>
             ))}
           </div>
@@ -463,12 +465,12 @@ export default function AdminProducts() {
           <div className="flex flex-wrap gap-2 mt-5">
             <button disabled={saving || !!upload}
               className="grad text-white font-black rounded-xl px-6 py-3 disabled:opacity-50 whitespace-nowrap">
-              {saving ? t("products.saving") : editingId ? t("products.saveChanges") : t("products.addProduct")}
+              {saving ? t("products.saving") : editingId ? <><Save size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.saveChanges")}</> : <><Plus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.addProduct")}</>}
             </button>
             {editingId && (
               <button type="button" onClick={cancelEdit}
                 className="font-bold rounded-xl px-5 py-3 bg-purple-50 text-purple-700 whitespace-nowrap">{t("products.cancel")}</button>
-            )}
+              )}
           </div>
         </form>
       </Reveal>
@@ -483,7 +485,7 @@ export default function AdminProducts() {
             <article key={p._id} className={`bg-white rounded-3xl shadow-sm p-3.5 ${editingId === p._id ? "ring-2 ring-purple-500" : ""}`}>
               <div className="flex gap-3 items-start min-w-0">
                 {thumb ? <img src={thumb} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
-                  : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-xl shrink-0">📦</span>}
+                  : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-xl shrink-0"><Package size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>}
                 <div className="min-w-0 flex-1">
                   <b className="block break-words leading-snug">{p.name}</b>
                   <span className="block text-xs text-slate-400 break-words">{[p.sku, p.brand?.name, p.packageSize, p.category?.name].filter(Boolean).join(" • ")}</span>
@@ -492,15 +494,15 @@ export default function AdminProducts() {
                     <span className={`ml-2 text-sm ${p.availableStock === 0 ? "text-red-600" : p.availableStock <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : "text-slate-500"}`}>
                       {t("products.colStock")}: {p.availableStock}</span>
                   </span>
-                  <span className="block text-xs text-slate-400">{t("products.colReserved")}: {p.reservedStock} • {t("products.colSold")}: {p.soldCount} • {p.isActive ? t("products.active") : t("products.inactive")}</span>
+                  <span className="block text-xs text-slate-400">{t("products.colReserved")}: {p.reservedStock} • {t("products.colSold")}: {p.soldCount} • {p.isActive ? <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500 align-middle" />{t("products.active")}</> : <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-slate-300 align-middle" />{t("products.inactive")}</>}</span>
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5 mt-3">
                 <button onClick={() => startEdit(p)} className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-2 rounded-full text-sm"><Pencil size={13} /> {t("products.edit")}</button>
-                <button onClick={() => stock(p._id, "StockIn")} className="bg-green-50 text-green-700 font-bold px-3 py-2 rounded-full text-sm">{t("products.stockIn")}</button>
-                <button onClick={() => stock(p._id, "StockOut")} className="bg-red-50 text-red-600 font-bold px-3 py-2 rounded-full text-sm">{t("products.stockOut")}</button>
+                <button onClick={() => stock(p._id, "StockIn")} className="bg-green-50 text-green-700 font-bold px-3 py-2 rounded-full text-sm"><PackagePlus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockIn")}</button>
+                <button onClick={() => stock(p._id, "StockOut")} className="bg-red-50 text-red-600 font-bold px-3 py-2 rounded-full text-sm"><PackageMinus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockOut")}</button>
                 <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-3 py-2 rounded-full text-sm">{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+                  className="bg-purple-50 text-purple-700 font-bold px-3 py-2 rounded-full text-sm"><Power size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
               </div>
             </article>
           );
@@ -526,7 +528,7 @@ export default function AdminProducts() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumb} alt="" className="w-12 h-12 object-cover rounded-xl border bg-purple-50" />
                       ) : (
-                        <span className="w-12 h-12 grid place-items-center rounded-xl bg-purple-50 text-xl">📦</span>
+                        <span className="w-12 h-12 grid place-items-center rounded-xl bg-purple-50 text-xl"><Package size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
                       )}
                     </td>
                     <td className="font-medium max-w-[200px] break-words">
@@ -535,23 +537,23 @@ export default function AdminProducts() {
                         {p.sku}{p.brand?.name ? ` • ${p.brand.name}` : ""}{p.packageSize ? ` • ${p.packageSize}` : ""}
                       </span>
                       <span className="text-xs">
-                        {p.isFlashSale ? "⚡ " : ""}{p.isBestSeller ? "🏆 " : ""}{p.isImported ? "🌍" : ""}
+                        {p.isFlashSale && <Zap size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-amber-500" />}{p.isBestSeller && <Trophy size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-amber-500" />}{p.isImported && <Globe size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 align-[-2px] text-sky-600" />}
                       </span>
                     </td>
                     <td>{p.category?.name}</td>
                     <td>{taka(p.discountPrice || p.price)}{p.discountPrice ? <span className="text-slate-400 line-through ml-1">{taka(p.price)}</span> : ""}</td>
                     <td><b className={p.availableStock === 0 ? "text-red-600" : p.availableStock <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : ""}>{p.availableStock}</b></td>
                     <td>{p.reservedStock}</td><td>{p.soldCount}</td>
-                    <td>{p.isActive ? t("products.active") : t("products.inactive")}</td>
+                    <td>{p.isActive ? <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500 align-middle" />{t("products.active")}</> : <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-slate-300 align-middle" />{t("products.inactive")}</>}</td>
                     <td className="whitespace-nowrap">
                       <button onClick={() => startEdit(p)}
                         className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-1.5 rounded-full mr-1">
                         <Pencil size={13} /> {t("products.edit")}
                       </button>
-                      <button onClick={() => stock(p._id, "StockIn")} className="text-green-700 font-bold px-2">{t("products.stockIn")}</button>
-                      <button onClick={() => stock(p._id, "StockOut")} className="text-red-600 font-bold px-2">{t("products.stockOut")}</button>
+                      <button onClick={() => stock(p._id, "StockIn")} className="text-green-700 font-bold px-2"><PackagePlus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockIn")}</button>
+                      <button onClick={() => stock(p._id, "StockOut")} className="text-red-600 font-bold px-2"><PackageMinus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockOut")}</button>
                       <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
-                        className="text-purple-700 font-bold px-2">{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+                        className="text-purple-700 font-bold px-2"><Power size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
                     </td>
                   </tr>
                 );

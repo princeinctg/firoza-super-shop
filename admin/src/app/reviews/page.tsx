@@ -1,4 +1,6 @@
 "use client";
+import { Check, MessageCircle, ReceiptText, Star, Flag,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -45,7 +47,7 @@ export default function ReviewsPage() {
         // approve = visible publicly; hidden = hide (backend accepts both words)
         await api(`/api/admin/reviews/${r._id}`, { method: "PATCH", body: JSON.stringify({ status: action }) });
       }
-      setMsg(L("হয়েছে ✅", "Done ✅")); load();
+      setMsg(L("হয়েছে", "Done")); load();
     } catch (e: any) { setMsg(e?.message || ""); }
   }
 
@@ -55,23 +57,23 @@ export default function ReviewsPage() {
     setReplyBusy(r._id);
     try {
       await api(`/api/staff/reviews/${r._id}/reply`, { method: "PUT", body: JSON.stringify({ text }) });
-      setMsg(L("উত্তর প্রকাশ হয়েছে ✅ কাস্টমার notification পেয়েছে", "Reply published ✅ customer notified")); load();
+      setMsg(L("উত্তর প্রকাশ হয়েছে কাস্টমার notification পেয়েছে", "Reply published customer notified")); load();
     } catch (e: any) { setMsg(e?.message || ""); }
     setReplyBusy("");
   }
   async function deleteReply(r: any) {
     if (!confirm(L("দোকানের উত্তর মুছে ফেলবেন?", "Delete the shop reply?"))) return;
-    try { await api(`/api/staff/reviews/${r._id}/reply`, { method: "DELETE" }); setMsg(L("উত্তর মুছে গেছে ✅", "Reply deleted ✅")); load(); }
+    try { await api(`/api/staff/reviews/${r._id}/reply`, { method: "DELETE" }); setMsg(L("উত্তর মুছে গেছে", "Reply deleted")); load(); }
     catch (e: any) { setMsg(e?.message || ""); }
   }
 
   const dist = summary?.distribution || {};
-  const stars = (n: number) => { const v = Math.min(5, Math.max(0, Math.round(Number(n) || 0))); return "★".repeat(v) + "☆".repeat(5 - v); };
+  const stars = (n: number) => { const v = Math.min(5, Math.max(0, Math.round(Number(n) || 0))); return (<span className="inline-flex items-center gap-0.5" aria-label={`${v} / 5`}>{[1, 2, 3, 4, 5].map(i => <Star key={i} size={15} strokeWidth={2.2} aria-hidden="true" className={i <= v ? "fill-amber-400 text-amber-400" : "text-slate-300"} />)}</span>); };
   const selectCls = "border-2 border-purple-100 rounded-full px-3 py-2 text-sm font-bold bg-white max-w-full";
 
   return (
     <div className="min-w-0">
-      <h1 className="text-2xl sm:text-3xl font-black">⭐ {L("রিভিউসমূহ", "Reviews")}</h1>
+      <h1 className="text-2xl sm:text-3xl font-black"><Star size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("রিভিউসমূহ", "Reviews")}</h1>
       <p className="text-slate-500 mt-1 text-sm">{L("শুধু Paid অর্ডারের যাচাইকৃত ক্রেতারাই রিভিউ দিতে পারে। রিপোর্ট হলে এখানে দেখা যাবে।", "Only verified buyers with Paid orders can review. Reports appear here.")}</p>
 
       {/* Averages + rating breakdown (current filter) */}
@@ -80,13 +82,13 @@ export default function ReviewsPage() {
           <div className="text-center">
             <p className="text-4xl font-black text-purple-700">{Number(summary.average || 0).toFixed(1)}<span className="text-lg text-slate-400">/5</span></p>
             <p className="text-amber-500 font-black">{stars(summary.average || 0)}</p>
-            <p className="text-sm text-slate-500 mt-1">{summary.total || 0} {L("টি রিভিউ", "reviews")} • ✓ {summary.verified || 0} {L("যাচাইকৃত", "verified")}</p>
-            <p className="text-xs text-slate-400">{L("দেখানো", "Visible")} {summary.visible || 0} • {L("লুকানো", "Hidden")} {summary.hidden || 0} • 🚩 {summary.reported || 0}</p>
+            <p className="text-sm text-slate-500 mt-1">{summary.total || 0} {L("টি রিভিউ", "reviews")} • <Check size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 align-[-2px] text-green-600" /> {summary.verified || 0} {L("যাচাইকৃত", "verified")}</p>
+            <p className="text-xs text-slate-400">{L("দেখানো", "Visible")} {summary.visible || 0} • {L("লুকানো", "Hidden")} {summary.hidden || 0} • <Flag size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 align-[-2px] text-red-500" /> {summary.reported || 0}</p>
           </div>
           <div className="space-y-1.5 min-w-0">
             {[5, 4, 3, 2, 1].map(s => (
               <div key={s} className="flex items-center gap-2 text-sm">
-                <span className="w-8 shrink-0 font-bold">{s}★</span>
+                <span className="inline-flex w-10 shrink-0 items-center gap-1 font-bold">{s}<Star size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 fill-amber-400 text-amber-400" /></span>
                 <div className="flex-1 h-2.5 bg-purple-50 rounded-full overflow-hidden min-w-0">
                   <div className="h-full grad rounded-full" style={{ width: summary.total ? `${((dist[s] || 0) / summary.total) * 100}%` : "0%" }} />
                 </div>
@@ -104,7 +106,7 @@ export default function ReviewsPage() {
             <button key={pa.product?._id} onClick={() => { const v = product === String(pa.product?._id) ? "" : String(pa.product?._id); setProduct(v); load(filter, v, rating); }}
               className={`shrink-0 text-left rounded-2xl px-3 py-2 border-2 ${product === String(pa.product?._id) ? "border-purple-500 bg-purple-50" : "border-purple-100 bg-white"}`}>
               <span className="block text-xs font-black max-w-[160px] truncate">{pa.product?.name || "-"}</span>
-              <span className="block text-xs text-slate-500">⭐ {Number(pa.average || 0).toFixed(1)} • {pa.total || 0} {L("রিভিউ", "reviews")}{pa.hidden ? ` • ${pa.hidden} ${L("লুকানো", "hidden")}` : ""}</span>
+              <span className="block text-xs text-slate-500"><Star size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {Number(pa.average || 0).toFixed(1)} • {pa.total || 0} {L("রিভিউ", "reviews")}{pa.hidden ? ` • ${pa.hidden} ${L("লুকানো", "hidden")}` : ""}</span>
             </button>
           ))}
         </div>
@@ -112,28 +114,28 @@ export default function ReviewsPage() {
 
       {/* Filters: status + product + rating */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        {[["all", L("সব", "All")], ["visible", L("✅ অনুমোদিত", "✅ Approved")], ["reported", L("🚩 রিপোর্ট হয়েছে", "🚩 Reported")], ["hidden", L("লুকানো", "Hidden")]].map(([k, label]) => (
+        {[["all", L("সব", "All")], ["visible", L("অনুমোদিত", "Approved")], ["reported", L("রিপোর্ট হয়েছে", "Reported")], ["hidden", L("লুকানো", "Hidden")]].map(([k, label]) => (
           <button key={k} onClick={() => { setFilter(k); load(k); }}
             className={`px-4 py-2 rounded-full font-black text-sm ${filter === k ? "grad text-white" : "bg-white border-2 border-purple-100"}`}>{label}</button>
-        ))}
+          ))}
         <select value={product} aria-label={L("পণ্য দিয়ে খুঁজুন", "Filter by product")} className={selectCls}
           onChange={e => { setProduct(e.target.value); load(filter, e.target.value, rating); }}>
           <option value="">{L("সব পণ্য", "All products")}</option>
           {productAverages.map((pa: any) => (
             <option key={pa.product?._id} value={String(pa.product?._id)}>
-              {pa.product?.name} (⭐{Number(pa.average || 0).toFixed(1)} • {pa.total || 0})
+              {pa.product?.name} ({Number(pa.average || 0).toFixed(1)} • {pa.total || 0})
             </option>
           ))}
         </select>
         <select value={rating} aria-label={L("রেটিং দিয়ে খুঁজুন", "Filter by rating")} className={selectCls}
           onChange={e => { setRating(e.target.value); load(filter, product, e.target.value); }}>
           <option value="">{L("সব রেটিং", "All ratings")}</option>
-          {[5, 4, 3, 2, 1].map(s => <option key={s} value={String(s)}>{s}★</option>)}
+          {[5, 4, 3, 2, 1].map(s => <option key={s} value={String(s)}>{s} / 5</option>)}
         </select>
         {(product || rating || filter !== "all") && (
           <button onClick={() => { setFilter("all"); setProduct(""); setRating(""); load("all", "", ""); }}
             className="px-4 py-2 rounded-full font-black text-sm bg-slate-100 text-slate-600">{L("ফিল্টার মুছুন", "Clear filters")}</button>
-        )}
+          )}
       </div>
 
       {msg && <p className="mt-3 bg-purple-50 border border-purple-100 text-purple-800 font-bold rounded-2xl px-4 py-2.5 text-sm">{msg}</p>}
@@ -147,21 +149,21 @@ export default function ReviewsPage() {
                 <span className="text-amber-500 font-black">{stars(r.rating)}</span>
                 {r.product?.rating !== undefined && (
                   <span className="bg-purple-50 text-purple-700 text-xs font-black px-2 py-0.5 rounded-full">
-                    ⭐ {Number(r.product.rating || 0).toFixed(1)} ({r.product.reviewCount || 0})
+                    <Star size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {Number(r.product.rating || 0).toFixed(1)} ({r.product.reviewCount || 0})
                   </span>
                 )}
-                {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
+                {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
                 {r.status === "hidden"
                   ? <span className="bg-slate-200 text-slate-600 text-xs font-black px-2 py-0.5 rounded-full">{L("লুকানো", "Hidden")}</span>
-                  : <span className="bg-green-50 text-green-700 text-xs font-black px-2 py-0.5 rounded-full">✅ {L("অনুমোদিত", "Approved")}</span>}
-                {(r.reports?.length || 0) > 0 && <span className="bg-red-100 text-red-700 text-xs font-black px-2 py-0.5 rounded-full">🚩 {r.reports.length} {L("রিপোর্ট", "reports")}</span>}
+                  : <span className="bg-green-50 text-green-700 text-xs font-black px-2 py-0.5 rounded-full"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অনুমোদিত", "Approved")}</span>}
+                {(r.reports?.length || 0) > 0 && <span className="bg-red-100 text-red-700 text-xs font-black px-2 py-0.5 rounded-full"><Flag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {r.reports.length} {L("রিপোর্ট", "reports")}</span>}
                 <span className="text-xs text-slate-400 ml-auto">{new Date(r.createdAt).toLocaleDateString()}</span>
               </div>
               <p className="text-sm text-slate-500 mt-1 break-words">{r.user?.name} • {r.user?.email}{r.user?.phone ? ` • ${r.user.phone}` : ""}</p>
               {r.order && (
                 <p className="text-xs text-slate-500 mt-0.5 break-words">
-                  🧾 {L("অর্ডার", "Order")} {r.order.orderNumber} • {r.order.status} • {r.order.paymentStatus}
-                  {r.editedAt ? ` • ✏️ ${L("বদলানো হয়েছে", "Edited")} ${new Date(r.editedAt).toLocaleDateString()}` : ""}
+                  <ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অর্ডার", "Order")} {r.order.orderNumber} • {r.order.status} • {r.order.paymentStatus}
+                  {r.editedAt ? ` •  ${L("বদলানো হয়েছে", "Edited")} ${new Date(r.editedAt).toLocaleDateString()}` : ""}
                 </p>
               )}
               {r.comment && <p className="mt-1.5 text-slate-700 break-words">{r.comment}</p>}
@@ -170,8 +172,8 @@ export default function ReviewsPage() {
               </div>}
               {/* King: shop reply with verified badge, shown under the review */}
               <div className="mt-3 bg-purple-50 border border-purple-100 rounded-2xl p-3">
-                <p className="font-black text-sm flex flex-wrap items-center gap-2">💬 {L("দোকানের উত্তর", "Shop reply")}
-                  <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত দোকান", "Verified Shop")}</span>
+                <p className="font-black text-sm flex flex-wrap items-center gap-2"><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("দোকানের উত্তর", "Shop reply")}
+                  <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("যাচাইকৃত দোকান", "Verified Shop")}</span>
                   {r.reply?.text && <span className="text-xs text-slate-500 font-bold">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")} • {r.reply.byName} • {r.reply.at ? new Date(r.reply.at).toLocaleDateString() : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>}
                 </p>
                 <textarea rows={2} maxLength={1000} value={replyDraft[r._id] ?? r.reply?.text ?? ""}
@@ -186,7 +188,7 @@ export default function ReviewsPage() {
               </div>
               <div className="mt-3 flex flex-wrap gap-2 text-sm font-black">
                 {r.status === "hidden"
-                  ? <button onClick={() => act(r, "approved")} className="bg-green-100 text-green-700 px-4 py-2 rounded-full">✅ {L("অনুমোদন করুন", "Approve")}</button>
+                  ? <button onClick={() => act(r, "approved")} className="bg-green-100 text-green-700 px-4 py-2 rounded-full"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অনুমোদন করুন", "Approve")}</button>
                   : <button onClick={() => act(r, "hidden")} className="bg-amber-100 text-amber-700 px-4 py-2 rounded-full">{L("লুকান", "Hide")}</button>}
                 <button onClick={() => act(r, "delete")} className="bg-red-100 text-red-700 px-4 py-2 rounded-full">{L("মুছুন", "Delete")}</button>
               </div>

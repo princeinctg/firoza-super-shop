@@ -1,4 +1,6 @@
 "use client";
+import { LayoutGrid, Pencil, Plus, Save, Tag, Trash2, X } from "lucide-react";
+import ColorIcon from "@/components/ColorIcon";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/Shell";
 import { api } from "@/lib/api";
@@ -27,15 +29,15 @@ export default function AdminCategories() {
   };
   const row = (kind: string, c: any) => (
     <div key={c._id} className="flex flex-wrap items-center gap-2 py-2 border-b last:border-0 text-sm">
-      {kind === "categories" && <span>{c.icon || "🛍️"}</span>}
+      {kind === "categories" && <ColorIcon kind="categories" size={30} />}
       {editId === c._id ? (
         <>
           <input autoFocus value={editName} onChange={e => setEditName(e.target.value)}
             aria-label={L("নতুন নাম", "New name")}
             className="flex-1 min-w-[120px] border rounded-xl px-3 py-2 outline-none focus:border-purple-500 bg-white" />
           <button onClick={() => { if (editName.trim()) patch(kind, c._id, { name: editName.trim() }); }}
-            className="grad text-white font-bold px-3 py-2 rounded-xl">💾</button>
-          <button onClick={() => setEditId("")} className="bg-slate-100 font-bold px-3 py-2 rounded-xl">✕</button>
+            className="grad text-white font-bold px-3 py-2 rounded-xl"><Save size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+          <button onClick={() => setEditId("")} className="bg-slate-100 font-bold px-3 py-2 rounded-xl"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
         </>
       ) : (
         <>
@@ -43,15 +45,15 @@ export default function AdminCategories() {
           {c.slug && <span className="text-slate-400 text-xs break-all">{c.slug}</span>}
           <button onClick={() => { setEditId(c._id); setEditName(c.name); }}
             aria-label={L(`${c.name} নাম বদলান`, `Rename ${c.name}`)}
-            className="bg-purple-50 text-purple-700 font-bold px-2.5 py-1.5 rounded-full text-xs">✏️</button>
+            className="bg-purple-50 text-purple-700 font-bold px-2.5 py-1.5 rounded-full text-xs"><Pencil size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
           <button onClick={() => patch(kind, c._id, { isActive: !c.isActive })} aria-pressed={!!c.isActive}
             className={`font-bold px-2 ${c.isActive ? "text-green-600" : "text-slate-400"}`}>
             {c.isActive ? t("cats.active") : t("cats.inactive")}</button>
           {c.isActive && (
             <button onClick={() => deactivate(kind, c)}
               aria-label={L(`${c.name} বন্ধ করুন`, `Deactivate ${c.name}`)}
-              className="text-red-500 font-bold px-1">🗑️</button>
-          )}
+              className="text-red-500 font-bold px-1"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+            )}
         </>
       )}
     </div>
@@ -59,15 +61,15 @@ export default function AdminCategories() {
   const input = "border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white flex-1 min-w-0";
   return (
     <div>
-      <h1 className="text-2xl sm:text-3xl font-black mb-4">{t("cats.title")}</h1>
+      <h1 className="text-2xl sm:text-3xl font-black mb-4"><LayoutGrid size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{t("cats.title")}</h1>
       {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <div className="grid lg:grid-cols-2 gap-4 items-start">
         <Reveal>
           <div className="bg-white rounded-3xl shadow-sm p-4">
-            <h2 className="font-black mb-3">{t("cats.categories", { count: cats?.length || 0 })}</h2>
+            <h2 className="font-black mb-3"><LayoutGrid size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{t("cats.categories", { count: cats?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!name.trim()) return; api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: name.trim() }) }).then(() => { setName(""); load(); }).catch(err => setMsg(err.message)); }}>
               <input required value={name} onChange={e => setName(e.target.value)} placeholder={t("cats.newCategory")} className={input} />
-              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap">{t("cats.add")}</button>
+              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><Plus size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("cats.add")}</button>
             </form>
             {cats === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
             <div className="max-h-[520px] overflow-auto">{(cats || []).map(c => row("categories", c))}</div>
@@ -76,10 +78,10 @@ export default function AdminCategories() {
         </Reveal>
         <Reveal delay={0.08}>
           <div className="bg-white rounded-3xl shadow-sm p-4">
-            <h2 className="font-black mb-3">{t("cats.brands", { count: brands?.length || 0 })}</h2>
+            <h2 className="font-black mb-3"><Tag size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{t("cats.brands", { count: brands?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!brand.trim()) return; api("/api/admin/brands", { method: "POST", body: JSON.stringify({ name: brand.trim() }) }).then(() => { setBrand(""); load(); }).catch(err => setMsg(err.message)); }}>
               <input required value={brand} onChange={e => setBrand(e.target.value)} placeholder={t("cats.newBrand")} className={input} />
-              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap">{t("cats.add")}</button>
+              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><Plus size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("cats.add")}</button>
             </form>
             {brands === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
             <div className="max-h-[520px] overflow-auto">{(brands || []).map(b => row("brands", b))}</div>

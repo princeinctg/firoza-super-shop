@@ -24,7 +24,7 @@ export async function downloadCustomerCsv(path: string, filename: string, retrie
 const STATUS_BN: Record<string, string> = { Pending: "অপেক্ষমাণ", Confirmed: "নিশ্চিত করা হয়েছে", Processing: "প্রক্রিয়াধীন", Packed: "প্যাক করা হয়েছে", Shipped: "পাঠানো হয়েছে", Delivered: "পৌঁছে দেওয়া হয়েছে", Cancelled: "বাতিল", ReturnRequested: "ফেরতের অনুরোধ", Returned: "ফেরত এসেছে", Refunded: "অর্থ ফেরত দেওয়া হয়েছে", Paid: "পরিশোধিত", Due: "বাকি", Unpaid: "অপরিশোধিত", Failed: "ব্যর্থ" };
 const statusLabel = (v: string) => pick(STATUS_BN[v] || v, v);
 const esc = (v: any) => String(v ?? "").replace(/[&<>"']/g, c =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"':"&quot;","'":"&#39;" }[c] as string));
 const date = (v: any) => v ? new Date(v).toLocaleString("en-GB") : "—";
 const addr = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode].filter(Boolean).join(", ");
 
@@ -67,8 +67,8 @@ export async function printCustomerPdf(key: string, detail?: any) {
       <div><b>${pick("নাম", "Name")}</b>${esc(c.name)}</div><div><b>${pick("অ্যাকাউন্ট", "Account")}</b>${c.isGuest ? pick("অতিথি", "Guest") : pick("নিবন্ধিত", "Registered")}</div>
       <div><b>${pick("ইমেইল", "Email")}</b>${esc(c.email || pick("দেওয়া নেই", "Not given"))}</div><div><b>${pick("মোবাইল", "Mobile")}</b>${esc(c.phone || pick("দেওয়া নেই", "Not given"))}</div>
       <div><b>${pick("এলাকা", "Area")}</b>${esc(c.area || pick("দেওয়া নেই", "Not given"))}</div><div><b>${pick("যোগ দিয়েছে", "Joined")}</b>${esc(date(c.registeredAt))}</div>
-      <div><b>${pick("ইমেইল যাচাই", "Email verified")}</b>${c.emailVerified ? pick("✅ হয়েছে", "✅ Yes") : pick("হয়নি", "No")}</div>
-      <div><b>${pick("মোবাইল যাচাই", "Mobile verified")}</b>${c.phoneVerified ? pick("✅ হয়েছে", "✅ Yes") : pick("হয়নি", "No")}</div>
+      <div><b>${pick("ইমেইল যাচাই", "Email verified")}</b>${c.emailVerified ? pick("হয়েছে", "Yes") : pick("হয়নি", "No")}</div>
+      <div><b>${pick("মোবাইল যাচাই", "Mobile verified")}</b>${c.phoneVerified ? pick("হয়েছে", "Yes") : pick("হয়নি", "No")}</div>
       <div><b>${pick("মোট অর্ডার", "Total orders")}</b>${esc(s.orders)}</div><div><b>${pick("সর্বশেষ অর্ডার", "Last order")}</b>${esc(date(s.lastOrderAt))}</div>
     </div>
     <h2>${pick("ঠিকানাসমূহ", "Addresses")}</h2><table><tr><th>${pick("নাম", "Name")}</th><th>${pick("মোবাইল", "Mobile")}</th><th>${pick("ঠিকানা", "Address")}</th></tr>

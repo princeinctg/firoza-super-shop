@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Search, ShoppingCart, Star, TicketPercent, Truck, RotateCcw, ShieldCheck, MessageCircle, ChevronRight, Zap } from "lucide-react";
+import { ArrowLeft, Search, ShoppingCart, Star, TicketPercent, Truck, RotateCcw, ShieldCheck, MessageCircle, ChevronRight, Zap, WifiOff, PackageSearch, ShoppingBag, Check, X, Minus, Plus } from "lucide-react";
 import { ProductCard, WishlistButton, addToLocalCart, buyNow, cartCount } from "@/components/ui";
 import ShareButton from "@/components/ShareButton";
 import ProductReviews from "@/components/ProductReviews";
@@ -85,8 +85,8 @@ export default function ProductPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, [p]);
 
-  if (p?.loadError) return <div className="py-16 text-center"><p className="text-6xl">📡</p><h1 className="text-2xl font-black mt-3">{L("পণ্য লোড হয়নি", "Could not load product")}</h1><p className="text-slate-500 mt-2">{L("সংযোগ যাচাই করে আবার চেষ্টা করুন।", "Check your connection and try again.")}</p><button onClick={() => location.reload()} className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">{L("আবার চেষ্টা করুন", "Retry")}</button></div>;
-  if (p?.notFound) return <div className="py-16 text-center"><p className="text-6xl">😕</p><h1 className="text-2xl font-black mt-3">{L("পণ্যটি পাওয়া যায়নি", "Product not found")}</h1><p className="text-slate-500 mt-2">{L("পণ্যটি হয়তো শেষ হয়ে গেছে বা লিংকটি ভুল।", "This product may be sold out or the link is wrong.")}</p><a href="/shop" className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">{L("সব পণ্য দেখুন", "View All Products")}</a></div>;
+  if (p?.loadError) return <div className="py-16 text-center"><p className="grid place-items-center text-purple-300"><WifiOff size={64} strokeWidth={1.4} aria-hidden="true" /></p><h1 className="text-2xl font-black mt-3">{L("পণ্য লোড হয়নি", "Could not load product")}</h1><p className="text-slate-500 mt-2">{L("সংযোগ যাচাই করে আবার চেষ্টা করুন।", "Check your connection and try again.")}</p><button onClick={() => location.reload()} className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">{L("আবার চেষ্টা করুন", "Retry")}</button></div>;
+  if (p?.notFound) return <div className="py-16 text-center"><p className="grid place-items-center text-purple-300"><PackageSearch size={64} strokeWidth={1.4} aria-hidden="true" /></p><h1 className="text-2xl font-black mt-3">{L("পণ্যটি পাওয়া যায়নি", "Product not found")}</h1><p className="text-slate-500 mt-2">{L("পণ্যটি হয়তো শেষ হয়ে গেছে বা লিংকটি ভুল।", "This product may be sold out or the link is wrong.")}</p><a href="/shop" className="grad text-white font-black px-6 py-3 rounded-full inline-block mt-5">{L("সব পণ্য দেখুন", "View All Products")}</a></div>;
   if (!p) return <div className="py-10 grid md:grid-cols-2 gap-6"><div className="bg-white rounded-3xl aspect-square animate-pulse" /><div className="bg-white rounded-3xl min-h-[320px] animate-pulse" /></div>;
 
   const out = p.availableStock === 0;
@@ -96,8 +96,8 @@ export default function ProductPage() {
   const shareProps = {
     title: `${p.name} — Firoza Super Shop`,
     text: lang === "en"
-      ? `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery, free delivery in Halishahar L Block)`
-      : `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি)`,
+      ? `${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery, free delivery in Halishahar L Block)`
+      : `${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি)`,
     path: `/product/${p.slug || p._id}`,
   };
   const tabs = [
@@ -153,10 +153,10 @@ export default function ProductPage() {
                 if (Math.abs(dx) > 40) setImg(i => (i + (dx < 0 ? 1 : -1) + images.length) % images.length);
                 touchX.current = null;
               }}>
-              {images[img] ? <img src={images[img]} alt={p.name} className="absolute inset-0 w-full h-full object-contain bg-white" /> : <span className="text-8xl">🛍️</span>}
+              {images[img] ? <img src={images[img]} alt={p.name} className="absolute inset-0 w-full h-full object-contain bg-white" /> : <span className="text-purple-300"><ShoppingBag size={110} strokeWidth={1.2} aria-hidden="true" /></span>}
               <div className="absolute left-3 bottom-3 flex flex-wrap gap-1.5">
-                {freeArea && <span className="bg-green-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg">🚚 {L("ফ্রি ডেলিভারি", "FREE DELIVERY")} · {freeArea.name}</span>}
-                {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg">🎟️ {L("ভাউচার আছে", "VOUCHER")}</span>}
+                {freeArea && <span className="bg-green-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><Truck size={14} aria-hidden="true" />{L("ফ্রি ডেলিভারি", "FREE DELIVERY")} · {freeArea.name}</span>}
+                {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><TicketPercent size={14} aria-hidden="true" />{L("ভাউচার আছে", "VOUCHER")}</span>}
               </div>
               {p.discountPercent > 0 && <span className="absolute top-3 left-3 grad text-white font-black px-3 py-1 rounded-full text-sm">-{p.discountPercent}% {L("ছাড়", "OFF")}</span>}
               {out && <span className="absolute left-3 top-14 bg-red-600 text-white font-black px-3 py-1 rounded-full text-sm">{t("outOfStock")}</span>}
@@ -195,7 +195,7 @@ export default function ProductPage() {
                 {p.discountPercent > 0 && <span className="bg-pink-100 text-pink-700 text-sm font-black px-2.5 py-1 rounded-full mb-1.5">{L("আরো", "Extra")} {p.discountPercent}% {L("ছাড়", "OFF")}</span>}
               </div>
               <p className={`mt-1 font-black text-sm ${out ? "text-red-600" : "text-green-600"}`}>
-                {out ? `❌ ${t("outOfStock")}` : `✅ ${t("inStock")} (${p.availableStock} ${t("available")})`}
+                {out ? <span className="inline-flex items-center gap-1.5"><X size={15} aria-hidden="true" />{t("outOfStock")}</span> : <span className="inline-flex items-center gap-1.5"><Check size={15} aria-hidden="true" />{t("inStock")} ({p.availableStock} {t("available")})</span>}
               </p>
             </div>
 
@@ -243,9 +243,9 @@ export default function ProductPage() {
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <p className="text-sm font-black text-slate-600">{L("পরিমাণ", "Quantity")}</p>
               <div className="flex items-center border-2 border-purple-100 rounded-full overflow-hidden">
-                <button className="px-4 py-2.5 text-lg font-black" aria-label={t("decrease")} onClick={() => setQty(Math.max(1, qty - 1))}>−</button>
+                <button className="px-4 py-2.5 text-lg font-black" aria-label={t("decrease")} onClick={() => setQty(Math.max(1, qty - 1))}><Minus size={17} className="mx-auto" aria-hidden="true" /></button>
                 <span className="w-10 text-center font-black">{qty}</span>
-                <button className="px-4 py-2.5 text-lg font-black" aria-label={t("increase")} onClick={() => setQty(Math.min(out ? 1 : p.availableStock || 99, qty + 1))}>+</button>
+                <button className="px-4 py-2.5 text-lg font-black" aria-label={t("increase")} onClick={() => setQty(Math.min(out ? 1 : p.availableStock || 99, qty + 1))}><Plus size={17} className="mx-auto" aria-hidden="true" /></button>
               </div>
               <WishlistButton p={p} big />
             </div>
@@ -261,7 +261,7 @@ export default function ProductPage() {
             {coupons.map((c: any) => (
               <button key={c.code} disabled={out} onClick={() => applyCoupon(c)}
                 className="border-2 border-dashed border-pink-300 bg-pink-50 text-pink-700 font-black px-4 py-3 rounded-2xl hover:bg-pink-100 disabled:opacity-40 text-left">
-                🎟️ {c.code} • {couponLabel(c)}
+                <span className="inline-flex items-center gap-1.5"><TicketPercent size={17} aria-hidden="true" />{c.code} • {couponLabel(c)}</span>
                 {c.minOrder > 0 && <span className="block text-xs font-bold text-pink-500">{L("সর্বনিম্ন অর্ডার", "Min order")} {taka(c.minOrder)}</span>}
               </button>
             ))}
@@ -310,9 +310,9 @@ export default function ProductPage() {
             <MessageCircle size={22} />{L("চ্যাট", "Chat")}
           </button>
           <button disabled={out} onClick={() => buyNow(p, qty)}
-            className="flex-1 min-w-0 rounded-2xl grad text-white shadow-lg shadow-purple-600/25 font-black text-[15px] sm:text-lg py-3 active:scale-[0.98] transition disabled:opacity-40">⚡ {t("buyNow")}</button>
+            className="flex-1 min-w-0 rounded-2xl grad text-white shadow-lg shadow-purple-600/25 font-black text-[15px] sm:text-lg py-3 active:scale-[0.98] transition disabled:opacity-40 inline-flex items-center justify-center gap-1.5"><Zap size={19} fill="currentColor" aria-hidden="true" />{t("buyNow")}</button>
           <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); }}
-            className="flex-1 min-w-0 rounded-2xl grad-pink text-white shadow-lg shadow-pink-600/25 font-black text-[15px] sm:text-lg py-3 active:scale-[0.98] transition disabled:opacity-40">{added ? `✅ ${t("added")}` : `🛒 ${t("addToCart")}`}</button>
+            className="flex-1 min-w-0 rounded-2xl grad-pink text-white shadow-lg shadow-pink-600/25 font-black text-[15px] sm:text-lg py-3 active:scale-[0.98] transition disabled:opacity-40 inline-flex items-center justify-center gap-1.5">{added ? <><Check size={19} aria-hidden="true" />{t("added")}</> : <><ShoppingCart size={19} aria-hidden="true" />{t("addToCart")}</>}</button>
         </div>
       </div>
     </div>

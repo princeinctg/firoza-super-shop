@@ -1,4 +1,5 @@
 "use client";
+import { LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";
@@ -32,14 +33,14 @@ export default function AdminLogin() {
           clearStaffSession(); // customer/legacy role: not a staff panel login
         }
         if (outcome === "transient") {
-          setMsg("⚠️ সার্ভার জাগছে — একটু পরে আবার খুলুন, লগইন থাকবে / Server is waking up — reopen shortly, your login is saved");
+          setMsg("সার্ভার জাগছে — একটু পরে আবার খুলুন, লগইন থাকবে / Server is waking up — reopen shortly, your login is saved");
           return;
         }
         clearStaffSession();
       }
       try {
         if (new URLSearchParams(window.location.search).get("expired"))
-          setMsg("⏰ সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
+          setMsg("সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
       } catch {}
     })();
   }, [router]);
@@ -84,12 +85,12 @@ export default function AdminLogin() {
         router.push(d.user.role === "operator" ? "/operator" : "/");
       } else if (mode === "forgot") {
         const d = await requestForgot();
-        if (d.requiresFace) { setOk(L("🔐 এই অ্যাকাউন্টে Face চালু আছে — আগে ফেস যাচাই করুন, তারপর OTP যাবে।", "🔐 Face verification is ON for this account — verify your face first, then the OTP will be sent.")); return; }
+        if (d.requiresFace) { setOk(L("এই অ্যাকাউন্টে Face চালু আছে — আগে ফেস যাচাই করুন, তারপর OTP যাবে।", "Face verification is ON for this account — verify your face first, then the OTP will be sent.")); return; }
         setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে (অ্যাকাউন্ট থাকলে)।", "A 6-digit OTP was sent to your email (if the account exists)."));
         setMode("reset"); setCooldown(60);
       } else {
         await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email, code, newPassword }) });
-        setOk(L("✅ পাসওয়ার্ড বদল হয়েছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন।", "✅ Password changed — login with your new password."));
+        setOk(L("পাসওয়ার্ড বদল হয়েছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন।", "Password changed — login with your new password."));
         setMode("login"); setPassword(""); setCode(""); setNewPassword("");
       }
     } catch (err: any) { setMsg(err.message); }
@@ -100,7 +101,7 @@ export default function AdminLogin() {
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <img src="/logo.svg" alt="Firoza Super Shop Admin" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
-        <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : mode === "twofa" ? L("🔐 টু-স্টেপ যাচাই — ইমেইল/অথেনটিকেটর কোড বা রিকভারি কোড দিন", "🔐 Two-step verification — enter your email/authenticator or recovery code") : L("পাসওয়ার্ড ফিরে পান 🔑 ইমেইলে OTP যাবে", "Recover password 🔑 OTP will go to your email")}</p>
+        <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : mode === "twofa" ? L("টু-স্টেপ যাচাই — ইমেইল/অথেনটিকেটর কোড বা রিকভারি কোড দিন", "Two-step verification — enter your email/authenticator or recovery code") : L("পাসওয়ার্ড ফিরে পান — ইমেইলে OTP যাবে", "Recover password — OTP will go to your email")}</p>
         <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} className={input} placeholder={t("login.email")} autoComplete="email" />
         {mode === "login" && <>
           <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} autoComplete="current-password" />
@@ -117,7 +118,7 @@ export default function AdminLogin() {
                 onClick={async () => { try { await api("/api/auth/2fa/resend", { method: "POST", body: JSON.stringify({ challengeToken }) }); setOk(L("নতুন কোড ইমেইলে পাঠানো হয়েছে।", "A new code was emailed to you.")); } catch (err: any) { setMsg(err.message); } }}>
                 {L("আবার কোড পাঠান", "Resend code")}
               </button></p>
-          )}
+            )}
         </>}
         {mode === "reset" && <>
           <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
@@ -131,7 +132,7 @@ export default function AdminLogin() {
           </button></p>}
         {(mode === "forgot" || mode === "reset") && faceChallenge && (
           <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
-            <p className="font-black">🔐 {L("ফেস যাচাই", "Face verification")}</p>
+            <p className="font-black"><LockKeyhole size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ফেস যাচাই", "Face verification")}</p>
             <p className="text-sm text-slate-500">{L("Face চালু আছে — ফেস মিললেই OTP ইমেইলে যাবে।", "Face is ON — the OTP is emailed only after your face matches.")}</p>
             <FaceVerify mode="forgot" lang={lang} challenge={faceChallenge}
               onProof={async (proof) => {
@@ -150,7 +151,7 @@ export default function AdminLogin() {
         {mode !== "login" && (
           <p className="text-center text-sm"><button type="button" onClick={() => { setMode("login"); setMsg(""); }}
             className="text-purple-700 font-bold">{L("লগইনে ফিরুন", "Back to login")}</button></p>
-        )}
+          )}
       </form>
     </div>
   );

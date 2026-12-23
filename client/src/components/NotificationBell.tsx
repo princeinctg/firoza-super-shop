@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, API, localizeMessage, timeoutSignal, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { Bell, X, Flame, Truck, Package, Sparkles, LayoutGrid, ShoppingBag, BellRing, CircleCheck } from "lucide-react";
 
 // Daraz-style notifications (King): logged-in customers get the
 // authenticated feed — server decides eligibility from registration time,
@@ -35,8 +36,12 @@ function normalize(d: any): Notif[] {
     createdAt: n.publishAt || n.createdAt,
   }));
 }
-const iconOf = (c: string) => c === "mega" ? "💥" : c === "offers" ? "🔥"
-  : c === "delivery" ? "🚚" : c === "orders" ? "📦" : "🆕";
+const iconOf = (c: string) => c === "mega" ? Sparkles : c === "offers" ? Flame
+  : c === "delivery" ? Truck : c === "orders" ? Package : c === "all" ? LayoutGrid : ShoppingBag;
+function CatIcon({ c, size = 14 }: { c: string; size?: number }) {
+  const Icon = iconOf(c);
+  return <Icon size={size} className="shrink-0" aria-hidden="true" />;
+}
 
 export default function NotificationBell() {
   const { lang, t } = useLang();
@@ -84,7 +89,7 @@ export default function NotificationBell() {
           setToast(fresh);
           if ("Notification" in window && Notification.permission === "granted")
             fresh.slice(0, 3).forEach(n => {
-              try { new Notification(`${iconOf(n.category)} ${n.title}`, { body: n.message || "Firoza Super Shop" }); } catch {}
+              try { new Notification(n.title, { body: n.message || "Firoza Super Shop" }); } catch {}
             });
         }
       }
@@ -165,7 +170,7 @@ export default function NotificationBell() {
       <button type="button" onClick={() => { setOpen(!open); if (!open) { setLoading(true); poll().finally(() => setLoading(false)); } }}
         aria-label={`${t("notifications")}${unread ? ` (${unread} ${t("unread")})` : ""}`} aria-expanded={open}
         className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
-        <span aria-hidden="true">🔔</span>
+        <Bell size={20} aria-hidden="true" />
         <span className="hidden md:inline text-xs mt-0.5">{t("alerts")}</span>
         {unread > 0 && (
           <span className="absolute -top-1 right-0 grad text-white text-[10px] font-bold rounded-full px-1.5 py-0.5">
@@ -181,14 +186,14 @@ export default function NotificationBell() {
             <span className="flex items-center gap-2">
               {unread > 0 && <button type="button" onClick={markAll}
                 className="text-xs font-bold text-purple-700">{L("সব পড়া হয়েছে", "Mark all read")}</button>}
-              <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-slate-500 font-bold px-1">✕</button>
+              <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-slate-500 font-bold px-1"><X size={17} aria-hidden="true" /></button>
             </span>
           </div>
           <div className="flex gap-1.5 px-3 py-2 border-b overflow-x-auto">
             {CATS.map(c => (
               <button key={c} type="button" onClick={() => setCat(c)}
-                className={`shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-full ${cat === c ? "grad text-white" : "bg-purple-50 text-purple-800"}`}>
-                {iconOf(c)} {catLabel(c)}
+                className={`shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-full inline-flex items-center gap-1.5 ${cat === c ? "grad text-white" : "bg-purple-50 text-purple-800"}`}>
+                <CatIcon c={c} />{catLabel(c)}
               </button>
             ))}
           </div>
@@ -202,7 +207,7 @@ export default function NotificationBell() {
                 <>
                   {n.image
                     ? <img src={n.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" loading="lazy" />
-                    : <span className="text-xl shrink-0" aria-hidden="true">{iconOf(n.category)}</span>}
+                    : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-purple-50 text-purple-700" aria-hidden="true"><CatIcon c={n.category} size={22} /></span>}
                   <span className="min-w-0 flex-1">
                     <b className="block text-sm leading-snug break-words">{n.title}</b>
                     {n.message && <span className="block text-xs text-slate-500 leading-snug break-words mt-0.5">{n.message}</span>}
@@ -239,11 +244,11 @@ export default function NotificationBell() {
           </div>
           <div className="px-4 py-3 border-t">
             {perm === "default" && (
-              <button type="button" onClick={askPermission} className="grad text-white text-sm font-bold w-full py-2.5 rounded-full">
-                {t("enableBrowser")}
+              <button type="button" onClick={askPermission} className="grad text-white text-sm font-bold w-full py-2.5 rounded-full inline-flex items-center justify-center gap-2">
+                <BellRing size={16} aria-hidden="true" />{t("enableBrowser")}
               </button>
             )}
-            {perm === "granted" && <p className="text-xs text-green-600 font-bold text-center">{t("browserOn")}</p>}
+            {perm === "granted" && <p className="text-xs text-green-600 font-bold flex items-center justify-center gap-1.5"><CircleCheck size={14} aria-hidden="true" />{t("browserOn")}</p>}
             {perm === "denied" && <p className="text-xs text-slate-500 text-center">{t("browserBlocked")}</p>}
             {perm === "unsupported" && <p className="text-xs text-slate-500 text-center">{t("browserUnsupported")}</p>}
           </div>
@@ -252,7 +257,7 @@ export default function NotificationBell() {
 
       {toast && toast.length > 0 && (
         <div role="status" className="fixed bottom-24 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm z-[70] bg-white text-slate-800 rounded-2xl shadow-2xl border p-4 flex gap-3 items-start">
-          <span className="text-2xl shrink-0" aria-hidden="true">{iconOf(toast[0].category)}</span>
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-purple-50 text-purple-700" aria-hidden="true"><CatIcon c={toast[0].category} size={21} /></span>
           <div className="min-w-0 flex-1">
             <b className="block text-sm leading-snug break-words">{toast[0].title}</b>
             {toast[0].message && <p className="text-xs text-slate-500 leading-snug break-words mt-0.5">{toast[0].message}</p>}
@@ -260,7 +265,7 @@ export default function NotificationBell() {
             <button type="button" onClick={() => { setToast(null); setOpen(true); }}
               className="text-xs font-bold text-purple-700 mt-1.5">{t("viewNotifications")}</button>
           </div>
-          <button type="button" onClick={() => setToast(null)} aria-label={t("dismiss")} className="text-slate-500 font-bold shrink-0 px-1">✕</button>
+          <button type="button" onClick={() => setToast(null)} aria-label={t("dismiss")} className="text-slate-500 font-bold shrink-0 px-1"><X size={17} aria-hidden="true" /></button>
         </div>
       )}
     </div>

@@ -71,11 +71,12 @@ export function localizeMessage(message: string): string {
 // King: EN selected = all English, Bangla selected = all Bangla — including
 // stored notification title/message text (known system patterns translated
 // for display; product/customer names inside stay as-is).
+const stripEmoji = (s: string) => s.replace(/^(\s|[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F])+/, "").trim();
 export function localizeSystemText(message: string, en: boolean): string {
   if (!message) return message;
   const idx = message.indexOf(" / ");
   if (idx > 0 && /[\u0980-\u09FF]/.test(message.slice(0, idx)))
-    return (en ? message.slice(idx + 3) : message.slice(0, idx)).trim() || message;
+    return stripEmoji(en ? message.slice(idx + 3) : message.slice(0, idx)) || message;
   let m = message;
   if (en) {
     m = m.replace("🔴 Stock শেষ:", "🔴 Out of stock:")
@@ -107,7 +108,7 @@ export function localizeSystemText(message: string, en: boolean): string {
       .replace("🔴 Out of stock:", "🔴 স্টক শেষ:")
       .replace("🟠 Low stock:", "🟠 স্টক কম:");
   }
-  return m;
+  return stripEmoji(m);
 }
 async function apiOnce(path: string, opts: RequestInit = {}, retried = false): Promise<any> {
   // Legacy token without refresh session: bootstrap persistence once.
@@ -191,7 +192,7 @@ export function api(path: string, opts: RequestInit = {}): Promise<any> {
 
 export type Product = any;
 // Fallback sample (shown only if API unreachable, so design is visible offline)
-export const FALLBACK_CATEGORIES = ["Chocolate & Confectionery","Biscuits & Cookies","Imported Snacks","Chips & Crisps","Beverages","Grocery Essentials","Cosmetics & Beauty","Skin Care","Baby Care","Imported Products"].map((name, i) => ({ _id: "c" + i, name, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), icon: ["🍫","🍪","🍿","🥔","🥤","🛒","💄","🧴","👶","🌍"][i] }));
+export const FALLBACK_CATEGORIES = ["Chocolate & Confectionery","Biscuits & Cookies","Imported Snacks","Chips & Crisps","Beverages","Grocery Essentials","Cosmetics & Beauty","Skin Care","Baby Care","Imported Products"].map((name, i) => ({ _id: "c" + i, name, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), }));
 export const FALLBACK_PRODUCTS = [
   ["Ferrero Rocher 16 Pcs", 1790, 1250], ["Lindt Lindor 200g", 1190, 890], ["KitKat Chunky", 490, 320],
   ["L'Oréal Revitalift Serum", 2400, 1450], ["Nido Milk Powder 900g", 1600, 1120], ["Maybelline Mascara", 1440, 1150],

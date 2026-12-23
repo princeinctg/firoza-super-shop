@@ -1,6 +1,7 @@
 "use client";
 import { taka } from "@/lib/api";
 import { paymentMethodLabel, statusLabel, useLang } from "@/lib/i18n";
+import { Check, Printer, ArrowLeft, Wallet, CircleCheck, Clock } from "lucide-react";
 
 // Printable customer slip / invoice — design by King (2026-12-21):
 // gradient header, greeting box, info-card grid, bordered item table,
@@ -23,8 +24,8 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     ...(address ? [[L("ঠিকানা", "Address"), address] as [string, React.ReactNode]] : []),
     [L("অবস্থা", "Status"), (
       <span key="s">{statusLabel(order.status, lang)}<br />
-        <span className={`inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-bold ${isPaid ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
-          {isPaid ? L("✅ পরিশোধিত", "✅ PAID") : L(`অপরিশোধিত — বাকি ${taka(due)}`, `Unpaid — Due ${taka(due)}`)}
+        <span className={`inline-flex items-center gap-1 mt-1 px-3 py-0.5 rounded-full text-xs font-bold ${isPaid ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
+          {isPaid ? <><Check size={12} aria-hidden="true" />{L("পরিশোধিত", "PAID")}</> : <><Clock size={12} aria-hidden="true" />{L(`অপরিশোধিত — বাকি ${taka(due)}`, `Unpaid — Due ${taka(due)}`)}</>}
         </span>
       </span>
     )],
@@ -91,9 +92,9 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
           </div>
           {/* Actions */}
           <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
-            <button onClick={() => window.print()} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98]"
-              style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>{L("প্রিন্ট / পিডিএফ ডাউনলোড", "Print / Download PDF")}</button>
-            <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98]">{L("ফিরে যান", "Go Back")}</button>
+            <button onClick={() => window.print()} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98] inline-flex items-center justify-center gap-2"
+              style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}><Printer size={16} aria-hidden="true" />{L("প্রিন্ট / পিডিএফ ডাউনলোড", "Print / Download PDF")}</button>
+            <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98] inline-flex items-center justify-center gap-2"><ArrowLeft size={16} aria-hidden="true" />{L("ফিরে যান", "Go Back")}</button>
           </div>
         </div>
         <div className="border-t border-[#E2E8F0] bg-[#FAFAFA] px-5 py-3.5 text-center text-xs text-[#64748B]">
@@ -110,16 +111,16 @@ export function CostSummary({ summary }: { summary: any }) {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   if (!summary) return null;
   const cards = [
-    [L("মোট খরচ", "Total Cost"), taka(summary.totalCost), "text-purple-700"],
-    [L("পরিশোধিত", "Paid"), taka(summary.paidAmount), "text-green-700"],
-    [L("বাকি", "Due"), taka(summary.dueAmount), "text-red-600"],
-    [L("অপরিশোধিত", "Unpaid"), taka(summary.unpaidAmount), "text-amber-600"],
-  ];
+    [Wallet, L("মোট খরচ", "Total Cost"), taka(summary.totalCost), "text-purple-700"],
+    [CircleCheck, L("পরিশোধিত", "Paid"), taka(summary.paidAmount), "text-green-700"],
+    [Clock, L("বাকি", "Due"), taka(summary.dueAmount), "text-red-600"],
+    [Clock, L("অপরিশোধিত", "Unpaid"), taka(summary.unpaidAmount), "text-amber-600"],
+  ] as const;
   return (
     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-      {cards.map(([label, val, cls]) => (
+      {cards.map(([Icon, label, val, cls]) => (
         <div key={label} className="bg-white rounded-3xl shadow-sm p-4">
-          <p className="text-xs text-slate-500 font-bold">{label}</p>
+          <p className="text-xs text-slate-500 font-bold flex items-center gap-1.5"><Icon size={14} className={cls} aria-hidden="true" />{label}</p>
           <p className={`text-xl sm:text-2xl font-black mt-1 ${cls}`}>{val}</p>
         </div>
       ))}

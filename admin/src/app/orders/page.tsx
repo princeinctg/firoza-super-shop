@@ -1,4 +1,5 @@
 "use client";
+import { ArrowRight, BadgeCheck, Banknote, Bell, CalendarDays, Check, CircleCheck, CircleX, ClipboardList, FilterX, Home, LucideIcon, Mail, Package, PackageCheck, Phone, ReceiptText, Save, Search, ShoppingBag, ShoppingCart, Truck, Undo2, UserCog } from "lucide-react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
@@ -9,16 +10,16 @@ import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
-const STATUS_ICON: Record<string, string> = {
-  Pending: "🔔", Confirmed: "✅", Processing: "📦", Packed: "🎁", Shipped: "🚚",
-  Delivered: "🎉", Cancelled: "❌", ReturnRequested: "↩️", Returned: "↩️", Refunded: "💸",
+const STATUS_ICON: Record<string, LucideIcon> = {
+  Pending: Bell, Confirmed: CircleCheck, Processing: Package, Packed: PackageCheck, Shipped: Truck,
+  Delivered: BadgeCheck, Cancelled: CircleX, ReturnRequested: Undo2, Returned: Undo2, Refunded: Banknote,
 };
 export default function AdminOrders() {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   // Status/payment values sent to the server stay English; only labels translate.
-  const statusLabel = (s: string) => (STATUSES.includes(s) ? t(`status.${s}` as TKey) : s);
-  const payLabel = (s: string) => (["Paid", "Due", "Unpaid", "Pending", "Failed", "Refunded"].includes(s) ? t(`pay.${s}` as TKey) : s);
+  const statusLabel = (s: string) => (STATUSES.includes(s) ? t(`status.${s}`as TKey) : s);
+  const payLabel = (s: string) => (["Paid", "Due", "Unpaid", "Pending", "Failed", "Refunded"].includes(s) ? t(`pay.${s}`as TKey) : s);
   const [allOrders, setAllOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
@@ -62,7 +63,7 @@ export default function AdminOrders() {
     }
     api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH",
       body: JSON.stringify({ paymentStatus: v >= o.total ? "Paid" : "Due", paidAmount: v }) })
-      .then(() => { showMsg(L("✅ পেমেন্ট সেভ হয়েছে", "✅ Payment saved"), true); load(); })
+      .then(() => { showMsg(L("পেমেন্ট সেভ হয়েছে", "Payment saved"), true); load(); })
       .catch((e: any) => showMsg(e.message));
   };
 
@@ -71,15 +72,15 @@ export default function AdminOrders() {
     <div className="mx-auto max-w-4xl">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-3xl font-black leading-tight"><span aria-hidden="true">🛒</span>{t("orders.title").replace(" 🧾", "")}</h1>
+          <h1 className="flex items-center gap-2 text-3xl font-black leading-tight"><ShoppingCart size={28} strokeWidth={2.2} aria-hidden="true" className="shrink-0 text-purple-700" />{t("orders.title")}</h1>
           <p className="mt-1 text-sm text-slate-500">{L("সব অর্ডার পরিচালনা ও ট্র্যাক করুন", "Manage and track all orders")}</p>
         </div>
-        <span className="hidden shrink-0 text-5xl drop-shadow sm:block" aria-hidden="true">🛍️</span>
+        <span className="hidden shrink-0 text-5xl drop-shadow sm:block" aria-hidden="true"><ShoppingBag size={44} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
       </div>
 
       <div className="mb-3 flex items-center gap-2">
         <label className="relative min-w-0 flex-1">
-          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"><Search size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
           <input value={search} onChange={e => setSearch(e.target.value)}
             placeholder={L("অর্ডার নম্বর, কাস্টমার বা ফোন খুঁজুন…", "Search order no., customer, or phone…")}
             className={`${field} pl-11`} />
@@ -87,14 +88,14 @@ export default function AdminOrders() {
         <button type="button" onClick={() => { setFilter(""); setSearch(""); }}
           aria-label={L("খোঁজ ও ফিল্টার পরিষ্কার করুন", "Clear search and filter")}
           title={L("খোঁজ ও ফিল্টার পরিষ্কার করুন", "Clear search and filter")}
-          className="grad flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl text-xl text-white shadow-lg shadow-purple-500/25 transition active:scale-95">⧩</button>
+          className="grad flex h-[50px] w-[50px] shrink-0 items-center justify-center rounded-2xl text-xl text-white shadow-lg shadow-purple-500/25 transition active:scale-95"><FilterX size={22} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
       </div>
 
       <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-2" style={{ scrollbarWidth: "none" }}>
         {["", ...STATUSES].map(st => (
           <button key={st || "all"} type="button" onClick={() => setFilter(st)} aria-pressed={filter === st}
             className={`flex shrink-0 items-center gap-2 rounded-full border-2 px-4 py-2.5 text-sm font-black transition ${filter === st ? "grad border-transparent text-white shadow-lg shadow-purple-500/25" : "border-purple-100 bg-white text-slate-600 dark:border-purple-500/25 dark:bg-[#17142b] dark:text-slate-200"}`}>
-            <span>{st === "" ? "📋" : STATUS_ICON[st]}</span>
+            {st === "" ? <ClipboardList size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : (() => { const StatusIcon = STATUS_ICON[st]; return <StatusIcon size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />; })()}
             <span>{st === "" ? t("orders.allStatuses") : statusLabel(st)}</span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] ${filter === st ? "bg-white/25 text-white" : st === "Pending" ? "bg-amber-100 text-amber-700" : st === "Confirmed" || st === "Delivered" ? "bg-green-100 text-green-700" : st === "Cancelled" ? "bg-red-100 text-red-600" : "bg-purple-100 text-purple-700"}`}>
               {counts[st || "all"] ?? 0}
@@ -117,11 +118,11 @@ export default function AdminOrders() {
           <Reveal key={o._id} delay={(i % 5) * 0.04}>
             <article className="overflow-hidden rounded-[2rem] border border-purple-100 bg-white p-4 shadow-sm dark:border-purple-400/35 dark:bg-[#17142b] dark:shadow-[0_0_35px_rgba(124,58,237,.22)] sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xl" aria-hidden="true">🧾</span>
+                <span className="text-xl" aria-hidden="true"><ReceiptText size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
                 <b className="min-w-0 break-all text-lg font-black">{o.orderNumber}</b>
                 {o.isGuest && <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">{t("orders.guest")}</span>}
                 <span className="ml-auto rounded-full bg-purple-50 px-3 py-1.5 text-xs font-bold text-slate-500 dark:bg-purple-500/15 dark:text-purple-100">
-                  📅 {new Date(o.createdAt).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}
+                  <CalendarDays size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {new Date(o.createdAt).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}
                 </span>
               </div>
 
@@ -130,12 +131,12 @@ export default function AdminOrders() {
                   <Link href={`/customers/${encodeURIComponent(o.customerKey || o.user?._id || o.orderNumber)}`}
                     className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">{customerName}</Link>
                     <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                      <span aria-hidden="true">✉️</span>
+                      <span aria-hidden="true"><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                       <span className="min-w-0 break-all font-semibold">{email || L("ইমেইল দেওয়া নেই", "No email given")}</span>
                       {email && <CopyEmail email={email} compact />}
                     </p>
                     <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                      <span aria-hidden="true">📞</span>
+                      <span aria-hidden="true"><Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                       <span className="min-w-0 break-all font-bold">{phone || L("নম্বর নেই", "No number")}</span>
                       {phone && <CopyNumber phone={phone} compact />}
                     </p>
@@ -157,7 +158,7 @@ export default function AdminOrders() {
                   <div key={`${x.product || x.name}-${itemIndex}`} className="flex min-w-0 items-center gap-3">
                     {x.image
                       ? <img src={x.image} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-purple-100 object-cover dark:border-purple-500/25" />
-                      : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-purple-50 text-3xl dark:bg-purple-500/15" aria-hidden="true">📦</span>}
+                      : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-purple-50 text-3xl dark:bg-purple-500/15" aria-hidden="true"><Package size={30} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>}
                     <div className="min-w-0">
                       <p className="break-words font-black leading-snug">{x.name}</p>
                       <p className="mt-1 text-sm font-semibold text-slate-500">
@@ -166,39 +167,39 @@ export default function AdminOrders() {
                     </div>
                   </div>
                 ))}
-                {address && <p className="break-words text-sm font-semibold text-slate-500">🏠 {address}</p>}
+                {address && <p className="break-words text-sm font-semibold text-slate-500"><Home size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {address}</p>}
               </div>
 
               <div className="space-y-3">
                 {(() => {
                   const NEXT: Record<string, [string, string, string]> = {
-                    Pending: ["Confirmed", "✅ অর্ডার গ্রহণ করুন", "✅ Accept order"],
-                    Confirmed: ["Processing", "📦 প্যাকিং শুরু করুন", "📦 Start packing"],
-                    Processing: ["Packed", "📦 প্যাক হয়ে গেছে", "📦 Packed"],
-                    Packed: ["Shipped", "🚚 পাঠিয়ে দিয়েছি", "🚚 Shipped"],
-                    Shipped: ["Delivered", "🎉 ডেলিভারি হয়েছে", "🎉 Delivered"],
+                    Pending: ["Confirmed", "অর্ডার গ্রহণ করুন", "Accept order"],
+                    Confirmed: ["Processing", "প্যাকিং শুরু করুন", "Start packing"],
+                    Processing: ["Packed", "প্যাক হয়ে গেছে", "Packed"],
+                    Packed: ["Shipped", "পাঠিয়ে দিয়েছি", "Shipped"],
+                    Shipped: ["Delivered", "ডেলিভারি হয়েছে", "Delivered"],
                   };
                   const nx = NEXT[o.status];
                   if (!nx) return null;
                   return (
                     <button type="button" onClick={() => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nx[0] }) }).then(load).catch(err => setMsg(err.message))}
                       className="grad flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-purple-500/25 transition active:scale-[.99]">
-                      {L(nx[1], nx[2])} <span aria-hidden="true">→</span>
+                      {nx[0] === "Confirmed" ? <Check size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : nx[0] === "Shipped" ? <Truck size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : nx[0] === "Delivered" ? <BadgeCheck size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : <Package size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />} {L(nx[1], nx[2])} <ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />
                     </button>
                   );
                 })()}
                 {isOperator() && o.callPhone && (
                   <a href={`tel:${o.callPhone}`} onClick={() => enqueueCallAudit(o._id)}
                     className="flex w-full items-center justify-center rounded-full bg-green-600 px-5 py-3 text-sm font-black text-white shadow transition active:scale-[.99]">
-                    📞 {L("কাস্টমারকে কল করুন", "Call customer")}
+                    <Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমারকে কল করুন", "Call customer")}
                   </a>
                 )}
                 {adminRole() === "admin" && operators.length > 0 && (
                   <label className="block min-w-0">
-                    <span className="mb-1.5 block text-sm font-bold text-slate-500">🧑‍💼 {L("অপারেটরকে দায়িত্ব দিন", "Assign to operator")}</span>
+                    <span className="mb-1.5 block text-sm font-bold text-slate-500"><UserCog size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অপারেটরকে দায়িত্ব দিন", "Assign to operator")}</span>
                     <select value={String(o.assignedOperator?._id || o.assignedOperator || "")}
                       onChange={e => api(`/api/admin/orders/${o._id}/assign`, { method: "PATCH", body: JSON.stringify({ operatorId: e.target.value || null }) })
-                        .then(() => { showMsg(L("✅ দায়িত্ব দেওয়া হয়েছে", "✅ Assigned"), true); load(); })
+                        .then(() => { showMsg(L("দায়িত্ব দেওয়া হয়েছে", "Assigned"), true); load(); })
                         .catch(err => showMsg(err.message))}
                       className={field}>
                       <option value="">{L("কাউকে দেওয়া হয়নি", "Unassigned")}</option>
@@ -216,7 +217,7 @@ export default function AdminOrders() {
                         api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }).then(load).catch(err => showMsg(err.message));
                       }}
                       className={field}>
-                      {STATUSES.map(s => <option key={s} value={s}>{STATUS_ICON[s]} {statusLabel(s)}</option>)}
+                      {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
                     </select>
                   </label>
                   <label className="block min-w-0">
@@ -226,8 +227,8 @@ export default function AdminOrders() {
                         .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))}
                       className={`${field} ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
                       {!["Due", "Paid"].includes(o.paymentStatus) && <option value={o.paymentStatus}>{payLabel(o.paymentStatus)}</option>}
-                      <option value="Due">🔴 {t("pay.Due")}</option>
-                      <option value="Paid">✅ {t("pay.Paid")}</option>
+                      <option value="Due">{t("pay.Due")}</option>
+                      <option value="Paid">{t("pay.Paid")}</option>
                       <option value="Unpaid">{t("pay.Unpaid")}</option>
                       <option value="Pending">{t("pay.Pending")}</option>
                     </select>
@@ -240,7 +241,7 @@ export default function AdminOrders() {
                     className="min-h-11 w-28 min-w-0 rounded-full border border-purple-200 bg-white px-4 py-2 text-base font-bold outline-none focus:border-purple-500 dark:border-purple-500/35 dark:bg-[#211b3d] sm:text-sm" />
                   <button type="button" className="grad rounded-full px-4 py-2.5 text-sm font-black text-white shadow"
                     onClick={() => savePaid(o)}>
-                    💾 {L("সেভ", "Save")}
+                    <Save size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সেভ", "Save")}
                   </button>
                   <span className="text-sm font-black">{t("pay.Paid")} {taka(paid)} <span className="ml-2 text-red-600 dark:text-red-300">{t("pay.Due")} {taka(due)}</span></span>
                 </div>
@@ -248,23 +249,23 @@ export default function AdminOrders() {
                 <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
                   <button type="button" onClick={() => setSlip(o)}
                     className="rounded-full border-2 border-purple-300 bg-white px-4 py-3 text-sm font-black text-purple-700 transition active:scale-[.99] dark:border-purple-400/50 dark:bg-[#211b3d] dark:text-purple-100">
-                    🧾 {L("স্লিপ", "Slip")}
+                    <ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("স্লিপ", "Slip")}
                   </button>
                   {!["Cancelled", "Delivered", "Returned", "Refunded"].includes(o.status) && (
                     <button type="button" onClick={() => {
                       if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে, কাস্টমার ইমেইল পাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned and the customer will get an email.`))) return;
                       api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled" }) })
-                        .then(() => { showMsg(L(`✅ অর্ডার ${o.orderNumber} বাতিল হয়েছে — মজুদ ফেরত, ইমেইল পাঠানো হয়েছে`, `✅ Order ${o.orderNumber} cancelled — stock returned, email sent`), true); load(); })
+                        .then(() => { showMsg(L(`অর্ডার ${o.orderNumber} বাতিল হয়েছে — মজুদ ফেরত, ইমেইল পাঠানো হয়েছে`, `Order ${o.orderNumber} cancelled — stock returned, email sent`), true); load(); })
                         .catch(err => showMsg(err.message));
                     }} className="rounded-full bg-gradient-to-r from-red-700 to-rose-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-red-500/20 transition active:scale-[.99]">
-                      🧾 {L("অর্ডার বাতিল", "Cancel Order")}
+                      <CircleX size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অর্ডার বাতিল", "Cancel Order")}
                     </button>
                   )}
                 </div>
               </div>
             </article>
           </Reveal>
-          );
+        );
         })}
         {!loading && orders.length === 0 && <p className="rounded-[2rem] bg-white p-8 text-center text-slate-400 dark:bg-[#17142b]">{t("orders.empty")}</p>}
       </div>

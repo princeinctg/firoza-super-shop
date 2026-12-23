@@ -1,4 +1,5 @@
 "use client";
+import { ArrowRight, BarChart3, Mail, Mailbox, Package, Printer, ReceiptText, Save, ShoppingCart, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
@@ -72,7 +73,7 @@ export default function StatementPage() {
   return (
     <div>
       <div className="flex flex-wrap gap-3 items-center mb-4">
-        <h1 className="text-2xl sm:text-3xl font-black">{L("স্টেটমেন্ট", "Statement")} 📊</h1>
+        <h1 className="text-2xl sm:text-3xl font-black"><BarChart3 size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{L("স্টেটমেন্ট", "Statement")}</h1>
         <div className="flex gap-2 ml-auto flex-wrap">
           {(["monthly", "yearly"] as const).map(p => (
             <button key={p} onClick={() => setPeriod(p)}
@@ -83,19 +84,19 @@ export default function StatementPage() {
           {period === "monthly"
             ? <input type="month" value={month} onChange={e => setMonth(e.target.value)} className="border rounded-full px-3 py-2 bg-white text-sm min-w-0" />
             : <input type="number" value={year} min="2020" max="2100" onChange={e => setYear(e.target.value)} className="border rounded-full px-3 py-2 bg-white text-sm w-24" />}
-          <button onClick={() => window.print()} className="bg-white border px-4 py-2 rounded-full font-bold text-sm print:hidden">🖨️ {L("প্রিন্ট", "Print")}</button>
+          <button onClick={() => window.print()} className="bg-white border px-4 py-2 rounded-full font-bold text-sm print:hidden"><Printer size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("প্রিন্ট", "Print")}</button>
           <button className="grad text-white px-4 py-2 rounded-full font-bold text-sm print:hidden"
             onClick={async () => {
               try {
                 const d = await api("/api/admin/statements/send", { method: "POST", body: JSON.stringify({ period, date: refDate }) });
-                setMsg("📧 " + d.data.results.map((r: any) => `${r.to || "—"}: ${r.status === "sent" ? L("পাঠানো হয়েছে", "sent") : r.status === "failed" ? L("ব্যর্থ", "failed") : r.status}`).join(", "));
-              } catch (e: any) { setMsg("❌ " + e.message); }
-            }}>📧 {L("ইমেইলে পাঠান", "Email statement")}</button>
+                setMsg(d.data.results.map((r: any) => `${r.to || "—"}: ${r.status === "sent" ? L("পাঠানো হয়েছে", "sent") : r.status === "failed" ? L("ব্যর্থ", "failed") : r.status}`).join(", "));
+              } catch (e: any) { setMsg(e.message); }
+            }}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইলে পাঠান", "Email statement")}</button>
         </div>
       </div>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <div className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 print:hidden">
-        <h2 className="font-black text-base sm:text-lg">📧 {L("নিজের ইচ্ছামতো অ্যাডমিন ইমেইল যোগ করুন", "Add your own admin email")}</h2>
+        <h2 className="font-black text-base sm:text-lg"><Mail size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিজের ইচ্ছামতো অ্যাডমিন ইমেইল যোগ করুন", "Add your own admin email")}</h2>
         <p className="text-sm text-slate-500 mt-1">{L("স্টেটমেন্ট, অর্ডার, ডেলিভারি ও বাতিলের সব মেইল এই ইমেইলে যাবে। একাধিক ইমেইল দিতে কমা দিয়ে আলাদা করুন।", "Statements, orders, delivery and cancellation mail will go to this email. Separate multiple emails with commas.")}</p>
         <div className="flex flex-col sm:flex-row gap-2 mt-3">
           <input type="text" inputMode="email" autoComplete="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)}
@@ -108,10 +109,10 @@ export default function StatementPage() {
                 const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: adminEmail }) });
                 setAdminEmail(d.data.notificationEmail || "");
                 setSavedEmail((d.data.effectiveAdminEmails || []).join(", "));
-                setMsg("✅ " + L("ইমেইল সেভ হয়েছে — এখন থেকে সব মেইল এখানেই যাবে", "Email saved — all mail will now go here"));
-              } catch (e: any) { setMsg("❌ " + e.message); }
+                setMsg(L("ইমেইল সেভ হয়েছে — এখন থেকে সব মেইল এখানেই যাবে", "Email saved — all mail will now go here"));
+              } catch (e: any) { setMsg(e.message); }
               setEmailBusy(false);
-            }}>{emailBusy ? L("সেভ হচ্ছে…", "Saving…") : `💾 ${L("ইমেইল সেভ করুন", "Save email")}`}</button>
+            }}>{emailBusy ? L("সেভ হচ্ছে…", "Saving…") : <><Save size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("ইমেইল সেভ করুন", "Save email")}</>}</button>
           <button disabled={emailBusy || !adminEmail} className="border-2 border-red-200 text-red-600 font-black px-6 py-2.5 rounded-full disabled:opacity-40"
             onClick={async () => {
               if (!confirm(L("সেভ করা অ্যাডমিন ইমেইল মুছে ফেলবেন?", "Remove the saved admin email?"))) return;
@@ -119,12 +120,12 @@ export default function StatementPage() {
               try {
                 const d = await api("/api/admin/settings/notifications", { method: "POST", body: JSON.stringify({ notificationEmail: "" }) });
                 setAdminEmail(""); setSavedEmail((d.data.effectiveAdminEmails || []).join(", "));
-                setMsg("🗑️ " + L("ইমেইল মুছে ফেলা হয়েছে", "Email removed"));
-              } catch (e: any) { setMsg("❌ " + e.message); }
+                setMsg(L("ইমেইল মুছে ফেলা হয়েছে", "Email removed"));
+              } catch (e: any) { setMsg(e.message); }
               setEmailBusy(false);
-            }}>🗑️ {L("মুছুন", "Remove")}</button>
+            }}><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মুছুন", "Remove")}</button>
         </div>
-        <p className="text-sm mt-2 break-words">📬 {L("এখন মেইল যাচ্ছে", "Mail currently goes to")}: <b>{savedEmail || "—"}</b></p>
+        <p className="text-sm mt-2 break-words"><Mailbox size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("এখন মেইল যাচ্ছে", "Mail currently goes to")}: <b>{savedEmail || "—"}</b></p>
       </div>
 
       {!st ? <div className="bg-white rounded-3xl h-40 animate-pulse mb-5" /> : (
@@ -181,8 +182,8 @@ export default function StatementPage() {
       {lt && (
         <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
           <div className="flex flex-wrap gap-2 items-center mb-3">
-            <h2 className="font-black text-lg">{L("সবসময়ের বাকি / পরিশোধিত হিসাব", "All-time Due / Paid overview")} 🧾</h2>
-            <Link href="/ledger" className="ml-auto text-purple-700 font-bold text-sm">{L("কাস্টমার হিসাব দেখুন", "Customer ledger")} →</Link>
+            <h2 className="font-black text-lg"><ReceiptText size={19} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{L("সবসময়ের বাকি / পরিশোধিত হিসাব", "All-time Due / Paid overview")}</h2>
+            <Link href="/ledger" className="ml-auto text-purple-700 font-bold text-sm">{L("কাস্টমার হিসাব দেখুন", "Customer ledger")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></Link>
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {card(L("মোট বিক্রি", "Total"), taka(lt.total), "text-purple-700")}
@@ -195,7 +196,7 @@ export default function StatementPage() {
 
       <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 mb-5">
         <div className="flex flex-wrap gap-2 items-center mb-3">
-          <h2 className="font-black text-lg">{L("মজুদ / স্টক", "Stock overview")} 📦</h2>
+          <h2 className="font-black text-lg"><Package size={19} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{L("মজুদ / স্টক", "Stock overview")}</h2>
           <span className="text-sm text-slate-500">{L("মোট পণ্য", "Products")} {products.length} • <span className="text-amber-600 font-bold">{L("কম", "Low")} {lowCount}</span> • <span className="text-red-600 font-bold">{L("শেষ", "Out")} {outCount}</span></span>
           <input value={stockQ} onChange={e => setStockQ(e.target.value)} placeholder={L("পণ্য খুঁজুন…", "Search product…")}
             className="ml-auto border-2 border-purple-200 rounded-full px-4 py-2 text-sm min-w-0 flex-1 sm:flex-none sm:w-52" />
@@ -228,7 +229,7 @@ export default function StatementPage() {
       </div></Reveal>
 
       <div className="flex flex-wrap gap-3 items-center mb-3">
-        <h2 className="text-xl sm:text-2xl font-black">{L("কাস্টমারের সব অর্ডারের ইতিহাস", "Customer order history")} 🛒</h2>
+        <h2 className="text-xl sm:text-2xl font-black"><ShoppingCart size={22} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-3px] text-purple-700" />{L("কাস্টমারের সব অর্ডারের ইতিহাস", "Customer order history")}</h2>
         <span className="text-sm text-slate-500">{shownOrders.length} / {orders.length} {L("অর্ডার", "orders")}</span>
         <input value={orderQ} onChange={e => setOrderQ(e.target.value)} placeholder={L("নাম / মোবাইল / অর্ডার নম্বর…", "Name / mobile / order no…")}
           className="border-2 border-purple-200 rounded-full px-4 py-2 bg-white text-sm min-w-0 flex-1 sm:flex-none sm:w-60" />
@@ -236,7 +237,7 @@ export default function StatementPage() {
           <option value="">{L("সব অবস্থা", "All")}</option>
           {["Pending", "Confirmed", "Delivered", "Cancelled", "Paid", "Due", "Unpaid"].map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
         </select>
-        <Link href="/orders" className="text-purple-700 font-bold text-sm">{L("অর্ডার পরিচালনা", "Manage orders")} →</Link>
+        <Link href="/orders" className="text-purple-700 font-bold text-sm">{L("অর্ডার পরিচালনা", "Manage orders")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></Link>
       </div>
       <div className="space-y-3">
         {shownOrders.map((o, i) => (
@@ -255,7 +256,7 @@ export default function StatementPage() {
               </div>
               <p className="text-sm text-slate-600 mt-1 break-words">{(o.items || []).map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
               <p className="text-xs text-slate-400 mt-1">{new Date(o.createdAt).toLocaleString()} • <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(paidOf(o))}</span> • <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(dueOf(o))}</span></p>
-              <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-2">🧾 {L("স্লিপ", "Slip")}</button>
+              <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-2"><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("স্লিপ", "Slip")}</button>
             </div>
           </Reveal>
         ))}

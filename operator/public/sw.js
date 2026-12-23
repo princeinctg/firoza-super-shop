@@ -29,7 +29,7 @@ self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: "Firoza Super Shop", body: e.data ? e.data.text() : "" }; }
   if (!data || typeof data !== "object") data = {};
-  const title = data.title || "🔔 Firoza Super Shop";
+  const title = data.title || "Firoza Super Shop";
   // King: another staff member accepted/cancelled -> replace the ringing
   // notification silently (same tag) and tell open panels to stop alarm.
   const resolved = data.alarmState === "accepted" || data.alarmState === "cancelled" || data.silent === true;
@@ -106,7 +106,7 @@ self.addEventListener("fetch", (e) => {
         return (url.pathname === "/" ? await c.match(req) : null) || (await c.match("/")) || new Response(
           "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" +
           "<body style='font-family:sans-serif;text-align:center;padding:48px 20px;background:linear-gradient(135deg,#6d28d9,#ec4899);color:#fff;min-height:100vh;margin:0'>" +
-          "<h1>🛍️ Firoza Super Shop</h1><p>ইন্টারনেট নেই — সংযোগ ফিরলেই আবার চেষ্টা করুন।<br>No internet — please reconnect and try again.</p></body>",
+          "<h1><svg width=\"34\" height=\"34\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#7c3aed\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" style=\"vertical-align:-6px\"><path d=\"M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z\"/><path d=\"M3 6h18\"/><path d=\"M16 10a4 4 0 0 1-8 0\"/></svg> Firoza Super Shop</h1><p>ইন্টারনেট নেই — সংযোগ ফিরলেই আবার চেষ্টা করুন।<br>No internet — please reconnect and try again.</p></body>",
           { headers: { "Content-Type": "text/html; charset=utf-8" } });
       }
     })());

@@ -50,8 +50,11 @@ export function localizeMessage(msg: string) {
 export function localizeSystemText(message: string, en: boolean): string {
   if (!message) return message;
   const idx = message.indexOf(" / ");
+  // System titles arrive with an emoji prefix; the UI shows a code SVG
+  // icon instead, so strip emoji from the displayed text.
+  const stripEmoji = (x: string) => x.replace(/[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\uFE0F\u2B00-\u2BFF]/g, "").replace(/\s{2,}/g, " ").trim();
   if (idx > 0 && /[\u0980-\u09FF]/.test(message.slice(0, idx)))
-    return (en ? message.slice(idx + 3) : message.slice(0, idx)).trim() || message;
+    return stripEmoji(en ? message.slice(idx + 3) : message.slice(0, idx)) || stripEmoji(message);
   let m = message;
   if (en) {
     m = m.replace("🔴 Stock শেষ:", "🔴 Out of stock:")
@@ -83,7 +86,7 @@ export function localizeSystemText(message: string, en: boolean): string {
       .replace("🔴 Out of stock:", "🔴 স্টক শেষ:")
       .replace("🟠 Low stock:", "🟠 স্টক কম:");
   }
-  return m;
+  return stripEmoji(m);
 }
 async function apiOnce(path: string, opts: RequestInit = {}) {
   const t = token();
@@ -134,7 +137,7 @@ export function api(path: string, opts: RequestInit = {}): Promise<any> {
 
 export type Product = any;
 // Fallback sample (shown only if API unreachable, so design is visible offline)
-export const FALLBACK_CATEGORIES = ["Chocolate & Confectionery","Biscuits & Cookies","Imported Snacks","Chips & Crisps","Beverages","Grocery Essentials","Cosmetics & Beauty","Skin Care","Baby Care","Imported Products"].map((name, i) => ({ _id: "c" + i, name, slug: name.toLowerCase().replace(/[^a-z]+/g, "-"), icon: ["🍫","🍪","🍿","🥔","🥤","🛒","💄","🧴","👶","🌍"][i] }));
+export const FALLBACK_CATEGORIES = ["Chocolate & Confectionery","Biscuits & Cookies","Imported Snacks","Chips & Crisps","Beverages","Grocery Essentials","Cosmetics & Beauty","Skin Care","Baby Care","Imported Products"].map((name, i) => ({ _id: "c" + i, name, slug: name.toLowerCase().replace(/[^a-z]+/g, "-") })); // icon = CategoryIcon by slug (code SVG, no emoji)
 export const FALLBACK_PRODUCTS = [
   ["Ferrero Rocher 16 Pcs", 1790, 1250], ["Lindt Lindor 200g", 1190, 890], ["KitKat Chunky", 490, 320],
   ["L'Oréal Revitalift Serum", 2400, 1450], ["Nido Milk Powder 900g", 1600, 1120], ["Maybelline Mascara", 1440, 1150],

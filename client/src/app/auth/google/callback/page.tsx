@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { setSession, clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
+import { Lock } from "lucide-react";
 
 // Lands here after Google sign-in: the server puts our normal JWT in the
 // URL fragment (#token=...). Store it exactly like email login does, load
@@ -59,7 +60,7 @@ export default function GoogleCallback() {
   if (challenge) return (
     <div className="pt-16 pb-24 max-w-md mx-auto px-4">
       <form onSubmit={verify} className="bg-white rounded-3xl shadow p-8 space-y-3 text-center">
-        <p className="text-4xl">🔐</p>
+        <p className="grid place-items-center text-purple-600"><Lock size={40} strokeWidth={1.5} aria-hidden="true" /></p>
         <h1 className="font-black text-xl">{lang === "en" ? "Two-Step Verification" : "টু-স্টেপ যাচাই"}</h1>
         <p className="text-sm text-slate-500">{lang === "en"
           ? "Enter the code from your email/authenticator app, or a recovery code."
@@ -84,7 +85,7 @@ export default function GoogleCallback() {
   return (
     <div className="pt-16 pb-24 max-w-md mx-auto px-4 text-center">
       <div className="bg-white rounded-3xl shadow p-8 space-y-3">
-        <p className="text-4xl">🔐</p>
+        <p className="grid place-items-center text-purple-600"><Lock size={40} strokeWidth={1.5} aria-hidden="true" /></p>
         <p className="font-black">{failed
           ? (lang === "en" ? "Google login failed. Going back…" : "Google লগইন হয়নি। ফিরে যাচ্ছি…")
           : (lang === "en" ? "Signing you in with Google…" : "Google দিয়ে লগইন হচ্ছে…")}</p>

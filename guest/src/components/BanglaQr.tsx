@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { QrCode, Hourglass } from "lucide-react";
 
 // Bangla QR manual payment: customer scans the shop QR and pays in their
 // bKash/banking app. Order stays Pending/Unpaid until admin verifies the
@@ -15,7 +16,7 @@ export function BanglaQrPanel({ total }: { total?: number }) {
   }, []);
   return (
     <div className="text-sm bg-pink-50 border border-pink-200 rounded-2xl p-4 space-y-3">
-      <p className="font-black text-pink-700">📷 {t("banglaQrTitle")}</p>
+      <p className="font-black text-pink-700 inline-flex items-center gap-1.5"><QrCode size={17} aria-hidden="true" />{t("banglaQrTitle")}</p>
       {qr?.configured && qr.imageUrl ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -23,7 +24,7 @@ export function BanglaQrPanel({ total }: { total?: number }) {
           {qr.accountName && <p className="text-center font-bold">{qr.accountName}</p>}
         </>
       ) : (
-        <p className="text-center text-slate-500 bg-white rounded-2xl py-8 px-4">📷 {t("banglaQrNotAdded")}</p>
+        <p className="text-center text-slate-500 bg-white rounded-2xl py-8 px-4"><QrCode size={28} className="mx-auto mb-2 text-pink-300" aria-hidden="true" />{t("banglaQrNotAdded")}</p>
       )}
       {total ? <p className="text-center">{t("banglaQrPayAmount")} <b className="text-pink-700 text-lg">{taka(total)}</b></p> : null}
       <ol className="list-decimal ml-5 space-y-1 text-slate-700">
@@ -32,7 +33,7 @@ export function BanglaQrPanel({ total }: { total?: number }) {
         <li>{t("banglaQrStep3")}</li>
       </ol>
       {qr?.instructions && <p className="bg-white rounded-xl p-3 whitespace-pre-line">{qr.instructions}</p>}
-      <p className="text-amber-700 bg-amber-50 rounded-xl p-3 font-medium">⏳ {t("banglaQrPending")}</p>
+      <p className="text-amber-700 bg-amber-50 rounded-xl p-3 font-medium"><Hourglass size={15} className="inline -mt-0.5 mr-1.5" aria-hidden="true" />{t("banglaQrPending")}</p>
       {failed && <p className="text-red-600">{t("banglaQrLoadFail")}</p>}
     </div>
   );

@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { enableCustomerPush, ensureCustomerPush, nativeBridge, openNativeNotificationSettings, pushSupported } from "@/lib/push";
 import { useLang } from "@/lib/i18n";
+import { Bell, Camera, Image, MapPin } from "lucide-react";
 
 export default function NotificationPermissionBanner() {
   const { lang } = useLang();
@@ -38,10 +39,10 @@ export default function NotificationPermissionBanner() {
         <p className="font-black">{L("লাইভ অর্ডার অ্যালার্ট", "Live order alerts")}</p>
         <p className="text-sm text-slate-600">{L("ডেলিভারির খবর মিস করবেন না।", "Never miss a delivery.")}</p>
         <ul className="text-xs text-slate-500 mt-1 space-y-0.5">
-          <li>{L("🔔 বিজ্ঞপ্তি — অর্ডারের খবর", "🔔 Notifications — order updates")}</li>
-          <li>{L("📷 ক্যামেরা — শুধু ছবি তোলা/স্ক্যানের জন্য", "📷 Camera — only for photo upload/scan")}</li>
-          <li>{L("🖼️ ছবি/ভিডিও — প্রতিবার আপনিই বেছে দেবেন", "🖼️ Photos/videos — you pick each time")}</li>
-          <li>{L("📍 লোকেশন (ঐচ্ছিক) — ডেলিভারি এলাকার জন্য", "📍 Location (optional) — for delivery area")}</li>
+          <li className="flex items-center gap-1.5"><Bell size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("বিজ্ঞপ্তি — অর্ডারের খবর", "Notifications — order updates")}</li>
+          <li className="flex items-center gap-1.5"><Camera size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("ক্যামেরা — শুধু ছবি তোলা/স্ক্যানের জন্য", "Camera — only for photo upload/scan")}</li>
+          <li className="flex items-center gap-1.5"><Image size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("ছবি/ভিডিও — প্রতিবার আপনিই বেছে দেবেন", "Photos/videos — you pick each time")}</li>
+          <li className="flex items-center gap-1.5"><MapPin size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("লোকেশন (ঐচ্ছিক) — ডেলিভারি এলাকার জন্য", "Location (optional) — for delivery area")}</li>
         </ul>
         {denied && <p className="text-sm text-red-600 font-bold">{L("অনুমতি বন্ধ আছে — ফোনের Settings থেকে চালু করুন।", "Permission is off — enable it in phone Settings.")}</p>}
       </div>

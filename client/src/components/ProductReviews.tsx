@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { Star, BadgeCheck, Camera, Pencil, Trash2, Flag, X } from "lucide-react";
 
 // King: Daraz-style verified reviews. Only a customer whose order is
 // Paid (not Cancelled/Refunded) can review (backend enforces), one per
@@ -11,8 +12,9 @@ const STAR_LABELS_BN = ["", "খুব খারাপ", "খারাপ", "ম
 const STAR_LABELS_EN = ["", "Very bad", "Bad", "Average", "Good", "Excellent"];
 
 function Stars({ value, size = "text-lg" }: { value: number; size?: string }) {
-  return <span className={`${size} leading-none`} aria-label={`${value}/5`}>
-    {[1, 2, 3, 4, 5].map(i => <span key={i} className={i <= Math.round(value) ? "text-amber-400" : "text-slate-300"}>★</span>)}
+  const px = size.includes("xl") ? 20 : 17;
+  return <span className="inline-flex items-center gap-0.5 leading-none" aria-label={`${value}/5`}>
+    {[1, 2, 3, 4, 5].map(i => <Star key={i} size={px} className={i <= Math.round(value) ? "text-amber-400" : "text-slate-300"} fill="currentColor" aria-hidden="true" />)}
   </span>;
 }
 
@@ -94,11 +96,11 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
     try {
       if (editing) {
         await api(`/api/reviews/${editing._id}`, { method: "PATCH", body: JSON.stringify({ rating, comment, images }) });
-        setMsg(L("রিভিউ আপডেট হয়েছে ✅", "Review updated ✅"));
+        setMsg(L("রিভিউ আপডেট হয়েছে", "Review updated"));
       } else {
         const [orderId, orderItemId] = orderKey.split(":");
         await api(`/api/products/${productId}/reviews`, { method: "POST", body: JSON.stringify({ rating, comment, images, orderId, orderItemId }) });
-        setMsg(L("ধন্যবাদ! রিভিউ প্রকাশ হয়েছে ✅", "Thank you! Review published ✅"));
+        setMsg(L("ধন্যবাদ! রিভিউ প্রকাশ হয়েছে", "Thank you! Review published"));
       }
       setEditing(null); setComment(""); setImages([]); setRating(5);
       await load(); await loadEligibility();
@@ -114,7 +116,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
   async function report(r: any) {
     if (guest || !token()) { setMsg(L("রিপোর্ট করতে লগইন করুন", "Login to report")); return; }
     try { await api(`/api/reviews/${r._id}/report`, { method: "POST", body: JSON.stringify({ reason: "" }) });
-      setMsg(L("রিপোর্ট পাঠানো হয়েছে, অ্যাডমিন দেখবে ✅", "Reported — admin will check ✅")); }
+      setMsg(L("রিপোর্ট পাঠানো হয়েছে, অ্যাডমিন দেখবে", "Reported — admin will check")); }
     catch (e: any) { setMsg(e?.message || ""); }
   }
   function startEdit(r: any) {
@@ -145,7 +147,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
         <div className="space-y-1.5 min-w-0">
           {[5, 4, 3, 2, 1].map(s => (
             <div key={s} className="flex items-center gap-2 text-sm">
-              <span className="w-8 shrink-0 font-bold">{s}★</span>
+              <span className="w-8 shrink-0 font-bold inline-flex items-center gap-1">{s}<Star size={13} className="text-amber-400" fill="currentColor" aria-hidden="true" /></span>
               <div className="flex-1 h-2.5 bg-white rounded-full overflow-hidden min-w-0">
                 <div className="h-full grad rounded-full" style={{ width: summary.total ? `${((dist[s] || 0) / summary.total) * 100}%` : "0%" }} />
               </div>
@@ -169,7 +171,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
           <div className="mt-3 flex items-center gap-1">
             {[1, 2, 3, 4, 5].map(s => (
               <button key={s} type="button" onClick={() => setRating(s)} aria-label={`${s} star`}
-                className={`text-4xl leading-none transition ${s <= rating ? "text-amber-400" : "text-slate-300"}`}>★</button>
+                className={`leading-none transition active:scale-90 ${s <= rating ? "text-amber-400" : "text-slate-300"}`}><Star size={36} fill="currentColor" aria-hidden="true" /></button>
             ))}
             <span className="ml-2 font-bold text-purple-700">{(lang === "en" ? STAR_LABELS_EN : STAR_LABELS_BN)[rating]}</span>
           </div>
@@ -181,12 +183,12 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
               <span key={i} className="relative">
                 <img src={src} alt="" className="w-16 h-16 object-cover rounded-xl" />
                 <button type="button" onClick={() => setImages(images.filter((_, j) => j !== i))}
-                  className="absolute -top-2 -right-2 bg-red-600 text-white w-6 h-6 rounded-full text-xs font-black">×</button>
+                  className="absolute -top-2 -right-2 bg-red-600 text-white w-6 h-6 rounded-full grid place-items-center" aria-label={L("ছবি বাদ দিন", "Remove photo")}><X size={13} aria-hidden="true" /></button>
               </span>
             ))}
             {images.length < 3 && (
-              <label className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm">
-                📷 {L("ছবি যোগ করুন", "Add photo")}
+              <label className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm inline-flex items-center gap-2">
+                <Camera size={17} aria-hidden="true" />{L("ছবি যোগ করুন", "Add photo")}
                 <input type="file" accept="image/*" multiple className="hidden" onChange={e => pickImages(e.target.files)} />
               </label>
             )}
@@ -223,7 +225,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                   <span className="w-9 h-9 rounded-full grad text-white grid place-items-center font-black shrink-0">
                     {String(r.user?.name || "?").slice(0, 1).toUpperCase()}</span>
                   <b className="break-words">{r.user?.name || L("ক্রেতা", "Customer")}</b>
-                  {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
+                  {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={13} aria-hidden="true" />{L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
                   <span className="text-xs text-slate-400 ml-auto">{new Date(r.createdAt).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD")}</span>
                 </div>
                 <div className="mt-2 flex items-center gap-2"><Stars value={r.rating} />
@@ -242,7 +244,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <img src="/logo-mark.svg" alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />
                       <b className="text-sm break-words">Firoza Super Shop</b>
-                      <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত দোকান", "Verified Shop")}</span>
+                      <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={12} aria-hidden="true" />{L("যাচাইকৃত দোকান", "Verified Shop")}</span>
                       <span className="text-xs text-slate-500">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")}{r.reply.byName ? ` • ${r.reply.byName}` : ""}</span>
                       <span className="text-xs text-slate-400 ml-auto">{r.reply.at ? new Date(r.reply.at).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD") : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>
                     </div>
@@ -251,10 +253,10 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                 )}
                 <div className="mt-3 flex flex-wrap gap-2 text-sm font-bold">
                   {mine && !guest && <>
-                    <button onClick={() => startEdit(r)} className="text-purple-700 bg-purple-50 px-3 py-1.5 rounded-full">✏️ {L("বদলান", "Edit")}</button>
-                    <button onClick={() => remove(r)} className="text-red-600 bg-red-50 px-3 py-1.5 rounded-full">🗑️ {L("মুছুন", "Delete")}</button>
+                    <button onClick={() => startEdit(r)} className="text-purple-700 bg-purple-50 px-3 py-1.5 rounded-full inline-flex items-center gap-1.5"><Pencil size={14} aria-hidden="true" />{L("বদলান", "Edit")}</button>
+                    <button onClick={() => remove(r)} className="text-red-600 bg-red-50 px-3 py-1.5 rounded-full inline-flex items-center gap-1.5"><Trash2 size={14} aria-hidden="true" />{L("মুছুন", "Delete")}</button>
                   </>}
-                  {!mine && !guest && <button onClick={() => report(r)} className="text-slate-500 bg-slate-50 px-3 py-1.5 rounded-full">🚩 {L("রিপোর্ট", "Report")}</button>}
+                  {!mine && !guest && <button onClick={() => report(r)} className="text-slate-500 bg-slate-50 px-3 py-1.5 rounded-full inline-flex items-center gap-1.5"><Flag size={14} aria-hidden="true" />{L("রিপোর্ট", "Report")}</button>}
                 </div>
               </article>
             );

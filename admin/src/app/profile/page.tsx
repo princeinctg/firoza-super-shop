@@ -4,7 +4,9 @@
 // own custom label/value fields. Login email change needs current password.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Camera, Plus, Save, Trash2, UserRound } from "lucide-react";
+import { Camera, Plus, Save, Trash2, UserRound,
+  ImagePlus, LockKeyhole, Mail, MapPin, MessageCircle, Smartphone, Star, Tag, TriangleAlert, PenLine,
+} from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api, storeStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -31,27 +33,27 @@ export default function AdminProfile() {
     setPhone(u.phone || ""); setWhatsapp(u.whatsapp || ""); setAddress(u.profileAddress || "");
     setFields(Array.isArray(u.customFields) ? u.customFields : []); setEmail(u.email || "");
   }
-  useEffect(() => { api("/api/auth/me").then(d => fill(d.user)).catch(e => setMsg("❌ " + e.message)); }, []);
+  useEffect(() => { api("/api/auth/me").then(d => fill(d.user)).catch(e => setMsg(e.message)); }, []);
 
   async function uploadPic(file?: File | null) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) { setMsg("❌ " + L("শুধু ছবি আপলোড করুন", "Upload an image only")); return; }
-    if (file.size > 4 * 1024 * 1024) { setMsg("❌ " + L("ছবি ৪MB-এর বেশি", "Image larger than 4MB")); return; }
+    if (!file.type.startsWith("image/")) { setMsg(L("শুধু ছবি আপলোড করুন", "Upload an image only")); return; }
+    if (file.size > 4 * 1024 * 1024) { setMsg(L("ছবি ৪MB-এর বেশি", "Image larger than 4MB")); return; }
     setBusy(true); setMsg("");
     try {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
       });
       const d = await api("/api/auth/profile/picture", { method: "POST", body: JSON.stringify({ dataUrl }) });
-      setMe(d.user); setMsg("✅ " + L("প্রোফাইল ছবি সেভ হয়েছে", "Profile picture saved"));
-    } catch (e: any) { setMsg("❌ " + e.message); }
+      setMe(d.user); setMsg(L("প্রোফাইল ছবি সেভ হয়েছে", "Profile picture saved"));
+    } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   }
   async function removePic() {
     if (!confirm(L("প্রোফাইল ছবি মুছে ফেলবেন?", "Remove profile picture?"))) return;
     setBusy(true);
-    try { const d = await api("/api/auth/profile/picture", { method: "DELETE" }); setMe(d.user); setMsg("✅ " + L("ছবি মুছে ফেলা হয়েছে", "Picture removed")); }
-    catch (e: any) { setMsg("❌ " + e.message); }
+    try { const d = await api("/api/auth/profile/picture", { method: "DELETE" }); setMe(d.user); setMsg(L("ছবি মুছে ফেলা হয়েছে", "Picture removed")); }
+    catch (e: any) { setMsg(e.message); }
     setBusy(false);
   }
   async function save() {
@@ -62,9 +64,9 @@ export default function AdminProfile() {
       const d = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(body) });
       storeStaffSession(d); // email change returns a fresh token pair
       fill(d.user); setCurPass("");
-      setMsg("✅ " + L("প্রোফাইল সেভ হয়েছে — সব জায়গায় এখন এই তথ্য দেখাবে", "Profile saved — shown everywhere now")
+      setMsg(L("প্রোফাইল সেভ হয়েছে — সব জায়গায় এখন এই তথ্য দেখাবে", "Profile saved — shown everywhere now")
         + (body.email ? L("। নতুন ইমেইল দিয়ে লগইন হবে, অন্য ডিভাইস থেকে লগআউট হয়ে গেছে।", ". Login now uses the new email; other devices are logged out.") : ""));
-    } catch (e: any) { setMsg("❌ " + e.message); }
+    } catch (e: any) { setMsg(e.message); }
     setBusy(false);
   }
 
@@ -92,7 +94,7 @@ export default function AdminProfile() {
               <h2 className="text-2xl font-black break-words">{name || "—"}</h2>
               <p className="font-bold opacity-95 break-words">{title || L("অ্যাডমিন", "Admin")} • {me.role}</p>
               {bio && <p className="text-sm mt-1 opacity-95 break-words">{bio}</p>}
-              <p className="text-sm mt-1 break-all">📧 {email}{phone ? ` • 📱 ${phone}` : ""}</p>
+              <p className="text-sm mt-1 break-all"><Mail size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{email}{phone ? <> • <Smartphone size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{phone}</> : ""}</p>
             </div>
           </div>
           {fields.filter(f => f.label && f.value).length > 0 && (
@@ -107,32 +109,32 @@ export default function AdminProfile() {
 
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">
-          <h2 className="font-black text-lg">📷 {L("প্রোফাইল ছবি", "Profile Picture")}</h2>
+          <h2 className="font-black text-lg"><Camera size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("প্রোফাইল ছবি", "Profile Picture")}</h2>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => { uploadPic(e.target.files?.[0]); e.target.value = ""; }} />
           <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { uploadPic(e.target.files?.[0]); e.target.value = ""; }} />
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="grad text-white font-black px-5 py-2.5 rounded-full disabled:opacity-40">🖼️ {L("ছবি আপলোড", "Upload picture")}</button>
+            <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="grad text-white font-black px-5 py-2.5 rounded-full disabled:opacity-40"><ImagePlus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ছবি আপলোড", "Upload picture")}</button>
             <button type="button" disabled={busy} onClick={() => camRef.current?.click()} className="border-2 border-purple-200 text-purple-700 font-black px-5 py-2.5 rounded-full disabled:opacity-40 flex items-center gap-1.5"><Camera size={17} /> {L("ক্যামেরা", "Camera")}</button>
-            {me.avatar && <button type="button" disabled={busy} onClick={removePic} className="border-2 border-red-200 text-red-600 font-black px-5 py-2.5 rounded-full disabled:opacity-40">🗑️ {L("ছবি মুছুন", "Remove")}</button>}
+            {me.avatar && <button type="button" disabled={busy} onClick={removePic} className="border-2 border-red-200 text-red-600 font-black px-5 py-2.5 rounded-full disabled:opacity-40"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ছবি মুছুন", "Remove")}</button>}
           </div>
 
-          <div><label className={label}>👤 {L("নাম", "Name")}</label>
+          <div><label className={label}><UserRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নাম", "Name")}</label>
             <input value={name} onChange={e => setName(e.target.value)} className={input} placeholder={L("যেমন Zakaria Islam Farhan", "e.g. Zakaria Islam Farhan")} /></div>
-          <div><label className={label}>🏷️ {L("পদবি", "Title")}</label>
+          <div><label className={label}><Tag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("পদবি", "Title")}</label>
             <input value={title} onChange={e => setTitle(e.target.value)} className={input} placeholder={L("যেমন মালিক / Owner", "e.g. Owner")} /></div>
-          <div><label className={label}>✍️ {L("নিজের কথা (বায়ো)", "About (bio)")}</label>
+          <div><label className={label}><PenLine size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নিজের কথা (বায়ো)", "About (bio)")}</label>
             <textarea value={bio} onChange={e => setBio(e.target.value)} className={input} rows={3} placeholder={L("নিজের সম্পর্কে দুই লাইন…", "Two lines about yourself…")} /></div>
           <div className="grid sm:grid-cols-2 gap-4">
-            <div><label className={label}>📱 {L("মোবাইল নম্বর", "Mobile number")}</label>
+            <div><label className={label}><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মোবাইল নম্বর", "Mobile number")}</label>
               <input value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" className={input} placeholder="01XXXXXXXXX" /></div>
-            <div><label className={label}>💬 WhatsApp</label>
+            <div><label className={label}><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> WhatsApp</label>
               <input value={whatsapp} onChange={e => setWhatsapp(e.target.value)} inputMode="tel" className={input} placeholder="01XXXXXXXXX" /></div>
           </div>
-          <div><label className={label}>📍 {L("ঠিকানা", "Address")}</label>
+          <div><label className={label}><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ঠিকানা", "Address")}</label>
             <input value={address} onChange={e => setAddress(e.target.value)} className={input} placeholder={L("যেমন হালিশহর এল ব্লক, চট্টগ্রাম", "e.g. Halishahar L Block, Chattogram")} /></div>
 
           <div className="border-t pt-4">
-            <h3 className="font-black">⭐ {L("নিজের তথ্য যোগ করুন", "Add your own fields")}</h3>
+            <h3 className="font-black"><Star size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিজের তথ্য যোগ করুন", "Add your own fields")}</h3>
             <p className="text-sm text-slate-500 mt-1">{L("যা খুশি যোগ করুন — দোকানের সময়, বিকাশ নম্বর, ফেসবুক পেজ… সর্বোচ্চ ১০টা।",
               "Add anything — shop hours, bKash number, Facebook page… up to 10.")}</p>
             <div className="space-y-2 mt-3">
@@ -156,17 +158,17 @@ export default function AdminProfile() {
           </div>
 
           <div className="border-t pt-4 space-y-3">
-            <div><label className={label}>📧 {L("লগইন ইমেইল", "Login email")}</label>
+            <div><label className={label}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("লগইন ইমেইল", "Login email")}</label>
               <input value={email} onChange={e => setEmail(e.target.value)} inputMode="email" autoComplete="email" className={input} /></div>
             {email.trim().toLowerCase() !== (me.email || "") && (
               <>
-                <p className="text-sm bg-amber-50 text-amber-800 rounded-xl p-3">⚠️ {L("ইমেইল বদলালে নতুন ইমেইল দিয়ে লগইন করতে হবে। নিশ্চিত হতে বর্তমান পাসওয়ার্ড দিন।",
+                <p className="text-sm bg-amber-50 text-amber-800 rounded-xl p-3"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইল বদলালে নতুন ইমেইল দিয়ে লগইন করতে হবে। নিশ্চিত হতে বর্তমান পাসওয়ার্ড দিন।",
                   "Changing email means logging in with the new email. Enter your current password to confirm.")}</p>
                 <input type="password" autoComplete="current-password" value={curPass} onChange={e => setCurPass(e.target.value)}
                   className={input} placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
               </>
             )}
-            <p className="text-sm text-slate-500">🔐 {L("পাসওয়ার্ড বদলাতে", "To change password")}{" "}
+            <p className="text-sm text-slate-500"><LockKeyhole size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("পাসওয়ার্ড বদলাতে", "To change password")}{" "}
               <Link href="/settings" className="font-black text-purple-700">{L("সেটিংসে যান", "go to Settings")}</Link></p>
           </div>
 

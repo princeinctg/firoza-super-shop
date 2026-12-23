@@ -51,7 +51,7 @@ export async function enablePush(): Promise<{ ok: boolean; message: string }> {
     requestNativePermission();
     const registered = await registerNativeDevice();
     return registered
-      ? { ok: true, message: pick("✅ অ্যাপ বিজ্ঞপ্তি চালু — অ্যাপ বন্ধ থাকলেও অর্ডার আসবে", "✅ App notifications on — orders arrive even when the app is closed") }
+      ? { ok: true, message: pick("অ্যাপ বিজ্ঞপ্তি চালু — অ্যাপ বন্ধ থাকলেও অর্ডার আসবে", "App notifications on — orders arrive even when the app is closed") }
       : { ok: false, message: pick("অনুমতি দেওয়া হয়েছে; Firebase চালু হলেই বন্ধ অ্যাপেও বিজ্ঞপ্তি আসবে", "Permission requested; closed-app alerts start once Firebase is configured") };
   }
   if (!pushSupported())
@@ -68,7 +68,7 @@ export async function enablePush(): Promise<{ ok: boolean; message: string }> {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
   await api("/api/admin/push/subscribe", { method: "POST", body: JSON.stringify({ subscription: sub.toJSON() }) });
   try { localStorage.setItem("firoza-push-enabled", "1"); } catch {}
-  return { ok: true, message: pick("✅ পুশ চালু হয়েছে — ওয়েবসাইট বন্ধ থাকলেও অর্ডার/রিমাইন্ডার/মজুদের বিজ্ঞপ্তি আসবে", "✅ Push enabled — order/reminder/stock notifications will arrive even when the website is closed") };
+  return { ok: true, message: pick("পুশ চালু হয়েছে — ওয়েবসাইট বন্ধ থাকলেও অর্ডার/রিমাইন্ডার/মজুদের বিজ্ঞপ্তি আসবে", "Push enabled — order/reminder/stock notifications will arrive even when the website is closed") };
 }
 
 export async function disablePush(): Promise<void> {
@@ -81,8 +81,8 @@ export async function disablePush(): Promise<void> {
 }
 
 /** On load: if permission already granted (or push was enabled before),
- *  silently ensure SW + subscription exist and are synced to the server.
- *  This is what keeps screen-off order notifications working. */
+*  silently ensure SW + subscription exist and are synced to the server.
+*  This is what keeps screen-off order notifications working. */
 export async function ensurePushSubscription(): Promise<boolean> {
   if (nativeBridge()) return registerNativeDevice();
   if (!pushSupported()) return false;

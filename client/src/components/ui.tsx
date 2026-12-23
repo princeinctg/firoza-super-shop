@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store } from "lucide-react";
+import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut } from "lucide-react";
 import { taka, api, token, FALLBACK_CATEGORIES } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import NotificationBell from "@/components/NotificationBell";
@@ -16,6 +16,24 @@ export const Reveal = ({ children, delay = 0, className }: any) => (
   <motion.div className={className} initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
     viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.55, delay, ease: "easeOut" }}>{children}</motion.div>
 );
+
+// Category icon: simple code SVG (Lucide) chosen by slug/name — never the
+// emoji stored on the category record.
+export function CategoryIcon({ slug = "", name = "", size = 18, className = "" }: { slug?: string; name?: string; size?: number; className?: string }) {
+  const k = `${slug} ${name}`.toLowerCase();
+  const Icon = /chocolate|candy|confection/.test(k) ? Candy
+    : /biscuit|cookie/.test(k) ? Cookie
+    : /snack|chip|crisp/.test(k) ? Popcorn
+    : /beverage|drink|juice|soda/.test(k) ? CupSoda
+    : /grocery|breakfast|dairy/.test(k) ? ShoppingBasket
+    : /perfume|fragrance/.test(k) ? Flower2
+    : /skin/.test(k) ? Leaf
+    : /cosmetic|beauty|personal care/.test(k) ? Sparkles
+    : /baby/.test(k) ? Baby
+    : /imported/.test(k) ? Earth
+    : Tag;
+  return <Icon size={size} className={className} aria-hidden="true" />;
+}
 
 export function readLocalCart(): any[] {
   try {
@@ -78,7 +96,7 @@ export function WishlistButton({ p, big = false, floating = false }: { p: any; b
           ? `shrink-0 grid place-items-center w-10 h-10 rounded-full bg-white/85 backdrop-blur-md border border-white/70 shadow-sm transition active:scale-90 ${active ? "text-pink-600" : "text-slate-500 hover:text-pink-600"}`
           : `shrink-0 grid place-items-center w-10 h-10 rounded-full border-2 transition active:scale-90 ${active ? "border-pink-500 bg-pink-50 text-pink-600" : "border-pink-200 text-pink-500 hover:bg-pink-50"}`}>
       <Heart size={big ? 20 : floating ? 16 : 18} fill={active ? "currentColor" : "none"} />
-      {big && <span>{active ? L("পছন্দে আছে ❤️", "In Wishlist ❤️") : t("wishlist")}</span>}
+      {big && <span>{active ? L("পছন্দে আছে", "In Wishlist") : t("wishlist")}</span>}
     </button>
   );
 }
@@ -98,7 +116,7 @@ export function ThemeToggle() {
     <button type="button" onClick={toggle} aria-label={dark ? L("লাইট মোডে যান", "Switch to light mode") : L("ডার্ক মোডে যান", "Switch to dark mode")}
       title={dark ? L("লাইট মোড", "Light mode") : L("ডার্ক মোড", "Dark mode")}
       className="flex flex-col items-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
-      <span aria-hidden="true">{dark ? "☀️" : "🌙"}</span>
+      {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
       <span className="hidden md:inline text-xs mt-0.5">{dark ? t("light") : t("dark")}</span>
     </button>
   );
@@ -198,7 +216,7 @@ export function Header() {
       <nav className="hidden md:block border-t">
         <div className="max-w-7xl mx-auto px-4 flex gap-5 lg:gap-8 py-3 text-[15px] lg:text-base font-semibold overflow-x-auto no-scrollbar">
           {nav.map(([label, href]) => <Link key={label} href={href} className="hover:text-purple-700 whitespace-nowrap">{label}</Link>)}
-          <Link href="/shop?flash=1" className="ml-auto text-pink-600 font-bold whitespace-nowrap">⚡ {t("flashSale")}</Link>
+          <Link href="/shop?flash=1" className="ml-auto text-pink-600 font-bold whitespace-nowrap inline-flex items-center gap-1"><Zap size={16} fill="currentColor" aria-hidden="true" />{t("flashSale")}</Link>
         </div>
       </nav>
     </header>
@@ -220,34 +238,34 @@ export function Header() {
               <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{L("মূল মেনু", "Main Menu")}</p>
               <Link href="/" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/" ? "bg-purple-50 text-purple-700 font-semibold" : "text-slate-700 hover:bg-slate-100"}`}><Home size={16} className="text-slate-400" />{t("home")}</Link>
               <Link href="/shop" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/shop" ? "bg-purple-50 text-purple-700 font-semibold border border-purple-200/70" : "text-slate-700 hover:bg-slate-100"}`}><Store size={16} className="text-purple-600" />{t("shop")}</Link>
-              <Link href="/shop?flash=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><span aria-hidden="true">⚡</span>{t("flashSale")}</Link>
-              <Link href="/shop?imported=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><span aria-hidden="true">🌍</span>{t("importedProducts")}</Link>
+              <Link href="/shop?flash=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Zap size={16} className="text-pink-600" fill="currentColor" aria-hidden="true" />{t("flashSale")}</Link>
+              <Link href="/shop?imported=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Earth size={16} className="text-slate-400" aria-hidden="true" />{t("importedProducts")}</Link>
             </div>
             <div>
               <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("categories")}</p>
               {cats.map(c => (
                 <Link key={c._id} href={`/shop?category=${c.slug}`} onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100">
-                  <span aria-hidden="true">{c.icon || "🏷️"}</span><span className="min-w-0 break-words">{categoryLabel(c.name, lang)}</span>
+                  <CategoryIcon slug={c.slug} name={c.name} size={16} className="shrink-0 text-purple-600" /><span className="min-w-0 break-words">{categoryLabel(c.name, lang)}</span>
                 </Link>
               ))}
             </div>
             <div>
               <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{L("অ্যাকাউন্ট", "Account")}</p>
-              <Link href="/orders" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><span aria-hidden="true">📦</span>{t("myOrders")}</Link>
+              <Link href="/orders" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("myOrders")}</Link>
               <Link href="/wishlist" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Heart size={16} className="text-slate-400" />{t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
               <Link href="/profile" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><User size={16} className="text-slate-400" />{t("profile")}</Link>
             </div>
           </nav>
           {user ? (
             <div className="p-4 border-t border-slate-100 shrink-0">
-              <button type="button" className="w-full h-10 rounded-full border border-red-300 text-red-600 text-xs font-bold hover:bg-red-50 transition"
+              <button type="button" className="w-full h-10 rounded-full border border-red-300 text-red-600 text-xs font-bold hover:bg-red-50 transition inline-flex items-center justify-center gap-1.5"
                 onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); setOpen(false); location.href = "/login"; }}>
-                {L("লগআউট", "Logout")}
+                <LogOut size={14} aria-hidden="true" />{L("লগআউট", "Logout")}
               </button>
             </div>
           ) : (
             <div className="p-4 border-t border-slate-100 grid grid-cols-2 gap-2.5 shrink-0">
-              <Link href="/login" onClick={() => setOpen(false)} className="h-10 rounded-full border border-purple-300 text-purple-700 text-xs font-bold grid place-items-center hover:bg-purple-50 transition whitespace-nowrap">👤 {t("login")}</Link>
+              <Link href="/login" onClick={() => setOpen(false)} className="h-10 rounded-full border border-purple-300 text-purple-700 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-purple-50 transition whitespace-nowrap"><LogIn size={14} aria-hidden="true" />{t("login")}</Link>
               <Link href="/register" onClick={() => setOpen(false)} className="h-10 rounded-full grad text-white text-xs font-bold grid place-items-center shadow-sm transition whitespace-nowrap">{t("signup")}</Link>
             </div>
           )}
@@ -333,13 +351,13 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
           <Link href={`/product/${p.slug || p._id}`} className="absolute inset-0 block" aria-label={p.name}>
             {p.images?.[0]
               ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
-              : <div className="absolute inset-0 grid place-items-center text-5xl sm:text-6xl">🛍️</div>}
+              : <div className="absolute inset-0 grid place-items-center text-purple-300"><ShoppingBag size={56} strokeWidth={1.4} aria-hidden="true" /></div>}
             {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
           </Link>
           {p.discountPercent > 0 && <span className="absolute top-2.5 left-2.5 grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">-{p.discountPercent}%</span>}
-          {Number(p.rating) >= 4 && Number(p.reviewCount) > 0 && <span className="absolute bottom-2.5 left-2.5 bg-amber-400 text-amber-950 text-[11px] font-black px-2 py-0.5 rounded-full shadow-sm">⭐ {lang === "en" ? "Top Rated" : "সেরা রেটিং"} {Number(p.rating).toFixed(1)}</span>}
+          {Number(p.rating) >= 4 && Number(p.reviewCount) > 0 && <span className="absolute bottom-2.5 left-2.5 bg-amber-400 text-amber-950 text-[11px] font-black px-2 py-0.5 rounded-full shadow-sm inline-flex items-center gap-1"><Star size={11} fill="currentColor" aria-hidden="true" />{lang === "en" ? "Top Rated" : "সেরা রেটিং"} {Number(p.rating).toFixed(1)}</span>}
           <span className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
-            <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={lang === "en" ? `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery)` : `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
+            <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={lang === "en" ? `${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery)` : `${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
             <WishlistButton p={p} floating />
           </span>
         </div>
@@ -366,7 +384,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
           </div>
           {added && (
             <div role="status" className="pointer-events-none fixed bottom-24 left-1/2 z-[130] -translate-x-1/2 whitespace-nowrap rounded-full bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-xl dark:bg-white dark:text-slate-900">
-              ✅ {t("added")}
+              <span className="inline-flex items-center gap-1.5"><Check size={16} aria-hidden="true" />{t("added")}</span>
             </div>
           )}
         </div>
@@ -380,7 +398,7 @@ export function SectionTitle({ title, sub, href }: any) {
   return (
     <Reveal><div className="flex items-end justify-between gap-3 mb-4">
       <div className="min-w-0"><h2 className="text-xl sm:text-2xl lg:text-3xl font-black">{title}</h2>{sub && <p className="text-sm text-slate-500">{sub}</p>}</div>
-      {href && <Link href={href} className="text-purple-700 font-bold text-sm whitespace-nowrap shrink-0">{t("viewAll")}</Link>}
+      {href && <Link href={href} className="text-purple-700 font-bold text-sm whitespace-nowrap shrink-0 inline-flex items-center gap-1">{t("viewAll")}<ArrowRight size={15} aria-hidden="true" /></Link>}
     </div></Reveal>
   );
 }

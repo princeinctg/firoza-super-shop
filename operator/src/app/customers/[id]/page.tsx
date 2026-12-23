@@ -7,6 +7,7 @@ import { api, taka } from "@/lib/api";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { useLang, type TKey } from "@/lib/i18n";
+import AppIcon from "@/components/AppIcon";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -26,7 +27,7 @@ function Section({ title, badge, open, onToggle, children }: any) {
         <h2 className="text-base sm:text-lg font-black flex items-center gap-2">{title}
           {badge != null && <span className="inline-flex items-center justify-center px-2 py-0.5 text-xs font-bold rounded-full bg-purple-100 text-purple-700">{badge}</span>}
         </h2>
-        <span className={`text-slate-400 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}>▾</span>
+        <span className={`text-slate-400 transition-transform duration-200 ${open ? "" : "-rotate-90"}`}><AppIcon kind="chevronDown" size={19} /></span>
       </button>
       {open && <div className="px-5 sm:px-6 pb-5">{children}</div>}
     </section>
@@ -54,12 +55,12 @@ export default function CustomerDetail() {
     api(`/api/admin/customers/${encodeURIComponent(String(id))}`)
       .then(r => setD(r.data)).catch(e => setMsg(e.message));
   }, [id]);
-  if (msg && !d) return <div className="bg-white rounded-2xl p-8 text-center text-red-600">{msg}<br /><Link className="text-purple-700 font-bold" href="/customers">← {L("কাস্টমার তালিকা", "Customer list")}</Link></div>;
+  if (msg && !d) return <div className="bg-white rounded-2xl p-8 text-center text-red-600">{msg}<br /><Link className="inline-flex items-center gap-1.5 text-purple-700 font-bold" href="/customers"><AppIcon kind="back" size={15} /> {L("কাস্টমার তালিকা", "Customer list")}</Link></div>;
   if (!d) return <div className="bg-white rounded-2xl h-40 animate-pulse" />;
   const c = d.customer, s = d.summary;
   const wa = ""; // operator: phone/email stay masked server-side, no direct contact buttons
   const verifiedPill = (ok: boolean) => ok
-    ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200">✓ {L("হ্যাঁ", "Yes")}</span>
+    ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><AppIcon kind="check" size={13} /> {L("হ্যাঁ", "Yes")}</span>
     : <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">{L("না", "No")}</span>;
   const info: [string, any][] = [
     [L("নাম", "Name"), c.name], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
@@ -74,7 +75,7 @@ export default function CustomerDetail() {
   ];
   return (
     <div className="space-y-4 sm:space-y-5">
-      <Link href="/customers" className="inline-flex items-center gap-1.5 text-purple-700 font-bold text-sm">← {L("সব কাস্টমার", "All customers")}</Link>
+      <Link href="/customers" className="inline-flex items-center gap-1.5 text-purple-700 font-bold text-sm"><AppIcon kind="back" size={15} /> {L("সব কাস্টমার", "All customers")}</Link>
 
       {/* Profile header card — stacked on mobile (King prototype) */}
       <Reveal><section className="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 sm:p-6">
@@ -91,20 +92,20 @@ export default function CustomerDetail() {
             </div>
             <div className="space-y-2 text-sm text-slate-600">
               <p className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2"><span className="shrink-0">📱</span>
+                <span className="inline-flex items-center gap-2"><AppIcon kind="phone" size={15} className="text-purple-600" />
                   <span className="font-medium tabular-nums">{c.phone || "—"}</span></span>
               </p>
               {c.email && <p className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2 min-w-0"><span className="shrink-0">✉️</span>
+                <span className="inline-flex items-center gap-2 min-w-0"><AppIcon kind="mail" size={15} className="text-purple-600" />
                   <span className="font-medium [overflow-wrap:anywhere]">{c.email}</span></span>
               </p>}
-              <p className="flex items-start gap-2"><span className="shrink-0">📍</span>
+              <p className="flex items-start gap-2"><AppIcon kind="pin" size={15} className="mt-0.5 text-purple-600" />
                 <span className="leading-snug break-words min-w-0">{[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</span></p>
             </div>
           </div>
         </div>
         <div className="my-5 border-t border-slate-100" />
-        <div className="bg-amber-50 text-amber-800 font-bold px-4 py-3 rounded-xl text-sm text-center">🔒 {L("নম্বর/ইমেইল **** — Orders পেজে যেকোনো অবস্থায় কল বাটন আছে", "Phone/email masked **** — call button on Orders in any state")}</div>
+        <div className="flex items-center justify-center gap-2 bg-amber-50 text-amber-800 font-bold px-4 py-3 rounded-xl text-sm text-center"><AppIcon kind="lock" size={15} /> {L("নম্বর/ইমেইল **** — Orders পেজে যেকোনো অবস্থায় কল বাটন আছে", "Phone/email masked **** — call button on Orders in any state")}</div>
       </section></Reveal>
 
       {/* Financial summary: 2x2 mobile, 4-col desktop */}
@@ -117,7 +118,7 @@ export default function CustomerDetail() {
           </div>))}
       </section>
       <section className="bg-white rounded-2xl shadow-sm border border-slate-200/70 px-4 py-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">
-        <span>🧾 {L("মোট অর্ডার", "Total orders")} {s.orders || 0}</span>
+        <span className="inline-flex items-center gap-1.5"><AppIcon kind="receipt" size={15} className="text-purple-600" /> {L("মোট অর্ডার", "Total orders")} {s.orders || 0}</span>
         <span className="text-amber-600">{L("অপেক্ষমাণ", "Pending")} {s.pendingOrders || 0}</span>
         <span className="text-green-700">{L("Paid অর্ডার", "Paid orders")} {s.paidOrders || 0}</span>
         <span className="text-amber-700">{L("Unpaid অর্ডার", "Unpaid orders")} {s.unpaidOrders || 0}</span>
@@ -135,7 +136,7 @@ export default function CustomerDetail() {
             </div>))}
         </dl>
         <div className="mt-4 flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs text-slate-500">
-          <span className="shrink-0">🔒</span>
+          <AppIcon kind="lock" size={15} className="mt-0.5 text-slate-400" />
           <p>{L("পাসওয়ার্ড ও OTP কখনো দেখানো হয় না — কাস্টমার ভুলে গেলে তাকে নতুন করে ঠিক করতে বলুন।", "Passwords and OTPs are never shown — if the customer forgets, ask them to reset it.")}</p>
         </div>
       </Section></Reveal>
@@ -146,17 +147,17 @@ export default function CustomerDetail() {
           {(c.addresses || []).map((a: any, i: number) => (
             <div key={i} className="rounded-xl p-3.5 bg-purple-50 border border-purple-100 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-purple-700">{a.label || L("ঠিকানা", "Address")}{a.isDefault ? ` ⭐ ${L("মূল", "Default")}` : ""}</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-purple-700">{a.label || L("ঠিকানা", "Address")}{a.isDefault ? <span className="ml-1 inline-flex items-center gap-0.5"><AppIcon kind="star" size={12} className="fill-amber-400 text-amber-500" />{L("মূল", "Default")}</span> : ""}</span>
               </div>
               <p className="text-sm font-semibold break-words">{a.fullName || c.name} <span className="text-slate-400">•</span> <span className="tabular-nums">{a.phone || c.phone}</span></p>
               <p className="text-xs text-slate-600 break-words">{addrLine(a) || "—"}</p>
-              {a.instructions && <p className="text-xs text-amber-700 bg-amber-50 inline-block px-2 py-0.5 rounded-md border border-amber-200/70 break-words">📝 {a.instructions}</p>}
+              {a.instructions && <p className="text-xs text-amber-700 bg-amber-50 inline-flex items-start gap-1 px-2 py-0.5 rounded-md border border-amber-200/70 break-words"><AppIcon kind="note" size={13} className="mt-0.5" /> {a.instructions}</p>}
             </div>))}
           {!c.addresses?.length && <p className="text-slate-400 text-sm">{L("কোনো ঠিকানা দেওয়া নেই", "No address given")}</p>}
         </div>
         {!!c.wishlist?.length && <>
           <h3 className="font-black mt-5 mb-2">{L("পছন্দের তালিকা", "Wishlist")}</h3>
-          <ul className="text-sm space-y-1">{c.wishlist.map((w: any) => <li key={w.id}>❤️ {w.name} — {taka(w.price)}</li>)}</ul>
+          <ul className="text-sm space-y-1">{c.wishlist.map((w: any) => <li key={w.id} className="flex items-center gap-1.5"><AppIcon kind="heart" size={14} className="fill-rose-100 text-rose-500" /> {w.name} — {taka(w.price)}</li>)}</ul>
         </>}
       </Section></Reveal>
 
@@ -174,11 +175,11 @@ export default function CustomerDetail() {
                 <b className="ml-auto text-purple-700 tabular-nums">{taka(o.total)}</b>
               </div>
               <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-xs text-slate-400 break-words">📍 {addrLine(o.address)} • {new Date(o.createdAt).toLocaleString()}</p>
+              <p className="flex items-start gap-1 text-xs text-slate-400 break-words"><AppIcon kind="pin" size={13} className="mt-0.5" /> {addrLine(o.address)} • {new Date(o.createdAt).toLocaleString()}</p>
               <p className="text-sm mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(o.paidAmount)}</span>
                 <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(o.dueAmount)}</span>
-                <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full">🧾 {L("স্লিপ", "Slip")}</button>
+                <button onClick={() => setSlip(o)} className="grad inline-flex items-center gap-1.5 text-white font-bold text-sm px-4 py-1.5 rounded-full"><AppIcon kind="receipt" size={14} /> {L("স্লিপ", "Slip")}</button>
               </p>
             </div></Reveal>
           ))}
@@ -198,7 +199,7 @@ export default function CustomerDetail() {
       {toast && (
         <div className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none">
           <div className="toast-in flex items-center gap-2 px-4 py-2.5 rounded-full bg-slate-900 text-white text-sm font-medium shadow-xl">
-            <span className="text-green-400">✓</span><span>{toast}</span>
+            <AppIcon kind="checkCircle" size={16} className="text-green-400" /><span>{toast}</span>
           </div>
         </div>)}
     </div>
