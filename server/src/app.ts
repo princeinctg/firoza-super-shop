@@ -1122,12 +1122,14 @@ export function createApp() {
   // POST-only means mail-scanner link prefetch can never decide for you.
   function resetDecisionExtra(ctx: RequestContext, approveToken: string, rejectToken: string) {
     const action = `${apiBase()}/api/auth/password-reset/decision`;
+    // Gmail disables <form> in email ("Forms are disabled in Gmail"), so
+    // buttons are plain links. The link only opens a confirm page in the
+    // browser (GET consumes nothing — mail-scanner prefetch is harmless);
+    // the actual decision is the POST form on that landing page.
+    const link = (token: string, decision: string) =>
+      `${action}?token=${encodeURIComponent(token)}&decision=${decision}`;
     const form = (token: string, decision: string, label: string, bg: string) =>
-      `<form method="POST" action="${esc(action)}" style="display:inline-block;margin:6px 4px">
-        <input type="hidden" name="token" value="${esc(token)}">
-        <input type="hidden" name="decision" value="${decision}">
-        <button type="submit" style="background:${bg};color:#fff;border:0;font-weight:bold;padding:12px 22px;border-radius:999px;cursor:pointer">${label}</button>
-      </form>`;
+      `<a href="${esc(link(token, decision))}" style="display:inline-block;margin:6px 4px;background:${bg};color:#fff;font-weight:bold;padding:12px 22px;border-radius:999px;text-decoration:none">${label}</a>`;
     const lines = contextLines(ctx);
     return {
       html: `<div style="margin-top:20px;border-top:1px dashed #e2e8f0;padding-top:16px;text-align:left">
@@ -1139,7 +1141,9 @@ export function createApp() {
         <p style="font-size:12px;color:#94a3b8;margin:8px 0 0">These buttons work once and expire in 30 minutes. Firoza Super Shop will never ask for your code.</p>
       </div>`,
       text: ["Was this you? Password reset request details:", ...lines,
-        "Open this email in a mail app that shows buttons to Approve or Reject (single-use, expires in 30 minutes).",
+        `Approve: ${link(approveToken, "approve")}`,
+        `Reject: ${link(rejectToken, "reject")}`,
+        "Each link opens a confirm page — nothing changes until you press the button there (single-use, expires in 30 minutes).",
         "If this was not you, reject it — the code is cancelled immediately."].join("\n"),
     };
   }
@@ -1570,8 +1574,7 @@ export function createApp() {
     // to the account email separately (when the account has one).
     if (!email && extra && user.email) {
       const lines = ["A password reset was requested for your Firoza Super Shop account by phone number.",
-        "Open this email in a mail app that shows buttons to Approve or Reject (single-use, expires in 30 minutes).",
-        ...contextLines(ctx)];
+        extra.text];
       void sendMail(user.email, "🔐 Password reset requested — was this you? Firoza Super Shop",
         `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
           <h2 style="color:#6d28d9">🔐 Password reset requested</h2>${extra.html}</div>`,
@@ -1593,9 +1596,41 @@ export function createApp() {
       `<h1 style="color:#6d28d9;font-size:22px">${esc(title)}</h1><p style="color:#475569;line-height:1.7">${esc(body)}</p>` +
       `<p style="color:#94a3b8;font-size:13px">Firoza Super Shop</p></div></body></html>`);
   };
-  app.get("/api/auth/password-reset/decision", (_req, res) =>
-    decisionPage(res, false, "Use the button in your email",
-      "For your safety this link does nothing by itself. Open the email and press Approve or Reject."));
+  // Landing confirm page for the email link (Gmail blocks forms in mail).
+  // GET never consumes the token; only the POST below decides.
+  app.get("/api/auth/password-reset/decision", async (req, res) => {
+    const token = String(req.query.token || "");
+    const decision = String(req.query.decision || "");
+    if (!token || token.length > 200 || !["approve", "reject"].includes(decision))
+      return decisionPage(res, false, "This link has expired",
+        "This approve/reject link is invalid or has already been used.");
+    const hash = hashSecurityToken(token);
+    const pending: any = await PasswordResetRequest.findOne(
+      { status: "pending", expiresAt: { $gt: new Date() },
+        ...(decision === "approve" ? { approveHash: hash } : { rejectHash: hash }) })
+      .select("_id kind").lean().catch(() => null);
+    if (!pending)
+      return decisionPage(res, false, "This link has expired",
+        "This approve/reject link is invalid, expired, or has already been used.");
+    const approve = decision === "approve";
+    const title = approve ? "✅ Approve / অনুমোদন" : "🚫 Reject / বাতিল";
+    const body = approve
+      ? "Press the button below to approve this request. / অনুমোদন করতে নিচের বাটনে চাপ দিন।"
+      : "Press the button below to reject and cancel this request. / বাতিল করতে নিচের বাটনে চাপ দিন।";
+    res.status(200).set("Content-Type", "text/html; charset=utf-8")
+      .set("Cache-Control", "no-store").set("Referrer-Policy", "no-referrer").send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+      `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>` +
+      `<body style="font-family:Arial,sans-serif;background:#f8f5ff;margin:0;padding:24px">` +
+      `<div style="max-width:480px;margin:auto;background:#fff;border-radius:20px;padding:28px;text-align:center">` +
+      `<h1 style="color:#6d28d9;font-size:22px">${esc(title)}</h1>` +
+      `<p style="color:#475569;line-height:1.7">${esc(body)}</p>` +
+      `<form method="POST" action="/api/auth/password-reset/decision">` +
+      `<input type="hidden" name="token" value="${esc(token)}">` +
+      `<input type="hidden" name="decision" value="${decision}">` +
+      `<button type="submit" style="background:${approve ? "#16a34a" : "#dc2626"};color:#fff;border:0;font-weight:bold;font-size:17px;padding:14px 34px;border-radius:999px;cursor:pointer">${esc(title)}</button></form>` +
+      `<p style="color:#94a3b8;font-size:13px">Firoza Super Shop</p></div></body></html>`);
+  });
   app.post("/api/auth/password-reset/decision", decisionLimiter, async (req, res) => {
     const token = String(req.body?.token || "");
     const decision = String(req.body?.decision || "");

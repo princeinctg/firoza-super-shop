@@ -39,8 +39,9 @@ const mails: any[] = [];
 const tokensFrom = (to: string) => {
   const mail = [...mails].reverse().find(m => m.to[0].email === to && m.subject.includes("Approve password change"));
   expect(mail, `approval email for ${to}`).toBeTruthy();
-  expect(mail.htmlContent).toContain('method="POST"'); // buttons in HTML part
-  const values = [...mail.htmlContent.matchAll(/name="token" value="([^"]+)"/g)].map((m: any) => m[1]);
+  expect(mail.htmlContent).not.toContain("<form"); // Gmail disables forms
+    expect(mail.htmlContent).toContain("/api/auth/password-reset/decision?token="); // buttons in HTML part
+  const values = [...mail.htmlContent.matchAll(/decision\?token=([^&"]+)&(?:amp;)?decision=/g)].map((m: any) => m[1]);
   return { approve: values[0], reject: values[1] };
 };
 

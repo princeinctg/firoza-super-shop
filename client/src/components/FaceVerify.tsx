@@ -93,7 +93,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
       setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes"));
-      const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 192, scoreThreshold: 0.5 });
+      const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.4 });
       let lastStep = "";
       while (Date.now() < deadline && !(blink && headTurn && frames >= 5)) {
         // Landmarks only in the loop — the heavy recognition net runs
@@ -103,11 +103,11 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           frames++;
           const lm = det.landmarks;
           const e = (ear(lm.getLeftEye()) + ear(lm.getRightEye())) / 2;
-          if (e < 0.18) earLow = true;
-          if (earLow && e > 0.24) blink = true;
+          if (e < 0.21) earLow = true;
+          if (earLow && e > 0.23) blink = true;
           const nose = lm.getNose()[3], left = lm.getLeftEye()[0], right = lm.getRightEye()[3];
           const ratio = (nose.x - left.x) / Math.max(1, right.x - left.x);
-          if (challenge.turnDirection === "left" ? ratio < 0.32 : ratio > 0.68) headTurn = true;
+          if (challenge.turnDirection === "left" ? ratio < 0.38 : ratio > 0.62) headTurn = true;
           quality = Math.max(quality, det.detection.score || 0);
           faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
           const nextStep = !blink ? "blink" : !headTurn ? challenge.turnDirection : "done";
@@ -118,7 +118,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
               : challenge.turnDirection === "left" ? L("মাথা বামে ঘোরান", "Turn head left") : L("মাথা ডানে ঘোরান", "Turn head right"));
           }
         }
-        await new Promise(r => setTimeout(r, 30));
+        if (!det) await new Promise(r => setTimeout(r, 10));
       }
       // One descriptor capture, face straight, best of a few quick tries.
       if (blink && headTurn) {

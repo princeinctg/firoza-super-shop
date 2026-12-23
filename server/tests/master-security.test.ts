@@ -223,7 +223,7 @@ describe("password reset approve/reject email (single-use POST tokens)", () => {
     delete process.env.BREVO_API_KEY; delete process.env.EMAIL_FROM;
   });
   const tokensFrom = (mail: any) => {
-    const values = [...mail.htmlContent.matchAll(/name="token" value="([^"]+)"/g)].map(m => m[1]);
+    const values = [...mail.htmlContent.matchAll(/decision\?token=([^&"]+)&(?:amp;)?decision=/g)].map(m => m[1]);
     return { approve: values[0], reject: values[1] };
   };
 
@@ -239,13 +239,18 @@ describe("password reset approve/reject email (single-use POST tokens)", () => {
     expect(mail.htmlContent).toContain("Was this you?");
     expect(mail.htmlContent).toContain("Microsoft Edge");
     expect(mail.htmlContent).toContain("Dhaka");
-    expect(mail.htmlContent).toContain('method="POST"');
+    expect(mail.htmlContent).not.toContain("<form"); // Gmail disables forms
+    expect(mail.htmlContent).toContain("/api/auth/password-reset/decision?token=");
     const code = mail.subject.match(/\d{6}/)[0];
     const { reject } = tokensFrom(mail);
     expect(reject).toBeTruthy();
     // Mail-scanner style GET must not decide.
     const get = await request(app).get("/api/auth/password-reset/decision");
     expect(get.status).toBe(400);
+    // Email link landing: GET shows confirm page, consumes nothing.
+    const landing = await request(app).get(`/api/auth/password-reset/decision?token=${reject}&decision=reject`);
+    expect(landing.status).toBe(200);
+    expect(landing.text).toContain('method="POST"');
     expect((await PasswordResetRequest.findOne({ target: "reject@test.shop" }) as any).status).toBe("pending");
     const decided = await request(app).post("/api/auth/password-reset/decision")
       .type("form").send({ token: reject, decision: "reject" });
