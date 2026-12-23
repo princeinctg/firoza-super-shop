@@ -4419,6 +4419,7 @@ export function createApp() {
     if (!IMAGE_MAGIC[kind](decoded))
       return reply(400, { success: false, message: "Image data does not match its declared type" });
     const url = await cloudinaryUpload(dataUrl, "image", 20_000);
+    console.log("image upload:", url ? "cloudinary" : "base64-fallback", Math.round(decoded.length / 1024) + "KB");
     if (url) return reply(200, { success: true, url, provider: "cloudinary" });
     return reply(200, { success: true, url: dataUrl, provider: "base64" });
   }

@@ -48,6 +48,8 @@ export default function AdminProducts() {
   const [imageUrl, setImageUrl] = useState("");
   const [upload, setUpload] = useState<{ done: number; total: number; name: string } | null>(null);
   const [uploadError, setUploadError] = useState("");
+  const [uploadOk, setUploadOk] = useState("");
+  const [pendingPreviews, setPendingPreviews] = useState<{ name: string; url: string }[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -108,6 +110,7 @@ export default function AdminProducts() {
     setEditingId(p._id);
     setMsg("");
     setUploadError("");
+    setUploadOk("");
     setForm({
       name: p.name || "",
       category: idOf(p.category),
@@ -137,6 +140,7 @@ export default function AdminProducts() {
     setForm({ ...EMPTY, category: cats[0] ? idOf(cats[0]) : "" });
     setImageUrl("");
     setUploadError("");
+    setUploadOk("");
   }
 
   async function save(e: any) {
@@ -156,6 +160,7 @@ export default function AdminProducts() {
     if (form.purchasePrice !== "" && !(Number(form.purchasePrice) >= 0))
       return setMsg(L("ক্রয়মূল্য ০ বা তার বেশি হতে হবে", "Purchase price must be 0 or more"));
 
+    if (uploadError && !window.confirm(L("ছবি upload fail হয়েছে — ছবি ছাড়াই save করবে?", "Image upload failed — save without the image?"))) return;
     const payload: any = {
       name: form.name.trim(),
       category: form.category,
@@ -205,10 +210,15 @@ export default function AdminProducts() {
     if (!files || files.length === 0) return;
     const list = Array.from(files);
     setUploadError("");
+    setUploadOk("");
     setUpload({ done: 0, total: list.length, name: list[0].name });
-    let done = 0;
+    let done = 0; let okCount = 0;
     for (const file of list) {
       setUpload({ done, total: list.length, name: file.name });
+      // Instant local preview so the chosen photo is visible immediately,
+      // even while it is still uploading (King: "upload korlam dekha jai na").
+      const previewUrl = URL.createObjectURL(file);
+      setPendingPreviews(prev => [...prev, { name: file.name, url: previewUrl }]);
       try {
         const dataUrl = await compressUpload(file, 900);
         const d = await api("/api/admin/upload/image", {
@@ -217,13 +227,21 @@ export default function AdminProducts() {
         });
         const url = d?.url || d?.data?.url || (typeof d?.data === "string" ? d.data : "") || d?.imageUrl;
         if (!url) throw new Error(t("products.errNoImageUrl"));
+        okCount++;
         setForm(f => ({ ...f, images: [...f.images, url] }));
+        if (d?.provider === "base64")
+          setUploadError(L("ছবি save হয়েছে, কিন্তু Cloudinary-তে যায়নি (slow হতে পারে) — পরে আবার upload করো", "Image saved but did not reach Cloudinary (may be slow) — upload again later"));
       } catch (err: any) {
-        setUploadError(t("products.errUpload", { name: file.name, error: err.message }));
+        setUploadError(t("products.errUpload", { name: file.name, error: err?.message || "upload failed" }));
+      } finally {
+        setPendingPreviews(prev => prev.filter(x => x.url !== previewUrl));
+        URL.revokeObjectURL(previewUrl);
       }
       done++;
       setUpload({ done, total: list.length, name: file.name });
     }
+    if (okCount > 0)
+      setUploadOk(L(`✅ ${okCount}টা ছবি upload হয়েছে — এখন Save/Update চাপো`, `✅ ${okCount} image(s) uploaded — now press Save/Update`));
     setTimeout(() => setUpload(null), 800);
     if (fileRef.current) fileRef.current.value = "";
   }
@@ -404,13 +422,13 @@ export default function AdminProducts() {
                 <label className="flex items-center gap-2 grad text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
                   <Upload size={18} /> {upload ? t("products.uploading") : t("products.uploadImage")}
                   <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
-                    disabled={!!upload} onChange={e => onFiles(e.target.files)} />
+                    disabled={!!upload} onChange={e => { const f = e.target.files; e.target.value = ""; onFiles(f); }} />
                 </label>
                 {/* King: product photo straight from phone camera */}
                 <label className="flex items-center gap-2 bg-emerald-600 text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
                   <Camera size={18} /> {upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Camera" : "ক্যামেরা")}
                   <input type="file" accept="image/*" capture="environment" className="hidden"
-                    disabled={!!upload} onChange={e => { onFiles(e.target.files); e.target.value = ""; }} />
+                    disabled={!!upload} onChange={e => { const f = e.target.files; e.target.value = ""; onFiles(f); }} />
                 </label>
                 </div>
                 {upload && (
@@ -424,6 +442,18 @@ export default function AdminProducts() {
                     </p>
                   </div>
                 )}
+                {pendingPreviews.length > 0 && (
+                  <div className="flex flex-wrap gap-3 mt-2">
+                    {pendingPreviews.map(x => (
+                      <div key={x.url} className="relative w-24">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={x.url} alt={x.name} className="w-24 h-24 object-cover rounded-2xl border bg-purple-50 opacity-70" />
+                        <span className="absolute inset-x-1 bottom-1 bg-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full text-center">{t("products.uploading")}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {uploadOk && <p className="text-sm text-emerald-700 bg-emerald-50 rounded-xl p-2.5 mt-2 font-bold">{uploadOk}</p>}
                 {uploadError && <p className="text-sm text-red-600 bg-red-50 rounded-xl p-2.5 mt-2">{uploadError}</p>}
               </div>
               <div className="flex gap-2 items-start">
