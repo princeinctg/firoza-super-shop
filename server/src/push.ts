@@ -31,7 +31,7 @@ export async function getVapid() {
   return vapid;
 }
 
-export interface PushPayload { title: string; body: string; url?: string; tag?: string; category?: string; orderNumber?: string; image?: string }
+export interface PushPayload { title: string; body: string; url?: string; tag?: string; category?: string; orderNumber?: string; image?: string; type?: string; alarmState?: "ringing" | "accepted" | "cancelled"; silent?: boolean }
 
 /**
  * Send to subscribed staff devices. Dead subscriptions are removed.

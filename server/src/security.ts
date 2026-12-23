@@ -20,6 +20,7 @@ export const isSecurityRole = (role: any) => (SECURITY_ROLES as readonly string[
 // ---------------------------------------------------------------- context
 export interface RequestContext {
   ip: string; device: string; browser: string; os: string;
+  deviceName: string; deviceModel: string;
   location: string; userAgent: string; fingerprint: string; at: Date;
 }
 
@@ -32,7 +33,7 @@ const cleanGeo = (v: string) => {
   catch { return v.replace(/[^\w .,'-]/g, "").trim().slice(0, 60); }
 };
 
-export function parseUserAgent(ua: string): { device: string; browser: string; os: string } {
+export function parseUserAgent(ua: string): { device: string; browser: string; os: string; model: string } {
   const s = String(ua || "");
   const os = /Android/i.test(s) ? "Android"
     : /iPhone|iPad|iPod/i.test(s) ? "iOS"
@@ -50,12 +51,20 @@ export function parseUserAgent(ua: string): { device: string; browser: string; o
     : /Firefox\//i.test(s) ? "Firefox"
     : /CriOS|Chrome\//i.test(s) ? "Chrome"
     : /Safari\//i.test(s) ? "Safari" : "Unknown browser";
-  return { device, browser, os };
+  // Device model from the UA when the browser exposes it, e.g.
+  // "(Linux; Android 14; SM-A155F Build/...)" or "; POCO X2)".
+  // Chrome may freeze/reduce it ("K"); then model stays empty — never fake.
+  let model = "";
+  const androidModel = s.match(/Android[^;)]*;\s*([^;)]+?)(?:\s+Build\/|\))/i)?.[1]?.trim() || "";
+  if (androidModel && !/^(K|wv|Mobile)$/i.test(androidModel)) model = androidModel.slice(0, 60);
+  else if (/iPhone/i.test(s)) model = "iPhone";
+  else if (/iPad/i.test(s)) model = "iPad";
+  return { device, browser, os, model };
 }
 
 export function requestContext(req: Request): RequestContext {
   const ua = header(req, "user-agent").slice(0, 300);
-  const { device, browser, os } = parseUserAgent(ua);
+  const { device, browser, os, model } = parseUserAgent(ua);
   const deviceName = String((req as any).body?.deviceName || header(req, "x-device-name") || "")
     .replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 60);
   // Approximate location ONLY from geo headers a trusted proxy/CDN already
@@ -71,9 +80,11 @@ export function requestContext(req: Request): RequestContext {
   const lang = header(req, "accept-language").split(",")[0].slice(0, 20);
   const fingerprint = crypto.createHash("sha256")
     .update(`${ua}|${deviceName}|${lang}`).digest("hex");
+  const deviceModel = deviceName || model;
   return {
     ip, browser, os, location, userAgent: ua, fingerprint, at: new Date(),
-    device: deviceName ? `${deviceName} (${device}, ${os})` : `${device} (${os})`,
+    deviceName, deviceModel,
+    device: deviceModel ? `${deviceModel} (${device}, ${os})` : `${device} (${os})`,
   };
 }
 

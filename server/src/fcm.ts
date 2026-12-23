@@ -9,6 +9,7 @@ import { DeviceToken, User } from "./models";
 export interface NativePushPayload {
   title: string; body: string; url?: string; tag?: string;
   category?: string; orderNumber?: string; image?: string;
+  type?: string; alarmState?: "ringing" | "accepted" | "cancelled"; silent?: boolean;
 }
 
 interface ServiceAccount { project_id?: string; client_email?: string; private_key?: string }
@@ -44,16 +45,17 @@ export function buildFcmMessage(token: string, payload: NativePushPayload) {
         url: payload.url || "/orders",
         tag: payload.tag || "firoza-alert",
         ...(payload.orderNumber ? { orderNumber: payload.orderNumber } : {}),
+        ...(payload.type ? { type: payload.type } : {}),
+        ...(payload.alarmState ? { alarmState: payload.alarmState } : {}),
       },
       android: {
-        priority: "HIGH",
+        priority: payload.silent ? "NORMAL" : "HIGH",
         ttl: "3600s",
         collapse_key: (payload.tag || "firoza-alert").slice(0, 64),
         notification: {
           channel_id: channelForCategory(category),
-          sound: "default",
-          default_vibrate_timings: true,
-          notification_priority: "PRIORITY_HIGH",
+          ...(payload.silent ? {} : { sound: "default", default_vibrate_timings: true }),
+          notification_priority: payload.silent ? "PRIORITY_LOW" : "PRIORITY_HIGH",
           visibility: "PUBLIC",
           tag: payload.tag || "firoza-alert",
         },

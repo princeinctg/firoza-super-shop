@@ -689,6 +689,41 @@ export function createApp() {
         roles: [], userIds: [String(o.assignedOperator)], actor, order: o,
         dedupeKey: `cancel-assigned:${o._id}` });
   }
+  // King: customer order -> admin + operator alarm. The FIRST staff member
+  // to accept claims the order (atomic status CAS in the status route);
+  // this resolves the shared new-order alarm for everyone else: bell row
+  // becomes read/accepted, a silent same-tag push replaces the ringing
+  // push, and status emails go out (operator copy in the status route,
+  // admin copy for accept). Email already delivered cannot be unsent —
+  // the accepted email is the status update that supersedes it.
+  async function resolveNewOrderAlarm(o: any, actor: any, resolution: "accepted" | "cancelled") {
+    try {
+      const staff: any[] = await User.find({ role: { $in: ["admin", "manager", "operator"] },
+        isBlocked: { $ne: true } }).select("_id").lean();
+      const staffIds = staff.map(u => u._id);
+      const by = `${actor?.name || actor?.role || "Staff"} (${actor?.role || "staff"})`;
+      const title = resolution === "accepted"
+        ? "✅ অর্ডার গ্রহণ হয়েছে — অ্যালার্ম বন্ধ / Order accepted — alarm off"
+        : "❌ অর্ডার বাতিল — অ্যালার্ম বন্ধ / Order cancelled — alarm off";
+      const message = `${o.orderNumber} • ${resolution === "accepted" ? "Accepted" : "Cancelled"} by ${by} • Status ${o.status}`;
+      await Notification.updateOne(
+        { dedupeKey: `new-order:${o._id}` },
+        { $set: { title, message, isRead: true, resolvedAt: new Date(),
+            resolvedBy: actor?._id, resolvedByName: actor?.name || "",
+            resolvedByRole: actor?.role || "", resolution,
+            meta: { alarm: false, alarmState: resolution, orderId: String(o._id),
+              status: o.status, acceptedBy: actor?.name || "", acceptedByRole: actor?.role || "" } },
+          $addToSet: { readBy: { $each: staffIds } } });
+      const payload = { title, body: message,
+        url: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
+        tag: `new-order:${o._id}`.slice(0, 64), category: "orders",
+        orderNumber: o.orderNumber, type: `order-${resolution}`,
+        alarmState: resolution, silent: true } as const;
+      const ids = staffIds.map(String);
+      if (ids.length) await Promise.allSettled([
+        sendPushToUsers(ids, payload), sendFcmToUsers(ids, payload)]);
+    } catch (e: any) { console.error("Resolve order alarm failed:", e?.message); }
+  }
   async function notifyOperatorActivity(req: Request, action: string, detail: string, link = "/orders", dedupeKey?: string) {
     if (req.user?.role !== "operator") return;
     await notifyStaff({ title: `👷 অপারেটর কাজ / Operator activity: ${action}`,
@@ -728,14 +763,16 @@ export function createApp() {
   const contextLines = (ctx: RequestContext) => [
     `Time: ${dhakaTime(ctx.at)}`,
     `IP address: ${ctx.ip || "Unknown"}`,
+    `Device name/model: ${ctx.deviceModel || "Not provided by browser"}`,
     `Device: ${ctx.device}`,
+    `OS: ${ctx.os}`,
     `Browser: ${ctx.browser}`,
     `Approximate location: ${ctx.location}`,
   ];
   async function recordSecurityEvent(user: any, type: string,
     severity: "info" | "low" | "medium" | "high" | "critical",
     ctx: RequestContext, detail = "") {
-    if (!user || !isSecurityRole(user.role)) return null;
+    if (!user || !(isSecurityRole(user.role) || user.role === "operator")) return null;
     return SecurityEvent.create({
       user: user._id, role: user.role, type, severity, detail: detail.slice(0, 500),
       ip: ctx.ip, device: ctx.device, browser: ctx.browser, location: ctx.location,
@@ -751,11 +788,174 @@ export function createApp() {
       ${lines.map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`;
     void sendMail(user.email, subject, html, lines.join("\n"), { type: "security-alert" }).catch(() => {});
   }
+  // Face verification shared by verify / password-change / forgot-password.
+  // Server decides identity from the encrypted template; the browser only
+  // supplies a live descriptor + blink/head-turn liveness challenge proof.
+  const livenessOk = (b: any) => b?.liveness?.blink === true && b?.liveness?.headTurn === true
+    && Number(b?.liveness?.frames) >= 8
+    && Number(b?.quality?.score) >= 0.5 && Number(b?.quality?.faceRatio) >= 0.12;
+  const consumeFaceChallenge = async (userId: any, purpose: string, b: any) => {
+    const token = String(b?.challengeToken || "");
+    if (!token || token.length > 200) return false;
+    const claimed: any = await FaceChallenge.findOneAndUpdate(
+      { user: userId, purpose, tokenHash: hashSecurityToken(token),
+        expiresAt: { $gt: new Date() }, consumedAt: { $exists: false } },
+      { $set: { consumedAt: new Date() } }, { new: true });
+    return !!claimed && b?.liveness?.turnDirection === claimed.turnDirection;
+  };
+  const issueFaceChallenge = async (userId: any, purpose: string) => {
+    const token = newSecurityToken();
+    const turnDirection = Math.random() < 0.5 ? "left" : "right";
+    await FaceChallenge.create({ user: userId, purpose, turnDirection,
+      tokenHash: hashSecurityToken(token), expiresAt: new Date(Date.now() + 120_000) });
+    return { challengeToken: token, turnDirection, expiresInSeconds: 120 };
+  };
+  const recordFaceAttempt = async (user: any, req: Request, purpose: string,
+    result: "success" | "failed", attempt: number) => {
+    const ctx = requestContext(req);
+    const image = String(req.body?.attemptImage || "");
+    const consented = !!secOf(user).faceConsentAt;
+    const imageEnc = consented && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)
+      && image.length <= 700_000 ? encryptSecret(image) : "";
+    const doc: any = await FaceAttempt.create({
+      user: user._id, role: user.role, purpose, result, attempt, imageEnc,
+      ip: ctx.ip, location: ctx.location, device: ctx.device, browser: ctx.browser,
+    }).catch(() => null);
+    if (result === "failed" && user.email) {
+      const recentAlert = await FaceAttempt.findOne({
+        user: user._id, result: "failed", alertSentAt: { $gte: new Date(Date.now() - 3600_000) },
+        _id: { $ne: doc?._id },
+      }).catch(() => null);
+      if (recentAlert) {
+        if (doc) { doc.alertStatus = "throttled"; await doc.save().catch(() => {}); }
+      } else {
+        const subject = "🚨 Face verification failed — Firoza Super Shop";
+        const body = [
+          `Hello ${user.name || ""},`,
+          "A face verification attempt on your Firoza Super Shop account failed.",
+          `Event ID: ${doc?._id || "unknown"}`,
+          `Time: ${dhakaTime(ctx.at)} (Asia/Dhaka)`,
+          `Account type: ${user.role}`,
+          `Attempt: ${attempt}`,
+          `IP: ${ctx.ip || "unknown"}`,
+          `Approximate location: ${ctx.location || "unknown"}`,
+          `Device: ${ctx.device || "unknown"}`,
+          `Browser: ${ctx.browser || "unknown"}`,
+          "If this was you, try again in good light or use email/TOTP verification.",
+          "If this was not you, change your password and review Security Settings immediately.",
+          "No photo, biometric data, password, OTP or token is included in this email.",
+        ].join("\n");
+        const sent = await sendMail(user.email, subject,
+          `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h2 style="color:#dc2626">🚨 Face verification failed</h2><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${esc(body)}</pre></div>`, body,
+          { type: "face-failure-alert" }).catch(() => null);
+        if (doc) {
+          doc.alertStatus = sent?.status === "sent" || process.env.NODE_ENV === "test" ? "sent" : "failed";
+          if (doc.alertStatus === "sent") doc.alertSentAt = new Date();
+          await doc.save().catch(() => {});
+        }
+        if (user.role === "admin")
+          await notifyStaff({ title: "🚨 Admin face verification failed",
+            message: `Failed face attempt ${attempt} from ${ctx.device} • ${ctx.location} • IP ${ctx.ip}`,
+            type: "security", category: "security", link: "/security", roles: ["admin"],
+            dedupeKey: `face-failed:${doc?._id}` }).catch(() => {});
+      }
+    }
+    return doc;
+  };
+  type FaceCheck = { ok: true } | { ok: false; status: number; code: string; message: string };
+  const verifyFaceForUser = async (user: any, req: Request, purpose: string): Promise<FaceCheck> => {
+    const s = secOf(user), ctx = requestContext(req);
+    const template: any = await FaceTemplate.findOne({ user: user._id });
+    if (!s.faceEnabled || !template)
+      return { ok: false, status: 400, code: "FACE_NOT_ENROLLED",
+        message: "Face verification is off / ফেস যাচাই বন্ধ" };
+    if (template.lockedUntil && template.lockedUntil > new Date())
+      return { ok: false, status: 429, code: "FACE_LOCKED",
+        message: "Face verification temporarily locked. Please wait 15 minutes. / ফেস যাচাই সাময়িক বন্ধ, ১৫ মিনিট অপেক্ষা করুন" };
+    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
+      || !(await consumeFaceChallenge(user._id, purpose, req.body)))
+      return { ok: false, status: 400, code: "FACE_LIVENESS_REQUIRED",
+        message: "Live camera face with blink + directed head turn is required / লাইভ ক্যামেরায় পলক ও নির্দেশিত মাথা ঘোরানো লাগবে" };
+    let stored: number[] = [];
+    try { stored = JSON.parse(decryptSecret(template.descriptorEnc) || "[]"); } catch { stored = []; }
+    const matched = validFaceDescriptor(stored)
+      && faceDistance(stored, req.body.descriptor) <= FACE_MATCH_THRESHOLD;
+    if (matched) {
+      await FaceTemplate.updateOne({ _id: template._id },
+        { $set: { failedAttempts: 0, lastVerifiedAt: new Date() }, $unset: { lockedUntil: "" } });
+      await recordFaceAttempt(user, req, purpose, "success", 1);
+      await recordSecurityEvent(user, "face-verified", "low", ctx, purpose);
+      return { ok: true };
+    }
+    // Atomic increment: parallel guesses cannot slip past the lockout cap.
+    const bumped: any = await FaceTemplate.findOneAndUpdate({ _id: template._id },
+      { $inc: { failedAttempts: 1 } }, { new: true });
+    const attempts = bumped?.failedAttempts || 1;
+    if (attempts >= 5)
+      await FaceTemplate.updateOne({ _id: template._id },
+        { $set: { lockedUntil: new Date(Date.now() + 15 * 60_000) } });
+    await recordFaceAttempt(user, req, purpose, "failed", attempts);
+    await recordSecurityEvent(user, "face-verify-failed", "high", ctx, purpose);
+    return { ok: false, status: 401, code: "FACE_MISMATCH",
+      message: "Face verification failed. A security alert has been sent to your email. / ফেস মেলেনি। আপনার ইমেইলে সিকিউরিটি অ্যালার্ট পাঠানো হয়েছে।" };
+  };
   // New-device detection + login security email + session issue. Used by
   // password, Google, OTP-verify and 2FA-verified logins only — refresh /
   // bootstrap / profile re-issues never re-alert.
   async function afterLogin(user: any, req: Request, via: string) {
     const ctx = requestContext(req);
+    // King: operator different-device login -> email alert to admin AND
+    // the operator (+ bell/push). First-ever device is the baseline;
+    // refresh/bootstrap never reach here, so no repeat alerts.
+    if (user.role === "operator") {
+      const s = secOf(user);
+      const known = (s.knownDevices || []).find((d: any) => d.fingerprintHash === ctx.fingerprint);
+      const firstEver = !(s.knownDevices || []).length;
+      if (known) {
+        known.lastSeenAt = new Date(); known.ip = ctx.ip; known.location = ctx.location;
+        known.label = `${ctx.device} • ${ctx.browser}`;
+      } else {
+        s.knownDevices = [...(s.knownDevices || []), {
+          fingerprintHash: ctx.fingerprint, label: `${ctx.device} • ${ctx.browser}`,
+          ip: ctx.ip, location: ctx.location, firstSeenAt: new Date(), lastSeenAt: new Date(),
+        }].slice(-20);
+      }
+      s.lastLoginAt = new Date();
+      await user.save().catch(() => {});
+      if (!known && !firstEver) {
+        await recordSecurityEvent(user, "operator-new-device-login", "high", ctx, `via ${via}`);
+        const phones = [...new Set([user.phone, ...(user.phones || [])].filter(Boolean))].join(", ");
+        const message = `Operator ${user.name || ""} (${user.email || ""}${phones ? ` • ${phones}` : ""}) signed in on a NEW device: ${ctx.device} • ${ctx.browser} • IP ${ctx.ip || "unknown"} • ${ctx.location} • ${dhakaTime(ctx.at)}`;
+        await notifyStaff({ title: "🚨 Operator new device login / অপারেটর নতুন ডিভাইসে লগইন",
+          message, type: "operator-new-device", category: "security", link: "/operators",
+          roles: ["admin", "manager"], userIds: [String(user._id)], actor: user,
+          dedupeKey: `operator-new-device:${user._id}:${ctx.fingerprint}` }).catch(() => {});
+        const recipients = [...new Set([...(await adminEmails().catch(() => [] as string[])),
+          ...(user.email ? [String(user.email).toLowerCase()] : [])])];
+        const subject = "🚨 Operator new device login — Firoza Super Shop";
+        const text = [
+          `Operator name: ${user.name || ""}`,
+          `Operator email: ${user.email || ""}`,
+          ...(phones ? [`Operator phone: ${phones}`] : []),
+          `Device name/model: ${ctx.deviceModel || "Not provided by browser"}`,
+          `Device type: ${ctx.device}`,
+          `OS: ${ctx.os}`,
+          `Browser: ${ctx.browser}`,
+          `IP address: ${ctx.ip || "Unknown"}`,
+          `Approximate location: ${ctx.location}`,
+          `Time: ${dhakaTime(ctx.at)}`,
+          "",
+          "If this was not the operator, block the operator account and change the operator password from Admin → Operator Control immediately.",
+          "Operators cannot change their own password — only admin can."].join("\n");
+        const html = `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">`
+          + `<h2 style="color:#dc2626">🚨 Operator new device login</h2>`
+          + text.split("\n").map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("") + `</div>`;
+        await Promise.allSettled(recipients.map(to => sendMail(to, subject, html, text,
+          { type: "operator-new-device-login",
+            dedupeKey: `operator-new-device:${user._id}:${ctx.fingerprint}:${to}` })));
+        logActivity(req, "operator-new-device-login", `${user.name} (${user.email}) ${ctx.device} ${ctx.browser}`, user);
+      }
+    }
     if (isSecurityRole(user.role)) {
       const s = secOf(user);
       const known = (s.knownDevices || []).find((d: any) => d.fingerprintHash === ctx.fingerprint);
@@ -1271,6 +1471,21 @@ export function createApp() {
     // King: operator cannot change own email/password — admin controls it.
     // Generic reply (no OTP issued) so account existence is not revealed.
     if (!user || user.role === "operator") return res.json({ success: true, message: "If account exists, OTP sent" });
+    // King: forgot password dileo face ashbe when face is enabled
+    // (customer + admin). Face must pass BEFORE any OTP/reset request is
+    // created; a mismatch sends the failure alert and issues nothing.
+    if (isSecurityRole(user.role) && secOf(user).faceEnabled) {
+      const hasFaceProof = Array.isArray(req.body?.descriptor) || !!req.body?.challengeToken;
+      if (!hasFaceProof) {
+        const faceChallenge = await issueFaceChallenge(user._id, "forgot-password");
+        return res.json({ success: true, requiresFace: true, faceChallenge,
+          message: "Face verification required before password reset / পাসওয়ার্ড রিসেটের আগে ফেস যাচাই লাগবে" });
+      }
+      const face = await verifyFaceForUser(user, req, "forgot-password");
+      if (!face.ok)
+        return res.status(face.status).json({ success: false, code: face.code,
+          requiresFace: true, message: face.message });
+    }
     const ctx = requestContext(req);
     // Master security (customer+admin): the reset email also carries
     // single-use Approve/Reject POST tokens + request context. A reject
@@ -1683,78 +1898,10 @@ export function createApp() {
   // 128-d descriptor is stored — never a photo. Blink + head-turn
   // liveness challenge must pass live on camera. Convenience-grade,
   // not bank-grade; email/TOTP alternative always available.
-  const livenessOk = (b: any) => b?.liveness?.blink === true && b?.liveness?.headTurn === true
-    && Number(b?.liveness?.frames) >= 8
-    && Number(b?.quality?.score) >= 0.5 && Number(b?.quality?.faceRatio) >= 0.12;
-  const consumeFaceChallenge = async (userId: any, purpose: string, b: any) => {
-    const token = String(b?.challengeToken || "");
-    if (!token || token.length > 200) return false;
-    const claimed: any = await FaceChallenge.findOneAndUpdate(
-      { user: userId, purpose, tokenHash: hashSecurityToken(token),
-        expiresAt: { $gt: new Date() }, consumedAt: { $exists: false } },
-      { $set: { consumedAt: new Date() } }, { new: true });
-    return !!claimed && b?.liveness?.turnDirection === claimed.turnDirection;
-  };
-  const recordFaceAttempt = async (user: any, req: Request, purpose: string,
-    result: "success" | "failed", attempt: number) => {
-    const ctx = requestContext(req);
-    const image = String(req.body?.attemptImage || "");
-    const consented = !!secOf(user).faceConsentAt;
-    const imageEnc = consented && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)
-      && image.length <= 700_000 ? encryptSecret(image) : "";
-    const doc: any = await FaceAttempt.create({
-      user: user._id, role: user.role, purpose, result, attempt, imageEnc,
-      ip: ctx.ip, location: ctx.location, device: ctx.device, browser: ctx.browser,
-    }).catch(() => null);
-    if (result === "failed" && user.email) {
-      const recentAlert = await FaceAttempt.findOne({
-        user: user._id, result: "failed", alertSentAt: { $gte: new Date(Date.now() - 3600_000) },
-        _id: { $ne: doc?._id },
-      }).catch(() => null);
-      if (recentAlert) {
-        if (doc) { doc.alertStatus = "throttled"; await doc.save().catch(() => {}); }
-      } else {
-        const subject = "🚨 Face verification failed — Firoza Super Shop";
-        const body = [
-          `Hello ${user.name || ""},`,
-          "A face verification attempt on your Firoza Super Shop account failed.",
-          `Event ID: ${doc?._id || "unknown"}`,
-          `Time: ${dhakaTime(ctx.at)} (Asia/Dhaka)`,
-          `Account type: ${user.role}`,
-          `Attempt: ${attempt}`,
-          `IP: ${ctx.ip || "unknown"}`,
-          `Approximate location: ${ctx.location || "unknown"}`,
-          `Device: ${ctx.device || "unknown"}`,
-          `Browser: ${ctx.browser || "unknown"}`,
-          "If this was you, try again in good light or use email/TOTP verification.",
-          "If this was not you, change your password and review Security Settings immediately.",
-          "No photo, biometric data, password, OTP or token is included in this email.",
-        ].join("\n");
-        const sent = await sendMail(user.email, subject,
-          `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h2 style="color:#dc2626">🚨 Face verification failed</h2><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${esc(body)}</pre></div>`, body,
-          { type: "face-failure-alert" }).catch(() => null);
-        if (doc) {
-          doc.alertStatus = sent?.status === "sent" || process.env.NODE_ENV === "test" ? "sent" : "failed";
-          if (doc.alertStatus === "sent") doc.alertSentAt = new Date();
-          await doc.save().catch(() => {});
-        }
-        if (user.role === "admin")
-          await notifyStaff({ title: "🚨 Admin face verification failed",
-            message: `Failed face attempt ${attempt} from ${ctx.device} • ${ctx.location} • IP ${ctx.ip}`,
-            type: "security", category: "security", link: "/security", roles: ["admin"],
-            dedupeKey: `face-failed:${doc?._id}` }).catch(() => {});
-      }
-    }
-    return doc;
-  };
   app.post("/api/auth/security/face/challenge", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const purpose = ["enroll", "verify", "password-change"].includes(req.body?.purpose)
       ? req.body.purpose : "verify";
-    const token = newSecurityToken();
-    const turnDirection = Math.random() < 0.5 ? "left" : "right";
-    await FaceChallenge.create({ user: req.user._id, purpose, turnDirection,
-      tokenHash: hashSecurityToken(token), expiresAt: new Date(Date.now() + 120_000) });
-    res.json({ success: true, data: { challengeToken: token, turnDirection, expiresInSeconds: 120 } });
+    res.json({ success: true, data: await issueFaceChallenge(req.user._id, purpose) });
   });
   app.patch("/api/auth/security/face", auth, securityRoleOnly, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
@@ -1800,28 +1947,8 @@ export function createApp() {
     res.json({ success: true, data: securitySummary(req.user) });
   });
   app.post("/api/auth/security/face/verify", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
-    const s = secOf(req.user);
-    const template: any = await FaceTemplate.findOne({ user: req.user._id });
-    if (!s.faceEnabled || !template)
-      return res.status(400).json({ success: false, code: "FACE_NOT_ENROLLED", message: "Face verification is off / ফেস যাচাই বন্ধ" });
-    if (template.lockedUntil && template.lockedUntil > new Date())
-      return res.status(429).json({ success: false, code: "FACE_LOCKED",
-        message: "Face verification temporarily locked. Use email/TOTP. / ফেস যাচাই সাময়িক বন্ধ, ইমেইল/TOTP ব্যবহার করুন" });
-    if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
-      || !(await consumeFaceChallenge(req.user._id, "verify", req.body)))
-      return res.status(400).json({ success: false, code: "FACE_LIVENESS_REQUIRED",
-        message: "Live camera face with blink + directed head turn is required / লাইভ ক্যামেরা লাগবে" });
-    let stored: number[] = [];
-    try { stored = JSON.parse(decryptSecret(template.descriptorEnc) || "[]"); } catch { stored = []; }
-    const ok = validFaceDescriptor(stored) && faceDistance(stored, req.body.descriptor) <= FACE_MATCH_THRESHOLD;
-    if (ok) { template.failedAttempts = 0; template.lockedUntil = undefined; template.lastVerifiedAt = new Date(); }
-    else { template.failedAttempts = (template.failedAttempts || 0) + 1;
-      if (template.failedAttempts >= 5) template.lockedUntil = new Date(Date.now() + 15 * 60_000); }
-    await template.save();
-    await recordFaceAttempt(req.user, req, "verify", ok ? "success" : "failed", template.failedAttempts || (ok ? 1 : 1));
-    await recordSecurityEvent(req.user, ok ? "face-verified" : "face-verify-failed", ok ? "low" : "high", requestContext(req));
-    if (!ok) return res.status(401).json({ success: false, code: "FACE_MISMATCH",
-      message: "Face did not match. Use email/TOTP instead. / ফেস মেলেনি, ইমেইল/TOTP ব্যবহার করুন" });
+    const face = await verifyFaceForUser(req.user, req, "verify");
+    if (!face.ok) return res.status(face.status).json({ success: false, code: face.code, message: face.message });
     res.json({ success: true, data: { verified: true } });
   });
 
@@ -1838,24 +1965,8 @@ export function createApp() {
     if (!user.email)
       return res.status(400).json({ success: false, message: "Add an email first for approval / আগে ইমেইল যোগ করুন" });
     if (s.faceEnabled) {
-      const template: any = await FaceTemplate.findOne({ user: user._id });
-      if (!template || (template.lockedUntil && template.lockedUntil > new Date()))
-        return res.status(429).json({ success: false, code: "FACE_LOCKED", message: "Face locked — use email/TOTP recovery" });
-      if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
-        || !(await consumeFaceChallenge(user._id, "password-change", req.body)))
-        return res.status(400).json({ success: false, code: "FACE_LIVENESS_REQUIRED", message: "Live face check required" });
-      let stored: number[] = [];
-      try { stored = JSON.parse(decryptSecret(template.descriptorEnc) || "[]"); } catch { stored = []; }
-      const ok = validFaceDescriptor(stored) && faceDistance(stored, req.body.descriptor) <= FACE_MATCH_THRESHOLD;
-      if (!ok) {
-        template.failedAttempts = (template.failedAttempts || 0) + 1;
-        if (template.failedAttempts >= 5) template.lockedUntil = new Date(Date.now() + 15 * 60_000);
-        await template.save();
-        await recordFaceAttempt(user, req, "password-change", "failed", template.failedAttempts);
-        await recordSecurityEvent(user, "face-verify-failed", "high", ctx, "password-change");
-        return res.status(401).json({ success: false, code: "FACE_MISMATCH", message: "Face did not match" });
-      }
-      template.failedAttempts = 0; template.lastVerifiedAt = new Date(); await template.save();
+      const face = await verifyFaceForUser(user, req, "password-change");
+      if (!face.ok) return res.status(face.status).json({ success: false, code: face.code, message: face.message });
     }
     const approveToken = newSecurityToken(), rejectToken = newSecurityToken();
     await PasswordResetRequest.create({
@@ -2856,6 +2967,7 @@ export function createApp() {
       type: "new-order", category: "orders",
       link: `/orders?search=${encodeURIComponent(orderNumber)}`,
       roles: ["admin", "manager", "operator"], order,
+      meta: { alarm: true, alarmState: "ringing", orderId: String(order._id), status: "Pending" },
       dedupeKey: `new-order:${order._id}` });
     if (opts.userId) await Notification.create({ user: opts.userId, audience: "customer", title: "অর্ডার দেওয়া হয়েছে / Order placed", message: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, type: "order", category: "orders", link: "/orders", publishAt: new Date() });
     for (const r of reserved) await notifyStockLevel(r.p._id);
@@ -3094,6 +3206,8 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
     Object.assign(o, claimed.toObject());
     await releaseOrderStock(o); await releaseCoupon(o);
+    if (prevGuestStatus === "Pending")
+      await resolveNewOrderAlarm(o, { role: "customer", name: o.guestName || o.address?.fullName }, "cancelled");
     await notifyCancellation(o, { role: "customer", name: o.guestName || o.address?.fullName }, prevGuestStatus, guestReason);
     logActivity(req, "order-cancelled", `${o.orderNumber}: ${prevGuestStatus} -> Cancelled (guest)`, { _id: o.user || o._id, name: o.guestName || "Guest", role: "customer" });
     await Promise.allSettled([emailAdminOrder(o, "cancelled by customer", null), emailCustomerSlip(o, "cancelled"),
@@ -3180,6 +3294,7 @@ export function createApp() {
     if (!claimed) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
     Object.assign(o, claimed.toObject());
     await releaseOrderStock(o); await releaseCoupon(o);
+    if (prevCustStatus === "Pending") await resolveNewOrderAlarm(o, req.user, "cancelled");
     await notifyCancellation(o, req.user, prevCustStatus, custReason);
     await notifyOrderOwner(o, "Cancelled");
     logActivity(req, "order-cancelled", `${o.orderNumber}: ${prevCustStatus} -> Cancelled`);
@@ -4315,11 +4430,23 @@ export function createApp() {
     if (!allowed)
       return res.status(400).json({ success: false, message: `অর্ডার ${o.status} থেকে ${status} করা যাবে না / Invalid status change ${o.status} -> ${status}` });
     const prevStatus = o.status;
-    if (status === prevStatus) return res.json({ success: true, data: forOperator(req, o) });
+    // Accept claim already taken by someone else: say so (alarm is off for
+    // this caller) instead of a second silent "success". Same-actor retry
+    // stays idempotent.
+    if (status === prevStatus) {
+      if (status === "Confirmed" && o.acceptedBy && String(o.acceptedBy) !== String(req.user._id))
+        return res.status(409).json({ success: false, code: "ORDER_ALREADY_ACCEPTED",
+          message: `অর্ডার ইতিমধ্যে ${o.acceptedByName || o.acceptedByRole || "অন্য স্টাফ"} গ্রহণ করেছেন — অ্যালার্ম বন্ধ / Order already accepted by ${o.acceptedByName || o.acceptedByRole || "another staff member"} — alarm off`,
+          data: forOperator(req, o) });
+      return res.json({ success: true, data: forOperator(req, o) });
+    }
+    const isAccept = prevStatus === "Pending" && ni > 0;
     // Atomic compare-and-swap on the status we validated: a racing
     // Deliver/Cancel/payment change cannot both apply side effects
     // (double stock decrement, double coupon release, double emails).
     const set: any = { status };
+    if (isAccept) { set.acceptedBy = req.user._id; set.acceptedByName = req.user.name || "";
+      set.acceptedByRole = req.user.role; set.acceptedAt = new Date(); }
     if (status === "Cancelled") set.cancellation = { byRole: req.user.role, byUser: req.user._id,
       byName: req.user.name, reason: note || "", previousStatus: prevStatus, at: new Date() };
     const push: any = { statusHistory: { status, note } };
@@ -4330,8 +4457,16 @@ export function createApp() {
     }
     const claimed: any = await Order.findOneAndUpdate(
       { _id: o._id, status: prevStatus }, { $set: set, $push: push }, { new: true });
-    if (!claimed)
-      return res.status(409).json({ success: false, message: "অর্ডারের অবস্থা এরই মধ্যে বদলে গেছে — আবার দেখুন / Order status changed meanwhile — please refresh" });
+    if (!claimed) {
+      const current: any = await Order.findById(o._id).catch(() => null);
+      const taken = current?.acceptedBy && String(current.acceptedBy) !== String(req.user._id);
+      return res.status(409).json({ success: false,
+        code: taken ? "ORDER_ALREADY_ACCEPTED" : "ORDER_STATUS_CHANGED",
+        message: taken
+          ? `অর্ডার ইতিমধ্যে ${current.acceptedByName || current.acceptedByRole || "অন্য স্টাফ"} গ্রহণ করেছেন — অ্যালার্ম বন্ধ / Order already accepted by ${current.acceptedByName || current.acceptedByRole || "another staff member"} — alarm off`
+          : "অর্ডারের অবস্থা এরই মধ্যে বদলে গেছে — আবার দেখুন / Order status changed meanwhile — please refresh",
+        ...(current ? { data: forOperator(req, current) } : {}) });
+    }
     Object.assign(o, claimed.toObject());
     if (status === "Cancelled") { await releaseOrderStock(o); await releaseCoupon(o); }
     if (status === "Delivered") {
@@ -4348,6 +4483,10 @@ export function createApp() {
       }
     }
     logActivity(req, "order-status", `${o.orderNumber}: ${prevStatus} -> ${status}`);
+    // First accept (or cancel from Pending) resolves everyone else's alarm.
+    if (isAccept) await resolveNewOrderAlarm(o, req.user, "accepted");
+    else if (status === "Cancelled" && prevStatus === "Pending")
+      await resolveNewOrderAlarm(o, req.user, "cancelled");
     await notifyOrderOwner(o, status);
     if (status === "Delivered") await notifyReviewRequests(o);
     if (status === "Cancelled") await notifyCancellation(o, req.user, prevStatus, note || "");
@@ -4373,9 +4512,15 @@ export function createApp() {
         emailAdminOrder(o, status.toLowerCase(), req.user),
         emailCustomerSlip(o, status === "Delivered" ? "delivered" : "cancelled"),
       ] : []),
+      // Accept status-update email: admin copy + operator copy below, so
+      // the earlier new-order email is visibly superseded for everyone.
+      ...(isAccept ? [emailAdminOrder(o, "accepted — alarm off", req.user)] : []),
       emailOperatorOrder(o, status === "Cancelled"
         ? { kind: "cancelled", eventKey: `cancel:${o._id}`, actor: req.user,
             previousStatus: prevStatus, reason: note || "" }
+        : isAccept
+        ? { kind: "accepted", eventKey: `accepted:${o._id}`, actor: req.user,
+            previousStatus: prevStatus }
         : { kind: "status",
             eventKey: `status:${o._id}:${prevStatus}->${status}:${(o.statusHistory || []).length}`,
             actor: req.user, previousStatus: prevStatus }),

@@ -194,6 +194,10 @@ const OrderSchema = new Schema({
   statusHistory: [{ status: String, at: { type: Date, default: Date.now }, note: String }],
   stockReserved: { type: Boolean, default: true },
   assignedOperator: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  // King: first staff member to accept a Pending order claims it atomically;
+  // everyone else's alarm/notification then resolves (race-safe CAS).
+  acceptedBy: { type: Schema.Types.ObjectId, ref: "User", index: true },
+  acceptedByName: String, acceptedByRole: String, acceptedAt: Date,
   cancellation: {
     byRole: String, byUser: { type: Schema.Types.ObjectId, ref: "User" },
     byName: String, reason: { type: String, maxlength: 300 },
@@ -265,6 +269,11 @@ const NotificationSchema = new Schema({
   // deleting must not hide it from anyone else.
   readBy: [{ type: Schema.Types.ObjectId, ref: "User" }],
   deletedBy: [{ type: Schema.Types.ObjectId, ref: "User" }],
+  // Shared alarm resolution: once one staff member accepts/cancels the
+  // order, the new-order alarm row is resolved for every recipient.
+  resolvedAt: Date,
+  resolvedBy: { type: Schema.Types.ObjectId, ref: "User" },
+  resolvedByName: String, resolvedByRole: String, resolution: String,
 }, { timestamps: true });
 NotificationSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
 NotificationSchema.index({ audience: 1, publishAt: 1, createdAt: -1 });
@@ -491,7 +500,7 @@ export const FaceTemplate = mongoose.model("FaceTemplate", FaceTemplateSchema);
 const FaceChallengeSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
   tokenHash: { type: String, required: true, unique: true },
-  purpose: { type: String, enum: ["enroll", "verify", "password-change"], required: true },
+  purpose: { type: String, enum: ["enroll", "verify", "password-change", "forgot-password"], required: true },
   turnDirection: { type: String, enum: ["left", "right"], required: true },
   expiresAt: { type: Date, required: true },
   consumedAt: Date,

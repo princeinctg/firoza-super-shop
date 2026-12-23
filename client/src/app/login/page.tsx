@@ -6,6 +6,7 @@ import { Reveal } from "@/components/ui";
 import { api, API } from "@/lib/api";
 import { setSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
+import FaceVerify from "@/components/FaceVerify";
 export default function Login() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -24,6 +25,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false); // synchronous duplicate-submit guard
   const [cooldown, setCooldown] = useState(0);
+  const [faceChallenge, setFaceChallenge] = useState<any>(null); // King: forgot + face ON -> face first
   const [registerHref, setRegisterHref] = useState("/register");
   useEffect(() => {
     const n = new URLSearchParams(location.search).get("next");
@@ -42,10 +44,17 @@ export default function Login() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
+  async function requestForgot(proof?: any) {
+    const d = await api("/api/auth/forgot-password", { method: "POST",
+      body: JSON.stringify({ email: email.trim().toLowerCase(), ...(proof || {}) }) });
+    if (d.requiresFace) { setFaceChallenge(d.faceChallenge); setMode("forgot"); }
+    else setFaceChallenge(null);
+    return d;
+  }
   async function resend() {
     if (cooldown || busyRef.current) return;
     busyRef.current = true; setBusy(true); setMsg("");
-    try { await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) }); setCooldown(60);
+    try { const d = await requestForgot(); if (d.requiresFace) return; setCooldown(60);
       setOk(L("নতুন ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
     catch (err: any) { setMsg(err.message); } finally { busyRef.current = false; setBusy(false); }
   }
@@ -67,7 +76,8 @@ export default function Login() {
         setSession(d.token, d.user, d.refreshToken);
         router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
-        await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase() }) });
+        const d = await requestForgot();
+        if (d.requiresFace) { setOk(L("🔐 এই অ্যাকাউন্টে Face চালু আছে — আগে ফেস যাচাই করুন, তারপর OTP যাবে।", "🔐 Face verification is ON for this account — verify your face first, then the OTP will be sent.")); return; }
         setOk(t("otpSent")); setMode("reset"); setCooldown(60);
       } else {
         await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), code, newPassword }) });
@@ -82,7 +92,7 @@ export default function Login() {
       <Reveal><form onSubmit={submit} className="bg-white rounded-3xl shadow p-7 space-y-3">
         <h1 className="text-2xl font-black text-center">{mode === "login" ? t("welcomeBack") : mode === "twofa" ? L("🔐 টু-স্টেপ যাচাই", "🔐 Two-Step Verification") : t("forgotTitle")}</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("loginTo") : mode === "twofa" ? L("ইমেইল/অথেনটিকেটর অ্যাপের কোড অথবা রিকভারি কোড দিন।", "Enter the code from your email/authenticator app, or a recovery code.") : t("forgotSub")}</p>
-        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder={t("email")} className={input} autoComplete="email" />
+        <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} placeholder={t("email")} className={input} autoComplete="email" />
         {mode === "login" && <>
           <input required type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t("password")} className={input} autoComplete="current-password" />
           <p className="text-right"><button type="button" onClick={() => { setMode("forgot"); setMsg(""); setOk(""); }}
@@ -106,6 +116,18 @@ export default function Login() {
           <input required type="password" minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)}
             placeholder={t("newPassword")} className={input} autoComplete="new-password" />
         </>}
+        {(mode === "forgot" || mode === "reset") && faceChallenge && (
+          <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
+            <p className="font-black">🔐 {L("ফেস যাচাই", "Face verification")}</p>
+            <p className="text-sm text-slate-500">{L("Face চালু আছে — ফেস মিললেই OTP ইমেইলে যাবে।", "Face is ON — the OTP is emailed only after your face matches.")}</p>
+            <FaceVerify mode="forgot" lang={lang} challenge={faceChallenge}
+              onProof={async (proof) => {
+                const d = await requestForgot(proof);
+                if (d.requiresFace) throw new Error(L("ফেস যাচাই আবার করুন", "Please verify your face again"));
+                setOk(t("otpSent")); setMode("reset"); setCooldown(60);
+              }} />
+          </div>
+        )}
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
         {mode === "reset" && <p className="text-center text-sm text-slate-500">{L("কোড পাননি? Spam/Promotions ফোল্ডার দেখুন।", "Didn't get the code? Check Spam/Promotions.")}{" "}
           <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">

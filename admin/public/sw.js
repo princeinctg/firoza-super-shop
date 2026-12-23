@@ -30,20 +30,29 @@ self.addEventListener("push", (e) => {
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: "Firoza Super Shop", body: e.data ? e.data.text() : "" }; }
   if (!data || typeof data !== "object") data = {};
   const title = data.title || "🔔 Firoza Super Shop";
-  e.waitUntil(self.registration.showNotification(title, {
+  // King: another staff member accepted/cancelled -> replace the ringing
+  // notification silently (same tag) and tell open panels to stop alarm.
+  const resolved = data.alarmState === "accepted" || data.alarmState === "cancelled" || data.silent === true;
+  e.waitUntil((async () => {
+    if (resolved) {
+      const list = await clients.matchAll({ type: "window", includeUncontrolled: true });
+      list.forEach((c) => { try { c.postMessage({ type: "firoza-order-resolved", orderNumber: data.orderNumber || "", alarmState: data.alarmState || "" }); } catch {} });
+    }
+    return self.registration.showNotification(title, {
     body: data.body || "",
     tag: data.tag || "firoza-alert",
-    renotify: true,
-    requireInteraction: true,
-    vibrate: [500, 150, 500, 150, 800, 150, 800],
-    silent: false,
+    renotify: !resolved,
+    requireInteraction: !resolved,
+    vibrate: resolved ? [] : [500, 150, 500, 150, 800, 150, 800],
+    silent: resolved,
     icon: "/pwa-icon/192", badge: "/pwa-icon/192",
     actions: [
       { action: "open", title: "অর্ডার দেখুন" },
       { action: "dismiss", title: "পরে" },
     ],
     data: { url: data.url || "/orders" },
-  }));
+    });
+  })());
 });
 
 self.addEventListener("notificationclick", (e) => {

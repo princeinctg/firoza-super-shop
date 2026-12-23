@@ -328,7 +328,7 @@ export const scrubPiiForOperator = (raw: any) => String(raw ?? "")
   .replace(/(?:\+?880|0)[\s\-().]*1[\s\-().]*[3-9](?:[\s\-().]*[0-9\u09E6-\u09EF]){8}/g,
     m => maskPhoneForOperator(m.replace(/[\u09E6-\u09EF]/g, d => String(d.charCodeAt(0) - 0x09E6))));
 
-export type OperatorOrderEventKind = "new-order" | "cancelled" | "payment" | "status";
+export type OperatorOrderEventKind = "new-order" | "accepted" | "cancelled" | "payment" | "status";
 export interface OperatorOrderEvent {
   kind: OperatorOrderEventKind;
   /** Stable identity of THIS transition (caller-built, includes order id). */
@@ -343,6 +343,7 @@ export interface OperatorOrderEvent {
 
 const OPERATOR_EVENT_LABELS: Record<OperatorOrderEventKind, string> = {
   "new-order": "নতুন অর্ডার / New order",
+  "accepted": "✅ অর্ডার গ্রহণ হয়েছে — অ্যালার্ম বন্ধ / Order accepted — alarm off",
   "cancelled": "অর্ডার বাতিল / Order cancelled",
   "payment": "পেমেন্ট আপডেট / Payment update",
   "status": "অর্ডার অবস্থা আপডেট / Order status update",
@@ -365,7 +366,7 @@ export function operatorOrderEmail(order: any, event: OperatorOrderEvent,
   const maskedEmail = maskEmailForOperator(contact.email || o.address?.email || o.user?.email || "");
   if (maskedPhone) lines.push(`Mobile: ${maskedPhone}`);
   if (maskedEmail) lines.push(`Email: ${maskedEmail}`);
-  if (event.kind === "status" || event.kind === "cancelled")
+  if (event.kind === "status" || event.kind === "cancelled" || event.kind === "accepted")
     lines.push(`Status: ${event.previousStatus || "—"} -> ${o.status}`);
   else lines.push(`Status: ${o.status}`);
   if (event.kind === "payment" && event.previousPaymentStatus)

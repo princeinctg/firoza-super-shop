@@ -47,7 +47,8 @@ export async function notifyStaff(input: StaffNotificationInput) {
   if (recipients.length) {
     const payload = { title: doc.title, body: doc.message, url: doc.link,
       tag: (input.dedupeKey || `firoza-${input.type}`).slice(0, 64),
-      category, orderNumber: doc.orderNumber };
+      category, orderNumber: doc.orderNumber, type: input.type,
+      ...(input.type === "new-order" ? { alarmState: "ringing" as const } : {}) };
     await Promise.allSettled([sendPushToUsers(recipients, payload), sendFcmToUsers(recipients, payload)]);
   }
   return { created, recipients: recipients.length };

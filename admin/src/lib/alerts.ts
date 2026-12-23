@@ -12,6 +12,7 @@ export interface ToastPayload {
   kind?: ToastKind;
   /** ms before auto-dismiss; 0 = sticky */
   ttl?: number;
+  orderNumber?: string;
 }
 
 export function fireToast(t: ToastPayload) {

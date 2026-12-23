@@ -53,7 +53,8 @@ describe("security primitives", () => {
     expect(safeInternalPath("https://evil.example")).toBe("/orders");
     expect(safeInternalPath("/\\evil.example")).toBe("/orders");
     expect(safeInternalPath("%2f%2fevil.example")).toBe("/orders");
-    expect(parseUserAgent(UA2)).toEqual({ device: "Computer", browser: "Microsoft Edge", os: "Windows" });
+    expect(parseUserAgent(UA2)).toEqual({ device: "Computer", browser: "Microsoft Edge", os: "Windows", model: "" });
+    expect(parseUserAgent(UA1).model).toBe("SM-A155F");
     expect(faceStatus().configured).toBe(true); expect(faceStatus().provider).toBe("open-source-face-api"); expect(faceStatus().awsConfigured).toBe(false);
     expect(faceStatus().blocker).toBeNull(); expect(faceStatus().env).toEqual(["AWS_ACCESS_KEY_ID","AWS_SECRET_ACCESS_KEY","AWS_REGION"]);
   });

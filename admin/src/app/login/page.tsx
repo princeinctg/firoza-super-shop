@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import FaceVerify from "@/components/FaceVerify";
 export default function AdminLogin() {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -46,11 +47,19 @@ export default function AdminLogin() {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false); // synchronous duplicate-submit guard
   const [cooldown, setCooldown] = useState(0);
+  const [faceChallenge, setFaceChallenge] = useState<any>(null); // King: forgot + face ON -> face first
   useEffect(() => { if (!cooldown) return; const id = setInterval(() => setCooldown(c => Math.max(0, c - 1)), 1000); return () => clearInterval(id); }, [cooldown > 0]);
+  async function requestForgot(proof?: any) {
+    const d = await api("/api/auth/forgot-password", { method: "POST",
+      body: JSON.stringify({ email: email.trim().toLowerCase(), ...(proof || {}) }) });
+    if (d.requiresFace) { setFaceChallenge(d.faceChallenge); setMode("forgot"); }
+    else setFaceChallenge(null);
+    return d;
+  }
   async function resend() {
     if (cooldown || busyRef.current) return;
     busyRef.current = true; setBusy(true); setMsg("");
-    try { await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }); setCooldown(60);
+    try { const d = await requestForgot(); if (d.requiresFace) return; setCooldown(60);
       setOk(L("নতুন OTP পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
     catch (err: any) { setMsg(err.message); } finally { busyRef.current = false; setBusy(false); }
   }
@@ -74,7 +83,8 @@ export default function AdminLogin() {
         storeStaffSession(d);
         router.push(d.user.role === "operator" ? "/operator" : "/");
       } else if (mode === "forgot") {
-        await api("/api/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) });
+        const d = await requestForgot();
+        if (d.requiresFace) { setOk(L("🔐 এই অ্যাকাউন্টে Face চালু আছে — আগে ফেস যাচাই করুন, তারপর OTP যাবে।", "🔐 Face verification is ON for this account — verify your face first, then the OTP will be sent.")); return; }
         setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে (অ্যাকাউন্ট থাকলে)।", "A 6-digit OTP was sent to your email (if the account exists)."));
         setMode("reset"); setCooldown(60);
       } else {
@@ -91,7 +101,7 @@ export default function AdminLogin() {
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <img src="/logo.svg" alt="Firoza Super Shop Admin" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : mode === "twofa" ? L("🔐 টু-স্টেপ যাচাই — ইমেইল/অথেনটিকেটর কোড বা রিকভারি কোড দিন", "🔐 Two-step verification — enter your email/authenticator or recovery code") : L("পাসওয়ার্ড ফিরে পান 🔑 ইমেইলে OTP যাবে", "Recover password 🔑 OTP will go to your email")}</p>
-        <input required type="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} autoComplete="email" />
+        <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} className={input} placeholder={t("login.email")} autoComplete="email" />
         {mode === "login" && <>
           <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} autoComplete="current-password" />
           <p className="text-right"><button type="button" onClick={() => { setMode("forgot"); setMsg(""); setOk(""); }}
@@ -119,6 +129,19 @@ export default function AdminLogin() {
           <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
             {cooldown > 0 ? L(`${cooldown} সেকেন্ড পর আবার পাঠান`, `Resend in ${cooldown}s`) : L("আবার OTP পাঠান", "Resend OTP")}
           </button></p>}
+        {(mode === "forgot" || mode === "reset") && faceChallenge && (
+          <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
+            <p className="font-black">🔐 {L("ফেস যাচাই", "Face verification")}</p>
+            <p className="text-sm text-slate-500">{L("Face চালু আছে — ফেস মিললেই OTP ইমেইলে যাবে।", "Face is ON — the OTP is emailed only after your face matches.")}</p>
+            <FaceVerify mode="forgot" lang={lang} challenge={faceChallenge}
+              onProof={async (proof) => {
+                const d = await requestForgot(proof);
+                if (d.requiresFace) throw new Error(L("ফেস যাচাই আবার করুন", "Please verify your face again"));
+                setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে।", "A 6-digit OTP was sent to your email."));
+                setMode("reset"); setCooldown(60);
+              }} />
+          </div>
+        )}
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
         <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">

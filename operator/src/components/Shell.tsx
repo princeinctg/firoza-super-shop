@@ -42,7 +42,7 @@ const NAV: [TKey, string, any][] = [
 interface Notif {
   id: string; type: string; title: string; message: string;
   isRead: boolean; createdAt?: string; productName?: string;
-  orderNumber?: string; total?: number; href: string;
+  orderNumber?: string; total?: number; href: string; resolved?: boolean;
 }
 function normalizeNotif(n: any, t: TFunc): Notif {
   const type = String(n.type || n.kind || n.category || "").toLowerCase();
@@ -62,7 +62,9 @@ function normalizeNotif(n: any, t: TFunc): Notif {
     title: isStock ? (isStockOutType(type) ? t("notif.stockOutTitle") : t("notif.stockWarning"))
       : pickServerMessage(n.title || "") || (isOrder ? t("notif.newOrder") : t("notif.title")),
     message: pickServerMessage(n.message || n.body || n.description || ""),
-    isRead: n.isRead ?? n.read ?? !!n.readAt,
+    isRead: !!(n.resolvedAt || meta.alarmState === "accepted" || meta.alarmState === "cancelled")
+      || (n.isRead ?? n.read ?? !!n.readAt),
+    resolved: !!(n.resolvedAt || meta.alarmState === "accepted" || meta.alarmState === "cancelled"),
     createdAt: n.createdAt,
     productName,
     orderNumber,
@@ -479,6 +481,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     list.forEach(n => seenIds.current.add(n.id));
     notifsRef.current = list;
     setNotifs(list);
+    // King: one staff accepts -> other staff alarm/toast off for that order.
+    const resolvedOrders = new Set(list.filter((n: any) => n.resolved && n.orderNumber).map((n: any) => n.orderNumber));
+    if (resolvedOrders.size) setToasts(prev => prev.filter(t => !(t.kind === "order" && t.orderNumber && resolvedOrders.has(t.orderNumber))));
     checkStockReminder();
     // King: ring keeps ringing until order is accepted/confirmed, BUT a
     // page refresh must not re-ring for orders that already alarmed on this
@@ -573,7 +578,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         // notification alone must still ring until accepted.
         ringingForFreshOrder.current = true;
         if (!isOrderAlarmRinging()) startOrderAlarm();
-        pushToast({ kind: "order", title: t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0 });
+        pushToast({ kind: "order", title: t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0, orderNumber: n.orderNumber });
         notifyBrowser(t("notif.newOrderBrowser"), bits || n.title, "/orders");
       } else if (isStockType(n.type)) {
         const body = n.productName
@@ -604,9 +609,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // when admin comes back to the tab.
     const t = setInterval(() => { pollNotifications(); }, 10_000);
     const onVis = () => { if (!document.hidden) pollNotifications(); };
+    const onSwMsg = (e: MessageEvent) => { if (e.data?.type === "firoza-order-resolved") pollNotifications(); };
+    try { navigator.serviceWorker?.addEventListener("message", onSwMsg); } catch {}
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onVis);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis); };
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); window.removeEventListener("focus", onVis);
+      try { navigator.serviceWorker?.removeEventListener("message", onSwMsg); } catch {} };
   }, [path, pollNotifications]);
 
   const markRead = useCallback((id: string, isRead = true) => {
@@ -772,6 +780,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadMyPic(f); e.target.value = ""; }} />
           </label>
         )}
+        <button type="button" disabled aria-disabled="true"
+          title={L("অপারেটর নিজের পাসওয়ার্ড বদলাতে পারবে না — অ্যাডমিন বদলাবে", "Operators cannot change their own password — admin controls it")}
+          className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium w-full text-slate-400 cursor-not-allowed">
+          🔒 {L("পাসওয়ার্ড (অ্যাডমিন বদলাবে)", "Password (admin only)")}
+        </button>
         <LangToggle full />
         {themeBtn(true)}
         <button onClick={() => { void secureLogout(); }}

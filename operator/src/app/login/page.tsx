@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { api, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 export default function AdminLogin() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -62,6 +63,7 @@ export default function AdminLogin() {
         <input required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
         <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">{t("login.button")}</button>
+        <p className="text-center text-xs text-slate-500">🔒 {L("পাসওয়ার্ড বদলাতে অ্যাডমিনকে বলুন — অপারেটর নিজে বদলাতে পারবে না। নতুন ডিভাইসে লগইন হলে অ্যাডমিন ও আপনার ইমেইলে অ্যালার্ট যাবে।", "Ask admin to change your password — operators cannot change it themselves. A new-device login alerts admin and your email.")}</p>
       </form>
     </div>
   );

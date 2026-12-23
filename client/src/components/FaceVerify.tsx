@@ -33,8 +33,18 @@ function ear(eye: any[]) { // eye aspect ratio, drops on blink
   return (dist(eye[1], eye[5]) + dist(eye[2], eye[4])) / (2 * Math.max(1, dist(eye[0], eye[3])));
 }
 
-export default function FaceVerify({ mode, lang, onDone }: {
-  mode: "enroll" | "verify"; lang: string; onDone?: () => void;
+export type FaceChallengeInfo = { challengeToken: string; turnDirection: string; expiresInSeconds?: number };
+export type FaceProof = {
+  descriptor: number[]; challengeToken: string;
+  liveness: { blink: boolean; headTurn: boolean; frames: number; turnDirection: string };
+  quality: { score: number; faceRatio: number }; attemptImage: string;
+};
+export default function FaceVerify({ mode, lang, onDone, challenge: givenChallenge, onProof }: {
+  mode: "enroll" | "verify" | "forgot"; lang: string; onDone?: () => void;
+  // Forgot-password: server already issued the challenge (no login yet),
+  // and the proof goes back with the forgot-password request itself.
+  challenge?: FaceChallengeInfo | null;
+  onProof?: (proof: FaceProof) => Promise<void>;
 }) {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -50,7 +60,7 @@ export default function FaceVerify({ mode, lang, onDone }: {
     setBusy(true); setOpen(true);
     setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
     try {
-      const challenge = (await api("/api/auth/security/face/challenge", {
+      const challenge = givenChallenge || (await api("/api/auth/security/face/challenge", {
         method: "POST", body: JSON.stringify({ purpose: mode }),
       })).data;
       const faceapi = await loadFaceApi();
@@ -90,12 +100,17 @@ export default function FaceVerify({ mode, lang, onDone }: {
       canvas.width = 320; canvas.height = Math.round(320 * video.videoHeight / Math.max(1, video.videoWidth));
       canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
       const attemptImage = canvas.toDataURL("image/jpeg", 0.7);
-      await api(`/api/auth/security/face/${mode}`, {
-        method: "POST",
-body: JSON.stringify({ descriptor, challengeToken: challenge.challengeToken,
-          liveness: { blink, headTurn, frames, turnDirection: challenge.turnDirection },
-          quality: { score: quality, faceRatio }, attemptImage }),
-      });
+      const proof: FaceProof = { descriptor, challengeToken: challenge.challengeToken,
+        liveness: { blink, headTurn, frames, turnDirection: challenge.turnDirection },
+        quality: { score: quality, faceRatio }, attemptImage };
+      if (mode === "forgot") {
+        if (!onProof) throw new Error("Face verification unavailable");
+        await onProof(proof);
+      } else {
+        await api(`/api/auth/security/face/${mode}`, {
+          method: "POST", body: JSON.stringify(proof),
+        });
+      }
       setStatus("✅ " + (mode === "enroll"
         ? L("ফেস নিবন্ধন হয়েছে", "Face enrolled")
         : L("ফেস মিলেছে", "Face verified")));
@@ -111,6 +126,7 @@ body: JSON.stringify({ descriptor, challengeToken: challenge.challengeToken,
       <button type="button" disabled={busy} onClick={start}
         className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40">
         📷 {mode === "enroll" ? L("লাইভ ক্যামেরায় ফেস নিবন্ধন", "Enroll face with live camera")
+          : mode === "forgot" ? L("ফেস যাচাই করে OTP নিন", "Verify face to get OTP")
           : L("লাইভ ক্যামেরায় ফেস যাচাই", "Verify face with live camera")}
       </button>
       {open && (

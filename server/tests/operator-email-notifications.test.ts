@@ -290,7 +290,7 @@ describe("Operator email notifications (Brevo, masked, deduped)", () => {
       const r = await request(app).patch(`/api/admin/orders/${o._id}/status`).set(auth(admin))
         .send({ status: "Confirmed" });
       expect(r.status).toBe(200);
-      const logs = await EmailLog.find({ type: "operator-order-status", orderNumber: o.orderNumber });
+      const logs = await EmailLog.find({ type: "operator-order-accepted", orderNumber: o.orderNumber });
       expect(logs.length).toBe(2);
       expect(logs.every((l: any) => l.status === "not-configured")).toBe(true);
     } finally {
