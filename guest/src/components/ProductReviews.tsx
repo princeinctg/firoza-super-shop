@@ -63,9 +63,18 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
     try {
       const d = await api(`/api/products/${productId}/reviews/eligibility`);
       setEligible(d.eligible || []); setMyReviews(d.myReviews || []);
-      if (d.eligible?.[0]) setOrderKey(`${d.eligible[0].orderId}:${d.eligible[0].orderItemId}`);
+      // My Orders / notification deep link preselects that exact item.
+      const q = new URLSearchParams(window.location.search);
+      const wanted = `${q.get("reviewOrder") || ""}:${q.get("reviewItem") || ""}`;
+      const picked = (d.eligible || []).find((e: any) => `${e.orderId}:${e.orderItemId}` === wanted) || d.eligible?.[0];
+      if (picked) setOrderKey(`${picked.orderId}:${picked.orderItemId}`);
     } catch {}
   }
+  useEffect(() => {
+    // Deep link from My Orders / notification: land on the form itself.
+    if (!guest && eligible.length && window.location.hash === "#review-form")
+      document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [eligible.length, guest]);
   useEffect(() => {
     try { setMe(JSON.parse(localStorage.getItem("firoza-user") || "null")); } catch {}
     loadEligibility();
@@ -190,6 +199,11 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
               className="border-2 border-slate-200 font-bold px-5 py-3 rounded-full">{L("বাতিল", "Cancel")}</button>}
           </div>
         </div>
+      )}
+      {guest && (
+        <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
+          {L("রিভিউ দিতে মূল customer site-এ লগইন করুন — Delivered ও Paid অর্ডারেই রিভিউ দেওয়া যায়।", "To write a review, login on the main customer site — reviews open after the order is Delivered and Paid.")}
+        </p>
       )}
       {!guest && !token() && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">

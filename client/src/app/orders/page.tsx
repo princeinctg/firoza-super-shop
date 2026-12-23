@@ -22,7 +22,31 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
           <span className="text-xs text-slate-500">{new Date(o.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD")}</span>
           <b className="ml-auto text-purple-700">{taka(o.total)}</b>
         </div>
-        <p className="text-sm text-slate-600 mt-2 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
+        <div className="mt-3 space-y-2">
+          {(o.items || []).map((x: any, itemIndex: number) => {
+            const productHref = `/product/${x.productSlug || x.productId || x.product}`;
+            const reviewHref = `${productHref}?reviewOrder=${o._id}&reviewItem=${x._id}#review-form`;
+            return (
+              <div key={x._id || itemIndex} className="flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-2.5 min-w-0">
+                <Link href={productHref} className="flex items-center gap-3 min-w-[170px] flex-1" aria-label={x.productName || x.name}>
+                  {x.image
+                    ? <img src={x.image} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
+                    : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-2xl shrink-0" aria-hidden="true">🛍️</span>}
+                  <span className="min-w-0">
+                    <span className="block font-bold text-sm break-words">{x.productName || x.name}</span>
+                    <span className="block text-xs text-slate-500">×{x.quantity}{x.price != null ? ` • ${taka(x.price * x.quantity)}` : ""}</span>
+                  </span>
+                </Link>
+                {x.reviewEligible && (
+                  <Link href={reviewHref} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0">⭐ {L("রিভিউ দিন", "Write a Review")}</Link>
+                )}
+                {x.reviewed && (
+                  <Link href={`${productHref}#ratings`} className="bg-green-100 text-green-700 font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0">✓ {L("রিভিউ দেওয়া", "Reviewed")}</Link>
+                )}
+              </div>
+            );
+          })}
+        </div>
         <p className="text-sm mt-1"><span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{paymentMethodLabel(o.paymentMethod, lang)} • {statusLabel(o.paymentStatus, lang)}</span>
           <span className="text-slate-500"> • {L("পরিশোধিত", "Paid")} {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • {L("বাকি", "Due")} {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))}{o.address?.district ? ` • ${o.address.district}` : ""}</span></p>
         {(o.statusHistory?.length > 1) && (

@@ -166,7 +166,7 @@ describe("King: verified purchase reviews only", () => {
     let notes: any[] = await Notification.find({ user: userC._id, title: "Write a Review" }).lean();
     expect(notes).toHaveLength(1);
     expect(notes[0].title).toBe("Write a Review"); // exact
-    expect(notes[0].link).toBe(`/product/${product.slug || product._id}#ratings`);
+    expect(notes[0].link).toBe(`/product/${product.slug || product._id}?reviewOrder=${cod._id}&reviewItem=${cod.items[0]._id}#review-form`);
     expect(notes[0].type).toBe("review-request");
     // repeat payment Paid tap must not duplicate (dedupeKey)
     await request(app).patch(`/api/admin/orders/${cod._id}/payment`).set(auth(tokenAdmin)).send({ paymentStatus: "Paid" });
@@ -230,4 +230,63 @@ describe("King: verified purchase reviews only", () => {
     expect(adminPage).toContain("Delivered + Paid");
   });
 
+
+  it("My Orders + guest history: product pic/slug/click data + per-item review state", async () => {
+    await Product.findByIdAndUpdate(product._id, { images: ["https://example.com/product.jpg"] });
+    const hist = await request(app).get("/api/orders/history").set(auth(tokenA));
+    expect(hist.status).toBe(200);
+    const paid = hist.body.data.orders.find((o: any) => o.orderNumber === "REV-PAID-2");
+    expect(paid.items[0].image).toBe("https://example.com/product.jpg");
+    expect(paid.items[0].productSlug).toBe(product.slug);
+    expect(paid.items[0].productId).toBe(String(product._id));
+    expect(paid.items[0].reviewed).toBe(true);
+    expect(paid.items[0].reviewEligible).toBe(false);
+    const unpaid = hist.body.data.orders.find((o: any) => o.orderNumber === "REV-UNPAID-1");
+    expect(unpaid.items[0].reviewReady).toBe(false);
+    expect(unpaid.items[0].reviewEligible).toBe(false);
+    // Fresh Delivered+Paid item is eligible and history backfills one
+    // deduped review notification for it.
+    const fresh = await makeOrder(userA, "Paid", "REV-HISTORY-FRESH");
+    const before = await Notification.countDocuments({ user: userA._id, title: "Write a Review" });
+    const hist2 = await request(app).get("/api/orders/history").set(auth(tokenA));
+    const row = hist2.body.data.orders.find((o: any) => o.orderNumber === "REV-HISTORY-FRESH");
+    expect(row.items[0].reviewEligible).toBe(true);
+    expect(row.items[0].reviewReady).toBe(true);
+    await request(app).get("/api/orders/history").set(auth(tokenA));
+    expect(await Notification.countDocuments({ user: userA._id, title: "Write a Review" })).toBe(before + 1);
+    const note: any = await Notification.findOne({ dedupeKey: `review-request:${fresh._id}:${fresh.items[0]._id}` }).lean();
+    expect(note.link).toContain(`reviewOrder=${fresh._id}&reviewItem=${fresh.items[0]._id}#review-form`);
+    // Guest track/history carry the same pic + slug + review-ready flag.
+    const guestOrder = await Order.create({
+      orderNumber: "REV-GUEST-1", guestName: "Guest", guestPhone: "01799999999",
+      items: [{ product: product._id, name: product.name, price: product.price, quantity: 2 }],
+      subtotal: product.price * 2, total: product.price * 2, deliveryCharge: 0,
+      address: { fullName: "Guest", phone: "01799999999", area: "Halishahar", details: "House 2" },
+      paymentStatus: "Paid", status: "Delivered", paymentMethod: "COD",
+    });
+    const track = await request(app).post("/api/guest/orders/track")
+      .send({ orderNumber: guestOrder.orderNumber, phone: "01799999999" });
+    expect(track.body.data.items[0].image).toBe("https://example.com/product.jpg");
+    expect(track.body.data.items[0].productSlug).toBe(product.slug);
+    expect(track.body.data.items[0].reviewReady).toBe(true);
+    expect(track.body.data.items[0].reviewEligible).toBe(false); // guest: login required to submit
+    const guestHist = await request(app).post("/api/guest/orders/history")
+      .send({ orderNumber: guestOrder.orderNumber, phone: "01799999999" });
+    expect(guestHist.body.data.orders[0].items[0].productSlug).toBe(product.slug);
+    // UI wiring: clickable pic/name + per-item Write a Review both panels.
+    const clientOrders = readFileSync("../client/src/app/orders/page.tsx", "utf8");
+    expect(clientOrders).toContain("x.productSlug || x.productId || x.product");
+    expect(clientOrders).toContain("x.reviewEligible");
+    expect(clientOrders).toContain("Write a Review");
+    expect(clientOrders).toContain("reviewOrder=${o._id}&reviewItem=${x._id}#review-form");
+    const guestTrack = readFileSync("../guest/src/app/track/page.tsx", "utf8");
+    expect(guestTrack).toContain("x.productSlug || x.productId || x.product");
+    expect(guestTrack).toContain("x.reviewReady");
+    expect(guestTrack).toContain("Write a Review");
+    for (const panel of ["client", "guest"]) {
+      const comp = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
+      expect(comp).toContain('q.get("reviewOrder")');
+      expect(comp).toContain('q.get("reviewItem")');
+    }
+  });
 });

@@ -65,7 +65,10 @@ export default function ProductPage() {
     if (!p || p.notFound || p.loadError) return;
     if (!["#ratings", "#reviews", "#review-form"].includes(window.location.hash)) return;
     const t = setTimeout(() => {
-      document.getElementById("ratings")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      const target = window.location.hash === "#review-form"
+        ? document.getElementById("review-form") || document.getElementById("ratings")
+        : document.getElementById("ratings");
+      target?.scrollIntoView({ behavior: "smooth", block: "start" });
       setTab("ratings");
     }, 150);
     return () => clearTimeout(t);

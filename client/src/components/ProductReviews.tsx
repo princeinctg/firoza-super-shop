@@ -63,9 +63,18 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
     try {
       const d = await api(`/api/products/${productId}/reviews/eligibility`);
       setEligible(d.eligible || []); setMyReviews(d.myReviews || []);
-      if (d.eligible?.[0]) setOrderKey(`${d.eligible[0].orderId}:${d.eligible[0].orderItemId}`);
+      // My Orders / notification deep link preselects that exact item.
+      const q = new URLSearchParams(window.location.search);
+      const wanted = `${q.get("reviewOrder") || ""}:${q.get("reviewItem") || ""}`;
+      const picked = (d.eligible || []).find((e: any) => `${e.orderId}:${e.orderItemId}` === wanted) || d.eligible?.[0];
+      if (picked) setOrderKey(`${picked.orderId}:${picked.orderItemId}`);
     } catch {}
   }
+  useEffect(() => {
+    // Deep link from My Orders / notification: land on the form itself.
+    if (!guest && eligible.length && window.location.hash === "#review-form")
+      document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [eligible.length, guest]);
   useEffect(() => {
     try { setMe(JSON.parse(localStorage.getItem("firoza-user") || "null")); } catch {}
     loadEligibility();

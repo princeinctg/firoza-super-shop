@@ -640,7 +640,7 @@ export function createApp() {
         if (!prod) continue;
         const dedupeKey = `review-request:${o._id}:${it._id}`;
         const already = await Notification.exists({ dedupeKey });
-        const link = `/product/${prod.slug || prod._id}#ratings`;
+        const link = `/product/${prod.slug || prod._id}?reviewOrder=${o._id}&reviewItem=${it._id}#review-form`;
         await Notification.updateOne({ dedupeKey },
           { $setOnInsert: { user: o.user, audience: "customer",
             title: "Write a Review",
@@ -2676,6 +2676,46 @@ export function createApp() {
       },
     };
   };
+  // King: My Orders / guest history cards must show each product picture
+  // and open that product on click. Old orders may have no image snapshot
+  // or slug, so enrich from the current product in one batch. Review
+  // eligibility is computed here (owner + Delivered + Paid + not yet
+  // reviewed + product still active); the review POST re-verifies it.
+  async function decorateOrders(orders: any[], viewerId?: any) {
+    const rows = orders.map(publicOrder);
+    const productIds = [...new Set(rows.flatMap((o: any) =>
+      (o.items || []).map((i: any) => String(i.product || "")).filter((id: string) => mongoose.isValidObjectId(id))))];
+    const products: any[] = productIds.length
+      ? await Product.find({ _id: { $in: productIds } }).select("name slug images isActive").lean() : [];
+    const byId = new Map(products.map((p: any) => [String(p._id), p]));
+    const orderIds = rows.map((o: any) => o._id).filter(Boolean);
+    const reviews: any[] = viewerId && orderIds.length
+      ? await Review.find({ user: viewerId, order: { $in: orderIds } }).select("_id order orderItemId").lean() : [];
+    const reviewed = new Map(reviews.map((r: any) => [`${r.order}:${r.orderItemId}`, String(r._id)]));
+    for (const o of rows) {
+      const reviewReady = o.status === "Delivered" && o.paymentStatus === "Paid";
+      o.items = (o.items || []).map((i: any) => {
+        const p = byId.get(String(i.product || ""));
+        const reviewId = reviewed.get(`${o._id}:${i._id}`) || null;
+        return { ...i,
+          productId: i.product ? String(i.product) : null,
+          productSlug: p?.slug || null,
+          productName: i.name || p?.name || "",
+          image: i.image || p?.images?.[0] || null,
+          reviewReady,
+          reviewed: !!reviewId, reviewId,
+          reviewEligible: !!(viewerId && o.user && String(o.user) === String(viewerId)
+            && reviewReady && !reviewId && p?.isActive),
+        };
+      });
+    }
+    return rows;
+  }
+  async function orderHistoryData(orders: any[], viewerId?: any) {
+    const data = costSummary(orders);
+    data.orders = await decorateOrders(orders, viewerId);
+    return data;
+  }
   // King rule: coupon applies ONLY to products without an existing discount.
   const isDiscounted = (p: any) => !!(p.discountPrice && p.discountPrice < p.price);
   type CouponLine = { productId: string; price: number; quantity: number; alreadyDiscounted?: boolean };
@@ -3170,7 +3210,7 @@ export function createApp() {
     const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
     if (!o || orderPhone !== phone)
       return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
-    res.json({ success: true, data: publicOrder(o) });
+    res.json({ success: true, data: (await decorateOrders([o]))[0] });
   });
 
   // Guest slip + cost history: phone-verified like tracking, same DB.
@@ -3226,12 +3266,17 @@ export function createApp() {
     // customer's orders (same phone) never appear here; they need login.
     if (!proof || proof.user || proofPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
     const orders = await Order.find({ user: null, $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] }).sort({ createdAt: -1 }).limit(100);
-    res.json({ success: true, data: costSummary(orders) });
+    res.json({ success: true, data: await orderHistoryData(orders) });
   });
 
   app.get("/api/orders/history", auth, async (req, res) => {
     const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100);
-    res.json({ success: true, data: costSummary(orders) });
+    // Backfill the deduped review request for orders that became
+    // Delivered+Paid before this notification existed (idempotent).
+    await Promise.allSettled(orders
+      .filter((o: any) => o.status === "Delivered" && o.paymentStatus === "Paid")
+      .map((o: any) => notifyReviewRequests(o)));
+    res.json({ success: true, data: await orderHistoryData(orders, req.user._id) });
   });
   app.get("/api/orders", auth, async (req, res) => {
     // Back-compat: no page/limit = the full history existing clients
@@ -3243,7 +3288,7 @@ export function createApp() {
     const total = await Order.countDocuments({ user: req.user._id });
     const query = Order.find({ user: req.user._id }).sort({ createdAt: -1, _id: -1 });
     const data = paged ? await query.skip((page - 1) * limit).limit(limit) : await query;
-    res.json({ success: true, data: data.map(publicOrder),
+    res.json({ success: true, data: await decorateOrders(data, req.user._id),
       pagination: paged ? paginationMeta(page, limit, total)
         : { page: 1, limit: total, total, pages: total ? 1 : 0, totalPages: total ? 1 : 0, hasMore: false, hasNextPage: false } });
   });
@@ -3251,7 +3296,7 @@ export function createApp() {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
     const o = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    res.json({ success: true, data: publicOrder(o) });
+    res.json({ success: true, data: (await decorateOrders([o], req.user._id))[0] });
   });
   app.get("/api/orders/:id/slip", auth, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
