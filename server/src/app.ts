@@ -1044,32 +1044,46 @@ export function createApp() {
   const securityRoleOnly = (req: Request, res: Response, next: NextFunction) =>
     isSecurityRole(req.user?.role) ? next()
       : res.status(403).json({ success: false, message: "Security settings are for customer and admin accounts only / নিরাপত্তা সেটিংস শুধু কাস্টমার ও অ্যাডমিনের জন্য" });
-  // Sensitive change confirmation: current password OR authenticator /
-  // recovery code OR an emailed settings code (Google-only accounts).
-  async function confirmSensitive(user: any, body: any): Promise<boolean> {
-    if (body?.currentPassword && user.passwordHash
+  // Sensitive change confirmation (King, 2026-12-23): turning a security
+  // setting OFF, or viewing recovery codes again, needs BOTH steps —
+  // current password first (verified before any code is sent), then the
+  // emailed 6-digit code. The code is bound to one named action, expires
+  // in 5 minutes, is single-use, and dies after 5 wrong guesses. A
+  // password/TOTP/recovery code alone no longer turns anything off.
+  // Phone-only accounts (no email to send to) confirm with password only,
+  // so they are never locked out of their own settings.
+  const SETTINGS_ACTIONS: Record<string, string> = {
+    "disable-email-2fa": "turn OFF email two-step verification",
+    "disable-totp": "turn OFF authenticator app (TOTP)",
+    "disable-login-alerts": "turn OFF email on every login",
+    "disable-new-device-alerts": "turn OFF email on new-device login",
+    "recovery-codes": "view new recovery codes (old codes will stop working)",
+  };
+  async function claimSettingsConfirmation(user: any, body: any, action: string): Promise<boolean> {
+    if (!user.email && user.passwordHash && body?.currentPassword
       && await verifyPassword(String(body.currentPassword), user.passwordHash)) return true;
+    const token = String(body?.confirmationToken || "");
     const code = String(body?.confirmCode || "").trim();
-    if (!code) return false;
-    const s = secOf(user);
-    if (s.totpEnabled && s.totpSecretEnc) {
-      const secret = decryptSecret(s.totpSecretEnc);
-      if (secret && verifyTotp(secret, code)) return true;
-    }
-    if (isRecoveryCodeShape(code)) {
-      const h = hashRecoveryCode(code);
-      if ((s.recoveryCodeHashes || []).includes(h)) {
-        s.recoveryCodeHashes = s.recoveryCodeHashes.filter((x: string) => x !== h);
-        await user.save().catch(() => {});
-        return true;
-      }
-    }
+    if (!token || token.length > 200 || !/^\d{6}$/.test(code)) return false;
     const claimed = await TwoFactorChallenge.findOneAndUpdate(
-      { user: user._id, via: "settings", emailCodeHash: hashCode(code),
-        expiresAt: { $gt: new Date() }, consumedAt: { $exists: false } },
+      { user: user._id, via: "settings", action, tokenHash: hashSecurityToken(token),
+        emailCodeHash: hashCode(code), expiresAt: { $gt: new Date() },
+        consumedAt: { $exists: false }, attempts: { $lt: 5 } },
       { $set: { consumedAt: new Date() } }, { new: true }).catch(() => null);
-    return !!claimed;
+    if (claimed) return true;
+    // Wrong guess: count it against this challenge; 5th guess kills it.
+    const bumped: any = await TwoFactorChallenge.findOneAndUpdate(
+      { user: user._id, via: "settings", action, tokenHash: hashSecurityToken(token),
+        expiresAt: { $gt: new Date() }, consumedAt: { $exists: false } },
+      { $inc: { attempts: 1 } }, { new: true }).catch(() => null);
+    if (bumped && bumped.attempts >= 5) {
+      bumped.consumedAt = new Date(); await bumped.save().catch(() => {});
+    }
+    return false;
   }
+  const settingsConfirmError = (res: Response) => res.status(400).json({ success: false,
+    code: "SETTINGS_CONFIRMATION_REQUIRED",
+    message: "Password + email code confirmation required — enter your current password, get the code by email, then confirm / পাসওয়ার্ড দিয়ে ইমেইলের কোড এনে নিশ্চিত করুন" });
   const apiBase = () => (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
   // Approve/reject block embedded in the SAME email as the reset OTP (one
   // mail, no extra Brevo send): context + two single-use POST forms.
@@ -1759,54 +1773,93 @@ export function createApp() {
       .sort({ createdAt: -1 }).limit(30).lean();
     res.json({ success: true, data: { ...securitySummary(req.user), events } });
   });
-  // Emailed confirmation code for sensitive changes (Google-only accounts
-  // have no password to confirm with). 5 minutes, single-use.
+  // Step 1 of sensitive-change confirmation: verify the current password
+  // FIRST, only then email a code bound to the named action. Wrong
+  // password = no email is sent. Step 2 is the action endpoint itself,
+  // which claims { confirmationToken, confirmCode } atomically.
   app.post("/api/auth/security/confirm-code", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
-    if (!req.user.email)
-      return res.status(400).json({ success: false, message: "No email on this account / এই অ্যাকাউন্টে ইমেইল নেই" });
+    const user = req.user, s = secOf(user);
+    const action = String(req.body?.action || "");
+    if (!SETTINGS_ACTIONS[action])
+      return res.status(400).json({ success: false, message: "Unknown security action" });
+    const relevant = action === "disable-email-2fa" ? !!s.email2faEnabled
+      : action === "disable-totp" ? !!s.totpEnabled
+      : action === "disable-login-alerts" ? !!s.loginAlertsEnabled
+      : action === "disable-new-device-alerts" ? s.newDeviceAlertsEnabled !== false
+      : !!(s.email2faEnabled || s.totpEnabled);
+    if (!relevant)
+      return res.status(400).json({ success: false, message: "That setting is not on / এই সেটিং চালু নেই" });
+    if (user.passwordHash) {
+      if (!req.body?.currentPassword
+        || !(await verifyPassword(String(req.body.currentPassword), user.passwordHash))) {
+        await recordSecurityEvent(user, "settings-confirm-password-failed", "medium", requestContext(req), action);
+        return res.status(400).json({ success: false, code: "PASSWORD_REQUIRED",
+          message: "Enter your current password first — the email code is sent only after that / আগে বর্তমান পাসওয়ার্ড দিন, তারপর ইমেইলে কোড যাবে" });
+      }
+    }
+    if (!user.email)
+      return res.status(400).json({ success: false, code: "NO_EMAIL",
+        message: "No email on this account — confirm with your password / এই অ্যাকাউন্টে ইমেইল নেই — পাসওয়ার্ড দিয়ে নিশ্চিত করুন" });
+    // One live code per action: a new request kills the previous code.
+    await TwoFactorChallenge.updateMany(
+      { user: user._id, via: "settings", action, consumedAt: { $exists: false } },
+      { $set: { consumedAt: new Date() } }).catch(() => {});
     const code = String(crypto.randomInt(100000, 1000000));
+    const rawToken = newSecurityToken();
     await TwoFactorChallenge.create({
-      user: req.user._id, tokenHash: hashSecurityToken(newSecurityToken()),
-      emailCodeHash: hashCode(code), methods: ["email"], via: "settings",
+      user: user._id, tokenHash: hashSecurityToken(rawToken),
+      emailCodeHash: hashCode(code), methods: ["email"], via: "settings", action,
       expiresAt: new Date(Date.now() + 5 * 60_000),
     });
     const ctx = requestContext(req);
     const lines = [`Your Firoza Super Shop security confirmation code is ${code}.`,
-      "It expires in 5 minutes. Do not share it with anyone.", "", ...contextLines(ctx)];
-    const result = await sendMail(req.user.email, `${code} — Firoza Super Shop security code (5 minutes)`,
+      `Use it only to ${SETTINGS_ACTIONS[action]}.`,
+      "It expires in 5 minutes and works once. Do not share it with anyone.", "", ...contextLines(ctx)];
+    const result = await sendMail(user.email, `${code} — Firoza Super Shop security code (5 minutes)`,
       `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
         <h2 style="color:#6d28d9">🔐 Security confirmation</h2>
         <p style="font-size:32px;font-weight:900;letter-spacing:6px">${code}</p>
         ${lines.slice(1).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`,
       lines.join("\n"), { type: "security-confirm-code" }).catch(() => null);
-    if (result?.status !== "sent" && process.env.NODE_ENV !== "test")
+    if (result?.status !== "sent" && process.env.NODE_ENV !== "test") {
+      await TwoFactorChallenge.updateOne({ tokenHash: hashSecurityToken(rawToken) },
+        { $set: { consumedAt: new Date() } }).catch(() => {});
       return res.status(503).json({ success: false, message: "Confirmation email could not be delivered right now" });
+    }
+    await recordSecurityEvent(user, "settings-confirm-code-sent", "low", ctx, action);
     res.json({ success: true, message: "Code sent to your email",
+      confirmationToken: rawToken, expiresInSeconds: 300,
       ...(process.env.NODE_ENV === "test" ? { devCode: code } : {}) });
   });
-  app.patch("/api/auth/security", auth, securityRoleOnly, async (req, res) => {
+  app.patch("/api/auth/security", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
     const changes: string[] = [];
+    // Turning anything OFF needs password + emailed code (one action per
+    // request, so one code can never switch off two settings).
+    const disabling: string[] = [];
+    if (req.body.email2faEnabled === false && s.email2faEnabled) disabling.push("disable-email-2fa");
+    if (req.body.loginAlertsEnabled === false && s.loginAlertsEnabled) disabling.push("disable-login-alerts");
+    if (req.body.newDeviceAlertsEnabled === false && s.newDeviceAlertsEnabled !== false) disabling.push("disable-new-device-alerts");
+    if (disabling.length > 1)
+      return res.status(400).json({ success: false, message: "Turn off one setting at a time / একবারে একটি সেটিং বন্ধ করুন" });
+    if (disabling.length === 1
+      && !(await claimSettingsConfirmation(user, req.body, disabling[0])))
+      return settingsConfirmError(res);
+    let mintedCodes: string[] | null = null;
     if (req.body.email2faEnabled !== undefined) {
       const enable = req.body.email2faEnabled === true;
       if (enable && !user.email)
         return res.status(400).json({ success: false, message: "Add an email first — email verification needs one / আগে ইমেইল যোগ করুন" });
-      if (!enable && s.email2faEnabled && !(await confirmSensitive(user, req.body)))
-        return res.status(400).json({ success: false, message: "Enter your current password or a verification code to turn this off / বন্ধ করতে বর্তমান পাসওয়ার্ড বা যাচাই কোড দিন" });
       if (enable !== !!s.email2faEnabled) {
         s.email2faEnabled = enable;
         changes.push(enable ? "email-2fa-enabled" : "email-2fa-disabled");
-        // Recovery codes exist whenever any 2FA is on (first enable mints
-        // them; shown once in this response, stored only as hashes).
-        if (enable && !(s.recoveryCodeHashes || []).length) {
-          const codes = generateRecoveryCodes();
-          s.recoveryCodeHashes = codes.map(hashRecoveryCode);
-          await user.save();
-          for (const c of changes) await recordSecurityEvent(user, c, "medium", ctx);
-          securityEmail(user, "🔐 Two-step verification on — Firoza Super Shop",
-            `Hello ${user.name || ""}, email two-step verification was turned ON for your account. Save your recovery codes somewhere safe.`, ctx);
-          return res.json({ success: true, data: securitySummary(user), recoveryCodes: codes });
+        // Setting up email 2FA always shows fresh recovery codes once
+        // (stored only as hashes; any older set stops working).
+        if (enable) {
+          mintedCodes = generateRecoveryCodes();
+          s.recoveryCodeHashes = mintedCodes.map(hashRecoveryCode);
         }
+        if (!enable && !s.totpEnabled) s.recoveryCodeHashes = [];
       }
     }
     if (req.body.loginAlertsEnabled !== undefined
@@ -1820,11 +1873,14 @@ export function createApp() {
       changes.push(s.newDeviceAlertsEnabled ? "new-device-alerts-enabled" : "new-device-alerts-disabled");
     }
     await user.save();
-    for (const c of changes) await recordSecurityEvent(user, c, "low", ctx);
-    if (changes.some(c => c.includes("2fa")))
-      securityEmail(user, "🔐 Two-step verification changed — Firoza Super Shop",
-        `Hello ${user.name || ""}, your two-step verification setting was changed (${changes.join(", ")}).`, ctx);
-    res.json({ success: true, data: securitySummary(user) });
+    for (const c of changes) await recordSecurityEvent(user, c,
+      c.endsWith("-disabled") ? "medium" : "low", ctx);
+    if (changes.length)
+      securityEmail(user, "🔐 Security setting changed — Firoza Super Shop",
+        `Hello ${user.name || ""}, your security setting was changed (${changes.join(", ")}).`
+        + (mintedCodes ? " Save your new recovery codes somewhere safe — old codes no longer work." : ""), ctx);
+    res.json({ success: true, data: securitySummary(user),
+      ...(mintedCodes ? { recoveryCodes: mintedCodes } : {}) });
   });
   // TOTP setup: pending secret (encrypted) + QR. Secret/QR returned once;
   // nothing is enabled until a correct code proves the app was paired.
@@ -1863,8 +1919,8 @@ export function createApp() {
   app.post("/api/auth/security/totp/disable", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
     if (!s.totpEnabled) return res.json({ success: true, data: securitySummary(user) });
-    if (!(await confirmSensitive(user, req.body)))
-      return res.status(400).json({ success: false, message: "Enter your current password or a verification code to turn this off / বন্ধ করতে বর্তমান পাসওয়ার্ড বা যাচাই কোড দিন" });
+    if (!(await claimSettingsConfirmation(user, req.body, "disable-totp")))
+      return settingsConfirmError(res);
     s.totpEnabled = false; s.totpSecretEnc = ""; s.totpPendingSecretEnc = "";
     if (!s.email2faEnabled) s.recoveryCodeHashes = [];
     await user.save();
@@ -1877,8 +1933,8 @@ export function createApp() {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
     if (!s.email2faEnabled && !s.totpEnabled)
       return res.status(400).json({ success: false, message: "Turn on two-step verification first / আগে টু-স্টেপ চালু করুন" });
-    if (!(await confirmSensitive(user, req.body)))
-      return res.status(400).json({ success: false, message: "Enter your current password or a verification code / বর্তমান পাসওয়ার্ড বা যাচাই কোড দিন" });
+    if (!(await claimSettingsConfirmation(user, req.body, "recovery-codes")))
+      return settingsConfirmError(res);
     const codes = generateRecoveryCodes();
     s.recoveryCodeHashes = codes.map(hashRecoveryCode);
     await user.save();

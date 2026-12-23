@@ -164,7 +164,7 @@ const dict = {
 export type TKey = keyof typeof dict.bn;
 
 export function getLang(): Lang {
- try { return localStorage.getItem(KEY) ==="bn"?"bn":"en"; } catch { return"en"; }
+ try { return localStorage.getItem(KEY) === "bn" ? "bn" : "en"; } catch { return"en"; }
 }
 export function setLang(l: Lang) {
  try { localStorage.setItem(KEY, l); } catch {}

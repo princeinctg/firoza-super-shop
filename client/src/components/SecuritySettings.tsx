@@ -18,6 +18,9 @@ export default function SecuritySettings() {
   const [busy, setBusy] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmCode, setConfirmCode] = useState("");
+  // Off / view-recovery flow: password first, then emailed code, then confirm.
+  const [pending, setPending] = useState<any>(null); // {action,label,run}
+  const [confirmationToken, setConfirmationToken] = useState("");
   const [totpSetup, setTotpSetup] = useState<any>(null);
   const [totpCode, setTotpCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
@@ -41,14 +44,41 @@ export default function SecuritySettings() {
     } catch (e: any) { setMsg(e.message); }
     finally { setBusy(false); }
   }
-  const confirmBody = () => ({
-    ...(confirmPassword ? { currentPassword: confirmPassword } : {}),
-    ...(confirmCode ? { confirmCode } : {}),
-  });
-  const toggle = (key: string, value: boolean) =>
+  const startPending = (action: string, label: string, execute: (body: any) => Promise<any>) => {
+    setPending({ action, label, execute });
+    setConfirmPassword(""); setConfirmCode(""); setConfirmationToken("");
+    setMsg(L("আগে বর্তমান পাসওয়ার্ড দিন — তারপর ইমেইলে কোড যাবে।",
+      "Enter your current password first — then a code will be emailed to you."));
+  };
+  const toggle = (key: string, value: boolean, action?: string, label?: string) => {
+    if (!value && action) {
+      startPending(action, label || "", body => api("/api/auth/security",
+        { method: "PATCH", body: JSON.stringify({ [key]: false, ...body }) }));
+      return;
+    }
     run(() => api("/api/auth/security", { method: "PATCH",
-      body: JSON.stringify({ [key]: value, ...confirmBody() }) }),
-      L("সেভ হয়েছে", "Saved"));
+      body: JSON.stringify({ [key]: value }) }), L("সেভ হয়েছে", "Saved"));
+  };
+  async function requestEmailCode() {
+    if (!pending || busy) return;
+    if (!data.hasEmail) { // phone-only: password-only confirm, no email exists
+      const d = await run(() => pending.execute({ currentPassword: confirmPassword }),
+        L("নিশ্চিত হয়েছে", "Confirmed"));
+      if (d) setPending(null);
+      return;
+    }
+    const d = await run(() => api("/api/auth/security/confirm-code", { method: "POST",
+      body: JSON.stringify({ action: pending.action, currentPassword: confirmPassword }) }),
+      L("কোড ইমেইলে পাঠানো হয়েছে — কোড বসিয়ে নিশ্চিত করুন",
+        "Code sent to your email — enter it and confirm"));
+    if (d?.confirmationToken) setConfirmationToken(d.confirmationToken);
+  }
+  async function confirmPending() {
+    if (!pending || busy) return;
+    const d = await run(() => pending.execute({ confirmationToken, confirmCode }),
+      L("নিশ্চিত হয়েছে", "Confirmed"));
+    if (d) { setPending(null); setConfirmPassword(""); setConfirmCode(""); setConfirmationToken(""); }
+  }
 
   if (hidden) return null;
   if (!data) return <div className="bg-white rounded-3xl shadow-sm p-6 mt-6 animate-pulse h-32" />;
@@ -109,7 +139,7 @@ export default function SecuritySettings() {
           data.hasEmail
             ? L("লগইনের সময় ইমেইলে ৬ সংখ্যার কোড যাবে।", "A 6-digit code is emailed at login.")
             : L("আগে অ্যাকাউন্টে ইমেইল যোগ করুন।", "Add an email to your account first."),
-          !!data.email2faEnabled, v => toggle("email2faEnabled", v), !data.hasEmail && !data.email2faEnabled)}
+          !!data.email2faEnabled, v => toggle("email2faEnabled", v, "disable-email-2fa", L("ইমেইল টু-স্টেপ বন্ধ", "Turn off email two-step")), !data.hasEmail && !data.email2faEnabled)}
         {row(L("অথেনটিকেটর অ্যাপ (TOTP)", "Authenticator app (TOTP)"),
           L("Google Authenticator জাতীয় অ্যাপের কোড দিয়ে লগইন যাচাই।", "Verify login with an authenticator app code."),
           !!data.totpEnabled, async v => {
@@ -117,16 +147,17 @@ export default function SecuritySettings() {
               const d = await run(() => api("/api/auth/security/totp/setup", { method: "POST", body: "{}" }));
               if (d?.data) setTotpSetup(d.data);
             } else {
-              await run(() => api("/api/auth/security/totp/disable",
-                { method: "POST", body: JSON.stringify(confirmBody()) }), L("অথেনটিকেটর বন্ধ হয়েছে", "Authenticator turned off"));
+              startPending("disable-totp", L("অথেনটিকেটর বন্ধ", "Turn off authenticator"),
+                body => api("/api/auth/security/totp/disable",
+                  { method: "POST", body: JSON.stringify(body) }));
             }
           })}
         {row(L("নতুন ডিভাইসে লগইন হলে ইমেইল", "Email me on new-device login"),
           L("অচেনা ডিভাইস/ব্রাউজার থেকে লগইন হলে সতর্ক ইমেইল যাবে।", "Alert email when an unknown device/browser signs in."),
-          data.newDeviceAlertsEnabled !== false, v => toggle("newDeviceAlertsEnabled", v))}
+          data.newDeviceAlertsEnabled !== false, v => toggle("newDeviceAlertsEnabled", v, "disable-new-device-alerts", L("নতুন ডিভাইস ইমেইল বন্ধ", "Turn off new-device email")))}
         {row(L("প্রতিবার লগইনে ইমেইল", "Email me on every login"),
           L("প্রতিটি সফল লগইনের খবর ইমেইলে যাবে।", "Every successful login is emailed to you."),
-          !!data.loginAlertsEnabled, v => toggle("loginAlertsEnabled", v))}
+          !!data.loginAlertsEnabled, v => toggle("loginAlertsEnabled", v, "disable-login-alerts", L("প্রতিবার লগইন ইমেইল বন্ধ", "Turn off every-login email")))}
       </div>
 
       {totpSetup && !data.totpEnabled && (
@@ -155,37 +186,57 @@ export default function SecuritySettings() {
       )}
 
       <div className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2">
-        <p className="font-black text-sm flex items-center gap-2"><ShieldCheck size={17} className="text-purple-700" aria-hidden="true" />{L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
+        <p className="font-black text-sm">{L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
         <p className="text-sm text-slate-500">
-          {L("টু-স্টেপ বন্ধ/রিকভারি কোড বদলাতে বর্তমান পাসওয়ার্ড অথবা যাচাই কোড লাগবে।",
-            "Turning off two-step or regenerating recovery codes needs your current password or a verification code.")}
+          {L("কোনো সেটিং বন্ধ করতে বা রিকভারি কোড আবার দেখতে: আগে বর্তমান পাসওয়ার্ড, তারপর ইমেইলে আসা কোড বসিয়ে নিশ্চিত করতে হবে।",
+            "To turn a setting off or view recovery codes again: enter your current password, then confirm with the code emailed to you.")}
         </p>
-        <input type="password" autoComplete="current-password" value={confirmPassword}
-          onChange={e => setConfirmPassword(e.target.value)} className={input}
-          placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
-        <div className="flex gap-2">
-          <input value={confirmCode} onChange={e => setConfirmCode(e.target.value.trim())}
-            autoComplete="one-time-code" className={input}
-            placeholder={L("অথবা যাচাই/রিকভারি কোড", "Or verification/recovery code")} />
-          {data.hasEmail && (
-            <button type="button" disabled={busy}
-              className="border-2 border-purple-200 text-purple-700 font-black px-4 rounded-full shrink-0 disabled:opacity-40 inline-flex items-center gap-1.5"
-              onClick={() => run(() => api("/api/auth/security/confirm-code", { method: "POST", body: "{}" }),
-                L("কোড ইমেইলে পাঠানো হয়েছে", "Code sent to your email"))}>
-              <Mail size={15} aria-hidden="true" />{L("ইমেইলে কোড পাঠান", "Email me a code")}
-            </button>
-          )}
-        </div>
         {(data.email2faEnabled || data.totpEnabled) && (
           <p className="text-sm text-slate-600">
-            <KeyRound size={15} className="inline-block align-text-bottom mr-1 text-purple-700" aria-hidden="true" />{L(`রিকভারি কোড বাকি: ${data.recoveryCodesRemaining}টি`, `Recovery codes left: ${data.recoveryCodesRemaining}`)}{" "}
-            <button type="button" disabled={busy} className="font-black text-purple-700 inline-flex items-center gap-1"
-              onClick={() => run(() => api("/api/auth/security/recovery/regenerate",
-                { method: "POST", body: JSON.stringify(confirmBody()) }),
-                L("নতুন রিকভারি কোড তৈরি হয়েছে", "New recovery codes generated"))}>
-              <RefreshCw size={13} aria-hidden="true" />{L("নতুন কোড বানান", "Regenerate")}
+            {L(`রিকভারি কোড বাকি: ${data.recoveryCodesRemaining}টি`, `Recovery codes left: ${data.recoveryCodesRemaining}`)}{" "}
+            <button type="button" disabled={busy} className="font-black text-purple-700"
+              onClick={() => startPending("recovery-codes",
+                L("রিকভারি কোড দেখুন (নতুন কোড তৈরি হবে, পুরনো বন্ধ হয়ে যাবে)",
+                  "View recovery codes (new codes are made, old ones stop working)"),
+                body => api("/api/auth/security/recovery/regenerate",
+                  { method: "POST", body: JSON.stringify(body) }))}>
+              {L("রিকভারি কোড দেখুন", "View recovery codes")}
             </button>
           </p>
+        )}
+        {pending && (
+          <div className="bg-white border-2 border-purple-200 rounded-2xl p-3 space-y-2">
+            <p className="font-black text-sm">{pending.label}</p>
+            <input type="password" autoComplete="current-password" value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)} className={input}
+              placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
+            {!confirmationToken ? (
+              <div className="flex gap-2 flex-wrap">
+                <button type="button" disabled={busy || !confirmPassword}
+                  className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40"
+                  onClick={requestEmailCode}>
+                  {data.hasEmail ? L("ইমেইলে কোড পাঠান", "Email me the code") : L("পাসওয়ার্ড দিয়ে নিশ্চিত করুন", "Confirm with password")}
+                </button>
+                <button type="button" disabled={busy} className="border-2 border-slate-200 font-black px-5 py-2 rounded-full"
+                  onClick={() => setPending(null)}>{L("বাতিল", "Cancel")}</button>
+              </div>
+            ) : (
+              <>
+                <input value={confirmCode} inputMode="numeric" autoComplete="one-time-code"
+                  onChange={e => setConfirmCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className={input} placeholder={L("ইমেইলের ৬ সংখ্যার কোড", "6-digit code from email")} />
+                <div className="flex gap-2 flex-wrap">
+                  <button type="button" disabled={busy || confirmCode.length !== 6}
+                    className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40"
+                    onClick={confirmPending}>{L("নিশ্চিত করুন", "Confirm")}</button>
+                  <button type="button" disabled={busy} className="border-2 border-purple-200 text-purple-700 font-black px-5 py-2 rounded-full"
+                    onClick={requestEmailCode}>{L("আবার কোড পাঠান", "Resend code")}</button>
+                  <button type="button" disabled={busy} className="border-2 border-slate-200 font-black px-5 py-2 rounded-full"
+                    onClick={() => setPending(null)}>{L("বাতিল", "Cancel")}</button>
+                </div>
+              </>
+            )}
+          </div>
         )}
       </div>
 

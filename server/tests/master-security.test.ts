@@ -128,8 +128,14 @@ describe("email 2FA + recovery codes (default off, opt-in)", () => {
     const noConfirm = await request(app).patch("/api/auth/security").set(auth(token))
       .send({ email2faEnabled: false });
     expect(noConfirm.status).toBe(400);
-    const off = await request(app).patch("/api/auth/security").set(auth(token))
+    const passwordOnly = await request(app).patch("/api/auth/security").set(auth(token))
       .send({ email2faEnabled: false, currentPassword: "Customer123" });
+    expect(passwordOnly.status).toBe(400); // password alone no longer turns it off
+    const sent = await request(app).post("/api/auth/security/confirm-code").set(auth(token))
+      .send({ action: "disable-email-2fa", currentPassword: "Customer123" });
+    expect(sent.status).toBe(200); expect(sent.body.devCode).toMatch(/^\d{6}$/);
+    const off = await request(app).patch("/api/auth/security").set(auth(token))
+      .send({ email2faEnabled: false, confirmationToken: sent.body.confirmationToken, confirmCode: sent.body.devCode });
     expect(off.status).toBe(200); expect(off.body.data.email2faEnabled).toBe(false);
   });
 });
@@ -159,8 +165,14 @@ describe("TOTP authenticator 2FA", () => {
     const ok = await request(app).post("/api/auth/2fa/verify")
       .send({ challengeToken: login.body.challengeToken, code: totpCode(secret) });
     expect(ok.status).toBe(200); expect(ok.body.user.role).toBe("admin");
-    const off = await request(app).post("/api/auth/security/totp/disable").set(auth(ok.body.token))
+    const passwordOnly = await request(app).post("/api/auth/security/totp/disable").set(auth(ok.body.token))
       .send({ currentPassword: "Admin123" });
+    expect(passwordOnly.status).toBe(400);
+    const sent = await request(app).post("/api/auth/security/confirm-code").set(auth(ok.body.token))
+      .send({ action: "disable-totp", currentPassword: "Admin123" });
+    expect(sent.status).toBe(200);
+    const off = await request(app).post("/api/auth/security/totp/disable").set(auth(ok.body.token))
+      .send({ confirmationToken: sent.body.confirmationToken, confirmCode: sent.body.devCode });
     expect(off.status).toBe(200); expect(off.body.data.totpEnabled).toBe(false);
   });
 });

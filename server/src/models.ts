@@ -487,7 +487,8 @@ const TwoFactorChallengeSchema = new Schema({
   methods: [{ type: String }], // ["email","totp","recovery"]
   attempts: { type: Number, default: 0 },
   ip: String, device: String, browser: String, location: String,
-  via: { type: String, default: "password" }, // password | google | otp
+  via: { type: String, default: "password" }, // password | google | otp | settings
+  action: { type: String, default: "" }, // settings confirmation target, bound to the code
   expiresAt: { type: Date, required: true },
   consumedAt: Date,
 }, { timestamps: true });
