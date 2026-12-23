@@ -4,10 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, token } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
-import { AddressBookManager } from "@/components/SavedAddresses";
-import SecuritySettings from "@/components/SecuritySettings";
 import ProfileIcon, { ProfileIconKind } from "@/components/ProfileIcon";
-import { User, Sparkles, Camera, ChevronDown } from "lucide-react";
+import { User, Sparkles, Camera, ChevronRight } from "lucide-react";
 
 export default function Profile() {
   const { lang, t } = useLang();
@@ -16,7 +14,6 @@ export default function Profile() {
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [hasToken, setHasToken] = useState<boolean | null>(null);
-  const [openSection, setOpenSection] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -67,10 +64,10 @@ export default function Profile() {
   const menu: [ProfileIconKind, string, string, string][] = [
     ["orders", L("আমার অর্ডার", "My Orders"), L("কী কিনেছেন দেখুন", "See what you bought"), "/orders"],
     ["wishlist", L("পছন্দের পণ্য", "Wishlist"), L("পছন্দ করে রাখা পণ্য", "Products you saved"), "/wishlist"],
-    ["security", L("পাসওয়ার্ড বদলান", "Change Password"), L("এখনকার → নতুন পাসওয়ার্ড", "Current → new password"), "security"],
-    ["face", L("Face দিয়ে যাচাই", "Face Check"), L("মুখ দেখিয়ে যাচাই", "Verify with your face"), "face"],
-    ["twofa", L("ইমেইল কোড", "Email Code"), L("লগইনে কোড লাগবে", "Code needed at login"), "twofa"],
-    ["address", L("ডেলিভারি ঠিকানা", "Delivery Address"), L("বাসা / অফিসের ঠিকানা", "Home / office address"), "address"],
+    ["security", L("পাসওয়ার্ড বদলান", "Change Password"), L("এখনকার → নতুন পাসওয়ার্ড", "Current → new password"), "/profile/password"],
+    ["face", L("Face দিয়ে যাচাই", "Face Check"), L("মুখ দেখিয়ে যাচাই", "Verify with your face"), "/profile/face"],
+    ["twofa", L("ইমেইল কোড", "Email Code"), L("লগইনে কোড লাগবে", "Code needed at login"), "/profile/twofa"],
+    ["address", L("ডেলিভারি ঠিকানা", "Delivery Address"), L("বাসা / অফিসের ঠিকানা", "Home / office address"), "/profile/address"],
   ];
   const logout = async () => {
     await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {});
@@ -93,43 +90,15 @@ export default function Profile() {
       </div>
 
       <nav aria-label={L("প্রোফাইল মেনু", "Profile menu")} className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mt-5">
-        {menu.map(([icon, title, sub, href]) => {
-          const collapsible = !href.startsWith("/");
-          const open = openSection === href;
-          const inner = (<>
+        {menu.map(([icon, title, sub, href]) => (
+          <Link key={title} href={href}
+            className="bg-white rounded-3xl shadow-sm border border-slate-200/70 p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition">
             <ProfileIcon kind={icon} />
             <b className="block mt-3 text-sm sm:text-base leading-snug break-words">{title}</b>
             <span className="block text-xs text-slate-500 mt-0.5 break-words">{sub}</span>
-            {collapsible && <ChevronDown size={18} aria-hidden="true"
-              className={`mt-2 text-purple-600 transition-transform ${open ? "rotate-180" : ""}`} />}
-          </>);
-          const cls = `bg-white rounded-3xl shadow-sm border p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition ${open ? "border-purple-400 ring-2 ring-purple-200" : "border-slate-200/70"}`;
-          return collapsible ? (
-            <button key={title} type="button" aria-expanded={open} data-no-scroll className={cls}
-              onClick={() => {
-                const next = open ? null : href;
-                setOpenSection(next);
-                if (next) {
-                  // Audit fix: location.hash assignment = native instant
-                  // jump fighting the smooth scrolls. replaceState sets
-                  // the hash silently; SecuritySettings scrolls once to
-                  // the exact sub-card. Address scrolls to its section.
-                  const hash = next === "security" ? "security-password"
-                    : next === "face" ? "security-face"
-                    : next === "twofa" ? "security-twofa" : "";
-                  if (hash) {
-                    history.replaceState(null, "", "#" + hash);
-                    window.dispatchEvent(new HashChangeEvent("hashchange"));
-                  } else {
-                    setTimeout(() => document.getElementById("profile-section")
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
-                  }
-                }
-              }}>{inner}</button>
-          ) : (
-            <Link key={title} href={href} className={cls}>{inner}</Link>
-          );
-        })}
+            <ChevronRight size={18} aria-hidden="true" className="mt-2 text-purple-600" />
+          </Link>
+        ))}
         <button type="button" onClick={logout}
           className="bg-red-50 rounded-3xl shadow-sm border border-red-200 p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition">
           <ProfileIcon kind="logout" />
@@ -138,13 +107,6 @@ export default function Profile() {
         </button>
       </nav>
 
-      {openSection && (
-        <div id="profile-section" className="scroll-mt-24">
-          {openSection === "address"
-            ? <div id="addresses" className="scroll-mt-28"><AddressBookManager /></div>
-            : <div id="security" className="scroll-mt-28"><SecuritySettings /></div>}
-        </div>
-      )}
     </div>
   );
 }

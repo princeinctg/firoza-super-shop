@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
-import SecuritySettings from "@/components/SecuritySettings";
+import Link from "next/link";
+import { ChevronRight, KeyRound as KeyIcon, Mail, ScanFace } from "lucide-react";
 
 const SEVERITY_STYLE: Record<string, string> = {
   critical: "bg-red-600 text-white", high: "bg-red-100 text-red-700",
@@ -68,9 +69,23 @@ export default function AdminSecurity() {
           {" "}<button type="button" onClick={load} className="font-black text-purple-700"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার লোড", "Reload")}</button>
         </p>
       </Reveal>
-      {/* King: enable at least one high security here (Email 2FA /
-          Authenticator / Face) — banner inside shows when none is on. */}
-      <SecuritySettings />
+      {/* King: each security option opens its OWN webpage section.
+          Enable at least one high security: Email 2FA / Authenticator / Face. */}
+      <nav aria-label={L("নিরাপত্তা অপশন", "Security options")} className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {([
+          ["/security/twofa", Mail, L("ইমেইল কোড ও অথেনটিকেটর", "Email Code & Authenticator"), L("লগইনে কোড লাগবে", "Code needed at login")],
+          ["/security/face", ScanFace, L("Face দিয়ে যাচাই", "Face Check"), L("মুখ দেখিয়ে যাচাই", "Verify with your face")],
+          ["/security/password", KeyIcon, L("পাসওয়ার্ড বদলান", "Change Password"), L("এখনকার → নতুন পাসওয়ার্ড", "Current → new password")],
+        ] as const).map(([href, Icon, title, sub]) => (
+          <Link key={href} href={href}
+            className="bg-white rounded-3xl shadow-sm border border-slate-200/70 p-5 min-w-0 hover:shadow-md active:scale-[0.98] transition">
+            <Icon size={26} className="text-purple-700" aria-hidden="true" />
+            <b className="block mt-3 leading-snug break-words">{title}</b>
+            <span className="block text-xs text-slate-500 mt-0.5 break-words">{sub}</span>
+            <ChevronRight size={18} aria-hidden="true" className="mt-2 text-purple-600" />
+          </Link>
+        ))}
+      </nav>
       {!data ? (msg
         ? <p className="bg-red-50 text-red-600 rounded-2xl p-4 font-bold">{msg}</p>
         : <div className="bg-white rounded-3xl h-40 animate-pulse" />)

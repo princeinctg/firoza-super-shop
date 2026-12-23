@@ -9,7 +9,7 @@ import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
 import { Lock, KeyRound, Copy, ShieldCheck, ScanFace, Smartphone, ScrollText, Trash2, RefreshCw, Mail } from "lucide-react";
 
-export default function SecuritySettings() {
+export default function SecuritySettings({ section = "all" }: { section?: "all" | "password" | "face" | "twofa" }) {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [data, setData] = useState<any>(null);
@@ -181,7 +181,7 @@ export default function SecuritySettings() {
         {L("সবই ঐচ্ছিক — নিজে চালু না করলে কিছুই চালু হবে না।", "Everything is optional — nothing turns on unless you enable it.")}
       </p>
       {msg && <p role="status" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3 break-words">{msg}</p>}
-      {recoveryCodes.length > 0 && (
+      {(section === "all" || section === "twofa") && recoveryCodes.length > 0 && (
         <div ref={recoveryRef} data-pwa-update-block className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4 scroll-mt-32">
           <p className="font-black flex items-start gap-2"><KeyRound size={18} className="shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />{L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
           <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5 mt-2 font-mono text-base">
@@ -211,6 +211,7 @@ export default function SecuritySettings() {
         </div>
       )}
 
+      {(section === "all" || section === "password") && (
       <div id="security-password" className="bg-purple-50/70 border border-purple-100 rounded-2xl p-4 mt-4 scroll-mt-32">
         <h3 className="font-black text-lg flex items-center gap-2"><KeyRound size={19} className="text-purple-700" aria-hidden="true" />{L("পাসওয়ার্ড বদলান", "Change Password")}</h3>
         <p className="text-sm text-slate-600 mt-1">{L("১) এখনকার পাসওয়ার্ড দিন  ২) নতুন পাসওয়ার্ড দিন  ৩) ইমেইলে Approve চাপুন — তাহলেই বদল হবে।",
@@ -246,6 +247,8 @@ export default function SecuritySettings() {
         </div>
       </div>
 
+      )}
+      {(section === "all" || section === "twofa") && (<>
       <div id="security-twofa" className="mt-2 scroll-mt-32">
         {row(L("ইমেইল টু-স্টেপ যাচাই", "Email two-step verification"),
           data.hasEmail
@@ -303,6 +306,8 @@ export default function SecuritySettings() {
         </div>
       )}
 
+      </>)}
+      {(section !== "password") && (
       <div id="security-confirm" className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2 scroll-mt-32">
         <p className="font-black text-sm">{L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
         <p className="text-sm text-slate-500">
@@ -358,6 +363,8 @@ export default function SecuritySettings() {
         )}
       </div>
 
+      )}
+      {(section === "all" || section === "face") && (
       <div id="security-face" className="bg-slate-50 rounded-2xl p-4 mt-4 scroll-mt-32">
         <div className="flex items-center justify-between gap-3">
           <p className="font-black flex items-center gap-2"><ScanFace size={19} className="text-purple-700" aria-hidden="true" />{L("Face যাচাই", "Face Verification")}</p>
@@ -422,6 +429,8 @@ export default function SecuritySettings() {
               {evidence?.id === a.id && <img src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-40 rounded-2xl" />}
             </div>))}</div>)}
       </div>
+      )}
+      {section === "all" && (<>
       {Array.isArray(data.knownDevices) && data.knownDevices.length > 0 && (
         <div className="mt-5">
           <p className="font-black flex items-center gap-2"><Smartphone size={18} className="text-purple-700" aria-hidden="true" />{L("চেনা ডিভাইস", "Known devices")}</p>
@@ -458,6 +467,7 @@ export default function SecuritySettings() {
           </div>
         </div>
       )}
+      </>)}
     </section>
   );
 }

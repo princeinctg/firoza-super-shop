@@ -303,7 +303,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         const sec = d?.data ?? d ?? {};
         const hasHighSecurity = !!(sec.email2faEnabled || sec.totpEnabled || sec.faceEnabled);
         setSecurityGate(hasHighSecurity ? "ok" : "blocked");
-        if (!hasHighSecurity && path !== "/security") router.replace("/security");
+        if (!hasHighSecurity && !path.startsWith("/security")) router.replace("/security");
       })
       .catch(() => { if (securityGateSeq.current === seq) setSecurityGate("ok"); }); // fail open
   }, [path, me?.role, router]);
@@ -313,7 +313,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       const has = !!(e as CustomEvent).detail?.hasHighSecurity;
       securityGateSeq.current++; // a stale in-flight check must not undo this
       setSecurityGate(has ? "ok" : "blocked");
-      if (!has && path !== "/security" && path !== "/login") router.replace("/security");
+      if (!has && !path.startsWith("/security") && path !== "/login") router.replace("/security");
     };
     window.addEventListener("firoza-security-changed", onChanged);
     return () => window.removeEventListener("firoza-security-changed", onChanged);
@@ -887,7 +887,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 {L("ইমেইল টু-স্টেপ যাচাই, অথেনটিকেটর অ্যাপ (TOTP) অথবা Face যাচাই — যেকোনো একটি চালু না করা পর্যন্ত অ্যাডমিন প্যানেলের অন্য পেজ খুলবে না।",
                   "Email two-step verification, Authenticator app (TOTP), or Face verification — enable any one, otherwise the other admin pages will not open.")}
               </p>
-              {path !== "/security" && (
+              {!path.startsWith("/security") && (
                 <Link href="/security" className="inline-flex items-center gap-2 bg-white text-red-700 font-black px-5 min-h-[48px] rounded-full mt-3">
                   <ShieldCheck size={18} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />
                   {L("নিরাপত্তা পেজে যান", "Go to Security page")}
@@ -895,7 +895,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               )}
             </div>
           )}
-          {(securityGate === "blocked" || securityGate === "checking") && path !== "/security"
+          {(securityGate === "blocked" || securityGate === "checking") && !path.startsWith("/security")
             ? (
               <div className="bg-white rounded-3xl shadow-sm p-6 sm:p-8 text-center">
                 <ShieldCheck size={40} strokeWidth={2} aria-hidden="true" className="mx-auto text-purple-700" />

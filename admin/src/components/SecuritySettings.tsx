@@ -9,7 +9,7 @@ import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
 
-export default function SecuritySettings() {
+export default function SecuritySettings({ section = "all" }: { section?: "all" | "password" | "face" | "twofa" }) {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [data, setData] = useState<any>(null);
@@ -203,7 +203,7 @@ export default function SecuritySettings() {
         </p>
       )}
       {msg && <p role="status" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3 break-words">{msg}</p>}
-      {recoveryCodes.length > 0 && (
+      {(section === "all" || section === "twofa") && recoveryCodes.length > 0 && (
         <div ref={recoveryRef} data-pwa-update-block className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4 scroll-mt-32">
           <p className="font-black"><KeyRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
           <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5 mt-2 font-mono text-base">
@@ -235,6 +235,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         </div>
       )}
 
+      {(section === "all" || section === "password") && (
       <div id="security-password" className="bg-purple-50/70 border border-purple-100 rounded-2xl p-4 mt-4 scroll-mt-32">
         <h3 className="font-black text-lg flex items-center gap-2"><KeyRound size={19} className="text-purple-700" aria-hidden="true" />{L("পাসওয়ার্ড বদলান", "Change Password")}</h3>
         <p className="text-sm text-slate-600 mt-1">{L("১) এখনকার পাসওয়ার্ড দিন  ২) নতুন পাসওয়ার্ড দিন  ৩) ইমেইলে Approve চাপুন — তাহলেই বদল হবে।",
@@ -270,6 +271,8 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         </div>
       </div>
 
+      )}
+      {(section === "all" || section === "twofa") && (<>
       <div id="security-twofa" className="mt-2 scroll-mt-32">
         {row(L("ইমেইল টু-স্টেপ যাচাই", "Email two-step verification"),
           data.hasEmail
@@ -327,6 +330,8 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         </div>
       )}
 
+      </>)}
+      {(section !== "password") && (
       <div id="security-confirm" className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2 scroll-mt-32">
         <p className="font-black text-sm">{L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
         <p className="text-sm text-slate-500">
@@ -382,6 +387,8 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         )}
       </div>
 
+      )}
+      {(section === "all" || section === "face") && (
       <div id="security-face" className="bg-slate-50 rounded-2xl p-4 mt-4 scroll-mt-32">
         <div className="flex items-center justify-between gap-3">
           <p className="font-black flex items-center gap-2"><ScanFace size={19} className="text-purple-700" aria-hidden="true" />{L("Face যাচাই", "Face Verification")}</p>
@@ -446,6 +453,8 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
               {evidence?.id === a.id && <img src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-40 rounded-2xl" />}
             </div>))}</div>)}
       </div>
+      )}
+      {section === "all" && (<>
       {Array.isArray(data.knownDevices) && data.knownDevices.length > 0 && (
         <div className="mt-5">
           <p className="font-black"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("চেনা ডিভাইস", "Known devices")}</p>
@@ -482,6 +491,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
           </div>
         </div>
       )}
+      </>)}
     </section>
   );
 }

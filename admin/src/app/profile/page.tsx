@@ -10,7 +10,6 @@ import { Camera, Plus, Save, Trash2, UserRound,
 import { Reveal } from "@/components/Shell";
 import { api, storeStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import SecuritySettings from "@/components/SecuritySettings";
 import FaceVerify from "@/components/FaceVerify";
 
 type Field = { label: string; value: string };
@@ -219,7 +218,11 @@ export default function AdminProfile() {
           </button>
         </div>
       </Reveal>
-      {me.role === "admin" && <SecuritySettings />}
+      {me.role === "admin" && (
+        <Link href="/security" className="block bg-white rounded-3xl shadow-sm border border-slate-200/70 p-5 mt-5 font-black text-purple-700">
+          {L("নিরাপত্তা সেটিংস — আলাদা পেজে খুলুন", "Security Settings — open separate page")} →
+        </Link>
+      )}
 
     </div>
   );
