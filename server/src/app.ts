@@ -9,7 +9,7 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, SupportRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
-import { emailCustomerSlip, emailAdminOrder, emailOperatorOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc } from "./email";
+import { emailCustomerSlip, emailAdminOrder, emailOperatorOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc, dhakaDate, fmtDateOnly } from "./email";
 import { EmailLog, PushSubscription, ActivityLog, AuthSession, DeviceToken, NOTIFICATION_CATEGORIES } from "./models";
 import { getVapid, sendAdminPush, alertAdminEverywhere, sendPushToUsers } from "./push";
 import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
@@ -175,7 +175,7 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     securityAlertAt.set(key, now);
     // Offline queue: show when the attempt actually happened, not delivery.
     const atMs = eventAt && Number.isFinite(eventAt) && eventAt > 0 && eventAt <= now + 60_000 ? eventAt : now;
-    const when = new Date(atMs).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })
+    const when = dhakaDate(atMs)
       + (queued && now - atMs > 60_000 ? " (offline queue থেকে এসেছে / delivered from offline queue)" : "");
     const title = "🚨 ক্রিমিনাল পাওয়া গেছে! অপারেটর নিরাপত্তা সতর্কতা / Criminal found — operator security alert";
     const phones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
@@ -678,7 +678,7 @@ export function createApp() {
       : ["admin", "manager"].includes(byRole) ? ["operator"]
       : ["admin", "manager", "operator"];
     const sum = orderSummary(o);
-    const when = new Date().toLocaleString("en-GB", { timeZone: "Asia/Dhaka" });
+    const when = dhakaDate(new Date());
     const message = `${sum.text} • আগের অবস্থা ${previousStatus} → Cancelled • বাতিল করেছেন ${byName} (${byRole})${reason ? ` • কারণ: ${reason}` : ""} • ${when} / ${sum.text} • ${previousStatus} -> Cancelled • Cancelled by ${byName} (${byRole})${reason ? ` • Reason: ${reason}` : ""} • ${when}`;
     await notifyStaff({ title: "❌ অর্ডার বাতিল / Order cancelled", message,
       type: "order-cancelled", category: "orders",
@@ -820,7 +820,8 @@ export function createApp() {
     const ctx = requestContext(req);
     const image = String(req.body?.attemptImage || "");
     const consented = !!secOf(user).faceConsentAt;
-    const imageEnc = consented && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)
+    // Evidence pic ONLY on a failed attempt + explicit consent (King).
+    const imageEnc = result === "failed" && consented && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(image)
       && image.length <= 700_000 ? encryptSecret(image) : "";
     const doc: any = await FaceAttempt.create({
       user: user._id, role: user.role, purpose, result, attempt, imageEnc,
@@ -839,27 +840,36 @@ export function createApp() {
           `Hello ${user.name || ""},`,
           "A face verification attempt on your Firoza Super Shop account failed.",
           `Event ID: ${doc?._id || "unknown"}`,
-          `Time: ${dhakaTime(ctx.at)} (Asia/Dhaka)`,
-          `Account type: ${user.role}`,
+          `Time: ${dhakaTime(ctx.at)}`,
+          `Account: ${user.email} (${user.role})`,
+          `Purpose: ${purpose}`,
           `Attempt: ${attempt}`,
           `IP: ${ctx.ip || "unknown"}`,
           `Approximate location: ${ctx.location || "unknown"}`,
           `Device: ${ctx.device || "unknown"}`,
           `Browser: ${ctx.browser || "unknown"}`,
+          doc?.imageEnc
+            ? "Evidence photo: saved encrypted (consent given), viewable only by the account owner / shop admin in Security settings. It is NOT attached to this email."
+            : "Evidence photo: none saved (no consent or no photo captured).",
           "If this was you, try again in good light or use email/TOTP verification.",
           "If this was not you, change your password and review Security Settings immediately.",
           "No photo, biometric data, password, OTP or token is included in this email.",
         ].join("\n");
-        const sent = await sendMail(user.email, subject,
+        // Account owner first; shop owner/admin also alerted (King:
+        // fail -> owner email), deduped so admin gets one copy.
+        const recipients = [...new Set([String(user.email).toLowerCase(),
+          ...(await adminEmails().catch(() => [] as string[]))])];
+        const results = await Promise.all(recipients.map(to => sendMail(to, subject,
           `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h2 style="color:#dc2626">🚨 Face verification failed</h2><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${esc(body)}</pre></div>`, body,
-          { type: "face-failure-alert" }).catch(() => null);
+          { type: "face-failure-alert" }).catch(() => null)));
+        const sent = results.find(r => r?.status === "sent") || results[0];
         if (doc) {
           doc.alertStatus = sent?.status === "sent" || process.env.NODE_ENV === "test" ? "sent" : "failed";
           if (doc.alertStatus === "sent") doc.alertSentAt = new Date();
           await doc.save().catch(() => {});
         }
-        if (user.role === "admin")
-          await notifyStaff({ title: "🚨 Admin face verification failed",
+        if (true)
+          await notifyStaff({ title: `🚨 ${user.role === "admin" ? "Admin" : "Customer"} face verification failed`,
             message: `Failed face attempt ${attempt} from ${ctx.device} • ${ctx.location} • IP ${ctx.ip}`,
             type: "security", category: "security", link: "/security", roles: ["admin"],
             dedupeKey: `face-failed:${doc?._id}` }).catch(() => {});
@@ -1974,6 +1984,7 @@ export function createApp() {
       s.faceConsentAt = undefined; s.faceEnabled = false;
       if (s.faceEnrollmentId) await faceProvider.deleteEnrollment(String(user._id), s.faceEnrollmentId).catch(() => {});
       await FaceTemplate.deleteOne({ user: user._id }).catch(() => {});
+      await FaceAttempt.updateMany({ user: user._id }, { $set: { imageEnc: "" } }).catch(() => {});
       s.faceEnrollmentId = ""; s.faceDescriptorEnc = ""; s.faceEnrolledAt = undefined; s.faceProvider = "";
       await recordSecurityEvent(user, "face-consent-withdrawn", "medium", ctx);
     }
@@ -2023,6 +2034,8 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "Password 8-128 characters" });
     if (!(await verifyPassword(currentPassword || "", user.passwordHash || "")))
       return res.status(400).json({ success: false, message: "Current password incorrect" });
+    if (newPassword === currentPassword)
+      return res.status(400).json({ success: false, message: "New password must be different / নতুন পাসওয়ার্ড আলাদা দিন" });
     if (!user.email)
       return res.status(400).json({ success: false, message: "Add an email first for approval / আগে ইমেইল যোগ করুন" });
     if (s.faceEnabled) {
@@ -2030,7 +2043,7 @@ export function createApp() {
       if (!face.ok) return res.status(face.status).json({ success: false, code: face.code, message: face.message });
     }
     const approveToken = newSecurityToken(), rejectToken = newSecurityToken();
-    await PasswordResetRequest.create({
+    const changeReq: any = await PasswordResetRequest.create({
       user: user._id, role: user.role, target: user.email, channel: "email", kind: "change",
       approveHash: hashSecurityToken(approveToken), rejectHash: hashSecurityToken(rejectToken),
       pendingPasswordHashEnc: encryptSecret(await hashPassword(newPassword)),
@@ -2038,9 +2051,16 @@ export function createApp() {
       expiresAt: new Date(Date.now() + 30 * 60_000),
     });
     const extra = resetDecisionExtra(ctx, approveToken, rejectToken);
-    void sendMail(user.email, "🔐 Approve password change? Firoza Super Shop",
+    // html/text order matters: Approve/Reject buttons must be in HTML part.
+    const mailed = await sendMail(user.email, "🔐 Approve password change? Firoza Super Shop",
+      `<div style="font-family:sans-serif;max-width:520px;margin:auto"><h2 style="color:#6d28d9">🔐 Approve password change?</h2><p>A password change was requested for your account${s.faceEnabled ? " after face verification" : ""}. Approve only if this was you.</p>${extra.html}</div>`,
       `A password change was requested for your account. Approve only if this was you.\n${extra.text}`,
-      `<div style="font-family:sans-serif;max-width:520px;margin:auto"><h2 style="color:#6d28d9">🔐 Approve password change?</h2>${extra.html}</div>`);
+      { type: "password-change-approval" }).catch(() => null);
+    if (!mailed || mailed.status !== "sent") {
+      await PasswordResetRequest.deleteOne({ _id: changeReq._id }).catch(() => {});
+      return res.status(502).json({ success: false, code: "APPROVAL_EMAIL_FAILED",
+        message: "Approval email could not be sent — password not changed. Try again. / Approve ইমেইল পাঠানো যায়নি — পাসওয়ার্ড বদল হয়নি। আবার চেষ্টা করুন।" });
+    }
     await recordSecurityEvent(user, "password-change-requested", "medium", ctx);
     res.json({ success: true, data: { pendingEmailApproval: true } });
   });
@@ -2097,6 +2117,11 @@ export function createApp() {
       alerts, recent, pendingResets, audit,
       adoption: { email2faUsers, totpUsers, faceUsers },
       face: { ...faceStatus(), success7: faceSuccess7, failed7: faceFailed7, alertsSent7: faceAlerts7 },
+      faceAttempts: (await FaceAttempt.find({ result: "failed" }).sort({ createdAt: -1 }).limit(20)
+        .populate("user", "name email role").lean()).map((r: any) => ({ id: String(r._id),
+          user: r.user, role: r.role, purpose: r.purpose, attempt: r.attempt, ip: r.ip,
+          location: r.location, device: r.device, browser: r.browser,
+          alertStatus: r.alertStatus, hasEvidence: !!r.imageEnc, createdAt: r.createdAt })),
       emailConfigured: !!(process.env.BREVO_API_KEY && process.env.EMAIL_FROM),
     } });
   });
@@ -2394,7 +2419,7 @@ export function createApp() {
     let related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
     if (!related.length)
       related = await Product.find({ _id: { $ne: p._id }, isActive: true }).sort({ soldCount: -1, createdAt: -1 }).limit(8).populate("category brand", "name slug");
-    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by").populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
+    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by -reply.byName -reply.byRole").populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
     const reviewSummary = await reviewSummaryFor(p._id);
     // King: already-discounted product shows NO coupon; max 1 coupon per product.
     const coupons = (p.discountPrice && p.discountPrice < p.price) ? []
@@ -2454,7 +2479,7 @@ export function createApp() {
     const p: any = await findProductBySlugOrId(req.params.id);
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
     const sortMap: any = { latest: { createdAt: -1 }, highest: { rating: -1, createdAt: -1 }, lowest: { rating: 1, createdAt: -1 } };
-    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by")
+    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by -reply.byName -reply.byRole")
       .populate("user", "name avatar").sort(sortMap[String(req.query.sort)] || sortMap.latest).limit(100);
     res.json({ success: true, data: reviews, reviewSummary: await reviewSummaryFor(p._id) });
   });
@@ -4482,7 +4507,7 @@ export function createApp() {
     const off = c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`;
     await notifyCustomers(
       `🔥 অফার: ${c.code} কোডে ${off} ছাড় / 🔥 Offer: ${off} off with code ${c.code}`,
-      `${c.code} কোড ব্যবহার করুন${c.expiresAt ? ` — মেয়াদ ${new Date(c.expiresAt).toLocaleDateString("en-GB")}` : ""} / Use code ${c.code}${c.expiresAt ? ` — valid until ${new Date(c.expiresAt).toLocaleDateString("en-GB")}` : ""}`,
+      `${c.code} কোড ব্যবহার করুন${c.expiresAt ? ` — মেয়াদ ${fmtDateOnly(c.expiresAt)}` : ""} / Use code ${c.code}${c.expiresAt ? ` — valid until ${fmtDateOnly(c.expiresAt)}` : ""}`,
       "offer", { category: "offers", link: "/shop",
         discountPercent: c.discountType === "percent" ? c.discountValue : undefined,
         expiresAt: c.expiresAt || undefined,
@@ -4589,7 +4614,7 @@ export function createApp() {
       const who = req.user;
       const atMsRaw = Number(req.body?.at) || Date.now();
       const atMs = atMsRaw > 0 && atMsRaw <= Date.now() + 60_000 ? atMsRaw : Date.now();
-      const when = new Date(atMs).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })
+      const when = dhakaDate(atMs)
         + (queued && Date.now() - atMs > 60_000 ? " (offline queue থেকে এসেছে / delivered from offline queue)" : "");
       const opPhones = [...new Set([who.phone, ...(who.phones || [])].filter(Boolean))].join(", ");
       const custName = o.user?.name || o.guestName || o.address?.fullName || "Customer";
@@ -5288,8 +5313,8 @@ export function createApp() {
     const rows = await buildAdminCustomers(String(req.query.search || ""));
     const lines = [csvLine(["Name","Type","Email","Phone","Area","Address","Email Verified","Phone Verified","Registered At","Orders","Total (BDT)","Paid (BDT)","Due (BDT)","Unpaid (BDT)","Last Order At"])];
     for (const c of rows) lines.push(csvLine([c.name, c.isGuest ? "Guest" : "Registered", c.email, c.phone, c.area, c.address,
-      c.emailVerified ? "Yes" : "No", c.phoneVerified ? "Yes" : "No", c.registeredAt ? new Date(c.registeredAt).toISOString() : "",
-      c.orders, c.total, c.paid, c.due, c.unpaid, c.lastOrderAt ? new Date(c.lastOrderAt).toISOString() : ""]));
+      c.emailVerified ? "Yes" : "No", c.phoneVerified ? "Yes" : "No", c.registeredAt ? dhakaDate(c.registeredAt) : "",
+      c.orders, c.total, c.paid, c.due, c.unpaid, c.lastOrderAt ? dhakaDate(c.lastOrderAt) : ""]));
     logActivity(req, "download", `all-customers (${rows.length} rows)`);
     sendCsv(res, "firoza-customers-info-sheet.csv", lines);
   });
@@ -5304,18 +5329,18 @@ export function createApp() {
     const c = data.customer, s = data.summary;
     const lines = [
       csvLine(["Firoza Super Shop - Customer Info Sheet"]),
-      csvLine(["Generated At", new Date().toISOString()]),
+      csvLine(["Generated At", dhakaDate(new Date())]),
       csvLine(["Name", c.name]), csvLine(["Type", c.isGuest ? "Guest" : "Registered"]),
       csvLine(["Email", c.email]), csvLine(["Phone", c.phone]), csvLine(["Area", c.area]),
       csvLine(["Email Verified", c.emailVerified ? "Yes" : "No"]),
       csvLine(["Phone Verified", c.phoneVerified ? "Yes" : "No"]),
-      csvLine(["Registered At", c.registeredAt ? new Date(c.registeredAt).toISOString() : ""]),
+      csvLine(["Registered At", c.registeredAt ? dhakaDate(c.registeredAt) : ""]),
       csvLine(["Orders", s.orders]), csvLine(["Total (BDT)", s.total]),
       csvLine(["Paid (BDT)", s.paid]), csvLine(["Due (BDT)", s.due]), csvLine(["Unpaid (BDT)", s.unpaid]),
       "", csvLine(["Addresses"]),
       ...(c.addresses || []).map((a: any) => csvLine([a.label || "Address", a.fullName || c.name, a.phone || c.phone, sheetAddress(a), a.instructions || ""])),
       "", csvLine(["Order Number","Date","Status","Payment Method","Payment Status","Items","Total (BDT)","Paid (BDT)","Due (BDT)","Delivery Address"]),
-      ...data.orders.map((o: any) => csvLine([o.orderNumber, o.createdAt ? new Date(o.createdAt).toISOString() : "", o.status,
+      ...data.orders.map((o: any) => csvLine([o.orderNumber, o.createdAt ? dhakaDate(o.createdAt) : "", o.status,
         o.paymentMethod, o.paymentStatus, (o.items || []).map((x: any) => `${x.name} x${x.quantity}`).join("; "),
         o.total, o.paidAmount, o.dueAmount, sheetAddress(o.address)])),
     ];

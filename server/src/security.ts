@@ -88,11 +88,13 @@ export function requestContext(req: Request): RequestContext {
   };
 }
 
-export const dhakaTime = (d: Date | string | number = new Date()) =>
-  new Date(d).toLocaleString("en-GB", {
-    timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true,
-  }) + " (Asia/Dhaka)";
+export const dhakaTime = (d: Date | string | number = new Date()) => {
+  const dt = new Date(d);
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "2-digit", year: "2-digit" }).formatToParts(dt);
+  const g = (x: string) => p.find(y => y.type === x)?.value || "";
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }).format(dt).toUpperCase();
+  return `${g("day")}-${g("month")}-${g("year")}, ${time} (Asia/Dhaka)`;
+};
 
 // ---------------------------------------------------------------- tokens
 const hmacSecret = () => process.env.JWT_SECRET || "dev-only-change-me";

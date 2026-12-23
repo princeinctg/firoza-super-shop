@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Reveal } from "@/components/Shell";
-import { api, taka } from "@/lib/api";
+import { api, taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { useLang, type TKey } from "@/lib/i18n";
@@ -69,8 +69,8 @@ export default function CustomerDetail() {
     [L("অ্যাকাউন্ট", "Account"), c.isGuest ? L("অতিথি (প্রবেশ ছাড়া অর্ডার)", "Guest (ordered without login)") : L("নিবন্ধিত", "Registered")],
     [L("ইমেইল যাচাই", "Email verified"), verifiedPill(!!c.emailVerified)],
     [L("মোবাইল যাচাই", "Mobile verified"), verifiedPill(!!c.phoneVerified)],
-    [L("যোগ দিয়েছে", "Joined"), c.registeredAt ? new Date(c.registeredAt).toLocaleString() : "—"],
-    [L("সর্বশেষ অর্ডার", "Last order"), s.lastOrderAt ? new Date(s.lastOrderAt).toLocaleString() : L("অর্ডার নেই", "No orders")],
+    [L("যোগ দিয়েছে", "Joined"), c.registeredAt ? fmtDateTime(c.registeredAt) : "—"],
+    [L("সর্বশেষ অর্ডার", "Last order"), s.lastOrderAt ? fmtDateTime(s.lastOrderAt) : L("অর্ডার নেই", "No orders")],
     [L("পছন্দের তালিকা", "Wishlist"), L(`${c.wishlistCount || 0}টি পণ্য`, `${c.wishlistCount || 0} products`)],
   ];
   return (
@@ -175,7 +175,7 @@ export default function CustomerDetail() {
                 <b className="ml-auto text-purple-700 tabular-nums">{taka(o.total)}</b>
               </div>
               <p className="text-sm text-slate-600 mt-1 break-words">{o.items.map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="flex items-start gap-1 text-xs text-slate-400 break-words"><AppIcon kind="pin" size={13} className="mt-0.5" /> {addrLine(o.address)} • {new Date(o.createdAt).toLocaleString()}</p>
+              <p className="flex items-start gap-1 text-xs text-slate-400 break-words"><AppIcon kind="pin" size={13} className="mt-0.5" /> {addrLine(o.address)} • {fmtDateTime(o.createdAt)}</p>
               <p className="text-sm mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(o.paidAmount)}</span>
                 <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(o.dueAmount)}</span>
@@ -192,7 +192,7 @@ export default function CustomerDetail() {
         <div className="space-y-2">{d.returns.map((r: any) => (
           <div key={r.id} className="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-4 text-sm">
             <b>{r.orderNumber}</b> • {r.product} ×{r.quantity} • {statusLabel(r.status)} ({r.condition})
-            {r.reason ? ` • ${r.reason}` : ""} • {new Date(r.createdAt).toLocaleDateString()}
+            {r.reason ? ` • ${r.reason}` : ""} • {fmtDate(r.createdAt)}
           </div>))}</div>
       </>}
       {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}

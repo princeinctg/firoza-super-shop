@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
-import { api, taka } from "@/lib/api";
+import { api, taka, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
 
@@ -43,7 +43,7 @@ export default function Customers() {
                   <p className="flex items-start gap-1.5 text-sm text-slate-500 break-words"><AppIcon kind="pin" size={14} className="mt-0.5" /> {c.area || L("এলাকা দেওয়া নেই", "No area given")}{c.address ? ` • ${c.address}` : ""}</p>
                   <p className="text-xs text-slate-400 mt-1">
                     {c.emailVerified ? L("ইমেইল যাচাই হয়েছে", "Email verified") : L("ইমেইল যাচাই হয়নি", "Email not verified")} • {c.phoneVerified ? L("মোবাইল যাচাই হয়েছে", "Mobile verified") : L("মোবাইল যাচাই হয়নি", "Mobile not verified")}
-                    {c.registeredAt ? ` • ${L("যোগ", "Joined")}: ${new Date(c.registeredAt).toLocaleDateString()}` : ""}
+                    {c.registeredAt ? ` • ${L("যোগ", "Joined")}: ${fmtDate(c.registeredAt)}` : ""}
                   </p>
                 </div>
               </div>

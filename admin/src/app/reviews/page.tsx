@@ -2,7 +2,7 @@
 import { Check, MessageCircle, ReceiptText, Star, Flag,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // King: admin review moderation — filter by product/rating/status,
@@ -157,13 +157,13 @@ export default function ReviewsPage() {
                   ? <span className="bg-slate-200 text-slate-600 text-xs font-black px-2 py-0.5 rounded-full">{L("লুকানো", "Hidden")}</span>
                   : <span className="bg-green-50 text-green-700 text-xs font-black px-2 py-0.5 rounded-full"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অনুমোদিত", "Approved")}</span>}
                 {(r.reports?.length || 0) > 0 && <span className="bg-red-100 text-red-700 text-xs font-black px-2 py-0.5 rounded-full"><Flag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {r.reports.length} {L("রিপোর্ট", "reports")}</span>}
-                <span className="text-xs text-slate-400 ml-auto">{new Date(r.createdAt).toLocaleDateString()}</span>
+                <span className="text-xs text-slate-400 ml-auto">{fmtDate(r.createdAt)}</span>
               </div>
               <p className="text-sm text-slate-500 mt-1 break-words">{r.user?.name} • {r.user?.email}{r.user?.phone ? ` • ${r.user.phone}` : ""}</p>
               {r.order && (
                 <p className="text-xs text-slate-500 mt-0.5 break-words">
                   <ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অর্ডার", "Order")} {r.order.orderNumber} • {r.order.status} • {r.order.paymentStatus}
-                  {r.editedAt ? ` •  ${L("বদলানো হয়েছে", "Edited")} ${new Date(r.editedAt).toLocaleDateString()}` : ""}
+                  {r.editedAt ? ` •  ${L("বদলানো হয়েছে", "Edited")} ${fmtDate(r.editedAt)}` : ""}
                 </p>
               )}
               {r.comment && <p className="mt-1.5 text-slate-700 break-words">{r.comment}</p>}
@@ -174,7 +174,7 @@ export default function ReviewsPage() {
               <div className="mt-3 bg-purple-50 border border-purple-100 rounded-2xl p-3">
                 <p className="font-black text-sm flex flex-wrap items-center gap-2"><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("দোকানের উত্তর", "Shop reply")}
                   <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("যাচাইকৃত দোকান", "Verified Shop")}</span>
-                  {r.reply?.text && <span className="text-xs text-slate-500 font-bold">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")} • {r.reply.byName} • {r.reply.at ? new Date(r.reply.at).toLocaleDateString() : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>}
+                  {r.reply?.text && <span className="text-xs text-slate-500 font-bold">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")} • {r.reply.byName} • {r.reply.at ? fmtDate(r.reply.at) : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>}
                 </p>
                 <textarea rows={2} maxLength={1000} value={replyDraft[r._id] ?? r.reply?.text ?? ""}
                   onChange={e => setReplyDraft(d => ({ ...d, [r._id]: e.target.value }))}

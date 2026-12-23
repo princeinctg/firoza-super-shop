@@ -1,7 +1,7 @@
 "use client";
 import { Check, Eye, EyeOff, Globe, LoaderCircle, Pencil, Plus, Save, Search, ShoppingBag, Star, TicketPercent, Trash2, UserRound, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, maxDiscount: "", expiresAt: "", usageLimit: "", isActive: true, isVisible: false, isSpecial: false, products: [] };
@@ -149,7 +149,7 @@ export default function AdminCoupons() {
         <span className="font-black">{c.discountType === "percent" ? L(`${c.discountValue}% ছাড়`, `${c.discountValue}% off`) : L(`৳${c.discountValue} ছাড়`, `৳${c.discountValue} off`)}</span>
         <span className="text-sm text-slate-500">{L(`সর্বনিম্ন ৳${c.minOrder || 0} • ব্যবহৃত ${c.usedCount || 0} বার`, `Min ৳${c.minOrder || 0} • used ${c.usedCount || 0} times`)}
           {c.maxDiscount ? ` • ${L("সর্বোচ্চ ছাড়", "Max")} ৳${c.maxDiscount}` : ""}
-          {c.expiresAt ? ` • ${L("মেয়াদ", "Expires")} ${new Date(c.expiresAt).toLocaleDateString()}` : ""}
+          {c.expiresAt ? ` • ${L("মেয়াদ", "Expires")} ${fmtDate(c.expiresAt)}` : ""}
           {c.usageLimit ? ` • ${L("সীমা", "Limit")} ${c.usedCount || 0}/${c.usageLimit}` : ""}</span>
         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${c.isSpecial ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>{c.isSpecial ? <><Star size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("বিশেষ — সারাজীবন বারবার", "Special — lifetime, unlimited")}</> : <><UserRound size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("এক কাস্টমার জীবনে একবার", "One customer, once in life")}</>}</span>
         <span className={`text-xs font-black px-2.5 py-1 rounded-full ${names.length ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"}`}>

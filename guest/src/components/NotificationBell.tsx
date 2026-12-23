@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, API, localizeMessage, timeoutSignal, token } from "@/lib/api";
+import { api, API, localizeMessage, timeoutSignal, token, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Bell, BellRing, X, CircleCheck, ArrowRight } from "lucide-react";
 import { NotificationIcon } from "@/components/icons";
@@ -214,9 +214,9 @@ export default function NotificationBell() {
                       </span>
                     )}
                     {n.expiresAt && <span className="block text-[11px] text-pink-600 font-bold mt-0.5">
-                      {L("মেয়াদ", "Valid until")}: {new Date(n.expiresAt).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD")}</span>}
+                      {L("মেয়াদ", "Valid until")}: {fmtDate(n.expiresAt)}</span>}
                     {n.createdAt && <span className="block text-[11px] text-slate-400 mt-1">
-                      {new Date(n.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD")}</span>}
+                      {fmtDateTime(n.createdAt)}</span>}
                   </span>
                   {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-pink-500 shrink-0 mt-1.5" aria-label={t("unread")} />}
                 </>

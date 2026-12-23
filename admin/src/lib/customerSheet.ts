@@ -1,4 +1,4 @@
-import { API, api, taka, pick, currentLang, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed } from "@/lib/api";
+import { API, api, taka, pick, currentLang, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, fmtDateTime } from "@/lib/api";
 
 // Customer info sheet download (King): CSV from server, PDF via print window
 // (browser "Save as PDF") so Bangla text renders with the device font.
@@ -25,7 +25,7 @@ const STATUS_BN: Record<string, string> = { Pending: "অপেক্ষমা�
 const statusLabel = (v: string) => pick(STATUS_BN[v] || v, v);
 const esc = (v: any) => String(v ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"':"&quot;","'":"&#39;" }[c] as string));
-const date = (v: any) => v ? new Date(v).toLocaleString("en-GB") : "—";
+const date = (v: any) => v ? fmtDateTime(v) : "—";
 const addr = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode].filter(Boolean).join(", ");
 
 function openPrint(title: string, body: string) {

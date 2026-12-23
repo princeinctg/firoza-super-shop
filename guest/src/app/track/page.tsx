@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
-import { api, taka } from "@/lib/api";
+import { api, taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang, statusLabel, paymentLabel } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
 import { Package, Search, ShoppingBag, Star, ReceiptText, CircleX, ChevronRight, ArrowRight } from "lucide-react";
@@ -81,7 +81,7 @@ export default function TrackOrder() {
               <b className="break-all">{order.orderNumber}</b>
               <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>
               <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[order.status] || "bg-slate-100"}`}>{statusLabel(order.status, lang)}</span>
-              {order.createdAt && <span className="text-xs text-slate-500">{new Date(order.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD", { timeZone: "Asia/Dhaka" })}</span>}
+              {order.createdAt && <span className="text-xs text-slate-500">{fmtDateTime(order.createdAt)}</span>}
               <b className="ml-auto text-purple-700">{taka(order.total)}</b>
             </div>
             <div className="mt-3 space-y-2">

@@ -4,7 +4,7 @@ import { BarChart3, Check, KeyRound, ReceiptText, RefreshCw, ScrollText, ShieldC
 // role only — operator/manager get 403). Risk events, unacknowledged
 // alerts, pending reset requests, 2FA adoption, audit trail.
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
 
@@ -19,6 +19,7 @@ export default function AdminSecurity() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [data, setData] = useState<any>(null);
   const [msg, setMsg] = useState("");
+  const [evidence, setEvidence] = useState<{ id: string; image: string } | null>(null);
   const load = () => api("/api/admin/security/dashboard")
     .then(d => setData(d.data))
     .catch(e => setMsg(e.message));
@@ -34,7 +35,7 @@ export default function AdminSecurity() {
         <span className="text-xs text-slate-500 break-all">
           {e.user?.name || ""}{e.user?.email ? ` • ${e.user.email}` : ""}{e.role ? ` (${e.role})` : ""}
         </span>
-        <span className="ml-auto text-xs text-slate-400">{new Date(e.createdAt).toLocaleString()}</span>
+        <span className="ml-auto text-xs text-slate-400">{fmtDateTime(e.createdAt)}</span>
       </div>
       {e.detail && <p className="text-sm text-slate-600 mt-1 break-words">{e.detail}</p>}
       <p className="text-xs text-slate-400 mt-1 break-all">
@@ -118,12 +119,27 @@ export default function AdminSecurity() {
               <div key={r._id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">
                 <b className="break-all">{r.user?.name || ""} • {r.target}</b>
                 <p className="text-xs text-slate-400 mt-1 break-all">
-                  {[r.device, r.browser, r.location, r.ip, new Date(r.createdAt).toLocaleString()]
+                  {[r.device, r.browser, r.location, r.ip, fmtDateTime(r.createdAt)]
                     .filter(Boolean).join(" • ")}
                 </p>
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {(data.faceAttempts || []).length > 0 && (
+        <div>
+          <h2 className="font-black text-lg mb-2">{L("Face মেলেনি — প্রমাণের ছবি", "Face failed — evidence photo")}</h2>
+          <div className="space-y-2">{data.faceAttempts.map((a: any) => (
+            <div key={a.id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">
+              <b className="break-all">{a.user?.name || ""} • {a.user?.email || ""} ({a.role})</b>
+              <p className="text-xs text-slate-400 mt-1 break-all">{[a.purpose, a.device, a.browser, a.location, a.ip, fmtDateTime(a.createdAt)].filter(Boolean).join(" • ")}</p>
+              {a.hasEvidence && <button type="button" className="text-purple-700 font-black mt-1"
+                onClick={() => api(`/api/auth/security/face/attempts/${a.id}/image`).then(d => setEvidence({ id: a.id, image: d.data.image })).catch(e => setMsg(e.message))}>
+                {L("প্রমাণের ছবি দেখুন", "View evidence photo")}</button>}
+              {evidence?.id === a.id && <img src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-44 rounded-2xl" />}
+            </div>))}</div>
         </div>
       )}
 
@@ -139,7 +155,7 @@ export default function AdminSecurity() {
             {data.audit.map((a: any) => (
               <div key={a._id} className="bg-white rounded-2xl shadow-sm p-4 text-sm">
                 <b>{a.action}</b> • {a.actorName || a.actorEmail || "—"}
-                {a.role ? ` (${a.role})` : ""} • {new Date(a.createdAt).toLocaleString()}
+                {a.role ? ` (${a.role})` : ""} • {fmtDateTime(a.createdAt)}
                 {a.ip ? <span className="text-slate-400 break-all"> • {a.ip}</span> : null}
               </div>
             ))}

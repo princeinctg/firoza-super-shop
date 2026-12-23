@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ResponsiveContainer, LineChart, Line, BarChart, Bar, AreaChart, Area, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import { Reveal } from "@/components/Shell";
 import ColorIcon, { iconKindForHref } from "@/components/ColorIcon";
-import { api, taka } from "@/lib/api";
+import { api, taka, fmtGraphDate } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 
 const truncLabel = (v: any, n = 14) => { const s = String(v ?? ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
@@ -54,11 +54,11 @@ export default function Dashboard() {
   ];
   const sales = s.salesChart?.length ? s.salesChart : [{ date: t("dash.noDataYet"), sales: 0 }];
   const ChartEl = chart === "bar" ? (
-    <BarChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#6d28d9" radius={[6, 6, 0, 0]} /></BarChart>
+    <BarChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#6d28d9" radius={[6, 6, 0, 0]} /></BarChart>
   ) : chart === "area" ? (
-    <AreaChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip formatter={(v: any) => taka(v)} /><Area dataKey="sales" stroke="#ec4899" fill="#ec489955" /></AreaChart>
+    <AreaChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Area dataKey="sales" stroke="#ec4899" fill="#ec489955" /></AreaChart>
   ) : (
-    <LineChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip formatter={(v: any) => taka(v)} /><Line type="monotone" dataKey="sales" stroke="#6d28d9" strokeWidth={3} dot={{ r: 3 }} /></LineChart>
+    <LineChart data={sales}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={42} tickFormatter={(v: any) => v >= 1000 ? `${Math.round(v / 100) / 10}k` : v} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Line type="monotone" dataKey="sales" stroke="#6d28d9" strokeWidth={3} dot={{ r: 3 }} /></LineChart>
   );
   return (
     <div>
@@ -235,7 +235,7 @@ export default function Dashboard() {
             <h2 className="font-black text-lg mb-3">{t("dash.categorySales")}</h2>
             {s.categorySales?.length ? (
               <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                <BarChart data={s.categorySales} layout="vertical"><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={92} fontSize={10} interval={0} tickFormatter={(v: any) => truncLabel(v, 14)} /><Tooltip formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#ec4899" radius={[0, 6, 6, 0]} /></BarChart>
+                <BarChart data={s.categorySales} layout="vertical"><XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={92} fontSize={10} interval={0} tickFormatter={(v: any) => truncLabel(v, 14)} /><Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} formatter={(v: any) => taka(v)} /><Bar dataKey="sales" fill="#ec4899" radius={[0, 6, 6, 0]} /></BarChart>
               </ResponsiveContainer></div>
             ) : <p className="text-slate-400 text-sm">{t("dash.noCategorySales")}</p>}
           </div>
@@ -283,8 +283,8 @@ export default function Dashboard() {
           {s.stockFlowChart?.length ? (
             <div className="h-80"><ResponsiveContainer width="100%" height="100%">
               <BarChart data={s.stockFlowChart}>
-                <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => String(v).slice(5)} /><YAxis fontSize={10} width={36} />
-                <Tooltip />
+                <CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" fontSize={10} minTickGap={28} tickFormatter={(v: any) => fmtGraphDate(v)} /><YAxis fontSize={10} width={36} />
+                <Tooltip labelFormatter={(v: any) => fmtGraphDate(v)} />
                 <Bar dataKey="stockIn" fill="#10b981" name={L("মজুদ ঢুকেছে", "Stock In")} radius={[6, 6, 0, 0]} />
                 <Bar dataKey="stockOut" fill="#dc2626" name={L("মজুদ বের হয়েছে", "Stock Out")} radius={[6, 6, 0, 0]} />
                 <Bar dataKey="sold" fill="#6d28d9" name={L("বিক্রিত", "Sold")} radius={[6, 6, 0, 0]} />

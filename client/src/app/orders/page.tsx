@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/ui";
-import { api, taka, token } from "@/lib/api";
+import { api, taka, token, fmtDate, fmtDateTime } from "@/lib/api";
 import { saveLastOrder, readOwnLastOrder } from "@/lib/session";
 import { paymentMethodLabel, statusLabel, useLang } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
@@ -20,7 +20,7 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
           <b>{o.orderNumber}</b>
           {o.isGuest && <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>}
           <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{statusLabel(o.status, lang)}</span>
-          <span className="text-xs text-slate-500">{new Date(o.createdAt).toLocaleString(lang === "en" ? "en-GB" : "bn-BD")}</span>
+          <span className="text-xs text-slate-500">{fmtDateTime(o.createdAt)}</span>
           <b className="ml-auto text-purple-700">{taka(o.total)}</b>
         </div>
         <div className="mt-3 space-y-2">

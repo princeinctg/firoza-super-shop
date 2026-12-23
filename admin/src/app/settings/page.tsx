@@ -4,7 +4,7 @@ import { QrCode, Upload, Trash2, Save,
   ArrowRight, Banknote, BarChart3, Bike, Camera, Check, CreditCard, Download, Hourglass, Landmark, LockKeyhole, Mail, Mailbox, MessageCircle, Phone, Plus, ReceiptText, Smartphone, X,
 } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api, API, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole } from "@/lib/api";
+import { api, API, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import AlertControls from "@/components/AlertControls";
@@ -330,7 +330,7 @@ export default function AdminSettings() {
               <div className="space-y-1 max-h-56 overflow-y-auto">
                 {emailLogs.slice(0, 20).map((l: any) => (
                   <p key={l._id} className="text-xs bg-slate-50 rounded-lg px-3 py-2 break-words">
-                    {l.status === "sent" ? <Check size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-green-600" /> : l.status === "failed" ? <X size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-red-600" /> : <Hourglass size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-amber-600" />} {l.type} <ArrowRight size={12} strokeWidth={2.2} aria-hidden="true" className="mx-0.5 inline-block shrink-0 align-[-1px]" /> {l.to || "—"} • {l.subject} • {new Date(l.createdAt).toLocaleString()}
+                    {l.status === "sent" ? <Check size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-green-600" /> : l.status === "failed" ? <X size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-red-600" /> : <Hourglass size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-amber-600" />} {l.type} <ArrowRight size={12} strokeWidth={2.2} aria-hidden="true" className="mx-0.5 inline-block shrink-0 align-[-1px]" /> {l.to || "—"} • {l.subject} • {fmtDateTime(l.createdAt)}
                   </p>
                 ))}
               </div>

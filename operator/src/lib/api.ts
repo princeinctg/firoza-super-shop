@@ -28,6 +28,28 @@ export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => v
   return { signal: c.signal, done: () => clearTimeout(id) };
 }
 export const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
+
+// King 2026-12-23: sob jaigai date DD-MM-YY (graphs, orders, sob panel).
+// Display only — API/input values stay ISO. Asia/Dhaka so date never shifts.
+export function fmtDate(v: any): string {
+  if (!v) return "";
+  const s = String(v);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m) return `${m[3]}-${m[2]}-${m[1].slice(2)}`;
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return s;
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "2-digit", year: "2-digit" }).formatToParts(d);
+  const g = (t: string) => p.find(x => x.type === t)?.value || "";
+  return `${g("day")}-${g("month")}-${g("year")}`;
+}
+export function fmtDateTime(v: any, seconds = false): string {
+  if (!v) return "";
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return fmtDate(v);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" as const } : {}), hour12: true }).format(d).toUpperCase();
+  return `${fmtDate(v)}, ${time}`;
+}
+export const fmtGraphDate = fmtDate;
 // King rule: English = ALL English, Bangla = ALL Bangla (default).
 // LANG_KEY in lib/i18n.tsx is "firoza-lang".
 export function currentLang(): "bn" | "en" {

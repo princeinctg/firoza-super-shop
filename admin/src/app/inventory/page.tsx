@@ -2,7 +2,7 @@
 import { Package, ReceiptText } from "lucide-react";
 // Admin inventory movement log (server: /api/admin/inventory, latest 200).
 import { useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
 
@@ -51,7 +51,7 @@ export default function AdminInventory() {
             <span className="font-black">×{r.quantity ?? 0}</span>
             {r.orderNumber && <span className="text-sm text-slate-500"><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {r.orderNumber}</span>}
             {r.note && <span className="text-sm text-slate-500 break-words">{r.note}</span>}
-            <span className="ml-auto text-xs text-slate-400">{r.createdAt ? new Date(r.createdAt).toLocaleString() : ""}</span>
+            <span className="ml-auto text-xs text-slate-400">{r.createdAt ? fmtDateTime(r.createdAt) : ""}</span>
           </div></Reveal>
         ))}
       </div>

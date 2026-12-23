@@ -3,7 +3,7 @@ import { ArrowRight, BadgeCheck, Banknote, Bell, CalendarDays, Check, CircleChec
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
-import { api, taka, isOperator, adminRole } from "@/lib/api";
+import { api, taka, isOperator, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
 import { enqueueCallAudit } from "@/lib/callQueue";
 import { useLang, type TKey } from "@/lib/i18n";
 import { SlipModal } from "@/components/Slip";
@@ -123,7 +123,7 @@ export default function AdminOrders() {
                 <b className="min-w-0 break-all text-lg font-black">{o.orderNumber}</b>
                 {o.isGuest && <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">{t("orders.guest")}</span>}
                 <span className="ml-auto rounded-full bg-purple-50 px-3 py-1.5 text-xs font-bold text-slate-500 dark:bg-purple-500/15 dark:text-purple-100">
-                  <CalendarDays size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {new Date(o.createdAt).toLocaleString(lang === "bn" ? "bn-BD" : "en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}
+                  <CalendarDays size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {fmtDateTime(o.createdAt)}
                 </span>
               </div>
 

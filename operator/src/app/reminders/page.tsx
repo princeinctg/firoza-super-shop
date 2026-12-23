@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlarmClock, Trash2, Plus } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import AlertControls from "@/components/AlertControls";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
 import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, stopCustomAlarm, type AlarmSoundSetting } from "@/lib/alerts";
@@ -320,7 +320,7 @@ export default function AdminReminders() {
                   {r.message && <span className="block text-sm text-slate-500 break-words">{r.message}</span>}
                   <span className="block text-xs text-slate-400 mt-0.5">
                     {t("reminders.every", { value: r.intervalValue, unit: unitLabel(r.intervalUnit) })}
-                    {r.isActive && <> • {t("reminders.next", { time: new Date(dueAt(r)).toLocaleString() })}</>}
+                    {r.isActive && <> • {t("reminders.next", { time: fmtDateTime(dueAt(r)) })}</>}
                     {r.local ? ` • ${t("reminders.onThisDevice")}` : ""}
                   </span>
                 </div>

@@ -3,7 +3,7 @@ import { Check, Save, Undo2 } from "lucide-react";
 // Admin returns workflow (server: /api/admin/returns). Restock happens
 // server-side exactly once, only for Inspected + resalable items.
 import { useCallback, useEffect, useState } from "react";
-import { api, taka } from "@/lib/api";
+import { api, taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
 
@@ -52,7 +52,7 @@ export default function AdminReturns() {
               <span className="text-xs font-black px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">{statusLabel(r.status)}</span>
               <span className="text-xs font-black px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">{condLabel(r.condition || "unknown")}</span>
               {r.restocked && <span className="text-xs font-black px-2.5 py-1 rounded-full bg-green-100 text-green-700"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মজুদে ফিরেছে", "Restocked")}</span>}
-              <span className="ml-auto text-xs text-slate-400">{r.createdAt ? new Date(r.createdAt).toLocaleString() : ""}</span>
+              <span className="ml-auto text-xs text-slate-400">{r.createdAt ? fmtDateTime(r.createdAt) : ""}</span>
             </div>
             <p className="text-sm text-slate-600 break-words">
               {r.order?.orderNumber ? ` ${r.order.orderNumber} • ` : ""}{r.user?.name || ""}{r.user?.email ? ` • ${r.user.email}` : ""}

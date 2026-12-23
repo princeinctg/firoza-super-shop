@@ -7,7 +7,7 @@ import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
   Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog,
 } from "lucide-react";
-import { api, taka, pickServerMessage, logoutCurrentDevice } from "@/lib/api";
+import { api, taka, pickServerMessage, logoutCurrentDevice, fmtDate, fmtDateTime } from "@/lib/api";
 import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import AppIcon from "@/components/AppIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
@@ -310,7 +310,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const lastSecurityReport = useRef(0);
   useEffect(() => {
     if (!operatorSensitive) { setPrivacyBlur(false); return; }
-    const tick = () => setPrivacyClock(new Date().toLocaleString("en-GB"));
+    const tick = () => setPrivacyClock(fmtDateTime(new Date(), true));
     tick(); const clock = setInterval(tick, 30_000);
     const report = (event: string) => {
       const now = Date.now();
@@ -990,7 +990,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                       )}
                       {n.createdAt && (
                         <span className="block text-[11px] text-slate-400 mt-0.5">
-                          {new Date(n.createdAt).toLocaleString()}
+                          {fmtDateTime(n.createdAt)}
                         </span>
                       )}
                     </span>

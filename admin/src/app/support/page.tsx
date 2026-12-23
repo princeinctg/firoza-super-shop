@@ -1,7 +1,7 @@
 "use client";
 import { Bell, Check, LifeBuoy, Megaphone, UserCog } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
 
@@ -78,7 +78,7 @@ export default function SupportPage() {
       </div>
       <p className="text-sm text-slate-600 break-words">{r.name} {r.phone ? `• ${r.phone}` : ""}</p>
       <p className="break-words">{r.message}</p>
-      <p className="text-xs text-slate-400">{new Date(r.createdAt).toLocaleString()}</p>
+      <p className="text-xs text-slate-400">{fmtDateTime(r.createdAt)}</p>
       {r.resolution && <p className="text-sm bg-green-50 text-green-800 rounded-xl px-3 py-2 break-words"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {r.resolution}</p>}
       <div className="flex flex-wrap gap-2">
         {(["in-progress", "resolved", "closed"] as const).map(st =>

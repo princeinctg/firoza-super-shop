@@ -6,7 +6,7 @@ import { Reveal } from "@/components/Shell";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { CopyNumber } from "@/components/CopyNumber";
-import { api, taka } from "@/lib/api";
+import { api, taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang, type TKey } from "@/lib/i18n";
 
 // King (2026-12-21): admin statement page — monthly/yearly statement,
@@ -255,7 +255,7 @@ export default function StatementPage() {
                 <b className="ml-auto text-purple-700 whitespace-nowrap">{taka(o.total)}</b>
               </div>
               <p className="text-sm text-slate-600 mt-1 break-words">{(o.items || []).map((x: any) => `${x.name} ×${x.quantity}`).join(", ")}</p>
-              <p className="text-xs text-slate-400 mt-1">{new Date(o.createdAt).toLocaleString()} • <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(paidOf(o))}</span> • <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(dueOf(o))}</span></p>
+              <p className="text-xs text-slate-400 mt-1">{fmtDateTime(o.createdAt)} • <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(paidOf(o))}</span> • <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(dueOf(o))}</span></p>
               <button onClick={() => setSlip(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full mt-2"><ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("স্লিপ", "Slip")}</button>
             </div>
           </Reveal>

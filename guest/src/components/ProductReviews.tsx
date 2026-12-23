@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, token } from "@/lib/api";
+import { api, token, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Star, Camera, BadgeCheck, Pencil, Trash2, Flag, X } from "lucide-react";
 
@@ -166,7 +166,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
           {!editing && eligible.length > 1 && (
             <select value={orderKey} onChange={e => setOrderKey(e.target.value)} className="mt-2 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 font-bold bg-white">
               {eligible.map(e => <option key={`${e.orderId}:${e.orderItemId}`} value={`${e.orderId}:${e.orderItemId}`}>
-                {L("অর্ডার", "Order")} {e.orderNumber} — {new Date(e.purchasedAt).toLocaleDateString()}</option>)}
+                {L("অর্ডার", "Order")} {e.orderNumber} — {fmtDate(e.purchasedAt)}</option>)}
             </select>
           )}
           <div className="mt-3 flex items-center gap-1">
@@ -233,7 +233,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                     {String(r.user?.name || "?").slice(0, 1).toUpperCase()}</span>
                   <b className="break-words">{r.user?.name || L("ক্রেতা", "Customer")}</b>
                   {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={13} aria-hidden="true" />{L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
-                  <span className="text-xs text-slate-400 ml-auto">{new Date(r.createdAt).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD")}</span>
+                  <span className="text-xs text-slate-400 ml-auto">{fmtDate(r.createdAt)}</span>
                 </div>
                 <div className="mt-2 flex items-center gap-2"><Stars value={r.rating} />
                   <span className="text-sm font-bold text-slate-500">{(lang === "en" ? STAR_LABELS_EN : STAR_LABELS_BN)[r.rating]}</span></div>
@@ -252,8 +252,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                       <img src="/logo-mark.svg" alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />
                       <b className="text-sm break-words">Firoza Super Shop</b>
                       <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={12} aria-hidden="true" />{L("যাচাইকৃত দোকান", "Verified Shop")}</span>
-                      <span className="text-xs text-slate-500">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")}{r.reply.byName ? ` • ${r.reply.byName}` : ""}</span>
-                      <span className="text-xs text-slate-400 ml-auto">{r.reply.at ? new Date(r.reply.at).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD") : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>
+                      <span className="text-xs text-slate-400 ml-auto">{r.reply.at ? fmtDate(r.reply.at) : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>
                     </div>
                     <p className="mt-1.5 text-slate-700 leading-relaxed break-words">{r.reply.text}</p>
                   </div>

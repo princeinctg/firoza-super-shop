@@ -2,7 +2,7 @@
 import { ReceiptText, RefreshCw } from "lucide-react";
 // Admin activity/audit log (server: /api/admin/activity-logs, admin/manager).
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
 
@@ -41,7 +41,7 @@ export default function AdminActivity() {
               <span className="text-xs font-black px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">{r.action}</span>
               <b className="break-words">{r.actorName || r.actorEmail || "—"}</b>
               {r.role && <span className="text-xs font-bold text-slate-500">({r.role})</span>}
-              <span className="ml-auto text-xs text-slate-400">{r.createdAt ? new Date(r.createdAt).toLocaleString() : ""}</span>
+              <span className="ml-auto text-xs text-slate-400">{r.createdAt ? fmtDateTime(r.createdAt) : ""}</span>
             </div>
             {r.detail && <p className="text-sm text-slate-600 mt-1 break-words">{r.detail}</p>}
             {(r.actorEmail || r.ip) && <p className="text-xs text-slate-400 mt-1 break-all">{[r.actorEmail, r.ip].filter(Boolean).join(" • ")}</p>}

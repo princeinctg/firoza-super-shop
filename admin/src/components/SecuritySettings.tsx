@@ -5,7 +5,7 @@ import { ClipboardList, Copy, KeyRound, LockKeyhole, ReceiptText, ScanFace, Shie
 // default off except new-device alerts. Face verification is provider-ready
 // but NOT configured: consent is recorded, enrollment is refused honestly.
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
 
@@ -30,6 +30,8 @@ export default function SecuritySettings() {
   const [confirmPass, setConfirmPass] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [passMsg, setPassMsg] = useState("");
+  const [faceAttempts, setFaceAttempts] = useState<any[] | null>(null);
+  const [evidence, setEvidence] = useState<{ id: string; image: string } | null>(null);
 
   const load = () => api("/api/auth/security")
     .then(d => { setData(d.data); setFaceConsent(!!d.data.faceConsentAt); })
@@ -321,7 +323,9 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
                 body: JSON.stringify({ consent: e.target.checked }) }),
                 e.target.checked ? L("সম্মতি সেভ হয়েছে", "Consent saved") : L("সম্মতি তুলে নেওয়া হয়েছে", "Consent withdrawn"));
             }} />
-          <span>{L("আমি সম্মতি দিচ্ছি", "I agree")}</span>
+          <span>{L("আমি সম্মতি দিচ্ছি", "I agree")}
+            <span className="block text-xs font-semibold text-slate-500 mt-0.5">{L("Face মিল না হলে প্রমাণের ছবি এনক্রিপ্ট করে ৩০ দিন রাখা হবে, ইমেইলে সতর্কতা যাবে; ছবি শুধু আপনি ও দোকানের অ্যাডমিন দেখতে পারবেন। সম্মতি তুললে ছবি মুছে যাবে।",
+              "If face does not match, an evidence photo is kept encrypted for 30 days and an email alert is sent; only you and the shop admin can view it. Withdrawing consent deletes it.")}</span></span>
         </label>
 {faceConsent && <FaceVerify mode="enroll" lang={lang} onDone={load} />}
         {faceConsent && data.faceEnrolled && <FaceVerify mode="verify" lang={lang} onDone={load} />}
@@ -335,6 +339,24 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         )}
       </div>
 
+      <div className="mt-3">
+        <button type="button" disabled={busy} className="border-2 border-purple-200 text-purple-700 font-black px-5 py-2 rounded-full disabled:opacity-40"
+          onClick={() => api("/api/auth/security/face/attempts").then(d => setFaceAttempts(d.data || [])).catch(e => setMsg(e.message))}>
+          {L("Face চেষ্টা ও প্রমাণের ছবি", "Face attempts & evidence photo")}
+        </button>
+        {faceAttempts && (faceAttempts.length === 0
+          ? <p className="text-sm text-slate-500 mt-2">{L("কোনো Face চেষ্টা নেই", "No face attempts yet")}</p>
+          : <div className="space-y-2 mt-2">{faceAttempts.slice(0, 10).map((a: any) => (
+            <div key={a.id} className="bg-white rounded-xl px-3 py-2 text-sm">
+              <b className={a.result === "failed" ? "text-red-600" : "text-green-700"}>{a.result === "failed" ? L("মেলেনি", "Failed") : L("মিলেছে", "Verified")}</b>
+              {" • "}{a.purpose} • {fmtDateTime(a.createdAt)}
+              <span className="block text-xs text-slate-500 break-all">{[a.device, a.browser, a.location, a.ip].filter(Boolean).join(" • ")}</span>
+              {a.hasEvidence && <button type="button" className="text-purple-700 font-black mt-1"
+                onClick={() => api(`/api/auth/security/face/attempts/${a.id}/image`).then(d => setEvidence({ id: a.id, image: d.data.image })).catch(e => setMsg(e.message))}>
+                {L("প্রমাণের ছবি দেখুন", "View evidence photo")}</button>}
+              {evidence?.id === a.id && <img src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-40 rounded-2xl" />}
+            </div>))}</div>)}
+      </div>
       {Array.isArray(data.knownDevices) && data.knownDevices.length > 0 && (
         <div className="mt-5">
           <p className="font-black"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("চেনা ডিভাইস", "Known devices")}</p>
@@ -344,7 +366,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
                 <div className="min-w-0 flex-1">
                   <p className="font-bold break-words">{d.label || L("ডিভাইস", "Device")}</p>
                   <p className="text-xs text-slate-500 break-all">
-                    {[d.location, d.ip, d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : ""].filter(Boolean).join(" • ")}
+                    {[d.location, d.ip, d.lastSeenAt ? fmtDateTime(d.lastSeenAt) : ""].filter(Boolean).join(" • ")}
                   </p>
                 </div>
                 <button type="button" disabled={busy} className="text-red-600 font-black shrink-0"
@@ -364,7 +386,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
           <div className="space-y-1.5 mt-2">
             {data.events.slice(0, 10).map((e: any) => (
               <p key={e._id} className="text-sm text-slate-600 break-words">
-                <b>{e.type}</b> • {new Date(e.createdAt).toLocaleString()}
+                <b>{e.type}</b> • {fmtDateTime(e.createdAt)}
                 {e.device ? ` • ${e.device}` : ""}{e.location ? ` • ${e.location}` : ""}
               </p>
             ))}

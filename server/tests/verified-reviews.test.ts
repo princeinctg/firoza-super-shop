@@ -347,7 +347,8 @@ describe("King: verified purchase reviews only", () => {
     let pub = await request(app).get(`/api/products/${product._id}/reviews`);
     let row = pub.body.data.find((x: any) => String(x._id) === rid);
     expect(row.reply.text).toContain("ধন্যবাদ");
-    expect(row.reply.byRole).toBe("admin");
+    expect(row.reply.byRole).toBeUndefined(); // King: only Verified Shop, no admin/operator mention
+    expect(row.reply.byName).toBeUndefined();
     expect(row.reply.by).toBeUndefined(); // staff id not public
     expect(row.reports).toBeUndefined();
     expect(row.verifiedPurchase).toBe(true);
@@ -382,7 +383,8 @@ describe("King: verified purchase reviews only", () => {
     pub = await request(app).get(`/api/products/${product._id}/reviews`);
     row = pub.body.data.find((x: any) => String(x._id) === rid);
     expect(row.reply.text).toBe("আপডেট ধন্যবাদ!");
-    expect(row.reply.byRole).toBe("operator");
+    expect(row.reply.byRole).toBeUndefined(); // only Verified Shop to customer
+    expect(row.reply.byName).toBeUndefined();
     expect((await request(app).delete(`/api/staff/reviews/${rid}/reply`).set(auth(opToken))).status).toBe(200);
     pub = await request(app).get(`/api/products/${product._id}/reviews`);
     expect(pub.body.data.find((x: any) => String(x._id) === rid).reply?.text).toBeFalsy();
@@ -392,6 +394,8 @@ describe("King: verified purchase reviews only", () => {
       expect(comp).toContain("Verified Shop");
       expect(comp).toContain("Verified Purchase");
       expect(comp).toContain("r.reply.text");
+      expect(comp).not.toContain("r.reply.byName");
+      expect(comp).not.toContain("r.reply.byRole");
     }
     expect(readFileSync("../admin/src/app/reviews/page.tsx", "utf8")).toContain("/api/staff/reviews/");
     expect(readFileSync("../operator/src/app/reviews/page.tsx", "utf8")).toContain("/api/staff/reviews");

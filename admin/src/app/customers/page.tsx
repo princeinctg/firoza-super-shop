@@ -3,7 +3,7 @@ import { ArrowRight, Download, FileText, Lock, Mail, MapPin, ReceiptText, Smartp
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
-import { api, taka, isOperator } from "@/lib/api";
+import { api, taka, isOperator, fmtDate } from "@/lib/api";
 import { downloadCustomerCsv, printAllCustomersPdf, printCustomerPdf } from "@/lib/customerSheet";
 import { useLang } from "@/lib/i18n";
 import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
@@ -55,7 +55,7 @@ export default function Customers() {
                   <p className="text-sm text-slate-500 break-words"><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>
                   <p className="text-xs text-slate-400 mt-1">
                     {c.emailVerified ? L("ইমেইল যাচাই", "Email verified") : L("ইমেইল যাচাই হয়নি", "Email not verified")} • {c.phoneVerified ? L("মোবাইল যাচাই", "Mobile verified") : L("মোবাইল যাচাই হয়নি", "Mobile not verified")}
-                    {c.registeredAt ? ` • ${L("যোগ", "Joined")}: ${new Date(c.registeredAt).toLocaleDateString()}` : ""}
+                    {c.registeredAt ? ` • ${L("যোগ", "Joined")}: ${fmtDate(c.registeredAt)}` : ""}
                   </p>
                 </div>
               </div>

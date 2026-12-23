@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
 
@@ -66,7 +66,7 @@ export default function OperatorReviewsPage() {
                   {stars(r.rating)}
                   {r.verifiedPurchase && <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full"><AppIcon kind="verified" size={13} />{L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
                   {r.status === "hidden" && <span className="bg-slate-200 text-slate-600 text-xs font-black px-2 py-0.5 rounded-full">{L("লুকানো", "Hidden")}</span>}
-                  <span className="text-xs text-slate-400 ml-auto">{new Date(r.createdAt).toLocaleDateString()}</span>
+                  <span className="text-xs text-slate-400 ml-auto">{fmtDate(r.createdAt)}</span>
                 </div>
                 <p className="text-sm text-slate-500 mt-1 break-words">{r.user?.name}</p>
                 {r.comment && <p className="mt-1.5 text-slate-700 break-words">{r.comment}</p>}
@@ -76,7 +76,7 @@ export default function OperatorReviewsPage() {
                 <div className="mt-3 bg-purple-50 border border-purple-100 rounded-2xl p-3">
                   <p className="font-black text-sm flex flex-wrap items-center gap-2"><AppIcon kind="message" size={16} className="text-purple-600" />{L("দোকানের উত্তর", "Shop reply")}
                     <span className="inline-flex items-center gap-1 bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full"><AppIcon kind="verified" size={12} />{L("যাচাইকৃত দোকান", "Verified Shop")}</span>
-                    {r.reply?.text && <span className="text-xs text-slate-500 font-bold">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")} • {r.reply.byName} • {r.reply.at ? new Date(r.reply.at).toLocaleDateString() : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>}
+                    {r.reply?.text && <span className="text-xs text-slate-500 font-bold">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")} • {r.reply.byName} • {r.reply.at ? fmtDate(r.reply.at) : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>}
                   </p>
                   {ownReply ? (<>
                     <textarea rows={2} maxLength={1000} value={draft[r._id] ?? r.reply?.text ?? ""}

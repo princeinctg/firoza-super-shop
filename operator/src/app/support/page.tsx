@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
 import AppIcon from "@/components/AppIcon";
@@ -90,7 +90,7 @@ export default function SupportPage() {
       </div>
       <p className="text-sm text-slate-600 break-words">{r.name} {r.phone ? `• ${r.phone}` : ""}</p>
       <p className="break-words">{r.message}</p>
-      <p className="text-xs text-slate-400">{new Date(r.createdAt).toLocaleString()}</p>
+      <p className="text-xs text-slate-400">{fmtDateTime(r.createdAt)}</p>
       {r.resolution && <p className="flex items-start gap-1.5 text-sm bg-green-50 text-green-800 rounded-xl px-3 py-2 break-words"><AppIcon kind="checkCircle" size={15} className="mt-0.5" /> {r.resolution}</p>}
       <div className="flex flex-wrap gap-2">
         {(["in-progress", "resolved", "closed"] as const).map(st =>

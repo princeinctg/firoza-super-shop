@@ -17,10 +17,20 @@ import { sendWhatsApp } from "./whatsapp-agent";
 export const taka = (n: any) => "৳" + Number(n || 0).toLocaleString("en-IN");
 export const esc = (v: any) => String(v ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
-export const dhakaDate = (d: any) => new Date(d || Date.now()).toLocaleString("en-GB", {
-  timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric",
-  hour: "2-digit", minute: "2-digit", hour12: true,
-});
+// King 2026-12-23: sob jaigai date DD-MM-YY.
+export const fmtDateOnly = (d: any) => {
+  const dt = new Date(d || Date.now());
+  if (isNaN(dt.getTime())) return String(d ?? "");
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "2-digit", year: "2-digit" }).formatToParts(dt);
+  const g = (x: string) => p.find(y => y.type === x)?.value || "";
+  return `${g("day")}-${g("month")}-${g("year")}`;
+};
+export const dhakaDate = (d: any) => {
+  const dt = new Date(d || Date.now());
+  if (isNaN(dt.getTime())) return String(d ?? "");
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", hour: "2-digit", minute: "2-digit", hour12: true }).format(dt).toUpperCase();
+  return `${fmtDateOnly(dt)}, ${time}`;
+};
 
 export interface MailResult { to: string; status: "sent" | "failed" | "not-configured" | "no-recipient" | "duplicate"; error?: string }
 
@@ -546,11 +556,11 @@ export async function buildStatement(period: "monthly" | "yearly", ref = new Dat
   if (period === "monthly") {
     from = new Date(Date.UTC(dhaka.getUTCFullYear(), dhaka.getUTCMonth(), 1) - 6 * 3600_000);
     to = new Date(Date.UTC(dhaka.getUTCFullYear(), dhaka.getUTCMonth() + 1, 1) - 6 * 3600_000);
-    label = dhaka.toLocaleString("en-GB", { timeZone: "UTC", month: "long", year: "numeric" });
+    label = `${fmtDateOnly(from)} – ${fmtDateOnly(new Date(to.getTime() - 1))}`; // DD-MM-YY range (King)
   } else {
     from = new Date(Date.UTC(dhaka.getUTCFullYear(), 0, 1) - 6 * 3600_000);
     to = new Date(Date.UTC(dhaka.getUTCFullYear() + 1, 0, 1) - 6 * 3600_000);
-    label = String(dhaka.getUTCFullYear());
+    label = `${fmtDateOnly(from)} – ${fmtDateOnly(new Date(to.getTime() - 1))}`; // DD-MM-YY range (King)
   }
   const orders: any[] = await Order.find({ createdAt: { $gte: from, $lt: to } }).sort({ createdAt: 1 });
   const live = orders.filter(o => o.status !== "Cancelled");

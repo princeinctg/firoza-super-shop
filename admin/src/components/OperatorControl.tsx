@@ -5,7 +5,7 @@ import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronUp, EllipsisVertic
 // see pic/name/email/numbers, edit name/email/password/numbers,
 // Block/Unblock, Delete. Operator cannot change own name/email/password.
 import { useEffect, useMemo, useState } from "react";
-import { api } from "@/lib/api";
+import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { CopyNumber } from "@/components/CopyNumber";
 
@@ -253,7 +253,7 @@ export default function OperatorControl() {
                     <Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {(o.phones || []).join(", ") || L("নম্বর নেই", "No number")}
                     {(o.phones || []).map((n: string) => <CopyNumber key={n} phone={n} compact />)}
                   </p>
-                  {o.createdAt && <p className="mt-1 text-xs text-slate-400"><CalendarDays size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("যোগ", "Joined")}: {new Date(o.createdAt).toLocaleDateString(bn ? "bn-BD" : "en-GB")}</p>}
+                  {o.createdAt && <p className="mt-1 text-xs text-slate-400"><CalendarDays size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("যোগ", "Joined")}: {fmtDate(o.createdAt)}</p>}
                 </div>
                 <span className="shrink-0 text-xl font-black text-slate-400" aria-hidden="true"><EllipsisVertical size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
               </div>
@@ -299,7 +299,7 @@ export default function OperatorControl() {
                   {(sessions[o.id] || []).map((s: any) => (
                     <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-2xl border border-purple-100 px-3 py-2 text-sm dark:border-purple-500/25">
                       <span className="min-w-0 break-words"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {s.deviceName || L("ডিভাইস", "Device")}{s.ip ? ` • ${s.ip}` : ""}</span>
-                      <span className="text-xs text-slate-400">{s.lastUsedAt ? new Date(s.lastUsedAt).toLocaleString() : ""}</span>
+                      <span className="text-xs text-slate-400">{s.lastUsedAt ? fmtDateTime(s.lastUsedAt) : ""}</span>
                       <button type="button" onClick={() => revokeSession(o, s)}
                         className="ml-auto rounded-full bg-red-50 px-3 py-1.5 text-xs font-black text-red-600 dark:bg-red-500/15 dark:text-red-200">
                         {L("লগআউট করুন", "Log out")}</button>

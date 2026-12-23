@@ -2,7 +2,7 @@
 import { Bell, Check, Save, Download, Flame, Lock, MessageCircle, Target, ThumbsUp, TriangleAlert, Users, Zap, Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed } from "@/lib/api";
+import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // Admin marketing settings (King): Meta Pixel, Facebook Page/chat,
@@ -206,9 +206,9 @@ export default function AdminMarketing() {
                 <b className="min-w-0 break-words">{c.category === "mega" ? <Zap size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> : c.category === "offers" ? <Flame size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> : <Sparkles size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />} {c.title}</b>
                 <span className="text-xs text-slate-500">
                   {c.publishAt && new Date(c.publishAt) > new Date()
-                    ? L("নির্ধারিত", "Scheduled") + " " + new Date(c.publishAt).toLocaleString()
+                    ? L("নির্ধারিত", "Scheduled") + " " + fmtDateTime(c.publishAt)
                     : L("প্রকাশিত", "Published")}
-                  {c.expiresAt ? " • " + L("মেয়াদ", "until") + " " + new Date(c.expiresAt).toLocaleDateString() : ""}
+                  {c.expiresAt ? " • " + L("মেয়াদ", "until") + " " + fmtDate(c.expiresAt) : ""}
                   {c.activeCampaign ? <> • <Check size={13} strokeWidth={2.2} aria-hidden="true" className="mr-0.5 inline-block shrink-0 align-[-2px]" />{L("সবার জন্য চালু", "active for all")}</> : ""}
                 </span>
                 <span className="ml-auto flex gap-2">

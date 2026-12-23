@@ -1,5 +1,5 @@
 "use client";
-import { taka, isOperator } from "@/lib/api";
+import { taka, isOperator, fmtDate, fmtDateTime } from "@/lib/api";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { CopyNumber } from "@/components/CopyNumber";
 import { useLang, type TKey } from "@/lib/i18n";
@@ -22,7 +22,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     [L("কাস্টমার", "Customer"), name],
     [L("মোবাইল", "Mobile"), (<span key="ph" className="inline-flex flex-wrap items-center gap-2"><span>{phone}</span><span className="print:hidden"><CopyNumber phone={phone} compact /></span></span>)],
     [L("অর্ডার নম্বর", "Order ID"), order.orderNumber],
-    [L("তারিখ", "Date"), order.createdAt ? new Date(order.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) : ""],
+    [L("তারিখ", "Date"), order.createdAt ? fmtDateTime(order.createdAt) : ""],
     ...(address ? [[L("ঠিকানা", "Address"), address] as [string, React.ReactNode]] : []),
     [L("অবস্থা", "Status"), (
       <span key="s">{statusLabel(order.status)}<br />
