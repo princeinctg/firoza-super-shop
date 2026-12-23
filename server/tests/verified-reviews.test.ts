@@ -316,6 +316,10 @@ describe("King: verified purchase reviews only", () => {
       .send({ rating: 4, comment: "ভালো, ধন্যবাদ", orderId: String(o._id), orderItemId: String(o.items[0]._id) });
     expect(created.status).toBe(201);
     const rid = created.body.data._id;
+    // admin+operator bell notification for the new review
+    const staffNote: any = await Notification.findOne({ dedupeKey: `review-new:${rid}` }).lean();
+    expect(staffNote).toBeTruthy();
+    expect(staffNote.recipientRoles).toEqual(expect.arrayContaining(["admin", "operator"]));
     // customer cannot reply
     expect((await request(app).put(`/api/staff/reviews/${rid}/reply`).set(auth(tokenA)).send({ text: "hi" })).status).toBe(403);
     expect((await request(app).get("/api/staff/reviews").set(auth(tokenA))).status).toBe(403);

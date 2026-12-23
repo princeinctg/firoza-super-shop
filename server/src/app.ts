@@ -2445,6 +2445,21 @@ export function createApp() {
         orderItemId: String(orderItemId), rating, comment, images, verifiedPurchase: true });
       const reviewSummary = await recomputeProductRating(p._id);
       const data = await Review.findById(review._id).populate("user", "name avatar");
+      // King: new customer review -> admin + operator bell/push/email.
+      try {
+        const title = `⭐ নতুন কাস্টমার রিভিউ / New customer review (${rating}★)`;
+        const message = `${p.name} — ${req.user.name || "Customer"}: ${comment || "(no comment)"}`.slice(0, 500);
+        await notifyStaff({ title, message, type: "review-new", category: "support",
+          link: "/reviews", roles: ["admin", "manager", "operator"], actor: req.user,
+          dedupeKey: `review-new:${review._id}` });
+        const staff: any[] = await User.find({ role: { $in: ["admin", "manager", "operator"] },
+          isBlocked: { $ne: true } }).select("email").lean();
+        const recipients = [...new Set(staff.map(u => u.email).filter(Boolean))];
+        await Promise.allSettled(recipients.map(to => sendMail(to, title,
+          `<p>${esc(message)}</p><p>Admin/Operator panel → Reviews থেকে উত্তর দিন।</p>`,
+          `${message}\nReply from Admin/Operator panel -> Reviews.`,
+          { type: "review-new", dedupeKey: `review-new:${review._id}:${to}` })));
+      } catch (e: any) { console.error("Review staff notification failed:", e?.message); }
       res.status(201).json({ success: true, data, reviewSummary });
     } catch (e: any) {
       if (e?.code === 11000) return res.status(409).json({ success: false, message: "এই কেনাকাটার রিভিউ আগেই দেওয়া হয়েছে / Already reviewed this purchase" });
