@@ -1,7 +1,7 @@
 // King: fully automatic PWA update (v4). Versioned caches, old cache
 // cleanup, network-first HTML (never stale), hashed assets cache-first,
 // offline fallback. Push handlers below are preserved per panel.
-const PWA_VERSION = "firoza-admin-pwa-v5";
+const PWA_VERSION = "firoza-admin-pwa-v6";
 const PAGE_CACHE = PWA_VERSION + "-pages";
 const ASSET_CACHE = PWA_VERSION + "-assets";
 self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
@@ -90,9 +90,9 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) {
-    // King: product pics (Cloudinary CDN) cached on device — repeat views
+    // King: product pics (MongoDB, our API) cached on device — repeat views
     // load instantly instead of re-downloading every pic.
-    if (url.hostname === "res.cloudinary.com" && req.destination === "image") {
+    if (url.pathname.startsWith("/api/images/") && req.destination === "image") {
       e.respondWith((async () => {
         const c = await caches.open(ASSET_CACHE);
         const hit = await c.match(req);
