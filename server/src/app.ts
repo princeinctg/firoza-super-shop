@@ -2758,14 +2758,19 @@ export function createApp() {
     return {
       orders: all,
       summary: {
-        totalOrders: rows.length,
+        totalOrders: all.length,
+        activeOrders: rows.length,
+        pendingOrders: rows.filter(o => o.status === "Pending").length,
+        cancelledOrders: all.filter(o => o.status === "Cancelled").length,
         totalCost: sum(() => true, "total"),
         paidAmount: sum(() => true, "paidAmount"),
-        dueAmount: sum(o => ["Due", "Unpaid", "Pending"].includes(o.paymentStatus), "dueAmount"),
-        unpaidAmount: sum(o => ["Unpaid", "Pending"].includes(o.paymentStatus), "dueAmount"),
+        // Due = partial-payment remainder only; Unpaid = nothing paid yet.
+        // (Before, dueAmount also included unpaid, so cards double-counted.)
+        dueAmount: sum(o => o.paymentStatus === "Due", "dueAmount"),
+        unpaidAmount: sum(o => ["Unpaid", "Pending", "Failed"].includes(o.paymentStatus), "dueAmount"),
         paidOrders: rows.filter(o => o.paymentStatus === "Paid").length,
         dueOrders: rows.filter(o => o.paymentStatus === "Due").length,
-        unpaidOrders: rows.filter(o => ["Unpaid", "Pending"].includes(o.paymentStatus)).length,
+        unpaidOrders: rows.filter(o => ["Unpaid", "Pending", "Failed"].includes(o.paymentStatus)).length,
       },
     };
   };
@@ -4945,7 +4950,7 @@ export function createApp() {
     const map = new Map<string, any>();
     const byPhone = new Map<string, string>(), byEmail = new Map<string, string>();
     const blank = (base: any) => ({ orders: 0, total: 0, paid: 0, due: 0, unpaid: 0,
-      paidOrders: 0, dueOrders: 0, unpaidOrders: 0, lastOrderAt: null, ...base });
+      paidOrders: 0, dueOrders: 0, unpaidOrders: 0, pendingOrders: 0, lastOrderAt: null, ...base });
     for (const u of users) {
       const phone = normalizeBdPhone(u.phone) || u.phone || "";
       const key = String(u._id);
@@ -4979,6 +4984,7 @@ export function createApp() {
       if (o.paymentStatus === "Due") { c.due += amt.dueAmount; c.dueOrders++; }
       else if (["Unpaid", "Pending"].includes(o.paymentStatus)) { c.unpaid += amt.dueAmount; c.unpaidOrders++; }
       if (o.paymentStatus === "Paid") c.paidOrders++;
+      if (o.status === "Pending") c.pendingOrders++;
     }
     const customers = [...map.values()].map(c => ({
       ...c,
@@ -5015,6 +5021,7 @@ export function createApp() {
       orders: summary.totalOrders, total: summary.totalCost,
       paid: summary.paidAmount, due: summary.dueAmount, unpaid: summary.unpaidAmount,
       paidOrders: summary.paidOrders, dueOrders: summary.dueOrders, unpaidOrders: summary.unpaidOrders,
+      pendingOrders: summary.pendingOrders, cancelledOrders: summary.cancelledOrders,
       lastOrderAt: orders[0]?.createdAt || null,
     };
   };
@@ -5138,6 +5145,7 @@ export function createApp() {
         orders: summary.totalOrders, total: summary.totalCost, paid: summary.paidAmount,
         due: summary.dueAmount, unpaid: summary.unpaidAmount,
         paidOrders: summary.paidOrders, dueOrders: summary.dueOrders, unpaidOrders: summary.unpaidOrders,
+        pendingOrders: summary.pendingOrders, cancelledOrders: summary.cancelledOrders,
         paidPercent: summary.totalCost ? Math.round(summary.paidAmount / summary.totalCost * 1000) / 10 : 0,
         duePercent: summary.totalCost ? Math.round(summary.dueAmount / summary.totalCost * 1000) / 10 : 0,
         lastOrderAt: orders[0]?.createdAt || null,

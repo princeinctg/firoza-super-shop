@@ -48,9 +48,13 @@ export default function Customers() {
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm mt-3 border-t pt-3">
                 <span>🧾 {c.orders} {L("অর্ডার", "orders")}</span>
+                <span className="text-amber-600 font-bold">{L("অপেক্ষমাণ", "Pending")} {c.pendingOrders || 0}</span>
+                <span className="text-green-700 font-bold">{L("Paid অর্ডার", "Paid orders")} {c.paidOrders || 0}</span>
+                <span className="text-amber-700 font-bold">{L("Unpaid অর্ডার", "Unpaid orders")} {c.unpaidOrders || 0}</span>
+                <span className="text-red-600 font-bold">{L("Due অর্ডার", "Due orders")} {c.dueOrders || 0}</span>
                 <span className="font-bold">{L("মোট", "Total")} {taka(c.total)}</span>
                 <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(c.paid)}</span>
-                <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(c.due + c.unpaid)}</span>
+                <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka((c.due || 0) + (c.unpaid || 0))}</span>
                 <span className="ml-auto text-purple-700 font-black">{L("বিস্তারিত", "Details")} →</span>
               </div>
               </Link>

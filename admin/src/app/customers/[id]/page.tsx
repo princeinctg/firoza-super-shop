@@ -131,6 +131,14 @@ export default function CustomerDetail() {
             <p className={`mt-1.5 text-2xl sm:text-3xl font-black tabular-nums ${cls}`}>{val}</p>
           </div>))}
       </section>
+      <section className="bg-white rounded-2xl shadow-sm border border-slate-200/70 px-4 py-3 flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold">
+        <span>🧾 {L("মোট অর্ডার", "Total orders")} {s.orders || 0}</span>
+        <span className="text-amber-600">{L("অপেক্ষমাণ", "Pending")} {s.pendingOrders || 0}</span>
+        <span className="text-green-700">{L("Paid অর্ডার", "Paid orders")} {s.paidOrders || 0}</span>
+        <span className="text-amber-700">{L("Unpaid অর্ডার", "Unpaid orders")} {s.unpaidOrders || 0}</span>
+        <span className="text-red-600">{L("Due অর্ডার", "Due orders")} {s.dueOrders || 0}</span>
+        {!!s.cancelledOrders && <span className="text-slate-500">{L("বাতিল", "Cancelled")} {s.cancelledOrders}</span>}
+      </section>
 
       <Reveal><Section title={L("রেজিস্ট্রেশনের তথ্য", "Registration info")} open={openSec.reg}
         onToggle={() => setOpenSec(o => ({ ...o, reg: !o.reg }))}>

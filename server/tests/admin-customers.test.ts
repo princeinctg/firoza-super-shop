@@ -53,6 +53,12 @@ describe("Admin customer directory + detail", () => {
     expect(reg.area).toBe("Dhanmondi");
     expect(reg.address).toContain("House 1");
     expect(reg.orders).toBeGreaterThanOrEqual(1);
+    expect(reg.pendingOrders).toBeGreaterThanOrEqual(1);
+    expect(reg.unpaidOrders).toBeGreaterThanOrEqual(1);
+    expect(reg.paidOrders).toBe(0);
+    expect(reg.dueOrders).toBe(0);
+    expect(reg.due).toBe(0); // unpaid is not double-counted as due
+    expect(reg.unpaid).toBeGreaterThan(0);
     expect(reg.total).toBeGreaterThan(0);
     const guest = r.body.data.find((c: any) => c.isGuest && c.phone === "01812345678");
     expect(guest).toBeTruthy(); expect(guest.name).toBe("Guest Karim"); expect(guest.area).toBe("Mirpur");
@@ -70,6 +76,9 @@ describe("Admin customer directory + detail", () => {
     expect(r.body.data.orders[0].items[0].purchasePrice).toBeUndefined();
     expect(r.body.data.summary.total).toBeGreaterThan(0);
     expect(r.body.data.summary.due + r.body.data.summary.unpaid).toBeGreaterThan(0);
+    expect(r.body.data.summary.pendingOrders).toBeGreaterThanOrEqual(1);
+    expect(r.body.data.summary.unpaidOrders).toBeGreaterThanOrEqual(1);
+    expect(r.body.data.summary.orders).toBe(r.body.data.orders.length);
   });
   it("downloads customer info sheet CSV per customer and all customers, no secrets", async () => {
     expect((await request(app).get("/api/admin/customers/export.csv")).status).toBe(401);
