@@ -40,6 +40,21 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(mktAdmin.status).toBe(200);
   });
 
+  it("King: stock update request operator-only, admin notified, admin panel has none", async () => {
+    const { readFileSync } = await import("fs");
+    expect(readFileSync("../admin/src/app/support/page.tsx", "utf8")).not.toContain("stock-requests");
+    expect(readFileSync("../operator/src/app/support/page.tsx", "utf8")).toContain("stock-requests");
+    expect((await request(app).post("/api/admin/stock-requests").set(auth(adminToken))
+      .send({ productName: "ACI Salt" })).status).toBe(403);
+    const before = await Notification.countDocuments({ type: "stock-request" });
+    expect((await request(app).post("/api/admin/stock-requests").set(auth(opToken))
+      .send({ productName: "ACI Salt", note: "stock sesh" })).status).toBe(201);
+    const notes: any[] = await Notification.find({ type: "stock-request" }).lean();
+    expect(notes.length).toBe(before + 1);
+    expect(notes[notes.length - 1].recipientRoles).toEqual(expect.arrayContaining(["admin"]));
+    expect(notes[notes.length - 1].message).toContain("ACI Salt");
+  });
+
   it("operator cannot change own name/email/phone/password via profile route", async () => {
     for (const body of [{ name: "Hacked" }, { email: "hacked@test.shop" },
       { phone: "01799999999" }, { phones: ["01799999999"] },

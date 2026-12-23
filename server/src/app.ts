@@ -4730,15 +4730,17 @@ export function createApp() {
       dedupeKey: `assign:${o._id}:${op._id}:${Date.now()}` });
     res.json({ success: true, data: forOperator(req, o) });
   });
-  app.post("/api/admin/stock-requests", auth, operatorAllowed, async (req, res) => {
+  // King: stock update request is OPERATOR-only; admin receives it.
+  app.post("/api/admin/stock-requests", auth, async (req, res) => {
+    if (req.user.role !== "operator")
+      return res.status(403).json({ success: false, message: "শুধু অপারেটর stock request পাঠাতে পারবে / Only operators can send stock requests" });
     const productName = String(req.body?.productName || "").trim().slice(0, 160);
     const note = String(req.body?.note || "").trim().slice(0, 500);
     if (!productName) return res.status(400).json({ success: false, message: "Product name required" });
-    const toOperator = req.user.role !== "operator" && req.body?.target === "operator";
     await notifyStaff({ title: "📦 Stock update request",
-      message: `${productName}${note ? ` — ${note}` : ""} (${req.user.name || req.user.role})`,
+      message: `${productName}${note ? ` — ${note}` : ""} (${req.user.name || "Operator"} • ${req.user.email || ""})`,
       type: "stock-request", category: "stock", link: "/products",
-      roles: toOperator ? ["operator"] : ["admin", "manager"], actor: req.user });
+      roles: ["admin", "manager"], actor: req.user });
     logActivity(req, "stock-request", productName);
     res.status(201).json({ success: true });
   });

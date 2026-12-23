@@ -17,7 +17,6 @@ export default function SupportPage() {
   const [resolution, setResolution] = useState<Record<string, string>>({});
   const [prefs, setPrefs] = useState<Record<string, boolean>>({});
   const [title, setTitle] = useState(""); const [body, setBody] = useState("");
-  const [stockName, setStockName] = useState("");
   const role = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-role") : "";
   const canAnnounce = role === "admin" || role === "manager";
   const load = useCallback(() => {
@@ -67,18 +66,6 @@ export default function SupportPage() {
           setTitle(""); setBody(""); setMsg("✅ " + L("ঘোষণা পাঠানো হয়েছে", "Announcement sent"));
         } catch (e: any) { setMsg("❌ " + e.message); } }}>{L("পাঠান", "Send")}</button>
     </section></Reveal>}
-    <Reveal><section className="bg-white rounded-3xl border p-5 space-y-3">
-      <h2 className="font-black">📦 {L("Stock update request", "Stock update request")}</h2>
-      <div className="flex flex-wrap gap-2">
-        <input value={stockName} onChange={e => setStockName(e.target.value)}
-          placeholder={L("প্রোডাক্টের নাম", "Product name")} className="flex-1 min-w-[180px] border-2 rounded-2xl px-4 py-3" />
-        <button className="grad px-5 py-3 rounded-full font-black text-white"
-          onClick={async () => { if (!stockName.trim()) { setMsg("❌ " + L("প্রোডাক্টের নাম লিখুন", "Write the product name")); return; } try {
-            await api("/api/admin/stock-requests", { method: "POST", body: JSON.stringify({ productName: stockName.trim() }) });
-            setStockName(""); setMsg("✅ " + L("Request পাঠানো হয়েছে", "Request sent"));
-          } catch (e: any) { setMsg("❌ " + e.message); } }}>{L("পাঠান", "Send")}</button>
-      </div>
-    </section></Reveal>
     {rows === null && <div className="bg-white rounded-3xl h-32 animate-pulse" />}
     {rows?.length === 0 && <p className="text-center text-slate-400 py-8">{L("কোনো অভিযোগ নেই", "No complaints")}</p>}
     {(rows || []).map(r => <Reveal key={r._id}><article className="bg-white rounded-3xl border p-5 space-y-2">
