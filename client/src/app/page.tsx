@@ -7,13 +7,8 @@ import { ProductCard, Reveal, SectionTitle, CategoryIcon } from "@/components/ui
 import { Truck, ShieldCheck, CreditCard, RotateCcw, Star, Zap, Candy, Flower2, Sparkles, ArrowRight } from "lucide-react";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
+import { brandLogoSrc } from "@/lib/brand-logo";
 
-const BRAND_LOGOS: Record<string, string> = {
-  cadbury: "/brands/cadbury.svg", cerave: "/brands/cerave.svg", ferrero: "/brands/ferrero.svg",
-  kitkat: "/brands/kitkat.svg", "l-oreal": "/brands/loreal.svg", loreal: "/brands/loreal.svg", "l-or-al": "/brands/loreal.svg",
-  lindt: "/brands/lindt.svg", maybelline: "/brands/maybelline.svg", nestle: "/brands/nestle.svg", nestl: "/brands/nestle.svg",
-  nivea: "/brands/nivea.svg", pran: "/brands/pran.svg", square: "/brands/square.svg", unilever: "/brands/unilever.svg", "bombay-sweets": "/brands/bombay-sweets.svg",
-};
 
 // King: app hang fix — countdown ticks every second in its OWN tiny
 // component; before, it re-rendered the whole home page (30+ product
@@ -132,7 +127,7 @@ export default function Home() {
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
                 <Link href={`/shop?brand=${b.slug}`} className="flex flex-col items-center justify-center gap-1.5 bg-white rounded-2xl shadow-sm py-4 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words min-h-[92px]">
-                  {BRAND_LOGOS[b.slug] ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img decoding="async" src={BRAND_LOGOS[b.slug]} alt={L(`${b.name} লোগো`, `${b.name} logo`)} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span></> : b.name}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}<img decoding="async" src={brandLogoSrc(b)} alt={L(`${b.name} লোগো`, `${b.name} logo`)} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span>
                 </Link>
               </Reveal>
             ))}
