@@ -282,17 +282,15 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     };
     // Orders list: name + order id clear, masked phone/email, opaque key
     const opOrders = await request(app).get("/api/admin/orders").set(auth(opToken));
-    // King: callPhone (tel: button only, any state) is the ONE allowed
-    // place the number appears; every displayed field stays masked.
-    const stripped = JSON.parse(JSON.stringify(opOrders.body));
-    stripped.data.forEach((o: any) => delete o.callPhone);
-    const opText = noSecrets(stripped, "operator orders");
+    // Audit fix: NO real number anywhere in the operator list — it is
+    // revealed one order at a time by the audited POST .../call.
+    const opText = noSecrets(opOrders.body, "operator orders");
     expect(opText).toContain("Mask Guest");
     expect(opText).toContain(orderNumber);
     expect(opText).toContain("017****678");
     expect(opText).toContain("ma****@gmail.com");
     const mine = opOrders.body.data.find((o: any) => o.orderNumber === orderNumber);
-    expect(mine.callPhone).toBe("01712345678");
+    expect(mine.callPhone).toBeUndefined(); // audit: list carries no real number
     expect(mine.customerKey).toMatch(/^guest-[a-f0-9]{20}$/);
     // Name + delivery address stay clear for the operator (King)
     expect(mine.address.fullName).toBe("Mask Guest");
@@ -358,7 +356,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     let mine = await mineOf();
     expect(mine.status).toBe("Pending");
     // King: call button in any state; displayed fields stay masked ****
-    expect(mine.callPhone).toBe(phone);
+    expect(mine.callPhone).toBeUndefined(); // audit: list carries no real number
     expect(mine.address.phone).toBe("019****321");
     const early = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
     expect(early.status).toBe(200);
@@ -373,13 +371,13 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
       expect(JSON.stringify(r.body)).not.toContain(phone);
     }
     mine = await mineOf();
-    expect(mine.callPhone).toBe(phone);
+    expect(mine.callPhone).toBeUndefined(); // audit: list carries no real number
     const shipped = await request(app).patch(`/api/admin/orders/${mine._id}/status`)
       .set(auth(opToken)).send({ status: "Shipped" });
     expect(shipped.status).toBe(200);
-    // Shipped too: callPhone present; masked fields stay ****
+    // Shipped too: no number in list; masked fields stay ****
     mine = await mineOf();
-    expect(mine.callPhone).toBe(phone);
+    expect(mine.callPhone).toBeUndefined(); // audit: list carries no real number
     expect(mine.address.phone).toBe("019****321");
     // Call tap: number returned + admin web/email/activity alert, masked there
     const call = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
@@ -416,7 +414,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(delivered.status).toBe(200);
     mine = await mineOf();
     expect(mine.status).toBe("Delivered");
-    expect(mine.callPhone).toBe(phone);
+    expect(mine.callPhone).toBeUndefined(); // audit: list carries no real number
     expect(mine.address.phone).toBe("019****321");
     const late = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({});
     expect(late.status).toBe(200);
@@ -440,7 +438,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     const list3 = await request(app).get("/api/admin/orders").set(auth(opToken));
     const mine3 = list3.body.data.find((o: any) => o.orderNumber === order2.body.data.orderNumber);
     expect(mine3.status).toBe("Cancelled");
-    expect(mine3.callPhone).toBe(phone);
+    expect(mine3.callPhone).toBeUndefined(); // audit: list carries no real number
     const cancelCall = await request(app).post(`/api/admin/orders/${mine3._id}/call`).set(auth(opToken)).send({});
     expect(cancelCall.status).toBe(200);
     expect(cancelCall.body.data.phone).toBe(phone);
@@ -461,27 +459,20 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect((await request(app).get("/api/auth/me").set(auth(first.body.token))).status).toBe(200);
   });
 
-  it("admin changes own password with current password; old sessions die", async () => {
-    const wrong = await request(app).patch("/api/auth/profile").set(auth(adminToken))
+  it("admin password change only via security flow; profile route blocked (audit)", async () => {
+    const bypass = await request(app).patch("/api/auth/profile").set(auth(adminToken))
+      .send({ currentPassword: "Admin123", newPassword: "StrongPass123" });
+    expect(bypass.status).toBe(403);
+    expect(bypass.body.code).toBe("USE_SECURITY_PASSWORD_CHANGE");
+    const wrong = await request(app).post("/api/auth/security/password-change").set(auth(adminToken))
       .send({ currentPassword: "wrong-password", newPassword: "StrongPass123" });
     expect(wrong.status).toBe(400);
-    const changed = await request(app).patch("/api/auth/profile").set(auth(adminToken))
+    const pending = await request(app).post("/api/auth/security/password-change").set(auth(adminToken))
       .send({ currentPassword: "Admin123", newPassword: "StrongPass123" });
-    expect(changed.status).toBe(200);
-    expect(changed.body.token).toBeTruthy();
-    // old admin token revoked, returned token works
-    expect((await request(app).get("/api/auth/me").set(auth(adminToken))).status).toBe(401);
-    expect((await request(app).get("/api/auth/me").set(auth(changed.body.token))).status).toBe(200);
-    // old password no longer logs in, new one does
+    expect(pending.status).toBe(200);
+    expect(pending.body.data.pendingEmailApproval).toBe(true);
+    // Not changed until email Approve: old password still logs in.
     expect((await request(app).post("/api/auth/login")
-      .send({ email: "admin@firoza.shop", password: "Admin123" })).status).not.toBe(200);
-    const relogin = await request(app).post("/api/auth/login")
-      .send({ email: "admin@firoza.shop", password: "StrongPass123" });
-    expect(relogin.status).toBe(200);
-    // restore original password for any later suite reuse
-    const restored = await request(app).patch("/api/auth/profile").set(auth(relogin.body.token))
-      .send({ currentPassword: "StrongPass123", newPassword: "Admin123" });
-    expect(restored.status).toBe(200);
-    adminToken = restored.body.token;
+      .send({ email: "admin@firoza.shop", password: "Admin123" })).status).toBe(200);
   });
 });

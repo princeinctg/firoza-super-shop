@@ -133,7 +133,15 @@ describe("evidence consent UI + withdraw", () => {
       expect(src, p).toContain("password-change");
     }
     const token = await login("customer@firoza.shop", "CustNew123");
-    await request(app).patch("/api/auth/security/face").set(auth(token)).send({ consent: false });
+    // Audit fix: withdraw needs password + emailed code first.
+    const bare = await request(app).patch("/api/auth/security/face").set(auth(token)).send({ consent: false });
+    expect(bare.status).toBe(400);
+    const code = await request(app).post("/api/auth/security/confirm-code")
+      .set(auth(token)).send({ action: "disable-face", currentPassword: "CustNew123" });
+    expect(code.status).toBe(200);
+    const withdrawn = await request(app).patch("/api/auth/security/face").set(auth(token))
+      .send({ consent: false, confirmationToken: code.body.confirmationToken, confirmCode: code.body.devCode });
+    expect(withdrawn.status).toBe(200);
     const cust: any = await User.findOne({ email: "customer@firoza.shop" });
     const left = await FaceAttempt.countDocuments({ user: cust._id, imageEnc: { $nin: ["", null] } });
     expect(left).toBe(0);

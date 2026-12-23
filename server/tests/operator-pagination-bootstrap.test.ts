@@ -177,9 +177,9 @@ describe("pagination metadata + limit handling (orders/products)", () => {
     expect(p1.body.pagination).toMatchObject({ page: 1, limit: 2, total, hasMore: total > 2 });
     const ids1 = new Set(p1.body.data.map((x: any) => String(x._id)));
     expect(p2.body.data.every((x: any) => !ids1.has(String(x._id)))).toBe(true);
-    // Operator masking + callPhone still applied on paged rows.
+    // Operator masking applied on paged rows; no real number.
     expect(JSON.stringify(p1.body)).not.toContain("purchasePrice");
-    expect(p1.body.data[0].callPhone).toBe("01712345678");
+    expect(p1.body.data[0].callPhone).toBeUndefined(); // audit: list carries no real number
 
     const pendingTotal = await Order.countDocuments({ status: "Pending" });
     const pending = await request(app).get("/api/admin/orders?status=Pending&limit=1").set(auth(adminToken));

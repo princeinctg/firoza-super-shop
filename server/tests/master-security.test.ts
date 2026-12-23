@@ -65,7 +65,7 @@ describe("new device detection + login alerts", () => {
     const first = await request(app).post("/api/auth/login").set("User-Agent", UA1)
       .send({ email: "customer@firoza.shop", password: "Customer123" });
     expect(first.status).toBe(200); expect(first.body.token).toBeTruthy();
-    expect(first.body.user.security).toEqual({ email2faEnabled: false, totpEnabled: false, faceEnabled: false });
+    expect(first.body.user.security).toEqual({ email2faEnabled: false, totpEnabled: false, faceEnabled: false, highSecurityRequired: false, highSecurityMet: false });
     const second = await request(app).post("/api/auth/login").set("User-Agent", UA2)
       .set("cf-ipcity", "Chattogram").set("cf-ipcountry", "BD")
       .send({ email: "customer@firoza.shop", password: "Customer123" });
@@ -168,12 +168,15 @@ describe("TOTP authenticator 2FA", () => {
     const passwordOnly = await request(app).post("/api/auth/security/totp/disable").set(auth(ok.body.token))
       .send({ currentPassword: "Admin123" });
     expect(passwordOnly.status).toBe(400);
+    // King: admin must keep >=1 high security — second method on first.
+    await User.updateOne({ email: "admin@firoza.shop" }, { $set: { "security.email2faEnabled": true } });
     const sent = await request(app).post("/api/auth/security/confirm-code").set(auth(ok.body.token))
       .send({ action: "disable-totp", currentPassword: "Admin123" });
     expect(sent.status).toBe(200);
     const off = await request(app).post("/api/auth/security/totp/disable").set(auth(ok.body.token))
       .send({ confirmationToken: sent.body.confirmationToken, confirmCode: sent.body.devCode });
     expect(off.status).toBe(200); expect(off.body.data.totpEnabled).toBe(false);
+    await User.updateOne({ email: "admin@firoza.shop" }, { $set: { "security.email2faEnabled": false } });
   });
 });
 
@@ -328,8 +331,13 @@ describe("face verification (consented, default off, open-source)", () => {
     const failedId = attempts.body.data.find((a: any) => a.result === "failed").id;
     const evidence = await request(app).get(`/api/auth/security/face/attempts/${failedId}/image`).set(auth(token));
     expect(evidence.status).toBe(200); expect(evidence.body.data.image).toContain("data:image/jpeg");
-    const withdraw = await request(app).patch("/api/auth/security/face").set(auth(token))
+    const bareWithdraw = await request(app).patch("/api/auth/security/face").set(auth(token))
       .send({ consent: false });
+    expect(bareWithdraw.status).toBe(400); // password + email code required
+    const wcode = await request(app).post("/api/auth/security/confirm-code").set(auth(token))
+      .send({ action: "disable-face", currentPassword: "Customer123" });
+    const withdraw = await request(app).patch("/api/auth/security/face").set(auth(token))
+      .send({ consent: false, confirmationToken: wcode.body.confirmationToken, confirmCode: wcode.body.devCode });
     expect(withdraw.body.data.faceConsentAt).toBeNull();
     const after: any = await User.findOne({ email: "customer@firoza.shop" });
     expect(after.security.faceDescriptorEnc || "").toBe("");

@@ -82,12 +82,15 @@ describe("password + email code to turn settings off / view recovery codes", () 
     const on = await request(app).patch("/api/auth/security").set(auth(admin))
       .send({ email2faEnabled: true });
     expect(on.status).toBe(200); expect(on.body.recoveryCodes).toHaveLength(10);
+    // King: admin must keep >=1 high security — TOTP on before email 2FA off.
+    await User.updateOne({ email: "admin@firoza.shop" }, { $set: { "security.totpEnabled": true } });
     const sent = await request(app).post("/api/auth/security/confirm-code").set(auth(admin))
       .send({ action: "disable-email-2fa", currentPassword: "Admin123" });
     expect(sent.status).toBe(200);
     const off = await request(app).patch("/api/auth/security").set(auth(admin))
       .send({ email2faEnabled: false, confirmationToken: sent.body.confirmationToken, confirmCode: sent.body.devCode });
     expect(off.status).toBe(200); expect(off.body.data.email2faEnabled).toBe(false);
+    await User.updateOne({ email: "admin@firoza.shop" }, { $set: { "security.totpEnabled": false } });
   });
 
   it("phone-only account (no email) confirms with password, never locked out", async () => {

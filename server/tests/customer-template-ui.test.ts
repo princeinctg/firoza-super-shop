@@ -65,6 +65,6 @@ describe("customer template UI (client + guest)", () => {
     expect(ui).toContain('href="/login" className="hidden sm:inline-flex');
     expect(ui).toContain('href="/register" className="grad text-white font-black rounded-full px-3');
     // login still reachable from the mobile drawer
-    expect(ui).toContain("👤 {t(\"login\")}");
+    expect(ui).toContain("<LogIn size={14}"); // code SVG icon, no emoji (King)
   });
 });
