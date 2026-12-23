@@ -5182,6 +5182,27 @@ export function createApp() {
         logActivity(req, "coupons-delete", gone.code);
         return res.json({ success: true, message: "কুপন একদম মুছে ফেলা হয়েছে / Coupon permanently deleted", data: { code: gone.code } });
       }
+      // King: bin icon on EVERY row. Active category/brand -> deactivate
+      // (customers stop seeing it, products keep their link). Already
+      // inactive (e.g. Sensodyne) -> permanent delete, but blocked while
+      // any product still uses it so products are never orphaned.
+      if (path === "categories" || path === "brands") {
+        const existing: any = await (Model as any).findById(req.params.id);
+        if (!existing) return res.status(404).json({ success: false, message: "Not found" });
+        if (existing.isActive) {
+          await (Model as any).findByIdAndUpdate(req.params.id, { isActive: false });
+          logActivity(req, `${path}-deactivate`, existing.name);
+          return res.json({ success: true, message: `"${existing.name}" বন্ধ করা হয়েছে — আবার Active করা যাবে / "${existing.name}" deactivated — it can be reactivated` });
+        }
+        const linked = await Product.countDocuments(
+          path === "brands" ? { brand: req.params.id } : { category: req.params.id });
+        if (linked > 0)
+          return res.status(409).json({ success: false,
+            message: `"${existing.name}" মুছা যাবে না — ${linked}টা প্রোডাক্টে এটা আছে। আগে প্রোডাক্টগুলোর ${path === "brands" ? "brand" : "category"} বদলাও, তারপর মুছো / Cannot delete "${existing.name}" — ${linked} product(s) use it. Change those products first, then delete.` });
+        await (Model as any).findByIdAndDelete(req.params.id);
+        logActivity(req, `${path}-delete`, existing.name);
+        return res.json({ success: true, message: `"${existing.name}" একদম মুছে ফেলা হয়েছে / "${existing.name}" permanently deleted` });
+      }
       const gone = await (Model as any).findByIdAndUpdate(req.params.id, { isActive: false });
       if (!gone) return res.status(404).json({ success: false, message: "Not found" });
       res.json({ success: true, message: "Deactivated" });

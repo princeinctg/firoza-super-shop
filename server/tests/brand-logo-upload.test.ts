@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
-import { Brand } from "../src/models";
+import { Brand, Category, Product } from "../src/models";
 
 // King (2026-12-24): brand logo "dekha jai na" + "brand pic upload system
 // thakle vlo hbe" — admin/operator can upload/change/remove a brand logo
@@ -72,15 +72,47 @@ describe("Brand logo picture upload", () => {
     await request(app).patch(`/api/admin/brands/${brand._id}`).set(auth()).send({ logo: "" });
   });
 
+
+  it("Sensodyne-style inactive brand: bin delete blocked with products, works without; toggle reactivates", async () => {
+    const cat: any = await Category.findOne();
+    const sensodyne: any = await Brand.create({ name: "Sensodyne Probe", slug: "sensodyne-probe", isActive: false });
+    const prod: any = await Product.create({
+      name: "Sensodyne Probe Paste", slug: "sensodyne-probe-paste", category: cat._id,
+      brand: sensodyne._id, price: 100, physicalStock: 5, images: ["https://example.com/p.jpg"], isActive: true,
+    });
+    // Inactive + linked product: permanent delete blocked, nothing orphaned.
+    const blocked = await request(app).delete(`/api/admin/brands/${sensodyne._id}`).set(auth());
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.message).toMatch(/1.*product|প্রোডাক্ট/);
+    expect(await Brand.findById(sensodyne._id)).toBeTruthy();
+    expect(String((await Product.findById(prod._id) as any).brand)).toBe(String(sensodyne._id));
+
+    // Status toggle still works on the inactive row (reactivate + deactivate).
+    const on = await request(app).patch(`/api/admin/brands/${sensodyne._id}`).set(auth()).send({ isActive: true });
+    expect(on.status).toBe(200); expect(on.body.data.isActive).toBe(true);
+    const off = await request(app).delete(`/api/admin/brands/${sensodyne._id}`).set(auth());
+    expect(off.status).toBe(200); // active bin = deactivate
+    expect((await Brand.findById(sensodyne._id) as any).isActive).toBe(false);
+
+    // Unlink product, then inactive bin permanently deletes the test brand.
+    await Product.findByIdAndUpdate(prod._id, { brand: null });
+    const gone = await request(app).delete(`/api/admin/brands/${sensodyne._id}`).set(auth());
+    expect(gone.status).toBe(200);
+    expect(await Brand.findById(sensodyne._id)).toBeNull();
+    expect(await Product.findById(prod._id)).toBeTruthy();
+  });
+
   it("admin + operator categories pages have logo upload with preview; shop logo has cache-bust + fallback", async () => {
     const fs = await import("fs");
     for (const panel of ["admin", "operator"]) {
       const page = fs.readFileSync(`../${panel}/src/app/categories/page.tsx`, "utf8");
       expect(page, panel).toContain("pendingLogo");
-      expect(page, panel).toContain("compressUpload(pendingLogo.file, 512");
+      expect(page, panel).toContain("compressUpload(pending.file, 512");
       expect(page, panel).toContain("/api/admin/upload/image");
       expect(page, panel).toContain("Save logo");
       expect(page, panel).toContain("Remove logo");
+      expect(page, panel).not.toContain("{c.isActive && (");
+      expect(page, panel).toContain("Permanently delete");
     }
     for (const panel of ["client", "guest"]) {
       const lib = fs.readFileSync(`../${panel}/src/lib/brand-logo.ts`, "utf8");

@@ -24,9 +24,16 @@ export default function AdminCategories() {
   const patch = (kind: string, id: string, data: any) =>
     api(`/api/admin/${kind}/${id}`, { method: "PATCH", body: JSON.stringify(data) })
       .then(() => { setEditId(""); load(); }).catch(e => setMsg(e.message));
+  // King: bin icon on every row — Active = deactivate, Inactive =
+  // permanent delete (server blocks it while products still use it).
   const deactivate = (kind: string, row: any) => {
-    if (!window.confirm(L(`"${row.name}" বন্ধ করবেন? প্রোডাক্টে থাকলেও কাস্টমার আর দেখবে না।`, `Deactivate "${row.name}"? Customers will no longer see it.`))) return;
-    api(`/api/admin/${kind}/${row._id}`, { method: "DELETE" }).then(load).catch(e => setMsg(e.message));
+    const ok = row.isActive
+      ? window.confirm(L(`"${row.name}" বন্ধ করবেন? কাস্টমার আর দেখবে না, পরে আবার Active করা যাবে।`, `Deactivate "${row.name}"? Customers will no longer see it; it can be reactivated later.`))
+      : window.confirm(L(`"${row.name}" একদম মুছে ফেলবেন? কোনো প্রোডাক্টে থাকলে মুছা যাবে না।`, `Permanently delete "${row.name}"? It cannot be deleted while products use it.`));
+    if (!ok) return;
+    api(`/api/admin/${kind}/${row._id}`, { method: "DELETE" })
+      .then(d => { if (d?.message) setMsg(d.message); load(); })
+      .catch(e => setMsg(e.message));
   };
 
   // King: brand picture upload — pick a logo, preview it, then Save.
@@ -103,11 +110,9 @@ export default function AdminCategories() {
           <button onClick={() => patch(kind, c._id, { isActive: !c.isActive })} aria-pressed={!!c.isActive}
             className={`font-bold px-2 ${c.isActive ? "text-green-600" : "text-slate-400"}`}>
             {c.isActive ? t("cats.active") : t("cats.inactive")}</button>
-          {c.isActive && (
-            <button onClick={() => deactivate(kind, c)}
-              aria-label={L(`${c.name} বন্ধ করুন`, `Deactivate ${c.name}`)}
+          <button onClick={() => deactivate(kind, c)}
+              aria-label={c.isActive ? L(`${c.name} বন্ধ করুন`, `Deactivate ${c.name}`) : L(`${c.name} মুছুন`, `Delete ${c.name}`)}
               className="text-red-500 font-bold px-1"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
-            )}
         </>
       )}
     </div>
