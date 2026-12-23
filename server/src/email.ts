@@ -42,6 +42,9 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   // returns "duplicate" without sending or writing a second log row.
   let claim: any = null;
   if (meta.dedupeKey) {
+    // Unique index must exist before the claim race, or concurrent
+    // duplicates both insert (fresh DB / test DB). init() is cached.
+    await EmailLog.init().catch(() => {});
     try {
       claim = await EmailLog.create({ to: recipient, subject, type: meta.type,
         orderNumber: meta.orderNumber, dedupeKey: meta.dedupeKey, status: "pending" });

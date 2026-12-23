@@ -49,6 +49,7 @@ export default function OperatorPanel() {
     [L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন (দেখা যাবে)", "Facebook & ads (view only)"), "/marketing"],
     [L("সাপোর্ট", "Support"), L("অভিযোগ ও স্টক অনুরোধ", "Complaints & stock requests"), "/support"],
     [L("রিভিউ", "Reviews"), L("কাস্টমার রিভিউতে উত্তর দিন", "Reply to customer reviews"), "/reviews"],
+    [L("কুপন অপব্যবহার", "Coupon Abuse"), L("সন্দেহজনক কাস্টমার দেখুন ও ব্লক করুন", "Check suspect customers & block"), "/coupon-abuse"],
   ];
   return (
     <div>

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { api, pickServerMessage } from "@/lib/api";
+import { api, pickServerMessage, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
 
@@ -16,6 +16,30 @@ export default function AdminMarketing() {
   const [status, setStatus] = useState<any>(null);
   const [audience, setAudience] = useState<any>(null);
   const [msg, setMsg] = useState("");
+  // King: operator can also run the Big Offer Hero campaign (same form as
+  // admin; server allows operator on /api/admin/notification-campaigns).
+  const emptyCamp = { _id: "", title: "", message: "", category: "mega",
+    discountPercent: "", link: "/shop", image: "", publishAt: "", expiresAt: "", activeCampaign: true };
+  const [camp, setCamp] = useState<any>(emptyCamp);
+  const [campaigns, setCampaigns] = useState<any[]>([]);
+  const loadCampaigns = () =>
+    api("/api/admin/notification-campaigns").then(d => setCampaigns(d.data || [])).catch(() => {});
+  const saveCampaign = async (e: any) => {
+    e.preventDefault();
+    try {
+      const body = { ...camp, discountPercent: camp.discountPercent === "" ? undefined : Number(camp.discountPercent),
+        image: camp.image?.trim() || undefined,
+        publishAt: camp.publishAt || undefined, expiresAt: camp.expiresAt || undefined };
+      if (camp._id) await api(`/api/admin/notification-campaigns/${camp._id}`, { method: "PATCH", body: JSON.stringify(body) });
+      else await api("/api/admin/notification-campaigns", { method: "POST", body: JSON.stringify(body) });
+      setCamp(emptyCamp); loadCampaigns();
+      setMsg(L("বড় অফার হিরো ক্যাম্পেইন সেভ হয়েছে — কাস্টমার + গেস্ট হোমে দেখাবে", "Big Offer Hero campaign saved — it will show on the customer + guest home"));
+    } catch (err: any) { setMsg(err.message); }
+  };
+  const deleteCampaign = async (id: string) => {
+    try { await api(`/api/admin/notification-campaigns/${id}`, { method: "DELETE" }); loadCampaigns(); }
+    catch (err: any) { setMsg(err.message); }
+  };
 
   const load = () => {
     api("/api/admin/settings/marketing").then(d => {
@@ -30,7 +54,7 @@ export default function AdminMarketing() {
     }).catch(e => setMsg(e.message));
     api("/api/admin/marketing/audience").then(d => setAudience(d.data)).catch(() => {});
   };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); loadCampaigns(); }, []);
 
   const save = async (e: any) => {
     e.preventDefault();
@@ -111,6 +135,77 @@ export default function AdminMarketing() {
           {L("Conversions API টোকেন আর WhatsApp টোকেন এখানে বসে না — সেগুলো সার্ভারের env-এ (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) নিরাপদে থাকে, কখনো ওয়েবসাইটে দেখা যায় না।", "The Conversions API token and WhatsApp token are not entered here — they stay safely in the server env (META_CAPI_ACCESS_TOKEN, WHATSAPP_TOKEN) and never appear on the website.")}
         </p>
       </form>
+
+      <div className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
+        <h2 className="flex items-center gap-2 font-black text-lg"><AppIcon kind="bell" size={20} className="text-purple-600" />{L("বড় অফার হিরো (কাস্টমার + গেস্ট হোম) + নোটিফিকেশন ক্যাম্পেইন", "Big Offer Hero (customer + guest home) + notification campaign")}</h2>
+        <p className="text-sm text-slate-600">{L("চালু ক্যাম্পেইন কাস্টমার ও গেস্ট — দুই হোম পেজের একদম উপরে বড় অফার ব্যানার হিসেবে দেখাবে: বড় শিরোনাম, ছাড় %, Shop Now বাটন আর মেয়াদ থাকলে লাইভ কাউন্টডাউন টাইমার (দিন/ঘণ্টা/মিনিট/সেকেন্ড)। মেয়াদ শেষ হলেই ব্যানার নিজে থেকে সরে যাবে। নতুন কাস্টমার পুরোনো নোটিফিকেশন পাবে না; “সবার জন্য চালু” টিক দিলে মেয়াদ থাকা পর্যন্ত নতুন সাইনআপও এই ক্যাম্পেইন দেখবে।", "The active campaign shows as the big offer banner at the very top of both the customer and guest home pages: big title, discount %, Shop Now button and — when an expiry is set — a live countdown timer (Days/Hours/Mins/Secs). The banner removes itself when the expiry passes. New customers never receive old notifications; tick “active for everyone” and new signups also see this campaign while it is valid.")}</p>
+        <form onSubmit={saveCampaign} className="space-y-3">
+          <input required value={camp.title} onChange={e => setCamp({ ...camp, title: e.target.value })}
+            placeholder={L("শিরোনাম — যেমন ধামাকা অফার!", "Title — e.g. Dhamaka offer!")} className={input} />
+          <textarea value={camp.message} onChange={e => setCamp({ ...camp, message: e.target.value })}
+            placeholder={L("বিস্তারিত লিখুন", "Write details")} className={input} rows={2} />
+          <div className="grid sm:grid-cols-3 gap-3">
+            <select value={camp.category} onChange={e => setCamp({ ...camp, category: e.target.value })} className={input}>
+              <option value="mega">{L("ধামাকা / মেগা অফার", "Mega / Dhamaka")}</option>
+              <option value="offers">{L("অফার", "Offer")}</option>
+              <option value="products">{L("পণ্য", "Product")}</option>
+            </select>
+            <input type="number" min={0} max={100} value={camp.discountPercent}
+              onChange={e => setCamp({ ...camp, discountPercent: e.target.value })}
+              placeholder={L("ছাড় %", "Discount %")} className={input} />
+            <input value={camp.link} onChange={e => setCamp({ ...camp, link: e.target.value })}
+              placeholder={L("Shop Now লিংক — /shop", "Shop Now link — /shop")} className={input} />
+          </div>
+          <input value={camp.image} onChange={e => setCamp({ ...camp, image: e.target.value })}
+            placeholder={L("ব্যানার ছবির লিংক (ঐচ্ছিক) — https://…", "Banner image URL (optional) — https://…")} className={input} />
+          <div className="grid sm:grid-cols-2 gap-3">
+            <label className="block text-sm font-bold">{L("প্রকাশের সময় (খালি = এখনই)", "Publish time (empty = now)")}
+              <input type="datetime-local" value={camp.publishAt}
+                onChange={e => setCamp({ ...camp, publishAt: e.target.value })} className={input} /></label>
+            <label className="block text-sm font-bold">{L("মেয়াদ শেষ (কাউন্টডাউন টাইমারের জন্য আবশ্যক)", "Expires (required for the countdown timer)")}
+              <input type="datetime-local" value={camp.expiresAt}
+                onChange={e => setCamp({ ...camp, expiresAt: e.target.value })} className={input} /></label>
+          </div>
+          <p className="text-xs font-bold text-amber-700 bg-amber-50 rounded-xl p-3">{L("কাউন্টডাউন টাইমার চাইলে মেয়াদ শেষের তারিখ-সময় অবশ্যই দিন — ওই সময় পর্যন্ত ব্যানারে দিন/ঘণ্টা/মিনিট/সেকেন্ড গুনতে থাকবে, তারপর ব্যানার সরে যাবে। মেয়াদ খালি রাখলে টাইমার ছাড়া শুধু “সীমিত সময়” লেখা দেখাবে।", "For the countdown timer you must set the expiry date & time — the banner counts down Days/Hours/Mins/Secs until then, then removes itself. Leave expiry empty and it shows only “Limited time” with no timer.")}</p>
+          <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
+            <input type="checkbox" checked={!!camp.activeCampaign}
+              onChange={e => setCamp({ ...camp, activeCampaign: e.target.checked })}
+              className="w-4 h-4 accent-purple-700" />
+            {L("সবার জন্য চালু (নতুন সাইনআপও দেখবে, মেয়াদ পর্যন্ত)", "Active for everyone (new signups too, until expiry)")}
+          </label>
+          <div className="flex gap-2">
+            <button className="grad text-white font-black px-6 py-3 rounded-full">
+              {camp._id ? L("ক্যাম্পেইন আপডেট", "Update campaign") : L("ক্যাম্পেইন প্রকাশ করুন", "Publish campaign")}</button>
+            {camp._id && <button type="button" onClick={() => setCamp(emptyCamp)}
+              className="bg-slate-100 font-black px-5 py-3 rounded-full">{L("বাতিল", "Cancel")}</button>}
+          </div>
+        </form>
+        {campaigns.length > 0 && (
+          <div className="space-y-2">
+            {campaigns.map((c: any) => (
+              <div key={c._id} className="flex flex-wrap items-center gap-2 border rounded-2xl px-3 py-2 text-sm">
+                <b className="flex min-w-0 items-center gap-1.5 break-words"><AppIcon kind={c.category === "mega" ? "zap" : c.category === "offers" ? "flame" : "sparkles"} size={15} className="text-purple-600" />{c.title}</b>
+                <span className="text-xs text-slate-500">
+                  {c.publishAt && new Date(c.publishAt) > new Date()
+                    ? L("নির্ধারিত", "Scheduled") + " " + fmtDateTime(c.publishAt)
+                    : L("প্রকাশিত", "Published")}
+                  {c.expiresAt ? " • " + L("মেয়াদ", "until") + " " + fmtDate(c.expiresAt) : ""}
+                  {c.activeCampaign ? <> • <AppIcon kind="check" size={12} className="inline-block align-[-2px]" />{L("সবার জন্য চালু", "active for all")}</> : ""}
+                </span>
+                <span className="ml-auto flex gap-2">
+                  <button type="button" className="text-purple-700 font-bold" onClick={() => setCamp({
+                    _id: c._id, title: c.title || "", message: c.message || "", category: c.category || "mega",
+                    discountPercent: c.discountPercent ?? "", link: c.link || "/shop", image: c.image || "",
+                    publishAt: c.publishAt ? new Date(c.publishAt).toISOString().slice(0, 16) : "",
+                    expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 16) : "",
+                    activeCampaign: !!c.activeCampaign })}>{L("এডিট", "Edit")}</button>
+                  <button type="button" className="text-red-600 font-bold" onClick={() => deleteCampaign(c._id)}>{L("মুছুন", "Delete")}</button>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
         <h2 className="flex items-center gap-2 font-black text-lg"><AppIcon kind="users" size={19} className="text-purple-600" />{L("বিজ্ঞাপনের কাস্টমার লিস্ট (Custom Audience)", "Ad customer list (Custom Audience)")}</h2>

@@ -55,12 +55,22 @@ describe("King: admin custom profile system", () => {
     }
   });
 
-  it("login email change needs current password; old session revoked, new email logs in", async () => {
+  it("login email change needs current password + emailed code; old session revoked, new email logs in", async () => {
     const noPass = await request(app).patch("/api/auth/profile").set(auth(adminToken))
       .send({ email: "owner@firoza.shop" });
     expect(noPass.status).toBe(400);
-    const ok = await request(app).patch("/api/auth/profile").set(auth(adminToken))
+    const noCode = await request(app).patch("/api/auth/profile").set(auth(adminToken))
       .send({ email: "owner@firoza.shop", currentPassword: "Admin123" });
+    expect(noCode.status).toBe(400); // audit: password alone is not enough
+    const code = await request(app).post("/api/auth/security/confirm-code")
+      .set(auth(adminToken)).send({ action: "change-email", currentPassword: "Admin123", newEmail: "owner@firoza.shop" });
+    expect(code.status).toBe(200);
+    expect(code.body.devCode).toMatch(/^\d{6}$/); // old email code
+    expect(code.body.devNewCode).toMatch(/^\d{6}$/); // new email code
+    const ok = await request(app).patch("/api/auth/profile").set(auth(adminToken))
+      .send({ email: "owner@firoza.shop", currentPassword: "Admin123",
+        confirmationToken: code.body.confirmationToken, confirmCode: code.body.devCode,
+        newEmailToken: code.body.newEmailToken, newEmailCode: code.body.devNewCode });
     expect(ok.status).toBe(200);
     expect(ok.body.user.email).toBe("owner@firoza.shop");
     expect(ok.body.token).toBeTruthy();

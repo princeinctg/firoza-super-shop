@@ -36,7 +36,7 @@ export function iconKindForHref(href: string): ColorIconKind {
   const map: Record<string, ColorIconKind> = {
     orders: "orders", products: "products", customers: "customers",
     ledger: "ledger", statement: "statement", categories: "categories",
-    coupons: "coupons", reviews: "reviews", reminders: "reminders",
+    coupons: "coupons", "coupon-abuse": "coupons", reviews: "reviews", reminders: "reminders",
     marketing: "marketing", operators: "operators", profile: "profile",
     settings: "settings", support: "support",
   };

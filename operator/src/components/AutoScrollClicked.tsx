@@ -7,7 +7,7 @@ export default function AutoScrollClicked() {
       if (window.innerWidth > 820) return;
       const el = (e.target as HTMLElement)?.closest?.(
         'button[aria-expanded], summary, a[href^="#"], [data-scroll-target]') as HTMLElement | null;
-      if (!el) return;
+      if (!el || el.hasAttribute("data-no-scroll")) return; // owner component scrolls itself
       // Fixed header / bottom nav / floating buttons: no scroll.
       let n: HTMLElement | null = el;
       while (n) {

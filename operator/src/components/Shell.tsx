@@ -16,6 +16,7 @@ import {
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
+import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
 import { enqueueSecurityReport, startSecurityQueueFlusher, markPendingInterrupt, clearPendingInterrupt } from "@/lib/securityQueue";
 import { startCallQueueFlusher } from "@/lib/callQueue";
 import {
@@ -768,6 +769,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             )}
           </Link>
         ))}
+        <Link href="/coupon-abuse" onClick={() => setOpen(false)}
+          className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${path.startsWith("/coupon-abuse") ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
+          <span className="grid place-items-center w-9 h-9 rounded-xl bg-white shadow-sm shrink-0"><ColorIcon kind="coupons" size={30} /></span> {L("কুপন অপব্যবহার", "Coupon Abuse")}
+        </Link>
       </nav>
       <div className="mt-auto pt-6 space-y-2">
         {me && (
@@ -813,6 +818,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <GlobalSearch compact onNavigate={(href) => { setOpen(false); router.push(href); }} />
           </div>
         </header>
+      <NotificationPermissionBanner />
         {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
         <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>

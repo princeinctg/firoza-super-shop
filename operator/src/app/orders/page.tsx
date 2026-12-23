@@ -57,6 +57,26 @@ export default function AdminOrders() {
     if (!q) return true;
     return `${o.orderNumber} ${o.user?.name || o.guestName || o.address?.fullName || ""}`.toLowerCase().includes(q);
   });
+  // Audit fix: real number is never in the orders list. Tap -> server
+  // audits + alerts admin -> returns this one number -> dialer opens.
+  // Offline tap queues the audit but cannot reveal a number it never got.
+  const callCustomer = async (o: any) => {
+    const auditId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    try {
+      const d = await api(`/api/admin/orders/${o._id}/call`, { method: "POST",
+        body: JSON.stringify({ auditId, at: Date.now() }) });
+      if (d.data?.phone) { window.location.href = `tel:${d.data.phone}`; return; }
+      showMsg(L("কাস্টমারের মোবাইল নম্বর নেই", "Customer mobile number not available"));
+    } catch (e: any) {
+      if (e?.data?.phone) { // admin email failed (502): audit queued server-side dedupe, still call
+        enqueueCallAudit(o._id);
+        window.location.href = `tel:${e.data.phone}`;
+        return;
+      }
+      enqueueCallAudit(o._id);
+      showMsg(L("ইন্টারনেট নেই — কল করা যাচ্ছে না, আবার চেষ্টা করুন", "No internet — cannot call right now, try again"));
+    }
+  };
   const savePaid = (o: any) => {
     const v = Number(paidInputs[o._id] ?? o.paidAmount ?? 0);
     if (!Number.isFinite(v) || v < 0 || v > o.total) {
@@ -189,12 +209,10 @@ export default function AdminOrders() {
                     </button>
                   );
                 })()}
-                {o.callPhone && (
-                  <a href={`tel:${o.callPhone}`} onClick={() => enqueueCallAudit(o._id)}
+                <button type="button" onClick={() => callCustomer(o)}
                     className="flex w-full items-center justify-center gap-2 rounded-full bg-green-600 px-5 py-3 text-sm font-black text-white shadow transition active:scale-[.99]">
                     <AppIcon kind="phone" size={16} /> {L("কাস্টমারকে কল করুন", "Call customer")}
-                  </a>
-                )}
+                  </button>
                 <div className="grid grid-cols-1 gap-3 min-[430px]:grid-cols-2">
                   <label className="block min-w-0">
                     <span className="mb-1.5 block text-sm font-bold text-slate-500">{t("orders.status")}</span>

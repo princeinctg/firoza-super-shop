@@ -20,7 +20,7 @@ import { SecurityEvent, PasswordResetRequest, TwoFactorChallenge, FaceTemplate, 
 import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
 import {
   isSecurityRole, requestContext, dhakaTime, hashSecurityToken, newSecurityToken,
-  encryptSecret, decryptSecret, generateTotpSecret, verifyTotp, totpAuthUrl,
+  encryptSecret, decryptSecret, encryptBackup, generateTotpSecret, verifyTotp, totpAuthUrl,
   generateRecoveryCodes, hashRecoveryCode, isRecoveryCodeShape,
   safeInternalPath, safeAllowlistedOrigin, faceProvider, faceStatus, validFaceDescriptor, faceDistance, FACE_MATCH_THRESHOLD,
   type RequestContext,
@@ -447,8 +447,10 @@ async function verifyOtp(target: string, channel: string, code: string, purpose 
 const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone: u.phone, phones: [...new Set([u.phone, ...(u.phones || [])].filter(Boolean))], avatar: u.avatar || "", title: u.title || "", bio: u.bio || "", whatsapp: u.whatsapp || "", profileAddress: u.profileAddress || "", customFields: (u.customFields || []).map((f: any) => ({ label: f.label || "", value: f.value || "" })), role: u.role, emailVerified: u.emailVerified, phoneVerified: u.phoneVerified, addresses: u.addresses, wishlist: u.wishlist,
   // Safe flags only — never secrets/hashes. Operator/manager always false.
   security: isSecurityRole(u.role)
-    ? { email2faEnabled: !!u.security?.email2faEnabled, totpEnabled: !!u.security?.totpEnabled, faceEnabled: !!u.security?.faceEnabled }
-    : { email2faEnabled: false, totpEnabled: false, faceEnabled: false } });
+    ? { email2faEnabled: !!u.security?.email2faEnabled, totpEnabled: !!u.security?.totpEnabled, faceEnabled: !!u.security?.faceEnabled,
+        highSecurityRequired: u.role === "admin",
+        highSecurityMet: !!(u.security?.email2faEnabled || u.security?.totpEnabled || u.security?.faceEnabled) }
+    : { email2faEnabled: false, totpEnabled: false, faceEnabled: false, highSecurityRequired: false, highSecurityMet: false } });
 
 export function createApp() {
   // King: existing special codes become lifetime-unlimited (idempotent).
@@ -747,9 +749,27 @@ export function createApp() {
     if (!Array.isArray(s.recoveryCodeHashes)) s.recoveryCodeHashes = [];
     return s;
   };
+  // King: admin MUST keep at least one high-security method on
+  // (Email 2FA / Authenticator TOTP / Face). Panel hard-gates setup;
+  // server refuses to switch the last one off.
+  const highSecurityMethods = (user: any) => {
+    const s = secOf(user);
+    return [s.email2faEnabled && "email2fa", s.totpEnabled && "totp",
+      s.faceEnabled && "face"].filter(Boolean) as string[];
+  };
+  const lastHighSecurityBlock = (user: any, removing: string) =>
+    user.role === "admin"
+    && highSecurityMethods(user).length === 1
+    && highSecurityMethods(user)[0] === removing;
+  const lastHighSecurityError = (res: any) => res.status(400).json({ success: false,
+    code: "ADMIN_HIGH_SECURITY_REQUIRED",
+    message: "Admin must keep at least one high security ON (Email 2FA / Authenticator / Face) — turn another one on first / অ্যাডমিনের অন্তত একটি হাই সিকিউরিটি চালু রাখতে হবে — আগে আরেকটি চালু করুন" });
   const securitySummary = (user: any) => {
     const s = secOf(user);
     return {
+      highSecurity: { required: user.role === "admin",
+        met: highSecurityMethods(user).length > 0,
+        methods: highSecurityMethods(user) },
       email2faEnabled: !!s.email2faEnabled, totpEnabled: !!s.totpEnabled,
       recoveryCodesRemaining: (s.recoveryCodeHashes || []).length,
       loginAlertsEnabled: !!s.loginAlertsEnabled,
@@ -1067,16 +1087,21 @@ export function createApp() {
     "disable-totp": "turn OFF authenticator app (TOTP)",
     "disable-login-alerts": "turn OFF email on every login",
     "disable-new-device-alerts": "turn OFF email on new-device login",
+    "disable-face": "turn OFF face verification",
+    "change-email": "change your login email",
+    "change-email-new": "verify your NEW login email",
     "recovery-codes": "view new recovery codes (old codes will stop working)",
   };
-  async function claimSettingsConfirmation(user: any, body: any, action: string): Promise<boolean> {
-    if (!user.email && user.passwordHash && body?.currentPassword
+  async function claimSettingsConfirmation(user: any, body: any, action: string,
+    opts: { tokenKey?: string; codeKey?: string; targetEmail?: string } = {}): Promise<boolean> {
+    if (!opts.targetEmail && !user.email && user.passwordHash && body?.currentPassword
       && await verifyPassword(String(body.currentPassword), user.passwordHash)) return true;
-    const token = String(body?.confirmationToken || "");
-    const code = String(body?.confirmCode || "").trim();
+    const token = String(body?.[opts.tokenKey || "confirmationToken"] || "");
+    const code = String(body?.[opts.codeKey || "confirmCode"] || "").trim();
     if (!token || token.length > 200 || !/^\d{6}$/.test(code)) return false;
     const claimed = await TwoFactorChallenge.findOneAndUpdate(
       { user: user._id, via: "settings", action, tokenHash: hashSecurityToken(token),
+        ...(opts.targetEmail ? { targetEmail: opts.targetEmail } : {}),
         emailCodeHash: hashCode(code), expiresAt: { $gt: new Date() },
         consumedAt: { $exists: false }, attempts: { $lt: 5 } },
       { $set: { consumedAt: new Date() } }, { new: true }).catch(() => null);
@@ -1796,6 +1821,8 @@ export function createApp() {
       : action === "disable-totp" ? !!s.totpEnabled
       : action === "disable-login-alerts" ? !!s.loginAlertsEnabled
       : action === "disable-new-device-alerts" ? s.newDeviceAlertsEnabled !== false
+      : action === "disable-face" ? !!(s.faceEnabled || s.faceConsentAt)
+      : action === "change-email" ? true
       : !!(s.email2faEnabled || s.totpEnabled);
     if (!relevant)
       return res.status(400).json({ success: false, message: "That setting is not on / এই সেটিং চালু নেই" });
@@ -1810,6 +1837,16 @@ export function createApp() {
     if (!user.email)
       return res.status(400).json({ success: false, code: "NO_EMAIL",
         message: "No email on this account — confirm with your password / এই অ্যাকাউন্টে ইমেইল নেই — পাসওয়ার্ড দিয়ে নিশ্চিত করুন" });
+    // Admin email change: validate NEW email before sending any code.
+    let adminNewEmail = "";
+    if (action === "change-email" && user.role === "admin") {
+      adminNewEmail = String(req.body?.newEmail || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminNewEmail) || adminNewEmail === (user.email || ""))
+        return res.status(400).json({ success: false,
+          message: "Enter the new email first — codes go to BOTH old and new email / আগে নতুন ইমেইল লিখুন — কোড পুরোনো ও নতুন দুই ইমেইলেই যাবে" });
+      if (await User.findOne({ email: adminNewEmail, _id: { $ne: user._id } }))
+        return res.status(409).json({ success: false, message: "এই ইমেইল অন্য অ্যাকাউন্টে আছে / Email already registered" });
+    }
     // One live code per action: a new request kills the previous code.
     await TwoFactorChallenge.updateMany(
       { user: user._id, via: "settings", action, consumedAt: { $exists: false } },
@@ -1836,10 +1873,44 @@ export function createApp() {
         { $set: { consumedAt: new Date() } }).catch(() => {});
       return res.status(503).json({ success: false, message: "Confirmation email could not be delivered right now" });
     }
+    // King: admin email change verifies BOTH addresses — code to the
+    // OLD email (above) and a second code to the NEW email, bound to
+    // that exact address. Both codes are required to save.
+    let newEmailToken = "", newCode = "";
+    if (action === "change-email" && user.role === "admin") {
+      const newEmail = adminNewEmail;
+      await TwoFactorChallenge.updateMany(
+        { user: user._id, via: "settings", action: "change-email-new", consumedAt: { $exists: false } },
+        { $set: { consumedAt: new Date() } }).catch(() => {});
+      newCode = String(crypto.randomInt(100000, 1000000));
+      newEmailToken = newSecurityToken();
+      await TwoFactorChallenge.create({
+        user: user._id, tokenHash: hashSecurityToken(newEmailToken),
+        emailCodeHash: hashCode(newCode), methods: ["email"], via: "settings",
+        action: "change-email-new", targetEmail: newEmail,
+        expiresAt: new Date(Date.now() + 5 * 60_000) });
+      const nlines = [`Your Firoza Super Shop NEW email verification code is ${newCode}.`,
+        "Use it only to verify this new login email for the admin account.",
+        "It expires in 5 minutes and works once. Do not share it with anyone.", "", ...contextLines(ctx)];
+      const nresult = await sendMail(newEmail, `${newCode} — verify your NEW Firoza admin email (5 minutes)`,
+        `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">
+          <h2 style="color:#6d28d9">🔐 Verify new email</h2>
+          <p style="font-size:32px;font-weight:900;letter-spacing:6px">${newCode}</p>
+          ${nlines.slice(1).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`,
+        nlines.join("\n"), { type: "security-confirm-code-new-email" }).catch(() => null);
+      if (nresult?.status !== "sent" && process.env.NODE_ENV !== "test") {
+        await TwoFactorChallenge.updateOne({ tokenHash: hashSecurityToken(newEmailToken) },
+          { $set: { consumedAt: new Date() } }).catch(() => {});
+        return res.status(503).json({ success: false,
+          message: "Code could not be delivered to the NEW email — check the address and try again / নতুন ইমেইলে কোড পাঠানো যায়নি" });
+      }
+    }
     await recordSecurityEvent(user, "settings-confirm-code-sent", "low", ctx, action);
-    res.json({ success: true, message: "Code sent to your email",
+    res.json({ success: true,
+      message: newEmailToken ? "Codes sent to BOTH old and new email" : "Code sent to your email",
       confirmationToken: rawToken, expiresInSeconds: 300,
-      ...(process.env.NODE_ENV === "test" ? { devCode: code } : {}) });
+      ...(newEmailToken ? { newEmailToken } : {}),
+      ...(process.env.NODE_ENV === "test" ? { devCode: code, ...(newCode ? { devNewCode: newCode } : {}) } : {}) });
   });
   app.patch("/api/auth/security", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
@@ -1852,6 +1923,8 @@ export function createApp() {
     if (req.body.newDeviceAlertsEnabled === false && s.newDeviceAlertsEnabled !== false) disabling.push("disable-new-device-alerts");
     if (disabling.length > 1)
       return res.status(400).json({ success: false, message: "Turn off one setting at a time / একবারে একটি সেটিং বন্ধ করুন" });
+    if (disabling.includes("disable-email-2fa") && lastHighSecurityBlock(user, "email2fa"))
+      return lastHighSecurityError(res);
     if (disabling.length === 1
       && !(await claimSettingsConfirmation(user, req.body, disabling[0])))
       return settingsConfirmError(res);
@@ -1929,6 +2002,7 @@ export function createApp() {
   app.post("/api/auth/security/totp/disable", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
     if (!s.totpEnabled) return res.json({ success: true, data: securitySummary(user) });
+    if (lastHighSecurityBlock(user, "totp")) return lastHighSecurityError(res);
     if (!(await claimSettingsConfirmation(user, req.body, "disable-totp")))
       return settingsConfirmError(res);
     s.totpEnabled = false; s.totpSecretEnc = ""; s.totpPendingSecretEnc = "";
@@ -1974,8 +2048,17 @@ export function createApp() {
       ? req.body.purpose : "verify";
     res.json({ success: true, data: await issueFaceChallenge(req.user._id, purpose) });
   });
-  app.patch("/api/auth/security/face", auth, securityRoleOnly, async (req, res) => {
+  app.patch("/api/auth/security/face", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
+    // Audit fix: turning face OFF (or withdrawing consent, which also
+    // disables + deletes it) needs password + emailed code, like every
+    // other security setting — a stolen session alone cannot remove it.
+    const turningFaceOff = (req.body.consent === false && !!(s.faceEnabled || s.faceConsentAt))
+      || (req.body.enabled === false && !!s.faceEnabled);
+    if (turningFaceOff && s.faceEnabled && lastHighSecurityBlock(user, "face"))
+      return lastHighSecurityError(res);
+    if (turningFaceOff && !(await claimSettingsConfirmation(user, req.body, "disable-face")))
+      return settingsConfirmError(res);
     if (req.body.consent === true && !s.faceConsentAt) {
       s.faceConsentAt = new Date();
       await recordSecurityEvent(user, "face-consent-given", "low", ctx);
@@ -1997,6 +2080,11 @@ export function createApp() {
       s.faceEnabled = req.body.enabled === true;
     }
     await user.save();
+    if (turningFaceOff) {
+      await recordSecurityEvent(user, "face-disabled", "high", ctx);
+      securityEmail(user, "🔐 Face verification off — Firoza Super Shop",
+        `Hello ${user.name || ""}, face verification was turned OFF on your account.`, ctx);
+    }
     res.json({ success: true, data: securitySummary(user) });
   });
   app.post("/api/auth/security/face/enroll", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
@@ -2142,6 +2230,13 @@ export function createApp() {
       || req.body.title !== undefined || req.body.bio !== undefined || req.body.whatsapp !== undefined
       || req.body.profileAddress !== undefined || req.body.customFields !== undefined))
       return res.status(403).json({ success: false, message: "অপারেটর নিজের নাম/ইমেইল/পাসওয়ার্ড বদলাতে পারবে না — অ্যাডমিন বদলাবে / Operators cannot change their own name, email or password — admin controls them" });
+    // Audit fix: customer/admin password change must go through the
+    // security flow (current password + face if on + email Approve/Reject).
+    // The plain profile route used to bypass face + approval entirely
+    // (admin Settings used this path).
+    if (isSecurityRole(req.user.role) && req.body.newPassword)
+      return res.status(403).json({ success: false, code: "USE_SECURITY_PASSWORD_CHANGE",
+        message: "পাসওয়ার্ড বদলাতে নিরাপত্তা সেটিংস ব্যবহার করুন — ইমেইলে Approve লাগবে / Use Security Settings to change password — email approval is required" });
     // King: admin custom profile — own title/bio/contact + custom fields.
     const bad = (m: string) => res.status(400).json({ success: false, message: m });
     if (req.body.name !== undefined) {
@@ -2193,7 +2288,24 @@ export function createApp() {
           return bad("ইমেইল বদলাতে বর্তমান পাসওয়ার্ড ঠিক করে দিন / Enter your current password to change email");
         if (await User.findOne({ email, _id: { $ne: req.user._id } }))
           return res.status(409).json({ success: false, message: "এই ইমেইল অন্য অ্যাকাউন্টে আছে / Email already registered" });
-        req.user.email = email; req.user.emailVerified = false; emailChanged = true;
+        // Audit fix: customer/admin email change needs face (if on) +
+        // password-verified code emailed to the CURRENT address, so a
+        // stolen session + password cannot silently take over the login.
+        if (isSecurityRole(req.user.role)) {
+          if (secOf(req.user).faceEnabled) {
+            const face = await verifyFaceForUser(req.user, req, "password-change");
+            if (!face.ok) return res.status(face.status).json({ success: false, code: face.code, message: face.message });
+          }
+          if (!(await claimSettingsConfirmation(req.user, req.body, "change-email")))
+            return settingsConfirmError(res);
+          // Admin: NEW email code too, bound to the exact new address.
+          if (req.user.role === "admin"
+            && !(await claimSettingsConfirmation(req.user, req.body, "change-email-new",
+              { tokenKey: "newEmailToken", codeKey: "newEmailCode", targetEmail: email })))
+            return res.status(400).json({ success: false, code: "NEW_EMAIL_CODE_REQUIRED",
+              message: "Enter the code sent to the NEW email too — both old and new email codes are required. Get fresh codes and try again / নতুন ইমেইলের কোডও লাগবে — পুরোনো ও নতুন দুই কোডই দরকার। নতুন করে কোড পাঠান" });
+        }
+        req.user.email = email; req.user.emailVerified = req.user.role === "admin"; emailChanged = true;
       }
     }
     if (req.body.newPassword) {
@@ -2817,7 +2929,11 @@ export function createApp() {
     const total = Number(o.total || 0);
     let paid = Number(o.paidAmount || 0);
     if (o.paymentStatus === "Paid") paid = total;
-    if (["Unpaid", "Pending", "Failed"].includes(o.paymentStatus) && !o.paidAmount) paid = 0;
+    // Audit fix: refunded money is not paid money; a failed payment paid
+    // nothing even if a stale paidAmount was left on the order.
+    if (o.paymentStatus === "Refunded" || o.status === "Refunded")
+      return { paidAmount: 0, dueAmount: 0 };
+    if (["Unpaid", "Pending", "Failed"].includes(o.paymentStatus)) paid = 0;
     paid = Math.max(0, Math.min(total, paid));
     return { paidAmount: paid, dueAmount: Math.max(0, total - paid) };
   };
@@ -2834,7 +2950,8 @@ export function createApp() {
   };
   const costSummary = (orders: any[]) => {
     const all = orders.map(publicOrder);
-    const rows = all.filter(o => o.status !== "Cancelled"); // cancelled never counts as cost/due
+    const rows = all.filter(o => o.status !== "Cancelled" && o.status !== "Refunded"
+      && o.paymentStatus !== "Refunded"); // cancelled/refunded never count as cost/due/paid
     const sum = (f: (o: any) => boolean, k: string) => rows.filter(f).reduce((a, o) => a + Number(o[k] || 0), 0);
     return {
       orders: all,
@@ -3807,9 +3924,9 @@ export function createApp() {
         dedupeKey: `support-assign:${updated._id}:${set.assignedOperator}` });
     res.json({ success: true, data: forOperator(req, updated) });
   });
-  // Admin promotional campaigns (offers / mega-dhamaka / products):
-  // create, publish now or schedule, expire, active-for-new-signups toggle.
-  // Admin/manager only — never exposed to customers or operators.
+  // Admin+operator promotional campaigns (offers / mega-dhamaka):
+  // big-offer hero banner on customer+guest home with countdown.
+  // Operator actions audit-logged + admin notified.
   const cleanCampaign = (body: any, base: any = {}) => {
     const b: any = { ...base };
     for (const k of ["title", "message", "link", "image"]) if (body?.[k] !== undefined) b[k] = String(body[k] || "").trim();
@@ -3836,17 +3953,33 @@ export function createApp() {
       expiresAt: b.expiresAt ? new Date(b.expiresAt) : undefined,
       activeCampaign: !!b.activeCampaign, isCampaign: true, audience: "customer" } };
   };
-  app.get("/api/admin/notification-campaigns", auth, managerOnly, async (_req, res) =>
+  // Public big-offer hero: latest published, unexpired mega/offers
+  // campaign only — never fabricated. Customer + guest home banner.
+  app.get("/api/campaigns/active", async (_req, res) => {
+    const now = new Date();
+    const c: any = await Notification.findOne({ isCampaign: true,
+      audience: "customer", category: { $in: ["mega", "offers"] },
+      publishAt: { $lte: now },
+      $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: now } }],
+    }).sort({ publishAt: -1, createdAt: -1 })
+      .select("title message category discountPercent link image publishAt expiresAt").lean();
+    res.json({ success: true, data: c || null });
+  });
+  app.get("/api/admin/notification-campaigns", auth, operatorAllowed, async (_req, res) =>
     res.json({ success: true, data: await Notification.find({ isCampaign: true })
       .sort({ publishAt: -1, createdAt: -1 }).limit(100).select("-readBy -deletedBy") }));
-  app.post("/api/admin/notification-campaigns", auth, managerOnly, async (req, res) => {
+  app.post("/api/admin/notification-campaigns", auth, operatorAllowed, async (req, res) => {
     const { data, error } = cleanCampaign(req.body || {});
     if (error || !data) return res.status(400).json({ success: false, message: error });
     const created = await Notification.create(data);
     logActivity(req, "notification-campaign-create", `${data.category}: ${data.title}`);
+    if (req.user.role === "operator") await Notification.create({ audience: "admin",
+      adminOnly: true, category: "security", recipientRoles: ["admin", "manager"],
+      type: "campaign-change", title: "📣 অপারেটর অফার ক্যাম্পেইন বানিয়েছেন / Operator created offer campaign",
+      message: `${req.user.name || ""}: ${data.title}` }).catch(() => {});
     res.status(201).json({ success: true, data: created });
   });
-  app.patch("/api/admin/notification-campaigns/:id", auth, managerOnly, async (req, res) => {
+  app.patch("/api/admin/notification-campaigns/:id", auth, operatorAllowed, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Campaign not found" });
     const existing: any = await Notification.findOne({ _id: req.params.id, isCampaign: true });
     if (!existing) return res.status(404).json({ success: false, message: "Campaign not found" });
@@ -3856,7 +3989,7 @@ export function createApp() {
     logActivity(req, "notification-campaign-update", `${data.category}: ${data.title}`);
     res.json({ success: true, data: d });
   });
-  app.delete("/api/admin/notification-campaigns/:id", auth, managerOnly, async (req, res) => {
+  app.delete("/api/admin/notification-campaigns/:id", auth, operatorAllowed, async (req, res) => {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Campaign not found" });
     const gone = await Notification.findOneAndDelete({ _id: req.params.id, isCampaign: true });
     if (!gone) return res.status(404).json({ success: false, message: "Campaign not found" });
@@ -3976,8 +4109,12 @@ export function createApp() {
   });
   app.post("/api/admin/settings/payment-methods", auth, managerOnly, async (req, res) => {
     const incoming = req.body?.methods || req.body || {};
+    // Audit fix: a partial update must not silently turn omitted methods
+    // back ON — omitted keeps its current saved state.
+    const current = paymentMethodsView(await Setting.findOne({ key: "paymentMethods" }));
     const methods: Record<string, boolean> = {};
-    for (const m of PAYMENT_METHODS) methods[m] = incoming[m] !== false;
+    for (const m of PAYMENT_METHODS)
+      methods[m] = m in incoming ? incoming[m] !== false : current[m] !== false;
     if (!Object.values(methods).some(Boolean))
       return res.status(400).json({ success: false, message: "At least one payment method must stay active" });
     const s: any = await Setting.findOneAndUpdate(
@@ -4074,11 +4211,22 @@ export function createApp() {
   // One-file JSON backup of all business data, super-admin only. Password
   // hashes, Google IDs and OTPs are never exported. Hosting/database loss
   // then means re-importing this file, not losing the shop's records.
-  app.get("/api/admin/backup", auth, superAdmin, async (req, res) => {
-    logActivity(req, "backup-download", "Full business backup downloaded");
+  // Plain backup download is closed — encrypted POST only (below).
+  app.get("/api/admin/backup", auth, superAdmin, async (_req, res) =>
+    res.status(400).json({ success: false, code: "ENCRYPTED_BACKUP_REQUIRED",
+      message: "Use encrypted backup download with a backup password / ব্যাকআপ পাসওয়ার্ড দিয়ে এনক্রিপ্টেড ব্যাকআপ ডাউনলোড করুন" }));
+  app.post("/api/admin/backup", auth, superAdmin, async (req, res) => {
+    const currentPassword = String(req.body?.currentPassword || "");
+    const backupPassword = String(req.body?.backupPassword || "");
+    if (!currentPassword || !(await verifyPassword(currentPassword, req.user.passwordHash || "")))
+      return res.status(400).json({ success: false,
+        message: "Current admin password required / বর্তমান অ্যাডমিন পাসওয়ার্ড লাগবে" });
+    if (backupPassword.length < 10)
+      return res.status(400).json({ success: false,
+        message: "Backup password must be at least 10 characters — you must remember it, it cannot be recovered / ব্যাকআপ পাসওয়ার্ড কমপক্ষে ১০ অক্ষর — মনে রাখতে হবে, ফেরত পাওয়া যাবে না" });
     const [users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings] =
       await Promise.all([
-        User.find().select("-passwordHash -googleId").lean(),
+        User.find().select("-passwordHash -googleId -security").lean(),
         Category.find().lean(), Brand.find().lean(), Product.find().lean(),
         Order.find().lean(), Coupon.find().lean(), Supplier.find().lean(),
         InventoryTx.find().lean(), Review.find().lean(), ReturnRequest.find().lean(),
@@ -4087,8 +4235,40 @@ export function createApp() {
     const data = { users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings };
     const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, (v as any[]).length]));
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    res.setHeader("Content-Disposition", `attachment; filename="firoza-backup-${stamp}.json"`);
-    res.json({ success: true, backup: { version: 1, shop: "Firoza Super Shop", generatedAt: new Date().toISOString(), counts, data } });
+    const plain = JSON.stringify({ version: 1, shop: "Firoza Super Shop",
+      generatedAt: new Date().toISOString(), counts, data });
+    const envelope = { ...encryptBackup(plain, backupPassword),
+      shop: "Firoza Super Shop", generatedAt: new Date().toISOString(), counts,
+      warning: "Encrypted backup. Anyone who copies this file (pendrive/USB/phone) cannot read it without the backup password. Never share the file or password. / এনক্রিপ্টেড ব্যাকআপ — পেনড্রাইভে কপি হলেও ব্যাকআপ পাসওয়ার্ড ছাড়া পড়া যাবে না। ফাইল বা পাসওয়ার্ড কারো কাছে পাঠাবেন না।" };
+    // Security audit: activity + security event + admin email with
+    // account, device/model, IP, OS/browser, approx location, time.
+    const ctx = requestContext(req);
+    logActivity(req, "backup-download",
+      `Encrypted backup by ${req.user.name || ""} (${req.user.email || ""}) IP ${ctx.ip} ${ctx.deviceModel || ctx.device}`);
+    await recordSecurityEvent(req.user, "database-backup-downloaded", "high", ctx,
+      `counts ${JSON.stringify(counts)}`);
+    await Notification.create({ audience: "admin", adminOnly: true, category: "security",
+      recipientRoles: ["admin", "manager"], type: "backup-download",
+      title: "🗄 ডেটাবেস ব্যাকআপ ডাউনলোড হয়েছে / Database backup downloaded",
+      message: `${req.user.name || ""} (${req.user.email || ""}) • ${dhakaTime(ctx.at)} • IP ${ctx.ip || "Unknown"} • ${ctx.deviceModel || ctx.device} • ${ctx.location}` })
+      .catch(() => {});
+    const auditLines = [
+      "A database backup was downloaded from Firoza Super Shop admin panel.",
+      `Account: ${req.user.name || ""} (${req.user.email || ""}, role ${req.user.role})`,
+      ...contextLines(ctx),
+      `Records: ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join(", ")}`,
+      "The file is encrypted with a backup password chosen at download.",
+      "WARNING: if this file is copied to a pendrive/USB/phone, it still cannot be read without the backup password — but never share the file or the password with anyone.",
+      "If this was not you, change the admin password immediately and check Security settings.",
+    ];
+    const recipients = [...new Set([req.user.email,
+      ...(await adminEmails().catch(() => [] as string[]))].filter(Boolean))];
+    await Promise.allSettled(recipients.map(to => sendMail(to,
+      "🗄 Database backup downloaded — security audit / Firoza Super Shop",
+      `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto"><h2 style="color:#b91c1c">🗄 Database backup downloaded</h2>${auditLines.map(l => `<p style="margin:6px 0">${esc(l)}</p>`).join("")}</div>`,
+      auditLines.join("\n"), { type: "backup-audit" })));
+    res.setHeader("Content-Disposition", `attachment; filename="firoza-backup-${stamp}.encrypted.json"`);
+    res.json({ success: true, backup: envelope });
   });
 
   // ---------- ADMIN REMINDERS ----------
@@ -4580,19 +4760,11 @@ export function createApp() {
       return obj;
     });
     // forOperator also strips item purchasePrice for operators.
+    // Audit fix: the list must NOT carry real customer numbers (the old
+    // callPhone field let an operator harvest 200 numbers with no audit).
+    // The number is revealed one order at a time by POST .../call, which
+    // audits + alerts admin first; call still works in any order state.
     const out: any = forOperator(req, data);
-    // King (2026-12-22, corrected): operator call button in ANY order
-    // state — Pending/Shipped/Delivered/Cancelled, Paid/Unpaid/Due alike.
-    // Displayed phone/email stay masked ****; only callPhone (used solely
-    // by the tel: call button) carries the number so the SIM dialer works
-    // offline once the list has loaded.
-    if (req.user?.role === "operator") {
-      out.forEach((row: any, i: number) => {
-        const src: any = data[i];
-        const phone = normalizePhone(src.address?.phone || src.guestPhone || src.user?.phone || "");
-        if (/^01[3-9]\d{8}$/.test(phone)) row.callPhone = phone;
-      });
-    }
     res.json({ success: true, data: out, pagination: paginationMeta(page, limit, total) });
   });
   // Operator call tap (King): audit + admin alert every time, in any
@@ -4620,15 +4792,28 @@ export function createApp() {
       const custName = o.user?.name || o.guestName || o.address?.fullName || "Customer";
       // Customer number stays masked in the alert/log; admin already has it clear.
       const message = `অপারেটর ${who.name || ""} (${who.email || ""}${opPhones ? ` • 📱 ${opPhones}` : ""}) অর্ডার ${o.orderNumber}-এর কাস্টমার ${custName} (${maskPhone(phone)})-কে কল করেছেন • ${when} / Operator ${who.name || ""} (${who.email || ""}) called customer ${custName} (${maskPhone(phone)}) for order ${o.orderNumber} • ${when}`;
-      logActivity(req, "operator-call", `${o.orderNumber}: ${custName} ${maskPhone(phone)}`);
-      await Notification.create({ audience: "admin", adminOnly: true, category: "security",
-        recipientRoles: ["admin", "manager"], ...(auditId ? { dedupeKey: `operator-call:${auditId}` } : {}),
-        title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" })
-        .catch((e: any) => { if (e?.code !== 11000) throw e; }); // queue retry: no duplicate bell
+      // Idempotent retry (auditId): unique index alone races before it
+      // is built, so check first. Bell/push once; email retried only
+      // until one actually sent.
+      const alreadyBell = auditId
+        ? await Notification.exists({ dedupeKey: `operator-call:${auditId}` }) : null;
+      const alreadyMailed = auditId
+        ? await EmailLog.exists({ dedupeKey: { $regex: `^operator-call:${auditId}:` }, status: "sent" }) : null;
+      if (!alreadyBell) {
+        logActivity(req, "operator-call", `${o.orderNumber}: ${custName} ${maskPhone(phone)}`);
+        await Notification.create({ audience: "admin", adminOnly: true, category: "security",
+          recipientRoles: ["admin", "manager"], ...(auditId ? { dedupeKey: `operator-call:${auditId}` } : {}),
+          title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" })
+          .catch((e: any) => { if (e?.code !== 11000) throw e; }); // queue retry: no duplicate bell
+      }
+      if (alreadyMailed) emailDelivered = true;
       await Promise.allSettled([
-        sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }, { adminOnly: true }),
-        sendFcmToRoles(["admin", "manager"], { title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }),
+        ...(alreadyBell ? [] : [
+          sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }, { adminOnly: true }),
+          sendFcmToRoles(["admin", "manager"], { title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }),
+        ]),
         (async () => {
+          if (alreadyMailed) return;
           const recipients = await adminEmails().catch(() => [] as string[]);
           emailResults = await Promise.all(recipients.map(to => sendMail(to,
             "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer — Firoza Super Shop",
@@ -5047,7 +5232,8 @@ export function createApp() {
   app.get("/api/admin/ledger", auth, operatorAllowed, async (req, res) => {
     const [users, orders]: any[] = await Promise.all([
       User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(1000),
-      Order.find({ status: { $ne: "Cancelled" } }).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
+      Order.find({ status: { $nin: ["Cancelled", "Refunded"] }, paymentStatus: { $ne: "Refunded" } })
+        .populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
     ]);
     const map = new Map<string, any>();
     const byPhone = new Map<string, string>(), byEmail = new Map<string, string>();
@@ -5089,7 +5275,7 @@ export function createApp() {
         row.amount += amt.paidAmount; row.orders++;
       }
       if (o.paymentStatus === "Due") { c.due += amt.dueAmount; c.dueOrders++; }
-      else if (["Unpaid", "Pending"].includes(o.paymentStatus)) { c.unpaid += amt.dueAmount; c.unpaidOrders++; }
+      else if (["Unpaid", "Pending", "Failed"].includes(o.paymentStatus)) { c.unpaid += amt.dueAmount; c.unpaidOrders++; }
       if (o.paymentStatus === "Paid") c.paidOrders++;
       if (o.status === "Pending") c.pendingOrders++;
     }
@@ -5304,6 +5490,121 @@ export function createApp() {
     res.set("Content-Disposition", `attachment; filename="${filename}"`);
     res.send("\uFEFF" + lines.join("\r\n") + "\r\n");
   };
+
+  // King: coupon abuse view (admin + operator, view-only for operator).
+  // Signals only — never auto-block: same phone on many accounts, many
+  // coupon orders/discount, cancelled coupon orders, unverified new
+  // accounts. Staff decide; every fix action below is audit-logged.
+  app.get("/api/admin/coupons/abuse", auth, operatorAllowed, async (req, res) => {
+    const [coupons, orders, customers]: any[] = await Promise.all([
+      Coupon.find().sort({ usedCount: -1 }).limit(200).lean(),
+      Order.find({ couponCode: { $exists: true, $nin: [null, ""] } })
+        .sort({ createdAt: -1 }).limit(2000).lean(),
+      User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(1000)
+        .select("name email phone phones emailVerified phoneVerified isBlocked createdAt").lean(),
+    ]);
+    const phoneCount = new Map<string, number>();
+    for (const u of customers) {
+      for (const raw of [u.phone, ...(u.phones || [])]) {
+        const ph = normalizeBdPhone(raw);
+        if (ph) phoneCount.set(ph, (phoneCount.get(ph) || 0) + 1);
+      }
+    }
+    const byUser = new Map<string, any[]>();
+    const byPhone = new Map<string, any[]>();
+    for (const o of orders) {
+      if (o.user) byUser.set(String(o.user), [...(byUser.get(String(o.user)) || []), o]);
+      const ph = orderPhoneOf(o);
+      if (ph) byPhone.set(ph, [...(byPhone.get(ph) || []), o]);
+    }
+    const suspects = customers.map((u: any) => {
+      const own = byUser.get(String(u._id)) || [];
+      const phs = [u.phone, ...(u.phones || [])].map(normalizeBdPhone).filter(Boolean);
+      const samePhone = Math.max(1, ...phs.map((ph: string) => Math.max(
+        phoneCount.get(ph) || 1,
+        new Set((byPhone.get(ph) || []).map((o: any) => String(o.user || o.guestPhone || ""))).size)));
+      const discountTotal = own.reduce((a: number, o: any) => a + (Number(o.discount) || 0), 0);
+      const cancelled = own.filter((o: any) => ["Cancelled", "Refunded"].includes(o.status)).length;
+      const codes = new Set(own.map((o: any) => o.couponCode)).size;
+      const reasons: string[] = []; let score = 0;
+      if (samePhone >= 3) { score += 40; reasons.push(`${samePhone} accounts on same mobile / একই মোবাইলে ${samePhone}টি অ্যাকাউন্ট`); }
+      else if (samePhone === 2) { score += 15; reasons.push("2 accounts on same mobile / একই মোবাইলে ২টি অ্যাকাউন্ট"); }
+      if (own.length >= 5) { score += 30; reasons.push(`${own.length} coupon orders / ${own.length}টি কুপন অর্ডার`); }
+      else if (own.length >= 3) { score += 15; reasons.push(`${own.length} coupon orders / ${own.length}টি কুপন অর্ডার`); }
+      if (codes >= 3) { score += 15; reasons.push(`${codes} different coupons used / ${codes}টি আলাদা কুপন ব্যবহার`); }
+      if (cancelled >= 2) { score += 20; reasons.push(`${cancelled} cancelled/refunded coupon orders / ${cancelled}টি বাতিল/রিফান্ড কুপন অর্ডার`); }
+      if (discountTotal >= 1000) { score += 15; reasons.push(`৳${discountTotal} total coupon discount / মোট ৳${discountTotal} কুপন ছাড়`); }
+      if (!u.emailVerified && !u.phoneVerified && own.length >= 2) { score += 10; reasons.push("Unverified account using coupons / যাচাই ছাড়া অ্যাকাউন্টে কুপন"); }
+      return { id: String(u._id), name: u.name || "", email: u.email || "",
+        phone: u.phone || "", isBlocked: !!u.isBlocked,
+        emailVerified: !!u.emailVerified, phoneVerified: !!u.phoneVerified,
+        createdAt: u.createdAt, score, reasons,
+        couponOrders: own.length, discountTotal, cancelled,
+        accountsSamePhone: samePhone };
+    }).filter((x: any) => x.score >= 25)
+      .sort((a: any, b: any) => b.score - a.score).slice(0, 100);
+    const couponRows = coupons.map((c: any) => {
+      const own = orders.filter((o: any) => o.couponCode === c.code);
+      return { code: c.code, isSpecial: !!c.isSpecial, isActive: c.isActive !== false,
+        usedCount: c.usedCount || 0,
+        uniqueUsers: new Set(own.map((o: any) => String(o.user || ""))).size,
+        uniquePhones: new Set(own.map((o: any) => orderPhoneOf(o)).filter(Boolean)).size,
+        orders: own.length,
+        cancelledOrders: own.filter((o: any) => ["Cancelled", "Refunded"].includes(o.status)).length,
+        discountTotal: own.reduce((a: number, o: any) => a + (Number(o.discount) || 0), 0) };
+    }).sort((a: any, b: any) => b.discountTotal - a.discountTotal);
+    const data = { summary: {
+        couponOrders: orders.length,
+        discountTotal: orders.reduce((a: number, o: any) => a + (Number(o.discount) || 0), 0),
+        suspects: suspects.length,
+        blockedCustomers: customers.filter((u: any) => u.isBlocked).length,
+      }, coupons: couponRows, suspects };
+    res.json({ success: true, data: forOperator(req, data) });
+  });
+  // King: customer account problem-fix tools (admin + operator, audited).
+  // Safe only: block/unblock, logout all devices, send reset email.
+  // Never reveals/sets a password, never marks verified for operator.
+  app.post("/api/admin/customers/:id/fix", auth, operatorAllowed, async (req, res) => {
+    const action = String(req.body?.action || "");
+    if (!["block", "unblock", "revoke-sessions", "send-password-reset"].includes(action))
+      return res.status(400).json({ success: false, message: "Invalid action" });
+    const u: any = mongoose.isValidObjectId(req.params.id)
+      ? await User.findOne({ _id: req.params.id, role: "customer" }) : null;
+    if (!u) return res.status(404).json({ success: false, message: "Customer not found (guest has no account to fix) / কাস্টমার পাওয়া যায়নি" });
+    const reason = String(req.body?.reason || "").slice(0, 200);
+    let message = "";
+    if (action === "block" || action === "unblock") {
+      u.isBlocked = action === "block";
+      if (u.isBlocked) u.tokenVersion = (u.tokenVersion || 0) + 1;
+      await u.save();
+      if (u.isBlocked) await revokeUserSessions(u._id);
+      message = u.isBlocked ? "Customer account blocked / কাস্টমার অ্যাকাউন্ট বন্ধ করা হয়েছে"
+        : "Customer account unblocked / কাস্টমার অ্যাকাউন্ট চালু করা হয়েছে";
+    } else if (action === "revoke-sessions") {
+      u.tokenVersion = (u.tokenVersion || 0) + 1;
+      await u.save(); await revokeUserSessions(u._id);
+      message = "Logged out from all devices / সব ডিভাইস থেকে লগআউট করা হয়েছে";
+    } else {
+      if (!u.email) return res.status(400).json({ success: false,
+        message: "Customer has no email — reset email cannot be sent / কাস্টমারের ইমেইল নেই" });
+      if (secOf(u).faceEnabled) return res.status(400).json({ success: false,
+        message: "Face verification is on — customer must use Forgot Password with face / ফেস চালু আছে — কাস্টমারকে ফেস দিয়ে পাসওয়ার্ড ভুলে গেছি ব্যবহার করতে হবে" });
+      const r: any = await issueOtp(u.email, "email", "reset");
+      if (r.error) return res.status(r.status || 400).json({ success: false, message: r.error });
+      message = "Password reset code emailed to customer / পাসওয়ার্ড রিসেট কোড কাস্টমারের ইমেইলে পাঠানো হয়েছে";
+    }
+    logActivity(req, `customer-${action}`,
+      `${u.name || ""} (${maskEmail(u.email || "")} ${maskPhone(u.phone || "")})${reason ? ` — ${reason}` : ""}`);
+    if (req.user.role === "operator") {
+      await Notification.create({ audience: "admin", adminOnly: true, category: "security",
+        recipientRoles: ["admin", "manager"], type: "customer-fix",
+        title: "🛠 অপারেটর কাস্টমার অ্যাকাউন্টে কাজ করেছেন / Operator used customer account tool",
+        message: `${req.user.name || ""} → ${action}: ${u.name || ""} (${maskPhone(u.phone || "")})${reason ? ` — ${reason}` : ""}` })
+        .catch(() => {});
+    }
+    res.json({ success: true, message,
+      data: { id: String(u._id), isBlocked: !!u.isBlocked } });
+  });
 
   app.get("/api/admin/customers", auth, operatorAllowed, async (req, res) => {
     const data = await buildAdminCustomers(String(req.query.search || ""), req.user.role === "operator");

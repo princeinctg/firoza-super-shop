@@ -356,3 +356,28 @@ export const faceStatus = () => ({
   blocker: null,
   note: "Free open-source face check with blink/head-turn liveness. Convenience-grade, not bank-grade; email/TOTP alternative always available.",
 });
+
+// ------------------------------------------------- encrypted DB backup
+// King: database backup must be encrypted with a password the admin
+// chooses at download time (scrypt + AES-256-GCM). A copied file /
+// pendrive copy is useless without that password. Never store it.
+export function encryptBackup(plain: string, password: string) {
+  const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12);
+  const key = crypto.scryptSync(password, salt, 32);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const body = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  return { format: "firoza-encrypted-backup-v1", kdf: "scrypt",
+    cipher: "aes-256-gcm", salt: salt.toString("base64"),
+    iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"),
+    ciphertext: body.toString("base64") };
+}
+export function decryptBackup(env: any, password: string): string | null {
+  try {
+    if (env?.format !== "firoza-encrypted-backup-v1") return null;
+    const key = crypto.scryptSync(password, Buffer.from(env.salt, "base64"), 32);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(env.iv, "base64"));
+    decipher.setAuthTag(Buffer.from(env.tag, "base64"));
+    return Buffer.concat([decipher.update(Buffer.from(env.ciphertext, "base64")),
+      decipher.final()]).toString("utf8");
+  } catch { return null; }
+}

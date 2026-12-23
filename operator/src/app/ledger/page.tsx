@@ -65,7 +65,7 @@ export default function Ledger() {
         <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("ক্যাশ বনাম অনলাইন পেমেন্ট", "Cash vs Online Payment")}</h2>
           {d.paymentGroups?.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-            <PieChart><Pie data={d.paymentGroups} dataKey="amount" nameKey="group" innerRadius={50} outerRadius={76} label={({ name, percent }: any) => percent > 0.04 ? `${truncLabel(name, 12)} ${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
+            <PieChart><Pie data={d.paymentGroups} dataKey="amount" nameKey="group" innerRadius={50} outerRadius={76} label={({ percent }: any) => percent > 0.04 ? `${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
               {d.paymentGroups.map((_: any, i: number) => <Cell key={i} fill={["#16a34a", "#9333ea", "#2563eb"][i % 3]} />)}
             </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
           </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
@@ -87,10 +87,11 @@ export default function Ledger() {
         <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("পরিশোধিত বনাম বাকি %", "Paid vs Due %")}</h2>
           {pie.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-            <PieChart><Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={76} label={({ name, percent }: any) => percent > 0.04 ? `${truncLabel(name, 12)} ${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
+            <PieChart><Pie data={pie} dataKey="value" nameKey="name" innerRadius={50} outerRadius={76} label={({ percent }: any) => percent > 0.04 ? `${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
               {pie.map((_, i) => <Cell key={i} fill={["#16a34a", "#dc2626", "#f59e0b"][i]} />)}
             </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
-          </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
+          </ResponsiveContainer>
+          <div className="flex flex-wrap gap-2 justify-center">{pie.map((x: any, i: number) => <span key={x.name} className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-xs font-black text-slate-700"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: ["#16a34a", "#dc2626", "#f59e0b"][i] }} />{x.name} • {taka(x.value)}</span>)}</div></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
         </div>
         <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বাকি যাদের", "Highest due customers")}</h2>
