@@ -61,28 +61,53 @@ export default function Profile() {
       <p className="text-sm text-slate-500 mt-4">{L("পণ্য দেখতে অ্যাকাউন্ট লাগবে না, কিনতে লগইন লাগবে —", "Browsing needs no account; buying needs login —")} <Link href="/shop" className="text-purple-700 font-bold">{t("startShopping")}</Link></p>
     </div>
   );
+  const menu: [string, string, string, string, string][] = [
+    ["🧾", L("আমার অর্ডার", "My Orders"), L("অর্ডার ও খরচের হিসাব", "Orders & cost history"), "/orders", "from-purple-500 to-indigo-500"],
+    ["❤️", t("wishlist"), L("পছন্দের পণ্য", "Saved products"), "/wishlist", "from-pink-500 to-rose-500"],
+    ["🔐", L("নিরাপত্তা", "Security"), L("পাসওয়ার্ড ও সেশন", "Password & sessions"), "#security", "from-blue-500 to-cyan-500"],
+    ["🙂", L("Face যাচাই", "Face Verification"), L("ঐচ্ছিক, নিজে চালু করুন", "Optional, you control it"), "#security", "from-amber-500 to-orange-500"],
+    ["📧", L("2FA যাচাই", "2FA Verification"), L("ইমেইল / Authenticator", "Email / Authenticator"), "#security", "from-emerald-500 to-teal-500"],
+    ["📍", L("ঠিকানা", "Addresses"), L("Save করা ডেলিভারি তথ্য", "Saved delivery info"), "#addresses", "from-violet-500 to-purple-500"],
+  ];
+  const logout = async () => {
+    await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {});
+    clearSession(); location.href = "/login";
+  };
   return (
-    <div className="pt-6 max-w-2xl mx-auto w-full min-w-0">
+    <div className="pt-6 pb-36 md:pb-24 max-w-3xl mx-auto w-full min-w-0">
       <h1 className="text-3xl font-black mb-5">{L("আমার প্রোফাইল", "My Profile")} 👤</h1>
-      <div className="bg-white rounded-3xl shadow-sm p-6 text-center max-w-md mx-auto">
+      <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-pink-500 text-white rounded-[1.75rem] shadow-xl p-6 sm:p-8 text-center">
         {user?.avatar
-          ? <img src={user.avatar} alt={t("profile")} className="w-32 h-32 rounded-full object-cover mx-auto border-4 border-purple-200" />
-          : <div className="w-32 h-32 rounded-full grad text-white text-5xl font-black flex items-center justify-center mx-auto">{(user?.name || "?")[0]}</div>}
-        <h2 className="text-xl font-black mt-4">{user?.name}</h2>
-        <p className="text-sm text-slate-500">{user?.email || user?.phone}</p>
+          ? <img src={user.avatar} alt={t("profile")} className="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover mx-auto border-4 border-white/70 shadow-lg" />
+          : <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white/20 text-white text-5xl font-black flex items-center justify-center mx-auto border-4 border-white/50">{(user?.name || "?")[0]}</div>}
+        <h2 className="text-xl sm:text-2xl font-black mt-4 break-words">{user?.name}</h2>
+        <p className="text-sm text-white/85 break-all">{user?.email || user?.phone}</p>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={onFile} />
-        <button disabled={busy} onClick={() => fileRef.current?.click()} className="grad text-white font-black px-6 py-2.5 rounded-full mt-5 disabled:opacity-40">
+        <button disabled={busy} onClick={() => fileRef.current?.click()} className="bg-white text-purple-800 font-black px-6 py-2.5 rounded-full mt-5 disabled:opacity-40 shadow">
           {busy ? L("আপলোড হচ্ছে...", "Uploading...") : L("📷 প্রোফাইল ছবি বদলান", "📷 Change Profile Picture")}
         </button>
-        {msg && <p className="text-sm mt-3">{msg}</p>}
-        <div className="flex justify-center gap-3 mt-5 text-sm font-bold">
-          <Link href="/orders" className="text-purple-700">{L("আমার অর্ডার ও খরচের হিসাব", "My Orders & Cost History")}</Link>
-          <Link href="/wishlist" className="text-pink-600">❤️ {t("wishlist")}</Link>
-          <button className="text-red-600" onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); location.href = "/login"; }}>{L("লগআউট", "Logout")}</button>
-        </div>
+        {msg && <p className="text-sm mt-3 font-bold">{msg}</p>}
       </div>
-      <SecuritySettings />
-      <AddressBookManager />
+
+      <nav aria-label={L("প্রোফাইল মেনু", "Profile menu")} className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mt-5">
+        {menu.map(([icon, title, sub, href, grad]) => (
+          <Link key={title} href={href}
+            className="bg-white rounded-3xl shadow-sm border border-slate-200/70 p-4 sm:p-5 min-w-0 hover:shadow-md active:scale-[0.98] transition">
+            <span className={`grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br ${grad} text-2xl shadow-sm`}>{icon}</span>
+            <b className="block mt-3 text-sm sm:text-base leading-snug break-words">{title}</b>
+            <span className="block text-xs text-slate-500 mt-0.5 break-words">{sub}</span>
+          </Link>
+        ))}
+        <button type="button" onClick={logout}
+          className="bg-red-50 rounded-3xl shadow-sm border border-red-200 p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition">
+          <span className="grid place-items-center w-12 h-12 rounded-2xl bg-gradient-to-br from-red-500 to-rose-600 text-2xl shadow-sm">🚪</span>
+          <b className="block mt-3 text-sm sm:text-base leading-snug text-red-700">{L("লগআউট", "Logout")}</b>
+          <span className="block text-xs text-red-500 mt-0.5">{L("এই ডিভাইস থেকে বেরিয়ে যান", "Sign out of this device")}</span>
+        </button>
+      </nav>
+
+      <div id="security" className="scroll-mt-28"><SecuritySettings /></div>
+      <div id="addresses" className="scroll-mt-28"><AddressBookManager /></div>
     </div>
   );
 }

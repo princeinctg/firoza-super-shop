@@ -18,7 +18,7 @@ export default function ChatWidget() {
   // King: product-page sticky Chat button opens this widget.
   useEffect(() => { const openChat = () => setOpen(true); window.addEventListener("firoza-open-chat", openChat); return () => window.removeEventListener("firoza-open-chat", openChat); }, []);
   const pathname = usePathname();
-  if (["/login","/register","/cart","/checkout"].includes(pathname)) return null; // clean auth pages (King)
+  if (["/login","/register","/cart","/checkout","/profile"].includes(pathname)) return null; // clean auth pages (King)
   if (pathname === "/orders" || pathname.startsWith("/orders/")) return null; // King: no corner chat logo overlapping orders
   const onProduct = pathname.startsWith("/product/"); // sticky Chat|Buy|Add bar owns the bottom there
 
