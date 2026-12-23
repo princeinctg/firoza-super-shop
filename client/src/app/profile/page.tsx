@@ -105,16 +105,25 @@ export default function Profile() {
           </>);
           const cls = `bg-white rounded-3xl shadow-sm border p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition ${open ? "border-purple-400 ring-2 ring-purple-200" : "border-slate-200/70"}`;
           return collapsible ? (
-            <button key={title} type="button" aria-expanded={open} className={cls}
+            <button key={title} type="button" aria-expanded={open} data-no-scroll className={cls}
               onClick={() => {
                 const next = open ? null : href;
                 setOpenSection(next);
                 if (next) {
-                  if (next === "security") location.hash = "security-password";
-                  if (next === "face") location.hash = "security-face";
-                  if (next === "twofa") location.hash = "security-twofa";
-                  setTimeout(() => document.getElementById("profile-section")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+                  // Audit fix: location.hash assignment = native instant
+                  // jump fighting the smooth scrolls. replaceState sets
+                  // the hash silently; SecuritySettings scrolls once to
+                  // the exact sub-card. Address scrolls to its section.
+                  const hash = next === "security" ? "security-password"
+                    : next === "face" ? "security-face"
+                    : next === "twofa" ? "security-twofa" : "";
+                  if (hash) {
+                    history.replaceState(null, "", "#" + hash);
+                    window.dispatchEvent(new HashChangeEvent("hashchange"));
+                  } else {
+                    setTimeout(() => document.getElementById("profile-section")
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+                  }
                 }
               }}>{inner}</button>
           ) : (

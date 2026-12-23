@@ -68,6 +68,8 @@ export default function SecuritySettings() {
   }
   const startPending = (action: string, label: string, execute: (body: any) => Promise<any>) => {
     setPending({ action, label, execute });
+    setTimeout(() => document.getElementById("security-confirm")
+      ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
     setConfirmPassword(""); setConfirmCode(""); setConfirmationToken("");
     setMsg(L("আগে বর্তমান পাসওয়ার্ড দিন — তারপর ইমেইলে কোড যাবে।",
       "Enter your current password first — then a code will be emailed to you."));
@@ -256,7 +258,7 @@ export default function SecuritySettings() {
         </div>
       )}
 
-      <div className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2">
+      <div id="security-confirm" className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2 scroll-mt-32">
         <p className="font-black text-sm">{L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
         <p className="text-sm text-slate-500">
           {L("কোনো সেটিং বন্ধ করতে বা রিকভারি কোড আবার দেখতে: আগে বর্তমান পাসওয়ার্ড, তারপর ইমেইলে আসা কোড বসিয়ে নিশ্চিত করতে হবে।",
@@ -316,6 +318,15 @@ export default function SecuritySettings() {
         <label className="flex items-start gap-2 mt-3 text-sm font-bold cursor-pointer">
           <input type="checkbox" checked={faceConsent} disabled={busy} className="mt-1"
             onChange={e => {
+              if (!e.target.checked && (data.faceEnabled || data.faceConsentAt)) {
+                // Withdrawing consent turns face off + deletes it:
+                // password + email code first (server enforces too).
+                startPending("disable-face", L("Face যাচাই বন্ধ ও সম্মতি তুলে নেওয়া", "Turn off face verification and withdraw consent"),
+                  body => api("/api/auth/security/face", { method: "PATCH",
+                    body: JSON.stringify({ consent: false, ...body }) })
+                    .then(async d => { setFaceConsent(false); await load(); return d; }));
+                return;
+              }
               setFaceConsent(e.target.checked);
               run(() => api("/api/auth/security/face", { method: "PATCH",
                 body: JSON.stringify({ consent: e.target.checked }) }),
@@ -330,8 +341,9 @@ export default function SecuritySettings() {
         {data.faceEnabled && (
           <button type="button" disabled={busy}
             className="mt-3 border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full disabled:opacity-40"
-            onClick={() => run(() => api("/api/auth/security/face", { method: "PATCH",
-              body: JSON.stringify({ enabled: false }) }), L("ফেস যাচাই বন্ধ হয়েছে", "Face verification turned off"))}>
+            onClick={() => startPending("disable-face", L("Face যাচাই বন্ধ", "Turn off face verification"),
+              body => api("/api/auth/security/face", { method: "PATCH",
+                body: JSON.stringify({ enabled: false, ...body }) }))}>
             {L("ফেস যাচাই বন্ধ করুন", "Turn off face verification")}
           </button>
         )}

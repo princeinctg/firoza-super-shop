@@ -3,12 +3,11 @@
 // answer. Denied users get a settings route instead of repeated prompts.
 import { useEffect, useState } from "react";
 import { enableCustomerPush, ensureCustomerPush, nativeBridge, openNativeNotificationSettings, pushSupported } from "@/lib/push";
-import { useLang } from "@/lib/i18n";
 import { Bell, Camera, Image, MapPin } from "lucide-react";
 
 export default function NotificationPermissionBanner() {
-  const { lang } = useLang();
-  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  // King: first-open permission popup is English only, every app.
+  const L = (_bn: string, en: string) => en;
   const [show, setShow] = useState(false);
   const [denied, setDenied] = useState(false);
   useEffect(() => {
