@@ -65,7 +65,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   // Preload library + models in idle time so tapping Verify is fast.
   useEffect(() => {
     const idle = (window as any).requestIdleCallback || ((f: any) => setTimeout(f, 800));
-    const id = idle(() => { loadFaceApi().catch(() => {}); });
+    loadFaceApi().catch(() => {}); const id = idle(() => {});
     return () => { try { (window as any).cancelIdleCallback?.(id); } catch {} };
   }, []);
 
@@ -82,7 +82,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
         }).then(d => d.data),
         loadFaceApi(),
         navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 360 } },
           audio: false }),
       ]);
       streamRef.current = stream;
@@ -93,9 +93,9 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
       setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes"));
-      const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+      const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 192, scoreThreshold: 0.5 });
       let lastStep = "";
-      while (Date.now() < deadline && !(blink && headTurn && frames >= 8)) {
+      while (Date.now() < deadline && !(blink && headTurn && frames >= 5)) {
         // Landmarks only in the loop — the heavy recognition net runs
         // ONCE at the end (was every frame: main slowness).
         const det = await faceapi.detectSingleFace(video, detectorOpts).withFaceLandmarks();
@@ -118,7 +118,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
               : challenge.turnDirection === "left" ? L("মাথা বামে ঘোরান", "Turn head left") : L("মাথা ডানে ঘোরান", "Turn head right"));
           }
         }
-        await new Promise(r => setTimeout(r, 50));
+        await new Promise(r => setTimeout(r, 30));
       }
       // One descriptor capture, face straight, best of a few quick tries.
       if (blink && headTurn) {
@@ -131,14 +131,14 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
             descriptor = Array.from(det.descriptor as Float32Array);
             quality = Math.max(quality, det.detection.score || 0);
             faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
-          } else await new Promise(r => setTimeout(r, 50));
+          } else await new Promise(r => setTimeout(r, 30));
         }
       }
-      if (!descriptor || !blink || !headTurn || frames < 8)
+      if (!descriptor || !blink || !headTurn || frames < 5)
         throw new Error(L("লাইভ ফেস ধরা যায়নি — ভালো আলোতে আবার চেষ্টা করুন",
           "Live face not detected — retry in good light"));
       const canvas = document.createElement("canvas");
-      canvas.width = 320; canvas.height = Math.round(320 * video.videoHeight / Math.max(1, video.videoWidth));
+      canvas.width = 240; canvas.height = Math.round(240 * video.videoHeight / Math.max(1, video.videoWidth));
       canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
       const attemptImage = canvas.toDataURL("image/jpeg", 0.7);
       const proof: FaceProof = { descriptor, challengeToken: challenge.challengeToken,

@@ -35,7 +35,7 @@ export const dhakaDate = (d: any) => {
 export interface MailResult { to: string; status: "sent" | "failed" | "not-configured" | "no-recipient" | "duplicate"; error?: string }
 
 export async function sendMail(to: string, subject: string, html: string, text: string,
-  meta: { type: string; orderNumber?: string; dedupeKey?: string } = { type: "general" }): Promise<MailResult> {
+  meta: { type: string; orderNumber?: string; dedupeKey?: string; attachment?: { name: string; content: string } } = { type: "general" }): Promise<MailResult> {
   const recipient = String(to || "").trim().toLowerCase();
   // Dedupe claim first (unique dedupeKey): only the claim winner may call
   // Brevo; a concurrent/repeated attempt for the same event+recipient
@@ -81,6 +81,7 @@ export async function sendMail(to: string, subject: string, html: string, text: 
       body: JSON.stringify({
         sender: { name: "Firoza Super Shop", email: senderEmail },
         to: [{ email: recipient }], subject, htmlContent: html, textContent: text,
+        ...(meta.attachment ? { attachment: [meta.attachment] } : {}),
       }),
     });
     if (!r.ok) {

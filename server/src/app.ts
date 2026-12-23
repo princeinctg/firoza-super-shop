@@ -817,7 +817,7 @@ export function createApp() {
   // Server decides identity from the encrypted template; the browser only
   // supplies a live descriptor + blink/head-turn liveness challenge proof.
   const livenessOk = (b: any) => b?.liveness?.blink === true && b?.liveness?.headTurn === true
-    && Number(b?.liveness?.frames) >= 8
+    && Number(b?.liveness?.frames) >= 5
     && Number(b?.quality?.score) >= 0.5 && Number(b?.quality?.faceRatio) >= 0.12;
   const consumeFaceChallenge = async (userId: any, purpose: string, b: any) => {
     const token = String(b?.challengeToken || "");
@@ -848,13 +848,8 @@ export function createApp() {
       ip: ctx.ip, location: ctx.location, device: ctx.device, browser: ctx.browser,
     }).catch(() => null);
     if (result === "failed" && user.email) {
-      const recentAlert = await FaceAttempt.findOne({
-        user: user._id, result: "failed", alertSentAt: { $gte: new Date(Date.now() - 3600_000) },
-        _id: { $ne: doc?._id },
-      }).catch(() => null);
-      if (recentAlert) {
-        if (doc) { doc.alertStatus = "throttled"; await doc.save().catch(() => {}); }
-      } else {
+      { // King: every wrong-face attempt emails owner (no 1h throttle hiding pic)
+
         const subject = "🚨 Face verification failed — Firoza Super Shop";
         const body = [
           `Hello ${user.name || ""},`,
@@ -869,11 +864,11 @@ export function createApp() {
           `Device: ${ctx.device || "unknown"}`,
           `Browser: ${ctx.browser || "unknown"}`,
           doc?.imageEnc
-            ? "Evidence photo: saved encrypted (consent given), viewable only by the account owner / shop admin in Security settings. It is NOT attached to this email."
+            ? "Evidence photo: attached to this email and saved encrypted (consent given)."
             : "Evidence photo: none saved (no consent or no photo captured).",
           "If this was you, try again in good light or use email/TOTP verification.",
           "If this was not you, change your password and review Security Settings immediately.",
-          "No photo, biometric data, password, OTP or token is included in this email.",
+          "No biometric template, password, OTP or token is included in this email.",
         ].join("\n");
         // Account owner first; shop owner/admin also alerted (King:
         // fail -> owner email), deduped so admin gets one copy.
@@ -881,7 +876,7 @@ export function createApp() {
           ...(await adminEmails().catch(() => [] as string[]))])];
         const results = await Promise.all(recipients.map(to => sendMail(to, subject,
           `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto"><h2 style="color:#dc2626">🚨 Face verification failed</h2><pre style="white-space:pre-wrap;font-family:Arial,sans-serif">${esc(body)}</pre></div>`, body,
-          { type: "face-failure-alert" }).catch(() => null)));
+          { type: "face-failure-alert", ...(imageEnc && image.startsWith("data:image/jpeg;base64,") ? { attachment: { name: "face-evidence.jpg", content: image.split(",")[1] } } : {}) }).catch(() => null)));
         const sent = results.find(r => r?.status === "sent") || results[0];
         if (doc) {
           doc.alertStatus = sent?.status === "sent" || process.env.NODE_ENV === "test" ? "sent" : "failed";
@@ -908,9 +903,11 @@ export function createApp() {
       return { ok: false, status: 429, code: "FACE_LOCKED",
         message: "Face verification temporarily locked. Please wait 15 minutes. / ফেস যাচাই সাময়িক বন্ধ, ১৫ মিনিট অপেক্ষা করুন" };
     if (!validFaceDescriptor(req.body?.descriptor) || !livenessOk(req.body)
-      || !(await consumeFaceChallenge(user._id, purpose, req.body)))
+      || !(await consumeFaceChallenge(user._id, purpose, req.body))) {
+      await recordFaceAttempt(user, req, purpose, "failed", (template.failedAttempts || 0) + 1);
       return { ok: false, status: 400, code: "FACE_LIVENESS_REQUIRED",
         message: "Live camera face with blink + directed head turn is required / লাইভ ক্যামেরায় পলক ও নির্দেশিত মাথা ঘোরানো লাগবে" };
+    }
     let stored: number[] = [];
     try { stored = JSON.parse(decryptSecret(template.descriptorEnc) || "[]"); } catch { stored = []; }
     const matched = validFaceDescriptor(stored)
