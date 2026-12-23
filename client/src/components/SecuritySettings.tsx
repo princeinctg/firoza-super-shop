@@ -21,7 +21,34 @@ export default function SecuritySettings() {
   // Off / view-recovery flow: password first, then emailed code, then confirm.
   const [pending, setPending] = useState<any>(null); // {action,label,run}
   const [confirmationToken, setConfirmationToken] = useState("");
-  const [totpSetup, setTotpSetup] = useState<any>(null);
+  const [totpSetup, setTotpSetupState] = useState<any>(null);
+  const totpRef = useRef<HTMLDivElement>(null);
+  // King mobile bug: switching to the Authenticator app and back must not
+  // lose the QR/setup (auto-update reload / tab discard). Keep the pending
+  // setup in sessionStorage (this tab only, 15-min server expiry) and
+  // restore it on mount; cleared once enabled.
+  const setTotpSetup = (v: any) => {
+    setTotpSetupState(v);
+    try {
+      if (v) sessionStorage.setItem("firoza-totp-setup", JSON.stringify({ ...v, at: Date.now() }));
+      else sessionStorage.removeItem("firoza-totp-setup");
+    } catch {}
+  };
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("firoza-totp-setup");
+      if (!raw) return;
+      const v = JSON.parse(raw);
+      if (Date.now() - (v.at || 0) < 14 * 60_000) setTotpSetupState(v);
+      else sessionStorage.removeItem("firoza-totp-setup");
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (!totpSetup) return;
+    const t = setTimeout(() => totpRef.current
+      ?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
+    return () => clearTimeout(t);
+  }, [totpSetup]);
   const [totpCode, setTotpCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const recoveryRef = useRef<HTMLDivElement>(null);
@@ -46,6 +73,7 @@ export default function SecuritySettings() {
     .then(d => { setData(d.data); setFaceConsent(!!d.data.faceConsentAt); })
     .catch(() => setHidden(true));
   useEffect(() => { load(); }, []);
+  useEffect(() => { if (data?.totpEnabled) setTotpSetup(null); }, [data?.totpEnabled]);
   useEffect(() => {
     if (!data) return;
     const go = () => {
@@ -154,7 +182,7 @@ export default function SecuritySettings() {
       </p>
       {msg && <p role="status" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3 break-words">{msg}</p>}
       {recoveryCodes.length > 0 && (
-        <div ref={recoveryRef} className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4 scroll-mt-32">
+        <div ref={recoveryRef} data-pwa-update-block className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4 scroll-mt-32">
           <p className="font-black flex items-start gap-2"><KeyRound size={18} className="shrink-0 mt-0.5 text-amber-600" aria-hidden="true" />{L("রিকভারি কোড — এখনই সেভ করুন, আর দেখানো হবে না", "Recovery codes — save them now, they will not be shown again")}</p>
           <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5 mt-2 font-mono text-base">
             {recoveryCodes.map(c => <button type="button" key={c} title={L("কপি করতে ট্যাপ করুন", "Tap to copy")} onClick={() => navigator.clipboard?.writeText(c).then(() => setMsg(L("কোড কপি হয়েছে", "Code copied"))).catch(() => {})} className="bg-white rounded-lg px-2 py-2 text-center select-all font-mono font-bold break-all">{c}</button>)}
@@ -245,11 +273,17 @@ export default function SecuritySettings() {
       </div>
 
       {totpSetup && !data.totpEnabled && (
-        <div className="bg-purple-50 rounded-2xl p-4 mt-4 text-center">
+        <div ref={totpRef} data-pwa-update-block className="bg-purple-50 rounded-2xl p-4 mt-4 text-center scroll-mt-32">
           <p className="font-black">{L("অথেনটিকেটর অ্যাপে QR স্ক্যান করুন", "Scan this QR with your authenticator app")}</p>
           {totpSetup.qrDataUrl
             ? <img src={totpSetup.qrDataUrl} alt="TOTP QR" className="mx-auto my-3 w-56 h-56 bg-white rounded-2xl p-2" />
             : null}
+          {totpSetup.otpauthUrl && (
+            <a href={totpSetup.otpauthUrl}
+              className="grad text-white font-black px-6 py-3 rounded-full inline-block my-2">
+              {L("অথেনটিকেটর অ্যাপ খুলুন", "Open Authenticator App")}
+            </a>
+          )}
           <p className="text-sm text-slate-600 break-all">
             {L("স্ক্যান না হলে এই কী লিখুন:", "Or enter this key manually:")}{" "}
             <b className="font-mono select-all">{totpSetup.secret}</b>
@@ -289,7 +323,7 @@ export default function SecuritySettings() {
           </p>
         )}
         {pending && (
-          <div className="bg-white border-2 border-purple-200 rounded-2xl p-3 space-y-2">
+          <div data-pwa-update-block className="bg-white border-2 border-purple-200 rounded-2xl p-3 space-y-2">
             <p className="font-black text-sm">{pending.label}</p>
             <input type="password" autoComplete="current-password" value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)} className={input}

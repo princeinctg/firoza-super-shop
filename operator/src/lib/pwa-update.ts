@@ -18,7 +18,7 @@ function assetSignature(html: string): string {
 }
 export function pwaUpdateSafe(): boolean {
   const path = location.pathname.toLowerCase();
-  if (/(^|\/)(checkout|payment|pay|cart)(\/|$)/.test(path)) return false;
+  if (/(^|\/)(checkout|payment|pay|cart|profile|security)(\/|$)/.test(path)) return false; // profile/security: TOTP setup — switching to Authenticator app and back must never reload
   if (document.querySelector("[data-pwa-update-block]")) return false;
   try { if (sessionStorage.getItem("firoza-transaction-active")) return false; } catch {}
   const el = document.activeElement as HTMLElement | null;
