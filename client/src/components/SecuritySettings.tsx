@@ -30,6 +30,21 @@ export default function SecuritySettings() {
     .then(d => { setData(d.data); setFaceConsent(!!d.data.faceConsentAt); })
     .catch(() => setHidden(true));
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    if (!data) return;
+    const go = () => {
+      const id = location.hash.replace("#", "");
+      if (!["security-face", "security-twofa"].includes(id)) return;
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.classList.add("ring-4", "ring-purple-300");
+      setTimeout(() => el.classList.remove("ring-4", "ring-purple-300"), 2500);
+    };
+    const t = setTimeout(go, 120);
+    window.addEventListener("hashchange", go);
+    return () => { clearTimeout(t); window.removeEventListener("hashchange", go); };
+  }, [data]);
 
   async function run(fn: () => Promise<any>, okMsg?: string) {
     if (busy) return;
@@ -134,7 +149,7 @@ export default function SecuritySettings() {
         </div>
       )}
 
-      <div className="mt-2">
+      <div id="security-twofa" className="mt-2 scroll-mt-32">
         {row(L("ইমেইল টু-স্টেপ যাচাই", "Email two-step verification"),
           data.hasEmail
             ? L("লগইনের সময় ইমেইলে ৬ সংখ্যার কোড যাবে।", "A 6-digit code is emailed at login.")
@@ -240,7 +255,7 @@ export default function SecuritySettings() {
         )}
       </div>
 
-      <div className="bg-slate-50 rounded-2xl p-4 mt-4">
+      <div id="security-face" className="bg-slate-50 rounded-2xl p-4 mt-4 scroll-mt-32">
         <p className="font-black flex items-center gap-2"><ScanFace size={18} className="text-purple-700" aria-hidden="true" />{L("Face যাচাই", "Face Verification")}</p>
         <label className="flex items-start gap-2 mt-3 text-sm font-bold cursor-pointer">
           <input type="checkbox" checked={faceConsent} disabled={busy} className="mt-1"

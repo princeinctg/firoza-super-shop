@@ -60,6 +60,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   async function start() {
     if (busy) return;
     setBusy(true); setOpen(true);
+    setTimeout(() => videoRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
     try {
       const challenge = givenChallenge || (await api("/api/auth/security/face/challenge", {
