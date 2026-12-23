@@ -11,6 +11,7 @@ import { Reveal } from "@/components/Shell";
 import { api, storeStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import SecuritySettings from "@/components/SecuritySettings";
+import FaceVerify from "@/components/FaceVerify";
 
 type Field = { label: string; value: string };
 
@@ -24,6 +25,9 @@ export default function AdminProfile() {
   const [whatsapp, setWhatsapp] = useState(""); const [address, setAddress] = useState("");
   const [fields, setFields] = useState<Field[]>([]);
   const [email, setEmail] = useState(""); const [curPass, setCurPass] = useState("");
+  const [emailCode, setEmailCode] = useState(""); const [emailToken, setEmailToken] = useState("");
+  const [newEmailCode, setNewEmailCode] = useState(""); const [newEmailToken, setNewEmailToken] = useState("");
+  const [faceProof, setFaceProof] = useState<any>(null);
   const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const camRef = useRef<HTMLInputElement>(null);
@@ -60,10 +64,15 @@ export default function AdminProfile() {
     setBusy(true); setMsg("");
     try {
       const body: any = { name, title, bio, phone, whatsapp, profileAddress: address, customFields: fields };
-      if (email.trim().toLowerCase() !== (me?.email || "")) { body.email = email; body.currentPassword = curPass; }
+      if (email.trim().toLowerCase() !== (me?.email || "")) {
+        body.email = email; body.currentPassword = curPass;
+        body.confirmationToken = emailToken; body.confirmCode = emailCode;
+        body.newEmailToken = newEmailToken; body.newEmailCode = newEmailCode;
+        if (faceProof) Object.assign(body, faceProof);
+      }
       const d = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify(body) });
       storeStaffSession(d); // email change returns a fresh token pair
-      fill(d.user); setCurPass("");
+      fill(d.user); setCurPass(""); setEmailCode(""); setEmailToken(""); setNewEmailCode(""); setNewEmailToken(""); setFaceProof(null);
       setMsg(L("প্রোফাইল সেভ হয়েছে — সব জায়গায় এখন এই তথ্য দেখাবে", "Profile saved — shown everywhere now")
         + (body.email ? L("। নতুন ইমেইল দিয়ে লগইন হবে, অন্য ডিভাইস থেকে লগআউট হয়ে গেছে।", ". Login now uses the new email; other devices are logged out.") : ""));
     } catch (e: any) { setMsg(e.message); }
@@ -162,10 +171,41 @@ export default function AdminProfile() {
               <input value={email} onChange={e => setEmail(e.target.value)} inputMode="email" autoComplete="email" className={input} /></div>
             {email.trim().toLowerCase() !== (me.email || "") && (
               <>
-                <p className="text-sm bg-amber-50 text-amber-800 rounded-xl p-3"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইল বদলালে নতুন ইমেইল দিয়ে লগইন করতে হবে। নিশ্চিত হতে বর্তমান পাসওয়ার্ড দিন।",
-                  "Changing email means logging in with the new email. Enter your current password to confirm.")}</p>
+                <p className="text-sm bg-amber-50 text-amber-800 rounded-xl p-3"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইল বদলাতে: বর্তমান পাসওয়ার্ড দিন — কোড পুরোনো ও নতুন দুই ইমেইলেই যাবে, দুই কোড বসিয়ে সেভ করুন। Face চালু থাকলে Face যাচাইও লাগবে।",
+                  "To change email: enter current password — codes go to BOTH old and new email; enter both codes, then save. Face verification too if Face is on.")}</p>
                 <input type="password" autoComplete="current-password" value={curPass} onChange={e => setCurPass(e.target.value)}
                   className={input} placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
+                <div className="flex flex-wrap gap-2 items-center">
+                  <button type="button" disabled={busy || !curPass}
+                    className="border-2 border-purple-300 text-purple-700 font-black px-5 py-2 rounded-full disabled:opacity-40"
+                    onClick={async () => {
+                      setBusy(true); setMsg("");
+                      try {
+                        const d = await api("/api/auth/security/confirm-code", { method: "POST",
+                          body: JSON.stringify({ action: "change-email", currentPassword: curPass, newEmail: email.trim().toLowerCase() }) });
+                        setEmailToken(d.confirmationToken || "");
+                        setNewEmailToken(d.newEmailToken || "");
+                        setMsg(L("কোড পুরোনো ও নতুন দুই ইমেইলেই পাঠানো হয়েছে — দুই কোড বসিয়ে সেভ করুন", "Codes sent to BOTH old and new email — enter both and save"));
+                      } catch (e: any) { setMsg(e.message); }
+                      setBusy(false);
+                    }}>{L("দুই ইমেইলে কোড পাঠান", "Send codes to both emails")}</button>
+                  <input value={emailCode} inputMode="numeric" autoComplete="one-time-code"
+                    onChange={e => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white w-44"
+                    placeholder={L("পুরোনো ইমেইলের কোড", "Old email code")} />
+                  <input value={newEmailCode} inputMode="numeric" autoComplete="one-time-code"
+                    onChange={e => setNewEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white w-44"
+                    placeholder={L("নতুন ইমেইলের কোড", "New email code")} />
+                </div>
+                {!!me.security?.faceEnabled && (
+                  <div>
+                    <p className="text-sm font-bold text-slate-600">{L("Face চালু আছে — ইমেইল বদলাতে Face যাচাই করুন:", "Face is on — verify your face to change email:")}</p>
+                    {faceProof
+                      ? <p className="text-sm font-black text-green-700 mt-1">{L("✅ Face যাচাই হয়েছে — এখন সেভ করুন", "✅ Face verified — now save")}</p>
+                      : <FaceVerify mode="password-change" lang={lang} onProof={async proof => setFaceProof(proof)} />}
+                  </div>
+                )}
               </>
             )}
             <p className="text-sm text-slate-500"><LockKeyhole size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("পাসওয়ার্ড বদলাতে", "To change password")}{" "}

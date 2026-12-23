@@ -245,10 +245,11 @@ export default function Dashboard() {
             <h2 className="font-black text-lg mb-3">{t("dash.paymentMethods")}</h2>
             {s.paymentDist?.length ? (
               <div className="h-64"><ResponsiveContainer width="100%" height="100%">
-                <PieChart><Pie data={s.paymentDist} dataKey="value" nameKey="name" innerRadius={50} outerRadius={76} label={({ name, percent }: any) => percent > 0.04 ? `${truncLabel(name, 12)} ${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
+                <PieChart><Pie data={s.paymentDist} dataKey="value" nameKey="name" innerRadius={50} outerRadius={76} label={({ percent }: any) => percent > 0.04 ? `${(percent * 100).toFixed(0)}%` : ""} labelLine={false}>
                   {s.paymentDist.map((_: any, i: number) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                 </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
-              </ResponsiveContainer></div>
+              </ResponsiveContainer>
+              <div className="flex flex-wrap gap-2 justify-center">{s.paymentDist.map((x: any, i: number) => <span key={x.name} className="inline-flex items-center gap-1.5 rounded-full bg-slate-50 border border-slate-200 px-3 py-1 text-xs font-black text-slate-700"><span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: COLORS[i % COLORS.length] }} />{x.name} • {taka(x.value)}</span>)}</div></div>
             ) : <p className="text-slate-400 text-sm">{t("dash.noPayments")}</p>}
           </div>
         </Reveal>

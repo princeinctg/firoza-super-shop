@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, Check, ChevronDown, Download, FileText, Heart, Lock, Mail, MapPin, MessageCircle, NotebookPen, Phone, ReceiptText, Smartphone, Star } from "lucide-react";
+import { ArrowLeft, Ban, Check, ChevronDown, Download, FileText, Heart, Lock, Mail, MapPin, MessageCircle, NotebookPen, Phone, ReceiptText, Smartphone, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -10,6 +10,7 @@ import { PaymentLogo } from "@/components/PaymentLogo";
 import { downloadCustomerCsv, printCustomerPdf } from "@/lib/customerSheet";
 import { useLang, type TKey } from "@/lib/i18n";
 import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
+import CustomerFixTools from "@/components/CustomerFixTools";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -92,6 +93,7 @@ export default function CustomerDetail() {
               {c.isGuest
                 ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" />{L("অতিথি", "Guest")}</span>
                 : <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><span className="w-1.5 h-1.5 rounded-full bg-green-500" />{L("নিবন্ধিত", "Registered")}</span>}
+              {!!c.isBlocked && <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-black bg-red-100 text-red-700 border border-red-200"><Ban size={13} strokeWidth={2.4} aria-hidden="true" /> {L("ব্লক করা", "Blocked")}</span>}
             </div>
             <div className="space-y-2 text-sm text-slate-600">
               <p className="flex flex-wrap items-center gap-2">
@@ -140,6 +142,11 @@ export default function CustomerDetail() {
         <span className="text-red-600">{L("Due অর্ডার", "Due orders")} {s.dueOrders || 0}</span>
         {!!s.cancelledOrders && <span className="text-slate-500">{L("বাতিল", "Cancelled")} {s.cancelledOrders}</span>}
       </section>
+
+      {!c.isGuest && (
+        <CustomerFixTools id={String(id)} customer={c}
+          onBlockedChange={isBlocked => setD((prev: any) => prev ? { ...prev, customer: { ...prev.customer, isBlocked } } : prev)} />
+      )}
 
       <Reveal><Section title={L("রেজিস্ট্রেশনের তথ্য", "Registration info")} open={openSec.reg}
         onToggle={() => setOpenSec(o => ({ ...o, reg: !o.reg }))}>

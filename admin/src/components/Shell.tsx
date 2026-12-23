@@ -16,6 +16,7 @@ import {
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
+import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
 import { enqueueSecurityReport, startSecurityQueueFlusher, markPendingInterrupt, clearPendingInterrupt } from "@/lib/securityQueue";
 import { startCallQueueFlusher } from "@/lib/callQueue";
 import {
@@ -277,6 +278,45 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         && ["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
         router.push("/operator");
     } catch {}
+  }, [path, router]);
+
+  // ---- King: admin MUST enable at least one high security ------------------
+  // Email 2FA / Authenticator (TOTP) / Face — if a logged-in ADMIN has none
+  // enabled, every admin page except /security (and /login) is hard-blocked
+  // and sent to /security to enable one. Operator/manager are never gated.
+  // FAIL OPEN: if the security check cannot load (network/cold server), the
+  // panel stays usable — the owner must never be locked out by a fetch error.
+  const [securityGate, setSecurityGate] = useState<"unknown" | "checking" | "ok" | "blocked">("unknown");
+  const securityGateSeq = useRef(0);
+  useEffect(() => {
+    if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
+    let role = me?.role || "";
+    try { role = role || localStorage.getItem("firoza-admin-role") || ""; } catch {}
+    if (role !== "admin") { setSecurityGate("ok"); return; }
+    const seq = ++securityGateSeq.current;
+    // First check (or still blocked): hold other pages until we know.
+    // Already-ok admins keep working while a re-check runs in background.
+    setSecurityGate(prev => (prev === "ok" ? "ok" : prev === "blocked" ? "blocked" : "checking"));
+    api("/api/auth/security")
+      .then(d => {
+        if (securityGateSeq.current !== seq) return;
+        const sec = d?.data ?? d ?? {};
+        const hasHighSecurity = !!(sec.email2faEnabled || sec.totpEnabled || sec.faceEnabled);
+        setSecurityGate(hasHighSecurity ? "ok" : "blocked");
+        if (!hasHighSecurity && path !== "/security") router.replace("/security");
+      })
+      .catch(() => { if (securityGateSeq.current === seq) setSecurityGate("ok"); }); // fail open
+  }, [path, me?.role, router]);
+  // Enabling/disabling in SecuritySettings updates the gate immediately.
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const has = !!(e as CustomEvent).detail?.hasHighSecurity;
+      securityGateSeq.current++; // a stale in-flight check must not undo this
+      setSecurityGate(has ? "ok" : "blocked");
+      if (!has && path !== "/security" && path !== "/login") router.replace("/security");
+    };
+    window.addEventListener("firoza-security-changed", onChanged);
+    return () => window.removeEventListener("firoza-security-changed", onChanged);
   }, [path, router]);
 
   // Offline security-alert queue flusher (King).
@@ -833,8 +873,49 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <GlobalSearch compact onNavigate={(href) => { setOpen(false); router.push(href); }} />
           </div>
         </header>
+      <NotificationPermissionBanner />
         {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
+        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>
+          {securityGate === "blocked" && (
+            <div role="alert" className="bg-red-600 text-white rounded-3xl shadow-lg p-4 sm:p-5 mb-4">
+              <p className="font-black text-base sm:text-lg flex items-start gap-2">
+                <TriangleAlert size={22} strokeWidth={2.2} aria-hidden="true" className="shrink-0 mt-0.5" />
+                <span>{L("উচ্চ নিরাপত্তা চালু করুন — অন্তত একটি বাধ্যতামূলক",
+                  "Turn on high security — at least one is required")}</span>
+              </p>
+              <p className="text-sm font-bold mt-1.5">
+                {L("ইমেইল টু-স্টেপ যাচাই, অথেনটিকেটর অ্যাপ (TOTP) অথবা Face যাচাই — যেকোনো একটি চালু না করা পর্যন্ত অ্যাডমিন প্যানেলের অন্য পেজ খুলবে না।",
+                  "Email two-step verification, Authenticator app (TOTP), or Face verification — enable any one, otherwise the other admin pages will not open.")}
+              </p>
+              {path !== "/security" && (
+                <Link href="/security" className="inline-flex items-center gap-2 bg-white text-red-700 font-black px-5 min-h-[48px] rounded-full mt-3">
+                  <ShieldCheck size={18} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />
+                  {L("নিরাপত্তা পেজে যান", "Go to Security page")}
+                </Link>
+              )}
+            </div>
+          )}
+          {(securityGate === "blocked" || securityGate === "checking") && path !== "/security"
+            ? (
+              <div className="bg-white rounded-3xl shadow-sm p-6 sm:p-8 text-center">
+                <ShieldCheck size={40} strokeWidth={2} aria-hidden="true" className="mx-auto text-purple-700" />
+                <p className="font-black text-lg mt-3">
+                  {securityGate === "checking"
+                    ? L("নিরাপত্তা যাচাই হচ্ছে…", "Checking security…")
+                    : L("আগে উচ্চ নিরাপত্তা চালু করুন", "Enable high security first")}
+                </p>
+                <p className="text-sm text-slate-500 mt-1">
+                  {L("নিরাপত্তা পেজে গিয়ে ইমেইল টু-স্টেপ, অথেনটিকেটর অথবা Face — যেকোনো একটি চালু করুন।",
+                    "Go to the Security page and enable Email two-step, Authenticator, or Face — any one.")}
+                </p>
+                <Link href="/security" className="grad inline-flex items-center gap-2 text-white font-black px-6 min-h-[48px] rounded-full mt-4">
+                  <ShieldCheck size={18} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />
+                  {L("নিরাপত্তা পেজ খুলুন", "Open Security page")}
+                </Link>
+              </div>
+            )
+            : children}
+        </main>
       </div>
 
       {guardSensitive && (

@@ -18,7 +18,7 @@ export default function AdminMarketing() {
   const [audience, setAudience] = useState<any>(null);
   const [msg, setMsg] = useState("");
   const emptyCamp = { _id: "", title: "", message: "", category: "mega",
-    discountPercent: "", link: "/shop", publishAt: "", expiresAt: "", activeCampaign: true };
+    discountPercent: "", link: "/shop", image: "", publishAt: "", expiresAt: "", activeCampaign: true };
   const [camp, setCamp] = useState<any>(emptyCamp);
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const loadCampaigns = () => { if (!isOperator())
@@ -27,11 +27,12 @@ export default function AdminMarketing() {
     e.preventDefault();
     try {
       const body = { ...camp, discountPercent: camp.discountPercent === "" ? undefined : Number(camp.discountPercent),
+        image: camp.image?.trim() || undefined,
         publishAt: camp.publishAt || undefined, expiresAt: camp.expiresAt || undefined };
       if (camp._id) await api(`/api/admin/notification-campaigns/${camp._id}`, { method: "PATCH", body: JSON.stringify(body) });
       else await api("/api/admin/notification-campaigns", { method: "POST", body: JSON.stringify(body) });
       setCamp(emptyCamp); loadCampaigns();
-      setMsg(L("নোটিফিকেশন ক্যাম্পেইন সেভ হয়েছে", "Notification campaign saved"));
+      setMsg(L("বড় অফার হিরো ক্যাম্পেইন সেভ হয়েছে — কাস্টমার + গেস্ট হোমে দেখাবে", "Big Offer Hero campaign saved — it will show on the customer + guest home"));
     } catch (err: any) { setMsg(err.message); }
   };
   const deleteCampaign = async (id: string) => {
@@ -159,8 +160,8 @@ export default function AdminMarketing() {
 
       {!isOperator() && (
       <div className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
-        <h2 className="font-black text-lg"><Bell size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অফার / ধামাকা নোটিফিকেশন ক্যাম্পেইন", "Offer / Mega Deal notification campaigns")}</h2>
-        <p className="text-sm text-slate-600">{L("নতুন কাস্টমার পুরোনো নোটিফিকেশন পাবে না। “সবার জন্য চালু” টিক দিলে মেয়াদ থাকা পর্যন্ত নতুন সাইনআপও এই ক্যাম্পেইন দেখবে।", "New customers never receive old notifications. Tick “active for everyone” and new signups also see this campaign while it is valid.")}</p>
+        <h2 className="font-black text-lg"><Bell size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("বড় অফার হিরো (কাস্টমার + গেস্ট হোম) + নোটিফিকেশন ক্যাম্পেইন", "Big Offer Hero (customer + guest home) + notification campaign")}</h2>
+        <p className="text-sm text-slate-600">{L("চালু ক্যাম্পেইন কাস্টমার ও গেস্ট — দুই হোম পেজের একদম উপরে বড় অফার ব্যানার হিসেবে দেখাবে: বড় শিরোনাম, ছাড় %, Shop Now বাটন আর মেয়াদ থাকলে লাইভ কাউন্টডাউন টাইমার (দিন/ঘণ্টা/মিনিট/সেকেন্ড)। মেয়াদ শেষ হলেই ব্যানার নিজে থেকে সরে যাবে। নতুন কাস্টমার পুরোনো নোটিফিকেশন পাবে না; “সবার জন্য চালু” টিক দিলে মেয়াদ থাকা পর্যন্ত নতুন সাইনআপও এই ক্যাম্পেইন দেখবে।", "The active campaign shows as the big offer banner at the very top of both the customer and guest home pages: big title, discount %, Shop Now button and — when an expiry is set — a live countdown timer (Days/Hours/Mins/Secs). The banner removes itself when the expiry passes. New customers never receive old notifications; tick “active for everyone” and new signups also see this campaign while it is valid.")}</p>
         <form onSubmit={saveCampaign} className="space-y-3">
           <input required value={camp.title} onChange={e => setCamp({ ...camp, title: e.target.value })}
             placeholder={L("শিরোনাম — যেমন ধামাকা অফার!", "Title — e.g. Dhamaka offer!")} className={input} />
@@ -176,16 +177,19 @@ export default function AdminMarketing() {
               onChange={e => setCamp({ ...camp, discountPercent: e.target.value })}
               placeholder={L("ছাড় %", "Discount %")} className={input} />
             <input value={camp.link} onChange={e => setCamp({ ...camp, link: e.target.value })}
-              placeholder="/shop" className={input} />
+              placeholder={L("Shop Now লিংক — /shop", "Shop Now link — /shop")} className={input} />
           </div>
+          <input value={camp.image} onChange={e => setCamp({ ...camp, image: e.target.value })}
+            placeholder={L("ব্যানার ছবির লিংক (ঐচ্ছিক) — https://…", "Banner image URL (optional) — https://…")} className={input} />
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="block text-sm font-bold">{L("প্রকাশের সময় (খালি = এখনই)", "Publish time (empty = now)")}
               <input type="datetime-local" value={camp.publishAt}
                 onChange={e => setCamp({ ...camp, publishAt: e.target.value })} className={input} /></label>
-            <label className="block text-sm font-bold">{L("মেয়াদ শেষ", "Expires")}
+            <label className="block text-sm font-bold">{L("মেয়াদ শেষ (কাউন্টডাউন টাইমারের জন্য আবশ্যক)", "Expires (required for the countdown timer)")}
               <input type="datetime-local" value={camp.expiresAt}
                 onChange={e => setCamp({ ...camp, expiresAt: e.target.value })} className={input} /></label>
           </div>
+          <p className="text-xs font-bold text-amber-700 bg-amber-50 rounded-xl p-3">{L("কাউন্টডাউন টাইমার চাইলে মেয়াদ শেষের তারিখ-সময় অবশ্যই দিন — ওই সময় পর্যন্ত ব্যানারে দিন/ঘণ্টা/মিনিট/সেকেন্ড গুনতে থাকবে, তারপর ব্যানার সরে যাবে। মেয়াদ খালি রাখলে টাইমার ছাড়া শুধু “সীমিত সময়” লেখা দেখাবে।", "For the countdown timer you must set the expiry date & time — the banner counts down Days/Hours/Mins/Secs until then, then removes itself. Leave expiry empty and it shows only “Limited time” with no timer.")}</p>
           <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
             <input type="checkbox" checked={!!camp.activeCampaign}
               onChange={e => setCamp({ ...camp, activeCampaign: e.target.checked })}
@@ -214,7 +218,7 @@ export default function AdminMarketing() {
                 <span className="ml-auto flex gap-2">
                   <button type="button" className="text-purple-700 font-bold" onClick={() => setCamp({
                     _id: c._id, title: c.title || "", message: c.message || "", category: c.category || "mega",
-                    discountPercent: c.discountPercent ?? "", link: c.link || "/shop",
+                    discountPercent: c.discountPercent ?? "", link: c.link || "/shop", image: c.image || "",
                     publishAt: c.publishAt ? new Date(c.publishAt).toISOString().slice(0, 16) : "",
                     expiresAt: c.expiresAt ? new Date(c.expiresAt).toISOString().slice(0, 16) : "",
                     activeCampaign: !!c.activeCampaign })}>{L("এডিট", "Edit")}</button>

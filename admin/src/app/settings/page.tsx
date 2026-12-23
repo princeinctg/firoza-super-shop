@@ -37,17 +37,15 @@ export default function AdminSettings() {
   const [passMsg, setPassMsg] = useState("");
   const [passBusy, setPassBusy] = useState(false);
   async function changePassword() {
-    if (newPass.length < 6) { setPassMsg(L("নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে", "New password must be at least 6 characters")); return; }
+    if (newPass.length < 8) { setPassMsg(L("নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষর হতে হবে", "New password must be at least 8 characters")); return; }
     if (newPass !== confirmPass) { setPassMsg(L("দুইবার দেওয়া নতুন পাসওয়ার্ড মেলেনি", "The two new passwords do not match")); return; }
     setPassBusy(true); setPassMsg("");
     try {
-      const d = await api("/api/auth/profile", { method: "PATCH", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
-      // Server revokes other sessions and returns a fresh token PAIR for
-      // this one — storing only the access token left the revoked old
-      // refresh token behind and forced a logout at next expiry.
-      storeStaffSession(d);
+      // Audit fix: secure flow only — current password (+ face if on,
+      // via Profile → Security) then email Approve/Reject decides.
+      await api("/api/auth/security/password-change", { method: "POST", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
       setCurPass(""); setNewPass(""); setConfirmPass("");
-      setPassMsg(L("পাসওয়ার্ড বদল হয়েছে — অন্য সব ডিভাইস থেকে লগআউট হয়ে গেছে। নতুন পাসওয়ার্ড নিরাপদ জায়গায় রাখুন, কারো সঙ্গে শেয়ার করবেন না।", "Password changed — all other devices are logged out. Keep the new password somewhere safe and do not share it."));
+      setPassMsg(L("✅ ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে, অন্য ডিভাইস লগআউট হবে। Face চালু থাকলে Profile → Security থেকে Face যাচাইসহ বদলান।", "✅ Approve / Reject sent to your email. Tap Approve and the new password starts working; other devices are logged out. If Face is on, change it from Profile → Security with Face verification."));
     } catch (e: any) { setPassMsg(e.message); }
     setPassBusy(false);
   }
@@ -118,13 +116,17 @@ export default function AdminSettings() {
 
   const [backupMsg, setBackupMsg] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
+  const [backupCurPass, setBackupCurPass] = useState("");
+  const [backupPass, setBackupPass] = useState("");
+  const [backupPass2, setBackupPass2] = useState("");
   async function downloadBackup(retried = false) {
     setBackupBusy(true); setBackupMsg("");
     try {
       const t = localStorage.getItem("firoza-admin-token");
       const timer = timeoutSignal(60_000);
-      const r = await fetch(API + "/api/admin/backup", { cache: "no-store", signal: timer.signal,
-        headers: t ? { Authorization: `Bearer ${t}` } : {} }).finally(() => timer.done());
+      const r = await fetch(API + "/api/admin/backup", { method: "POST", cache: "no-store", signal: timer.signal,
+        headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) },
+        body: JSON.stringify({ currentPassword: backupCurPass, backupPassword: backupPass }) }).finally(() => timer.done());
       if (r.status === 401 && !retried) {
         const s = await refreshStaffSessionDetailed().catch(() => "transient" as const);
         if (s === "ok") return downloadBackup(true);
@@ -134,9 +136,11 @@ export default function AdminSettings() {
       const blob = await r.blob();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `firoza-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `firoza-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`;
       a.click(); URL.revokeObjectURL(a.href);
-      setBackupMsg(L("ব্যাকআপ ডাউনলোড হয়েছে — ফাইলটা নিরাপদ জায়গায় রাখুন", "Backup downloaded — keep the file somewhere safe"));
+      setBackupPass(""); setBackupPass2(""); setBackupCurPass("");
+      setBackupMsg(L("এনক্রিপ্টেড ব্যাকআপ ডাউনলোড হয়েছে — অডিট ইমেইল পাঠানো হয়েছে। পেনড্রাইভে কপি হলেও ব্যাকআপ পাসওয়ার্ড ছাড়া পড়া যাবে না; পাসওয়ার্ড মনে রাখুন, কারো কাছে পাঠাবেন না।",
+        "Encrypted backup downloaded — audit email sent. Even if copied to a pendrive it cannot be read without the backup password; remember it and never share it."));
     } catch (e: any) { setBackupMsg(e.message); }
     setBackupBusy(false);
   }
@@ -160,7 +164,7 @@ export default function AdminSettings() {
           <input type="password" autoComplete="current-password" value={curPass} onChange={e => setCurPass(e.target.value)} className={input}
             placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
           <input type="password" autoComplete="new-password" value={newPass} onChange={e => setNewPass(e.target.value)} className={input}
-            placeholder={L("নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "New password (at least 6 characters)")} />
+            placeholder={L("নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)", "New password (at least 8 characters)")} />
           <input type="password" autoComplete="new-password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} className={input}
             placeholder={L("নতুন পাসওয়ার্ড আবার লিখুন", "Type the new password again")} />
           {passMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{passMsg}</p>}
@@ -173,11 +177,19 @@ export default function AdminSettings() {
       <Reveal><div id="alerts" className="scroll-mt-32"><AlertControls /></div></Reveal>
       {adminRole() === "admin" && <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
         <h2 className="font-black text-lg"><Save size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("ডেটাবেস ব্যাকআপ", "Database backup")}</h2>
-        <p className="text-sm text-slate-500">{L("সব ডেটার JSON ব্যাকআপ ডাউনলোড করুন। ফাইলে কাস্টমার তথ্য থাকে — নিরাপদ জায়গায় রাখুন, কারো কাছে পাঠাবেন না।", "Download a JSON backup of all data. It contains customer data — keep it somewhere safe, never share it.")}</p>
+        <p className="text-sm text-slate-500">{L("সব ডেটার এনক্রিপ্টেড ব্যাকআপ ডাউনলোড করুন। ডাউনলোডের সময় অডিট ইমেইল যাবে (অ্যাকাউন্ট, ডিভাইস, IP, লোকেশন)। পেনড্রাইভ/USB-তে কপি হলেও ব্যাকআপ পাসওয়ার্ড ছাড়া ফাইল পড়া যাবে না — পাসওয়ার্ড ভুললে ব্যাকআপ আর খোলা যাবে না, কারো কাছে পাঠাবেন না।",
+          "Download an encrypted backup of all data. An audit email is sent on download (account, device, IP, location). Even if copied to a pendrive/USB the file cannot be read without the backup password — if you forget it the backup can never be opened; never share it.")}</p>
+        <input type="password" autoComplete="current-password" value={backupCurPass} onChange={e => setBackupCurPass(e.target.value)} className={input}
+          placeholder={L("বর্তমান অ্যাডমিন পাসওয়ার্ড", "Current admin password")} />
+        <input type="password" autoComplete="new-password" value={backupPass} onChange={e => setBackupPass(e.target.value)} className={input}
+          placeholder={L("ব্যাকআপ পাসওয়ার্ড (কমপক্ষে ১০ অক্ষর, মনে রাখুন)", "Backup password (at least 10 characters, remember it)")} />
+        <input type="password" autoComplete="new-password" value={backupPass2} onChange={e => setBackupPass2(e.target.value)} className={input}
+          placeholder={L("ব্যাকআপ পাসওয়ার্ড আবার লিখুন", "Type backup password again")} />
+        {backupPass && backupPass2 && backupPass !== backupPass2 && <p className="text-sm text-red-600 font-bold">{L("ব্যাকআপ পাসওয়ার্ড দুটি মিলছে না", "Backup passwords do not match")}</p>}
         {backupMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{backupMsg}</p>}
-        <button type="button" disabled={backupBusy} onClick={() => downloadBackup()}
+        <button type="button" disabled={backupBusy || !backupCurPass || backupPass.length < 10 || backupPass !== backupPass2} onClick={() => downloadBackup()}
           className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
-          {backupBusy ? L("তৈরি হচ্ছে…", "Preparing…") : <><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("ব্যাকআপ ডাউনলোড", "Download backup")}</>}
+          {backupBusy ? L("তৈরি হচ্ছে…", "Preparing…") : <><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("এনক্রিপ্টেড ব্যাকআপ ডাউনলোড", "Download encrypted backup")}</>}
         </button>
       </div></Reveal>}
       {adminRole() === "admin" && <Reveal><OperatorControl /></Reveal>}

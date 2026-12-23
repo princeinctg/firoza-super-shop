@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Reveal } from "@/components/Shell";
+import SecuritySettings from "@/components/SecuritySettings";
 
 const SEVERITY_STYLE: Record<string, string> = {
   critical: "bg-red-600 text-white", high: "bg-red-100 text-red-700",
@@ -51,13 +52,6 @@ export default function AdminSecurity() {
     </div>
   );
 
-  if (!data) return (
-    <div className="mx-auto max-w-4xl">
-      <h1 className="text-2xl sm:text-3xl font-black mb-4"><ShieldCheck size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিরাপত্তা ড্যাশবোর্ড", "Security Dashboard")}</h1>
-      {msg ? <p className="bg-red-50 text-red-600 rounded-2xl p-4 font-bold">{msg}</p>
-        : <div className="bg-white rounded-3xl h-40 animate-pulse" />}
-    </div>
-  );
   const stat = (label: string, value: any, sub = "") => (
     <div className="bg-white rounded-3xl shadow-sm p-5 min-w-0">
       <p className="text-sm font-bold text-slate-500">{label}</p>
@@ -74,6 +68,13 @@ export default function AdminSecurity() {
           {" "}<button type="button" onClick={load} className="font-black text-purple-700"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার লোড", "Reload")}</button>
         </p>
       </Reveal>
+      {/* King: enable at least one high security here (Email 2FA /
+          Authenticator / Face) — banner inside shows when none is on. */}
+      <SecuritySettings />
+      {!data ? (msg
+        ? <p className="bg-red-50 text-red-600 rounded-2xl p-4 font-bold">{msg}</p>
+        : <div className="bg-white rounded-3xl h-40 animate-pulse" />)
+      : (<>
       {msg && <p className="bg-red-50 text-red-600 rounded-2xl p-3 font-bold">{msg}</p>}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {stat(L("২৪ ঘণ্টায় ঘটনা", "Events (24h)"), data.events24h)}
@@ -162,6 +163,7 @@ export default function AdminSecurity() {
           </div>
         </div>
       )}
+      </>)}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { Check, Eye, EyeOff, Globe, LoaderCircle, Pencil, Plus, Save, Search, Sh
 import { useEffect, useMemo, useState } from "react";
 import { api, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import CouponAbuse from "@/components/CouponAbuse";
 
 const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, maxDiscount: "", expiresAt: "", usageLimit: "", isActive: true, isVisible: false, isSpecial: false, products: [] };
 
@@ -97,6 +98,8 @@ export default function AdminCoupons() {
     <h1 className="text-2xl sm:text-3xl font-black mb-1"><TicketPercent size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("কুপনসমূহ", "Coupons")}</h1>
     <p className="text-sm text-slate-500 mb-4">{L("কোন প্রোডাক্টের জন্য কোন কুপন হবে নিজে ঠিক করুন। প্রোডাক্ট বেছে দিলে কাস্টমার সেই প্রোডাক্টে কুপন দেখবে, চাপলেই ছাড় পাবে। প্রোডাক্ট না বাছলে কুপন লুকানো থাকবে (বিশেষ কাস্টমার কোড লিখে ব্যবহার করবে)। নিচের দেখান/লুকান বাটনে যেকোনো কুপন দেখানো বা লুকানো যাবে।", "Choose which coupon applies to which product. If you select a product, customers will see the coupon on that product and tap to get the discount. With no product selected, the coupon stays hidden (special customers type the code). Use the Show/Hide button below to show or hide any coupon.")}</p>
     {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold">{msg}</p>}
+    {/* King: coupon abuse — collapsed by default, loads on open */}
+    <CouponAbuse collapsible />
     <form onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 mb-4 space-y-3">
       <div className="flex flex-wrap gap-2 items-center">
         <input required value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} placeholder={L("কোড যেমন FIROZA15", "Code e.g. FIROZA15")} className="border rounded-full px-3 py-2 font-bold uppercase" />

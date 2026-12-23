@@ -1,9 +1,9 @@
 "use client";
-import { ClipboardList, Copy, KeyRound, LockKeyhole, ReceiptText, ScanFace, ShieldCheck, Smartphone } from "lucide-react";
+import { ClipboardList, Copy, KeyRound, LockKeyhole, ReceiptText, ScanFace, ShieldCheck, Smartphone, TriangleAlert } from "lucide-react";
 // Master security settings (customer + admin only; server enforces 403 for
-// operator/manager, this card then renders nothing). Everything optional,
-// default off except new-device alerts. Face verification is provider-ready
-// but NOT configured: consent is recorded, enrollment is refused honestly.
+// operator/manager, this card then renders nothing). King: admin MUST
+// enable at least one high security (Email 2FA / TOTP / Face) — the admin
+// Shell hard-gates every other page to /security until one is on.
 import { useEffect, useState } from "react";
 import { api, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -39,6 +39,14 @@ export default function SecuritySettings() {
   useEffect(() => { load(); }, []);
   useEffect(() => {
     if (!data) return;
+    try {
+      window.dispatchEvent(new CustomEvent("firoza-security-changed", {
+        detail: { hasHighSecurity: !!(data.email2faEnabled || data.totpEnabled || data.faceEnabled) },
+      }));
+    } catch {}
+  }, [data?.email2faEnabled, data?.totpEnabled, data?.faceEnabled]);
+  useEffect(() => {
+    if (!data) return;
     const go = () => {
       const id = location.hash.replace("#", "");
       if (!["security-face", "security-twofa", "security-password"].includes(id)) return;
@@ -68,6 +76,8 @@ export default function SecuritySettings() {
   }
   const startPending = (action: string, label: string, execute: (body: any) => Promise<any>) => {
     setPending({ action, label, execute });
+    setTimeout(() => document.getElementById("security-confirm")
+      ?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
     setConfirmPassword(""); setConfirmCode(""); setConfirmationToken("");
     setMsg(L("আগে বর্তমান পাসওয়ার্ড দিন — তারপর ইমেইলে কোড যাবে।",
       "Enter your current password first — then a code will be emailed to you."));
@@ -136,9 +146,23 @@ export default function SecuritySettings() {
   return (
     <section className="bg-white rounded-3xl shadow-sm p-6 mt-6 text-left max-w-2xl mx-auto w-full">
       <h2 className="text-xl font-black"><LockKeyhole size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিরাপত্তা সেটিংস", "Security Settings")}</h2>
-      <p className="text-sm text-slate-500 mt-1">
-        {L("সবই ঐচ্ছিক — নিজে চালু না করলে কিছুই চালু হবে না।", "Everything is optional — nothing turns on unless you enable it.")}
-      </p>
+      {!(data.email2faEnabled || data.totpEnabled || data.faceEnabled) ? (
+        <div role="alert" className="bg-red-50 border-2 border-red-300 text-red-800 rounded-2xl p-4 mt-3">
+          <p className="font-black flex items-start gap-2">
+            <TriangleAlert size={20} strokeWidth={2.2} aria-hidden="true" className="shrink-0 mt-0.5" />
+            <span>{L("উচ্চ নিরাপত্তা চালু নেই — অন্তত একটি চালু করুন",
+              "No high security is on — enable at least one")}</span>
+          </p>
+          <p className="text-sm font-bold mt-1.5">
+            {L("অ্যাডমিন প্যানেল ব্যবহার করতে নিচের যেকোনো একটি চালু করতেই হবে: ইমেইল টু-স্টেপ যাচাই, অথেনটিকেটর অ্যাপ (TOTP), অথবা Face যাচাই। চালু হলেই বাকি পেজ খুলে যাবে।",
+              "To use the admin panel you must enable one of these below: Email two-step verification, Authenticator app (TOTP), or Face verification. The other pages open as soon as one is on.")}
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500 mt-1">
+          {L("উচ্চ নিরাপত্তা চালু আছে। চাইলে আরও একটি চালু করতে পারেন।", "High security is on. You can enable another one too if you like.")}
+        </p>
+      )}
       {msg && <p role="status" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3 break-words">{msg}</p>}
       {recoveryCodes.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mt-4">
@@ -258,7 +282,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         </div>
       )}
 
-      <div className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2">
+      <div id="security-confirm" className="bg-slate-50 rounded-2xl p-4 mt-4 space-y-2 scroll-mt-32">
         <p className="font-black text-sm">{L("নিরাপত্তা বদলাতে নিশ্চিতকরণ", "Confirm sensitive changes")}</p>
         <p className="text-sm text-slate-500">
           {L("কোনো সেটিং বন্ধ করতে বা রিকভারি কোড আবার দেখতে: আগে বর্তমান পাসওয়ার্ড, তারপর ইমেইলে আসা কোড বসিয়ে নিশ্চিত করতে হবে।",
@@ -318,6 +342,15 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         <label className="flex items-start gap-2 mt-3 text-sm font-bold cursor-pointer">
           <input type="checkbox" checked={faceConsent} disabled={busy} className="mt-1"
             onChange={e => {
+              if (!e.target.checked && (data.faceEnabled || data.faceConsentAt)) {
+                // Withdrawing consent turns face off + deletes it:
+                // password + email code first (server enforces too).
+                startPending("disable-face", L("Face যাচাই বন্ধ ও সম্মতি তুলে নেওয়া", "Turn off face verification and withdraw consent"),
+                  body => api("/api/auth/security/face", { method: "PATCH",
+                    body: JSON.stringify({ consent: false, ...body }) })
+                    .then(async d => { setFaceConsent(false); await load(); return d; }));
+                return;
+              }
               setFaceConsent(e.target.checked);
               run(() => api("/api/auth/security/face", { method: "PATCH",
                 body: JSON.stringify({ consent: e.target.checked }) }),
@@ -332,8 +365,9 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         {data.faceEnabled && (
           <button type="button" disabled={busy}
             className="mt-3 border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full disabled:opacity-40"
-            onClick={() => run(() => api("/api/auth/security/face", { method: "PATCH",
-              body: JSON.stringify({ enabled: false }) }), L("ফেস যাচাই বন্ধ হয়েছে", "Face verification turned off"))}>
+            onClick={() => startPending("disable-face", L("Face যাচাই বন্ধ", "Turn off face verification"),
+              body => api("/api/auth/security/face", { method: "PATCH",
+                body: JSON.stringify({ enabled: false, ...body }) }))}>
             {L("ফেস যাচাই বন্ধ করুন", "Turn off face verification")}
           </button>
         )}
