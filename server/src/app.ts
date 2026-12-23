@@ -9,7 +9,7 @@ import { z } from "zod";
 import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, SupportRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
-import { emailCustomerSlip, emailAdminOrder, emailOperatorOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc, dhakaDate, fmtDateOnly } from "./email";
+import { emailCustomerSlip, emailAdminOrder, emailOperatorOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc, dhakaDate, fmtDateOnly, adminPanelOrderUrl, panelButtonHtml } from "./email";
 import { EmailLog, PushSubscription, ActivityLog, AuthSession, DeviceToken, NOTIFICATION_CATEGORIES } from "./models";
 import { getVapid, sendAdminPush, alertAdminEverywhere, sendPushToUsers } from "./push";
 import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
@@ -5057,8 +5057,8 @@ export function createApp() {
           const recipients = await adminEmails().catch(() => [] as string[]);
           emailResults = await Promise.all(recipients.map(to => sendMail(to,
             "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer — Firoza Super Shop",
-            `<div style="font-family:Arial,sans-serif;padding:20px"><h2>📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/orders</p></div>`,
-            `${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/orders`,
+            `<div style="font-family:Arial,sans-serif;padding:20px"><h2>📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer</h2><p>${esc(message)}</p>${panelButtonHtml(adminPanelOrderUrl(o.orderNumber), "👉 Open Admin Panel / View Order — অ্যাডমিন প্যানেলে অর্ডার খুলুন")}</div>`,
+            `${message}\nOpen Admin Panel / View Order: ${adminPanelOrderUrl(o.orderNumber)}`,
             { type: "operator-call", orderNumber: o.orderNumber,
               ...(auditId ? { dedupeKey: `${dedupeBase}:${to}` } : {}) })));
           emailDelivered = emailResults.some(r => r.status === "sent" || r.status === "duplicate");

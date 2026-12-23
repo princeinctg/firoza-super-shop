@@ -183,11 +183,28 @@ export const shopContactHtml = () => {
   </p>`;
 };
 
+
+/** Panel deep links for order emails (King 2026-12-23: order email-e
+ *  admin panel open button). Env override allowed, but a localhost /
+ *  non-https value is ignored — an email button must never point at a
+ *  dev machine. Deep link: /orders?search=<orderNumber> (both panels
+ *  read ?search= and filter to that order). */
+const panelBase = (envVal: string | undefined, fallback: string) => {
+  const v = String(envVal || "").trim().replace(/\/$/, "");
+  return /^https:\/\//i.test(v) && !/localhost|127\.0\.0\.1/i.test(v) ? v : fallback;
+};
+export const adminPanelOrderUrl = (orderNumber: any) =>
+  `${panelBase(process.env.ADMIN_PANEL_URL, "https://firoza-super-shop-admin.onrender.com")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
+export const operatorPanelOrderUrl = (orderNumber: any) =>
+  `${panelBase(process.env.OPERATOR_PANEL_URL, "https://firoza-super-shop-operator.onrender.com")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
+export const panelButtonHtml = (href: string, label: string) =>
+  `<p style="margin:0 0 18px;text-align:center;"><a href="${esc(href)}" style="display:block;background:linear-gradient(135deg,#6D28D9,#DB2777);background-color:#7c3aed;color:#ffffff;text-decoration:none;font-weight:800;font-size:16px;padding:16px 20px;border-radius:12px;">${esc(label)}</a></p>`;
+
 /** Slip email HTML — King's design (2026-12-21), email-safe inline styles:
  *  gradient header, greeting box, info-card grid, bordered item table,
  *  soft totals box, pill contact buttons, footer. Mobile-first: info cards
  *  stack on narrow screens via media query; amounts never cut off. */
-export function slipHtml(order: any, heading: string, note = ""): string {
+export function slipHtml(order: any, heading: string, note = "", panelButton?: { href: string; label: string }): string {
   const o = order.toObject ? order.toObject() : order;
   const { paid, due } = amounts(o);
   const rows = (o.items || []).map((i: any) => `
@@ -235,6 +252,7 @@ export function slipHtml(order: any, heading: string, note = ""): string {
     </div>
     <div class="fss-pad" style="padding:20px 14px;">
       ${note ? `<div style="background:#F8F5FF;border-left:4px solid #DB2777;padding:12px 14px;border-radius:8px;font-size:14px;line-height:1.5;margin-bottom:18px;">${esc(note)}</div>` : ""}
+      ${panelButton ? panelButtonHtml(panelButton.href, panelButton.label) : ""}
       <table role="presentation" style="width:100%;max-width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;margin-bottom:8px;">
         ${infoRows.join("")}
       </table>
@@ -320,8 +338,10 @@ export async function emailAdminOrder(order: any, event: string, actor?: any): P
   const note = `Order ${order.orderNumber} ${event}. Changed by: ${actorLine}. Time: ${dhakaDate(new Date())}. ` +
     `Customer: ${customerName(order)} ${customerPhone(order)}. Total ${taka(order.total)}, Paid ${taka(paid)}, Due ${taka(due)}, ` +
     `Payment ${order.paymentMethod}/${order.paymentStatus}, Status ${order.status}.`;
-  const html = slipHtml(order, heading, note);
-  const text = `${note}\n\n${slipText(order, heading)}`;
+  const link = adminPanelOrderUrl(order.orderNumber);
+  const html = slipHtml(order, heading, note,
+    { href: link, label: "👉 Open Admin Panel / View Order — অ্যাডমিন প্যানেলে অর্ডার খুলুন" });
+  const text = `${note}\n\nOpen Admin Panel / View Order: ${link}\n\n${slipText(order, heading)}`;
   if (!recipients.length)
     return [await sendMail("", `Firoza Admin — ${event} ${order.orderNumber}`, html, text,
       { type: `admin-order-${event}`, orderNumber: order.orderNumber })];
@@ -416,10 +436,9 @@ export function operatorOrderEmail(order: any, event: OperatorOrderEvent,
     : "Assignment: unassigned — all active operators notified");
   const items: string[] = (o.items || []).map((i: any) =>
     `- ${scrubPiiForOperator(i.name)} x${i.quantity} @ ${taka(i.price)} = ${taka(Number(i.price || 0) * Number(i.quantity || 0))}`);
-  const panel = (process.env.OPERATOR_PANEL_URL || "https://firoza-super-shop-operator.onrender.com").replace(/\/$/, "");
-  const link = `${panel}/orders?search=${encodeURIComponent(o.orderNumber)}`;
+  const link = operatorPanelOrderUrl(o.orderNumber);
   const text = [`FIROZA SUPER SHOP — Operator alert`, ...lines, "Items:", ...items,
-    `Operator panel: ${link}`,
+    `Open Operator Panel / View Order: ${link}`,
     "Customer mobile/email are masked here — open the operator panel for order work."].join("\n");
   const html = `<!doctype html><html lang="bn">${emailHead}<body style="margin:0;padding:10px;background:#f8f5ff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Hind Siliguri',Arial,sans-serif;color:#1E1B4B;">
   <div class="fss-wrap" style="width:100%;max-width:680px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid rgba(219,39,119,0.12);">
@@ -431,7 +450,7 @@ export function operatorOrderEmail(order: any, event: OperatorOrderEvent,
       ${lines.map(l => `<div>${esc(l)}</div>`).join("")}
       <div style="margin-top:12px;font-weight:700;">Items:</div>
       ${items.map(l => `<div>${esc(l)}</div>`).join("")}
-      <p style="margin:18px 0 0;"><a href="${esc(link)}" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;font-weight:bold;padding:10px 18px;border-radius:999px;">Operator panel-এ অর্ডার খুলুন / Open order</a></p>
+      <div style="margin-top:18px;">${panelButtonHtml(link, "👉 Open Operator Panel / View Order — অপারেটর প্যানেলে অর্ডার খুলুন")}</div>
       <p style="color:#64748B;font-size:13px;">Customer mobile/email are masked in this email. No delivery address is included — open the operator panel for order work.</p>
     </div>
   </div></body></html>`;
