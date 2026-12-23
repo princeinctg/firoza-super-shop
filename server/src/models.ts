@@ -183,10 +183,13 @@ const OrderSchema = new Schema({
   total: Number, couponCode: String,
   couponReleased: { type: Boolean, default: false },
   address: { type: Object, required: true },
-  paymentMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"], default: "COD" },
+  paymentMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "SureCash", "Bank", "Visa", "Mastercard", "OKWallet"], default: "COD" },
+  // King: actual method money was received by (staff selects when marking
+  // Due/Paid) — may differ from checkout choice; shown in every ledger.
+  paidMethod: { type: String, enum: ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "SureCash", "Bank", "Visa", "Mastercard", "OKWallet"], default: undefined },
   paymentStatus: { type: String, enum: ["Unpaid", "Due", "Pending", "Paid", "Failed", "Refunded"], default: "Unpaid" },
   paidAmount: { type: Number, default: 0 }, dueAmount: { type: Number, default: 0 },
-  paymentHistory: [{ status: String, paidAmount: Number, dueAmount: Number, at: { type: Date, default: Date.now }, note: String }],
+  paymentHistory: [{ status: String, paidAmount: Number, dueAmount: Number, method: String, at: { type: Date, default: Date.now }, note: String }],
   transactionId: String,
   marketingConsent: { type: Boolean, default: false },
   updateConsent: { type: Boolean, default: false },

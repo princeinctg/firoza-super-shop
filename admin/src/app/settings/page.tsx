@@ -217,7 +217,7 @@ export default function AdminSettings() {
           <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও অতিথি চেকআউটে দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
           {[
             { icon: Banknote, title: L("ক্যাশ", "Cash"), items: [["COD", L("ক্যাশ অন ডেলিভারি", "Cash on Delivery")]] },
-            { icon: Smartphone, title: L("মোবাইল ব্যাংকিং", "Mobile Banking"), items: [["bKash", "bKash"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["OKWallet", "OK Wallet"], ["BanglaQR", "Bangla QR"]] },
+            { icon: Smartphone, title: L("মোবাইল ব্যাংকিং", "Mobile Banking"), items: [["bKash", "bKash"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["SureCash", "SureCash"], ["OKWallet", "OK Wallet"], ["BanglaQR", "Bangla QR"]] },
             { icon: Landmark, title: L("ব্যাংক", "Bank"), items: [["Bank", L("ব্যাংক", "Bank")]] },
             { icon: CreditCard, title: L("কার্ড পেমেন্ট", "Card Payment"), items: [["Visa", L("Visa কার্ড", "Visa Card")], ["Mastercard", "Mastercard"]] },
           ].map(group => (

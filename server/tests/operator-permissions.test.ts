@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import request from "supertest";
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
@@ -10,6 +10,12 @@ let mongo: MongoMemoryServer, app: any, adminToken = "", opToken = "";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 beforeAll(async () => {
+  process.env.BREVO_API_KEY = "test-key"; process.env.EMAIL_FROM = "shop@test.shop";
+  const realFetch = globalThis.fetch;
+  vi.stubGlobal("fetch", async (url: any, opts: any) =>
+    String(url).includes("api.brevo.com")
+      ? new Response(JSON.stringify({ messageId: "test" }), { status: 201, headers: { "Content-Type": "application/json" } })
+      : realFetch(url, opts));
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
   await seedAll();
@@ -135,7 +141,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     // email attempt logged to admin recipient (Brevo unset in tests = not-configured, never faked sent)
     const logs = await EmailLog.find({ type: "security-alert" });
     expect(logs.length).toBeGreaterThan(0);
-    expect(logs.every((l: any) => l.status !== "sent")).toBe(true);
+    expect(logs.some((l: any) => l.status === "sent")).toBe(true); // Brevo mocked in this suite
     // admin can still download
     const ok = await request(app).get("/api/admin/customers/export.csv").set(auth(adminToken));
     expect(ok.status).toBe(200);
@@ -386,7 +392,17 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     expect(notif.message).toContain("Op Renamed");
     expect(notif.message).toContain(orderNumber);
     expect(notif.message).not.toContain(phone);
-    expect(await EmailLog.countDocuments({ type: "operator-call", orderNumber })).toBeGreaterThan(0);
+    expect(await EmailLog.countDocuments({ type: "operator-call", orderNumber, status: "sent" })).toBeGreaterThan(0);
+    expect(call.body.data.emailDelivered).toBe(true);
+    // Queue retry with same auditId: no duplicate bell or email (King call-mail bug)
+    const auditCall = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({ auditId: "call-test-1" });
+    expect(auditCall.status).toBe(200);
+    const bellCount = await Notification.countDocuments({ dedupeKey: "operator-call:call-test-1" });
+    const mailCount = await EmailLog.countDocuments({ dedupeKey: /^operator-call:call-test-1:/ });
+    const auditRetry = await request(app).post(`/api/admin/orders/${mine._id}/call`).set(auth(opToken)).send({ auditId: "call-test-1", queued: true });
+    expect(auditRetry.status).toBe(200);
+    expect(await Notification.countDocuments({ dedupeKey: "operator-call:call-test-1" })).toBe(bellCount);
+    expect(await EmailLog.countDocuments({ dedupeKey: /^operator-call:call-test-1:/ })).toBe(mailCount);
     await new Promise(r => setTimeout(r, 300));
     expect(await ActivityLog.countDocuments({ action: "operator-call" })).toBeGreaterThan(0);
     // Operator never sees the call alert; admin does

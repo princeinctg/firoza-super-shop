@@ -48,7 +48,7 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
             );
           })}
         </div>
-        <p className="text-sm mt-1"><span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{paymentMethodLabel(o.paymentMethod, lang)} • {statusLabel(o.paymentStatus, lang)}</span>
+        <p className="text-sm mt-1"><span className={o.paymentStatus === "Paid" ? "text-green-700 font-bold" : "text-red-600 font-bold"}>{paymentMethodLabel(o.paidMethod || o.paymentMethod, lang)} • {statusLabel(o.paymentStatus, lang)}{(o.paidAmount > 0 || o.paymentStatus === "Paid") ? ` • ${L("পরিশোধিত মাধ্যম", "Paid via")} ${paymentMethodLabel(o.paidMethod || o.paymentMethod, lang)}` : ""}</span>
           <span className="text-slate-500"> • {L("পরিশোধিত", "Paid")} {taka(o.paidAmount ?? (o.paymentStatus === "Paid" ? o.total : 0))} • {L("বাকি", "Due")} {taka(o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total))}{o.address?.district ? ` • ${o.address.district}` : ""}</span></p>
         {(o.statusHistory?.length > 1) && (
           <p className="text-xs text-slate-400 mt-2">{o.statusHistory.map((h: any) => statusLabel(h.status, lang)).join(" → ")}</p>

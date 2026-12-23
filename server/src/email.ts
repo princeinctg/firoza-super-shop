@@ -36,9 +36,18 @@ export async function sendMail(to: string, subject: string, html: string, text: 
       claim = await EmailLog.create({ to: recipient, subject, type: meta.type,
         orderNumber: meta.orderNumber, dedupeKey: meta.dedupeKey, status: "pending" });
     } catch (e: any) {
-      if (e?.code === 11000)
-        return { to: recipient, status: "duplicate", error: "Already emailed for this event" };
-      claim = null; // DB hiccup: still try to deliver; final log below retries the record.
+      if (e?.code === 11000) {
+        // A prior FAILED/not-configured attempt must be retryable (operator
+        // call audit queue retries until admin email really sends); only a
+        // sent/pending claim is a duplicate. Atomic failed->pending claim
+        // keeps concurrent retries from double-sending.
+        claim = await EmailLog.findOneAndUpdate(
+          { dedupeKey: meta.dedupeKey, status: { $in: ["failed", "not-configured", "no-recipient"] } },
+          { $set: { status: "pending", to: recipient, subject, type: meta.type, orderNumber: meta.orderNumber, error: undefined } },
+          { new: true }).catch(() => null);
+        if (!claim)
+          return { to: recipient, status: "duplicate", error: "Already emailed for this event" };
+      } else claim = null; // DB hiccup: still try to deliver; final log below retries the record.
     }
   }
   const log = async (status: Exclude<MailResult["status"], "duplicate">, error?: string) => {
@@ -75,16 +84,19 @@ export async function sendMail(to: string, subject: string, html: string, text: 
 export async function adminEmails(): Promise<string[]> {
   const out = new Set<string>();
   const s: any = await Setting.findOne({ key: "notificationEmail" }).catch(() => null);
-  // King: admin/statement/audit emails go to the email admin sets in Settings.
-  // When set, it is the only recipient (no env/admin-account copies).
-  if (s?.notificationEmail) return [...new Set(String(s.notificationEmail).split(/[,;\s]+/).map(e=>e.trim().toLowerCase()).filter(Boolean))];
+  // King bug (2026-12-23): operator call email never reached admin. The
+  // Settings address used to REPLACE every other recipient, so one wrong /
+  // stale setting silently swallowed all admin alerts. Union instead:
+  // Settings + env + admin/manager account emails (deduped), so the owner
+  // admin account always receives audit mail.
+  if (s?.notificationEmail)
+    String(s.notificationEmail).split(/[,;\s]+/).forEach(e => e.trim() && out.add(e.trim().toLowerCase()));
   for (const v of [process.env.ADMIN_EMAIL, process.env.OWNER_EMAIL])
     if (v) v.split(",").forEach(e => e.trim() && out.add(e.trim().toLowerCase()));
-  if (!out.size) {
-    const admins: any[] = await User.find({ role: "admin", email: { $exists: true, $ne: "" } }).select("email").limit(5).catch(() => []);
-    admins.forEach(a => a.email && out.add(String(a.email).toLowerCase()));
-  }
-  return [...out];
+  const admins: any[] = await User.find({ role: { $in: ["admin", "manager"] }, isBlocked: { $ne: true }, email: { $exists: true, $ne: "" } })
+    .select("email").limit(10).catch(() => []);
+  admins.forEach(a => a.email && out.add(String(a.email).trim().toLowerCase()));
+  return [...out].filter(e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
 }
 
 export async function customerEmailOf(order: any): Promise<string> {

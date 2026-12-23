@@ -28,6 +28,7 @@ export default function AdminOrders() {
   const [msgOk, setMsgOk] = useState(false);
   const [slip, setSlip] = useState<any>(null);
   const [paidInputs, setPaidInputs] = useState<any>({});
+  const [paidMethods, setPaidMethods] = useState<any>({});
   const [operators, setOperators] = useState<any[]>([]);
   const showMsg = (m: string, ok = false) => { setMsg(m); setMsgOk(ok); };
   // One fetch (server returns latest 200); status + search filter locally
@@ -62,7 +63,7 @@ export default function AdminOrders() {
       return;
     }
     api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH",
-      body: JSON.stringify({ paymentStatus: v >= o.total ? "Paid" : "Due", paidAmount: v }) })
+      body: JSON.stringify({ paymentStatus: v >= o.total ? "Paid" : "Due", paidAmount: v, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod }) })
       .then(() => { showMsg(L("পেমেন্ট সেভ হয়েছে", "Payment saved"), true); load(); })
       .catch((e: any) => showMsg(e.message));
   };
@@ -223,7 +224,7 @@ export default function AdminOrders() {
                   <label className="block min-w-0">
                     <span className="mb-1.5 block text-sm font-bold text-slate-500">{L("পেমেন্টের অবস্থা", "Payment Status")}</span>
                     <select value={o.paymentStatus}
-                      onChange={e => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: e.target.value, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined }) })
+                      onChange={e => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: e.target.value, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod }) })
                         .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))}
                       className={`${field} ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
                       {!["Due", "Paid"].includes(o.paymentStatus) && <option value={o.paymentStatus}>{payLabel(o.paymentStatus)}</option>}
@@ -235,6 +236,20 @@ export default function AdminOrders() {
                   </label>
                 </div>
 
+                <label className="block min-w-0">
+                  <span className="mb-1.5 block text-sm font-bold text-slate-500">{L("টাকা পেয়েছেন যেভাবে", "Paid via")}</span>
+                  <select value={paidMethods[o._id] || o.paidMethod || o.paymentMethod || "COD"}
+                    onChange={e => setPaidMethods({ ...paidMethods, [o._id]: e.target.value })} className={field}>
+                    <optgroup label={L("মোবাইল ব্যাংকিং", "Mobile Banking")}>
+                      {["bKash", "Nagad", "Upay", "Rocket", "SureCash", "OKWallet", "BanglaQR"].map(m => <option key={m} value={m}>{m === "OKWallet" ? "OK Wallet" : m === "BanglaQR" ? "Bangla QR" : m}</option>)}
+                    </optgroup>
+                    <optgroup label={L("ব্যাংক ও কার্ড", "Bank & Card")}>
+                      <option value="Bank">{L("ব্যাংক", "Bank")}</option><option value="Visa">Visa</option><option value="Mastercard">Mastercard</option>
+                    </optgroup>
+                    <optgroup label={L("ক্যাশ", "Cash")}><option value="COD">Cash on Delivery</option></optgroup>
+                  </select>
+                </label>
+                {(o.paidAmount > 0 || o.paymentStatus === "Paid") && <p className="flex items-center gap-2 text-sm font-black text-green-700"><PaymentLogo method={o.paidMethod || o.paymentMethod} height={24} />{L("পরিশোধিত", "Paid")} via {o.paidMethod || o.paymentMethod}</p>}
                 <div className="flex flex-wrap items-center gap-2">
                   <input type="number" min="0" max={o.total} placeholder={L("পরিশোধিত ৳", "Paid ৳")} aria-label={L("পরিশোধিত টাকা", "Paid amount")} value={paidInputs[o._id] ?? (o.paidAmount ?? "")}
                     onChange={e => setPaidInputs({ ...paidInputs, [o._id]: e.target.value })}

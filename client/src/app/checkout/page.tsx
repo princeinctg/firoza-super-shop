@@ -11,7 +11,7 @@ import { saveLastOrder } from "@/lib/session";
 import { PartyPopper, Receipt, Lock, Sparkles, CircleCheck, Save, TicketPercent, Check, Banknote, Smartphone, Landmark, CreditCard, Truck } from "lucide-react";
 import { SavedAddressPicker, LabelChips, AreaChips, AREAS, addressToForm, sortAddresses, type SavedAddress } from "@/components/SavedAddresses";
 
-const PAYMENTS = [["COD", "Cash on Delivery"], ["bKash", "bKash"], ["BanglaQR", "Bangla QR"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["Bank", "Bank Payment"], ["Visa", "Visa Card"], ["Mastercard", "Mastercard"], ["OKWallet", "OK Wallet"]];
+const PAYMENTS = [["COD", "Cash on Delivery"], ["bKash", "bKash"], ["BanglaQR", "Bangla QR"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["SureCash", "SureCash"], ["Bank", "Bank Payment"], ["Visa", "Visa Card"], ["Mastercard", "Mastercard"], ["OKWallet", "OK Wallet"]];
 export default function Checkout() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -226,7 +226,7 @@ export default function Checkout() {
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
             {[
               { title: t("cashSection"), icon: Banknote, methods: ["COD"], tint: "from-green-50 to-emerald-50 border-green-100" },
-              { title: t("mobileBanking"), icon: Smartphone, methods: ["bKash", "Nagad", "Rocket", "Upay", "OKWallet", "BanglaQR"], tint: "from-pink-50 to-purple-50 border-pink-100" },
+              { title: t("mobileBanking"), icon: Smartphone, methods: ["bKash", "Nagad", "Rocket", "Upay", "SureCash", "OKWallet", "BanglaQR"], tint: "from-pink-50 to-purple-50 border-pink-100" },
               { title: t("bankSection"), icon: Landmark, methods: ["Bank"], tint: "from-blue-50 to-sky-50 border-blue-100" },
               { title: t("cardPayment"), icon: CreditCard, methods: ["Visa", "Mastercard"], tint: "from-indigo-50 to-violet-50 border-indigo-100" },
             ].map(group => {

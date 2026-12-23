@@ -28,13 +28,14 @@ export function PaymentLogo({ method, height = 34 }: { method: string; height?: 
     );
   }
   const isBank = method === "Bank";
+  const isSureCash = method === "SureCash";
   return (
     <svg width={92} height={height} viewBox="0 0 92 34" role="img" aria-label={isBank ? L("ব্যাংক", "Bank") : L("ক্যাশ অন ডেলিভারি", "Cash on Delivery")} className="shrink-0">
-      <rect width="92" height="34" rx="8" fill={isBank ? "#0B3D91" : "#16A34A"} />
+      <rect width="92" height="34" rx="8" fill={isBank ? "#0B3D91" : isSureCash ? "#7C3AED" : "#16A34A"} />
       {isBank
         ? <path d="M14 24h18M16 24v-8M22 24v-8M28 24v-8M12 14l11-7 11 7z" stroke="#fff" strokeWidth="2.4" fill="none" />
         : <><rect x="9" y="9" width="26" height="16" rx="3" fill="#BBF7D0" /><circle cx="22" cy="17" r="5" fill="#16A34A" /><text x="22" y="20" textAnchor="middle" fontFamily="Arial" fontSize="9" fontWeight="900" fill="#fff">৳</text></>}
-      <text x="62" y="22" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontSize="14" fontWeight="900" fill="#fff">{isBank ? L("ব্যাংক", "Bank") : L("ক্যাশ", "COD")}</text>
+      <text x="62" y="22" textAnchor="middle" fontFamily="Arial, Helvetica, sans-serif" fontSize="14" fontWeight="900" fill="#fff">{isBank ? L("ব্যাংক", "Bank") : isSureCash ? "SureCash" : L("ক্যাশ", "COD")}</text>
     </svg>
   );
 }

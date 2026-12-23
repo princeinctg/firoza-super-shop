@@ -2932,7 +2932,7 @@ export function createApp() {
     } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
   });
 
-  const PAYMENT_METHODS = ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"];
+  const PAYMENT_METHODS = ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "SureCash", "Bank", "Visa", "Mastercard", "OKWallet"];
   // Delivery areas: Halishahar L Block free (King rule), admin-editable charges.
   const DEFAULT_DELIVERY_AREAS = [
     { name: "Halishahar L Block", charge: 0 },
@@ -3245,7 +3245,7 @@ export function createApp() {
       email: z.string().trim().email("Please enter a valid email for your slip").max(120).optional().or(z.literal("")),
     }),
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
-    paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
+    paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "SureCash", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
     idempotencyKey: z.string().trim().max(128).optional(),
     updateConsent: z.literal(true, { errorMap: () => ({ message: "অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন / Please tick the order updates and terms box to place your order" }) }),
@@ -4526,6 +4526,9 @@ export function createApp() {
       return res.status(404).json({ success: false, message: "কাস্টমারের মোবাইল নম্বর নেই / Customer mobile number not available" });
     const isOperator = req.user?.role === "operator";
     const queued = req.body?.queued === true;
+    const auditId = String(req.body?.auditId || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
+    let emailDelivered = !isOperator;
+    let emailResults: any[] = [];
     if (isOperator) {
       const who = req.user;
       const atMsRaw = Number(req.body?.at) || Date.now();
@@ -4538,23 +4541,37 @@ export function createApp() {
       const message = `অপারেটর ${who.name || ""} (${who.email || ""}${opPhones ? ` • 📱 ${opPhones}` : ""}) অর্ডার ${o.orderNumber}-এর কাস্টমার ${custName} (${maskPhone(phone)})-কে কল করেছেন • ${when} / Operator ${who.name || ""} (${who.email || ""}) called customer ${custName} (${maskPhone(phone)}) for order ${o.orderNumber} • ${when}`;
       logActivity(req, "operator-call", `${o.orderNumber}: ${custName} ${maskPhone(phone)}`);
       await Notification.create({ audience: "admin", adminOnly: true, category: "security",
-        recipientRoles: ["admin", "manager"],
-        title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" });
+        recipientRoles: ["admin", "manager"], ...(auditId ? { dedupeKey: `operator-call:${auditId}` } : {}),
+        title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", message, type: "operator-call" })
+        .catch((e: any) => { if (e?.code !== 11000) throw e; }); // queue retry: no duplicate bell
       await Promise.allSettled([
         sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }, { adminOnly: true }),
         sendFcmToRoles(["admin", "manager"], { title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }),
         (async () => {
           const recipients = await adminEmails().catch(() => [] as string[]);
-          await Promise.allSettled(recipients.map(to => sendMail(to,
+          emailResults = await Promise.all(recipients.map(to => sendMail(to,
             "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer — Firoza Super Shop",
             `<div style="font-family:Arial,sans-serif;padding:20px"><h2>📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/orders</p></div>`,
             `${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/orders`,
-            { type: "operator-call", orderNumber: o.orderNumber })));
+            { type: "operator-call", orderNumber: o.orderNumber,
+              ...(auditId ? { dedupeKey: `operator-call:${auditId}:${to}` } : {}) })));
+          emailDelivered = emailResults.some(r => r.status === "sent" || r.status === "duplicate");
+          if (!emailDelivered)
+            console.error("operator-call email not delivered", o.orderNumber,
+              emailResults.map(r => `${r.to}:${r.status}`).join(",") || "no-recipients");
         })(),
       ]);
     }
     const reveal = true; // King: call allowed in any state
-    res.json({ success: true, data: { reported: isOperator, orderNumber: o.orderNumber,
+    // King bug: a 200 used to drop the offline queue even when the admin
+    // email failed / had no recipient. 502 keeps the tap queued; the
+    // auditId dedupe above stops duplicate bell/email on the retry.
+    if (isOperator && !emailDelivered)
+      return res.status(502).json({ success: false,
+        message: "Admin email alert failed — will retry / অ্যাডমিন ইমেইল যায়নি, আবার চেষ্টা হবে",
+        data: { reported: true, emailDelivered: false, emailResults,
+          orderNumber: o.orderNumber, phone } });
+    res.json({ success: true, data: { reported: isOperator, emailDelivered, emailResults, orderNumber: o.orderNumber,
       customerName: o.user?.name || o.guestName || o.address?.fullName || "",
       phone: reveal ? phone : null } });
   });
@@ -4682,7 +4699,10 @@ export function createApp() {
     let paid = status === "Paid" ? total : Number(req.body?.paidAmount ?? o.paidAmount ?? 0);
     if (!Number.isFinite(paid) || paid < 0 || paid > total) return res.status(400).json({ success: false, message: "Paid amount must be between 0 and order total" });
     if (status === "Unpaid" || status === "Pending") paid = 0;
-    const set: any = { paymentStatus: status, paidAmount: paid, dueAmount: total - paid };
+    const paidMethod = PAYMENT_METHODS.includes(req.body?.paidMethod) ? req.body.paidMethod
+      : (o.paidMethod || o.paymentMethod || "COD");
+    const set: any = { paymentStatus: status, paidAmount: paid, dueAmount: total - paid,
+      ...(paid > 0 ? { paidMethod } : {}) };
     if (typeof req.body?.transactionId === "string" && req.body.transactionId)
       set.transactionId = req.body.transactionId.slice(0, 120);
     // Snapshot before the claim: operator email fires only on a REAL
@@ -4690,6 +4710,7 @@ export function createApp() {
     const prevPayment = { status: o.paymentStatus, paid: Number(o.paidAmount || 0),
       due: Number(o.dueAmount ?? (total - Number(o.paidAmount || 0))), transactionId: o.transactionId || "" };
     const paymentChanged = prevPayment.status !== status || prevPayment.paid !== paid
+      || (paid > 0 && (o.paidMethod || o.paymentMethod) !== paidMethod)
       || prevPayment.due !== total - paid
       || (!!set.transactionId && set.transactionId !== prevPayment.transactionId);
     // Optimistic concurrency on __v: two staff editing payment at once
@@ -4697,7 +4718,7 @@ export function createApp() {
     const claimed: any = await Order.findOneAndUpdate(
       { _id: o._id, __v: o.__v },
       { $set: set, $inc: { __v: 1 },
-        $push: { paymentHistory: { status, paidAmount: paid, dueAmount: total - paid,
+        $push: { paymentHistory: { status, paidAmount: paid, dueAmount: total - paid, method: paid > 0 ? paidMethod : undefined,
           note: typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined } } },
       { new: true });
     if (!claimed)
@@ -4949,7 +4970,7 @@ export function createApp() {
     ]);
     const map = new Map<string, any>();
     const byPhone = new Map<string, string>(), byEmail = new Map<string, string>();
-    const blank = (base: any) => ({ orders: 0, total: 0, paid: 0, due: 0, unpaid: 0,
+    const blank = (base: any) => ({ orders: 0, total: 0, paid: 0, due: 0, unpaid: 0, paidMethods: {} as Record<string, { method: string; amount: number; orders: number }>,
       paidOrders: 0, dueOrders: 0, unpaidOrders: 0, pendingOrders: 0, lastOrderAt: null, ...base });
     for (const u of users) {
       const phone = normalizeBdPhone(u.phone) || u.phone || "";
@@ -4981,20 +5002,49 @@ export function createApp() {
       if (!c.address) c.address = [o.address?.details || o.address?.address, o.address?.house, o.address?.road, o.address?.flat].filter(Boolean).join(", ");
       if (!c.lastOrderAt) c.lastOrderAt = o.createdAt;
       c.orders++; c.total += o.total; c.paid += amt.paidAmount;
+      if (amt.paidAmount > 0) {
+        const method = o.paidMethod || o.paymentMethod || "COD";
+        const row = c.paidMethods[method] || (c.paidMethods[method] = { method, amount: 0, orders: 0 });
+        row.amount += amt.paidAmount; row.orders++;
+      }
       if (o.paymentStatus === "Due") { c.due += amt.dueAmount; c.dueOrders++; }
       else if (["Unpaid", "Pending"].includes(o.paymentStatus)) { c.unpaid += amt.dueAmount; c.unpaidOrders++; }
       if (o.paymentStatus === "Paid") c.paidOrders++;
       if (o.status === "Pending") c.pendingOrders++;
     }
     const customers = [...map.values()].map(c => ({
-      ...c,
+      ...c, paidMethods: Object.values(c.paidMethods).sort((a: any, b: any) => b.amount - a.amount),
       paidPercent: c.total ? Math.round(c.paid / c.total * 1000) / 10 : 0,
       duePercent: c.total ? Math.round((c.due + c.unpaid) / c.total * 1000) / 10 : 0,
     })).sort((a, b) => (b.due + b.unpaid) - (a.due + a.unpaid) || b.total - a.total
       || String(a.name).localeCompare(String(b.name)));
     const totals = customers.reduce((a, c) => ({ total: a.total + c.total, paid: a.paid + c.paid, due: a.due + c.due, unpaid: a.unpaid + c.unpaid, orders: a.orders + c.orders }), { total: 0, paid: 0, due: 0, unpaid: 0, orders: 0 });
     const pct = (v: number) => totals.total ? Math.round(v / totals.total * 1000) / 10 : 0;
-    res.json({ success: true, data: forOperator(req, { customers, totals: { ...totals, customers: customers.length,
+    // King graphs (real data): Cash vs Mobile Banking vs Bank/Card paid
+    // amounts, and top-selling products by quantity (demand) + revenue.
+    const groupOf = (m: string) => m === "COD" ? "Cash"
+      : ["bKash", "Nagad", "Upay", "Rocket", "SureCash", "OKWallet", "BanglaQR"].includes(m) ? "Mobile Banking"
+      : "Bank/Card";
+    const paymentGroups = Object.values(orders.reduce((acc: any, o: any) => {
+      const amt = paymentAmounts(o); if (amt.paidAmount <= 0) return acc;
+      const g = groupOf(o.paidMethod || o.paymentMethod || "COD");
+      const r = acc[g] || (acc[g] = { group: g, amount: 0, orders: 0 });
+      r.amount += amt.paidAmount; r.orders++; return acc;
+    }, {})).sort((a: any, b: any) => b.amount - a.amount);
+    const topProducts = Object.values(orders.reduce((acc: any, o: any) => {
+      for (const it of o.items || []) {
+        const name = it.name || "Product";
+        const r = acc[name] || (acc[name] = { name, quantity: 0, orders: 0, revenue: 0 });
+        r.quantity += Number(it.quantity || 0); r.orders++;
+        r.revenue += Number(it.price || 0) * Number(it.quantity || 0);
+      }
+      return acc;
+    }, {})).sort((a: any, b: any) => b.quantity - a.quantity || b.revenue - a.revenue).slice(0, 8);
+    const paidByMethod = Object.values(customers.reduce((acc: any, c: any) => {
+      for (const m of c.paidMethods) { const r = acc[m.method] || (acc[m.method] = { method: m.method, amount: 0, orders: 0 }); r.amount += m.amount; r.orders += m.orders; }
+      return acc;
+    }, {})).sort((a: any, b: any) => b.amount - a.amount);
+    res.json({ success: true, data: forOperator(req, { customers, paidByMethod, paymentGroups, topProducts, totals: { ...totals, customers: customers.length,
       registeredCustomers: customers.filter(c => !c.isGuest).length,
       guestCustomers: customers.filter(c => c.isGuest).length,
       paidPercent: pct(totals.paid), duePercent: pct(totals.due), unpaidPercent: pct(totals.unpaid) } }) });

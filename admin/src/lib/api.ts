@@ -176,10 +176,13 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
   // hang the panel forever; one retry for safe GETs only (a POST retry
   // could create an order twice).
   const doFetch = async () => {
-    const timer = opts.signal ? null : timeoutSignal(25_000);
+    // keepalive audit posts (call tap -> SIM dialer) must not carry an
+    // abort timer: Android freezes the page in the dialer and the timer
+    // would kill the report before it reaches the server.
+    const timer = opts.signal || opts.keepalive ? null : timeoutSignal(25_000);
     try {
       return await fetch(API + path, { cache: "no-store", ...opts,
-        signal: opts.signal ?? timer!.signal,
+        ...(opts.signal ? { signal: opts.signal } : timer ? { signal: timer.signal } : {}),
         headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
     } finally { timer?.done(); }
   };

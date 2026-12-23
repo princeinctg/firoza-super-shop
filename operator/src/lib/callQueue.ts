@@ -45,7 +45,7 @@ export async function flushCallQueue(): Promise<void> {
         // by flush time (it just returns no number then) — 200 = safe drop.
         await api(`/api/admin/orders/${item.orderId}/call`, {
           method: "POST",
-          body: JSON.stringify({ at: item.at, queued: item.attempts > 0 || Date.now() - item.at > 60_000 }),
+          body: JSON.stringify({ at: item.at, auditId: item.id, queued: item.attempts > 0 || Date.now() - item.at > 60_000 }),
           keepalive: true,
         });
       } catch {
@@ -65,7 +65,7 @@ export async function flushCallQueue(): Promise<void> {
 
 function scheduleRetry() {
   if (retryTimer) return;
-  retryTimer = setTimeout(() => { retryTimer = null; void flushCallQueue(); }, 30_000);
+  retryTimer = setTimeout(() => { retryTimer = null; void flushCallQueue(); }, 5_000);
 }
 
 // Called on the call-button tap, before the dialer opens. Never blocks
@@ -88,11 +88,13 @@ export function startCallQueueFlusher() {
   const onFocus = () => void flushCallQueue();
   window.addEventListener("online", onOnline);
   window.addEventListener("focus", onFocus);
+  window.addEventListener("pageshow", onFocus); // back from SIM dialer
   document.addEventListener("visibilitychange", onVis);
-  const iv = setInterval(() => { if (readQueue().length) void flushCallQueue(); }, 30_000);
+  const iv = setInterval(() => { if (readQueue().length) void flushCallQueue(); }, 15_000);
   return () => {
     window.removeEventListener("online", onOnline);
     window.removeEventListener("focus", onFocus);
+    window.removeEventListener("pageshow", onFocus);
     document.removeEventListener("visibilitychange", onVis);
     clearInterval(iv);
   };

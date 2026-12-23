@@ -5,6 +5,7 @@ import Link from "next/link";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
+import { PaymentLogo } from "@/components/PaymentLogo";
 
 export default function Ledger() {
   const { lang } = useLang();
@@ -46,6 +47,32 @@ export default function Ledger() {
             <p className={`text-xl sm:text-2xl font-black mt-1 ${cls}`}>{val}</p>
           </div>
         ))}
+      </div>
+      {!!d.paidByMethod?.length && <div className="bg-white rounded-3xl shadow-sm p-4 mb-5">
+        <h2 className="font-black mb-2">{L("কোন মাধ্যমে টাকা পেয়েছেন", "Paid by method")}</h2>
+        <div className="flex flex-wrap gap-2">{d.paidByMethod.map((m: any) => <span key={m.method} className="inline-flex items-center gap-2 rounded-full bg-green-50 border border-green-200 px-3 py-1.5 text-sm font-black text-green-800"><PaymentLogo method={m.method} height={22} />{m.method} • {taka(m.amount)} • {m.orders} {L("অর্ডার", "orders")}</span>)}</div>
+      </div>}
+      <div className="grid lg:grid-cols-2 gap-4 mb-5">
+        <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
+          <h2 className="font-black text-lg mb-2">{L("ক্যাশ বনাম অনলাইন পেমেন্ট", "Cash vs Online Payment")}</h2>
+          {d.paymentGroups?.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
+            <PieChart><Pie data={d.paymentGroups} dataKey="amount" nameKey="group" innerRadius={55} outerRadius={90} label>
+              {d.paymentGroups.map((_: any, i: number) => <Cell key={i} fill={["#16a34a", "#9333ea", "#2563eb"][i % 3]} />)}
+            </Pie><Tooltip formatter={(v: any) => taka(v)} /></PieChart>
+          </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
+          <div className="flex flex-wrap gap-2">{(d.paymentGroups || []).map((g: any) => <span key={g.group} className="rounded-full bg-purple-50 border border-purple-200 px-3 py-1 text-xs font-black text-purple-800">{g.group === "Cash" ? L("ক্যাশ", "Cash") : g.group === "Mobile Banking" ? L("মোবাইল ব্যাংকিং", "Mobile Banking") : L("ব্যাংক/কার্ড", "Bank/Card")} • {taka(g.amount)} • {g.orders} {L("অর্ডার", "orders")}</span>)}</div>
+        </div>
+        <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
+          <h2 className="font-black text-lg mb-2">{L("সবচেয়ে বেশি বিক্রিত প্রোডাক্ট (চাহিদা)", "Top Selling Products (Demand)")}</h2>
+          {d.topProducts?.length ? <div className="h-64"><ResponsiveContainer width="100%" height="100%">
+            <BarChart data={d.topProducts} layout="vertical" margin={{ left: 4, right: 12 }}>
+              <XAxis type="number" fontSize={11} /><YAxis type="category" dataKey="name" width={96} fontSize={11} interval={0} tick={{ fill: "#334155", fontWeight: 700 }} />
+              <Tooltip formatter={(v: any, n: any) => n === L("বিক্রি", "Revenue") ? taka(v) : v} />
+              <Bar dataKey="quantity" fill="#9333ea" name={L("পরিমাণ", "Quantity")} radius={[0, 6, 6, 0]} />
+            </BarChart>
+          </ResponsiveContainer></div> : <p className="text-slate-400 text-sm">{L("এখনো তথ্য নেই", "No data yet")}</p>}
+          <div className="space-y-1">{(d.topProducts || []).slice(0, 5).map((x: any, i: number) => <p key={x.name} className="text-xs font-bold text-slate-600">{i + 1}. {x.name} — {x.quantity} {L("টি", "pcs")} • {x.orders} {L("অর্ডার", "orders")} • {taka(x.revenue)}</p>)}</div>
+        </div>
       </div>
       <div className="grid lg:grid-cols-2 gap-4 mb-5">
         <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
@@ -116,6 +143,7 @@ export default function Ledger() {
                   <p className="text-[11px] text-slate-500">{c.unpaidOrders} {L("অর্ডার", "orders")}</p>
                 </div>
               </div>
+              {!!c.paidMethods?.length && <div className="flex flex-wrap gap-1.5 mt-2">{c.paidMethods.map((m: any) => <span key={m.method} className="inline-flex items-center gap-1.5 rounded-full bg-green-50 border border-green-200 px-2.5 py-1 text-[11px] font-black text-green-800"><PaymentLogo method={m.method} height={18} />{L("পরিশোধিত", "Paid")} via {m.method} • {taka(m.amount)}</span>)}</div>}
             </Link>
         ))}
         {customers.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{L("কাস্টমার পাওয়া যায়নি", "No customers found")}</p>}

@@ -24,6 +24,9 @@ describe("ledger all customers email + guest (King)", () => {
     const g2 = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: { fullName: "No Order Email", phone: "01799999999", area: "Halishahar", details: "House 2" },
       paymentMethod: "COD", items: [{ productId: String(p._id), quantity: 1 }] });
     expect(g2.status).toBe(201);
+    const pay = await request(app).patch(`/api/admin/orders/${g.body.data._id}/payment`)
+      .set("Authorization", `Bearer ${adminToken}`).send({ paymentStatus: "Paid", paidMethod: "SureCash" });
+    expect(pay.status).toBe(200); expect(pay.body.data.paidMethod).toBe("SureCash");
     const led = await request(app).get("/api/admin/ledger").set("Authorization", `Bearer ${adminToken}`);
     expect(led.status).toBe(200);
     const cs = led.body.data.customers;
@@ -34,6 +37,8 @@ describe("ledger all customers email + guest (King)", () => {
     const guest = cs.find((c: any) => c.phone === "01888888888");
     expect(guest).toBeTruthy(); expect(guest.isGuest).toBe(true);
     expect(guest.email).toBe("guestbuyer@example.com");
+    expect(guest.paidMethods).toEqual([expect.objectContaining({ method: "SureCash", orders: 1 })]);
+    expect(led.body.data.paidByMethod).toEqual(expect.arrayContaining([expect.objectContaining({ method: "SureCash" })]));
     // seeded demo customer (email, maybe no orders) also present
     expect(cs.some((c: any) => c.email === "customer@firoza.shop" && !c.isGuest)).toBe(true);
     expect(led.body.data.totals.registeredCustomers).toBeGreaterThanOrEqual(2);

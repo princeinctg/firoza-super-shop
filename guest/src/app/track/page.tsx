@@ -112,7 +112,7 @@ export default function TrackOrder() {
               {order.deliveryCharge != null && <p className="flex justify-between"><span>{t("delivery")}</span><b>{order.deliveryCharge === 0 ? t("free") : taka(order.deliveryCharge)}</b></p>}
               <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(order.total)}</b></p>
             </div>
-            <p className="text-sm mt-2"><b className={order.paymentStatus === "Paid" ? "text-green-700" : "text-red-600"}>{paymentLabel(order.paymentMethod, lang)} • {statusLabel(order.paymentStatus, lang)} • {L("পরিশোধিত", "Paid")} {taka(order.paidAmount ?? 0)} • {L("বাকি", "Due")} {taka(order.dueAmount ?? order.total)}</b>{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
+            <p className="text-sm mt-2"><b className={order.paymentStatus === "Paid" ? "text-green-700" : "text-red-600"}>{paymentLabel(order.paidMethod || order.paymentMethod, lang)} • {statusLabel(order.paymentStatus, lang)} • {L("পরিশোধিত", "Paid")} {taka(order.paidAmount ?? 0)} • {L("বাকি", "Due")} {taka(order.dueAmount ?? order.total)}</b>{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
             {(order.statusHistory?.length > 1) && (
               <p className="text-xs text-slate-400 mt-2 flex flex-wrap items-center gap-1">{order.statusHistory.map((h: any, hi: number) => <span key={hi} className="inline-flex items-center gap-1">{hi > 0 && <ChevronRight size={12} aria-hidden="true" />}{statusLabel(h.status, lang)}</span>)}</p>
             )}

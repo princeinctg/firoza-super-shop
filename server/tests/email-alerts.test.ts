@@ -131,7 +131,7 @@ describe("King: admin search + email slips/alerts + statements", () => {
     const multi = await request(app).post("/api/admin/settings/notifications")
       .set("Authorization", `Bearer ${adminToken}`).send({ notificationEmail: "Owner@Example.com, second@example.com" });
     expect(multi.status).toBe(200);
-    expect(multi.body.data.effectiveAdminEmails).toEqual(["owner@example.com", "second@example.com"]);
+    expect(multi.body.data.effectiveAdminEmails).toEqual(expect.arrayContaining(["owner@example.com", "second@example.com", "admin@firoza.shop"])); // King: admin account always included
     const status = await request(app).get("/api/admin/settings/notifications").set("Authorization", `Bearer ${adminToken}`);
     expect(status.body.data.emailConfigured).toBe(false);
     expect(status.body.data.whatsappConfigured).toBe(false);
