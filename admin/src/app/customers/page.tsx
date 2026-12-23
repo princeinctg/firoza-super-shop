@@ -11,16 +11,17 @@ import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
 export default function Customers() {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [allRows, setAllRows] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
+  // King search-speed: fetch the directory ONCE, filter locally per
+  // keystroke (server search rebuilt every customer on each letter).
   useEffect(() => {
-    const id = setTimeout(() => {
-      api("/api/admin/customers" + (q ? "?search=" + encodeURIComponent(q) : ""))
-        .then(d => setRows(d.data)).catch(e => setMsg(e.message));
-    }, q ? 300 : 0);
-    return () => clearTimeout(id);
-  }, [q]);
+    api("/api/admin/customers").then(d => setAllRows(d.data)).catch(e => setMsg(e.message));
+  }, []);
+  const rows = allRows === null ? null : allRows.filter((c: any) =>
+    !q.trim() || [c.name, c.email, c.phone, c.area].join(" ").toLowerCase()
+      .includes(q.trim().toLowerCase()));
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1"><Users size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{L("কাস্টমারসমূহ", "Customers")}</h1>

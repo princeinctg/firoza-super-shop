@@ -113,6 +113,11 @@ describe("King: rating recalc on review delete/hide — no stale Top Rated", () 
     const row = await listRow(other._id);
     expect(row.rating).toBe(0); expect(row.reviewCount).toBe(0);
     expect(await topRatedIds()).not.toContain(String(other._id));
+    // Search-speed snapshot: display is never stale even while warm;
+    // the stored-value heal runs on snapshot load (deploy/restart or
+    // 15s refresh), simulated here with a fresh app instance.
+    const fresh = createApp();
+    await request(fresh).get("/api/products?sort=rating&limit=60");
     const stored: any = await Product.findById(other._id).lean();
     expect(stored.rating).toBe(0); expect(stored.reviewCount).toBe(0); // healed in DB
     const detail = await request(app).get(`/api/products/${other._id}`);

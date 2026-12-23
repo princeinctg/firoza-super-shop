@@ -88,14 +88,20 @@ async function auth(req: Request, res: Response, next: NextFunction) {
     const { payload } = await jwtVerify(h.slice(7), secret());
     if (payload.typ && payload.typ !== "access")
       return res.status(401).json({ success: false, message: "Invalid session" });
-    const user = await User.findById(payload.sub);
+    // King search-speed: user + session checks in ONE parallel round-trip
+    // (they used to run sequentially on every admin/operator search).
+    const [user, session]: any[] = await Promise.all([
+      User.findById(payload.sub),
+      payload.sid
+        ? AuthSession.findById(String(payload.sid)).select("user revokedAt expiresAt").lean()
+        : Promise.resolve(null),
+    ]);
     if (!user || user.isBlocked) return res.status(401).json({ success: false, message: "Invalid session" });
     // Session revocation: tokens issued before a tokenVersion bump are dead.
     // Legacy tokens without tv count as version 0 (no mass logout on deploy).
     if ((Number(payload.tv) || 0) !== (user.tokenVersion || 0))
       return res.status(401).json({ success: false, message: "Session expired — please login again" });
     if (payload.sid) {
-      const session: any = await AuthSession.findById(String(payload.sid)).select("user revokedAt expiresAt").lean();
       if (!session || String(session.user) !== String(user._id) || session.revokedAt || session.expiresAt <= new Date())
         return res.status(401).json({ success: false, message: "Session expired — please login again" });
       req.sessionId = String(payload.sid);
@@ -462,6 +468,74 @@ export function createApp() {
     { $set: { isSpecial: true } }).catch(() => {});
   const app = express();
   app.set("trust proxy", 1); // Render proxy: rate-limit per real client IP
+  // King 2026-12-23: search slow on every web. Root cause: each search ran
+  // 4-6 SEQUENTIAL MongoDB round-trips (category/brand regex -> count ->
+  // find+populate -> live-rating aggregate) against a far Atlas cluster,
+  // ~1.6s even for 40 products. Fix: one short-lived in-memory catalog
+  // snapshot (products+categories+brands+live ratings loaded in ONE
+  // parallel round-trip), then search/filter/sort/paginate in memory —
+  // repeat searches answer in milliseconds. Stale-while-revalidate after
+  // 15s; ANY successful write invalidates immediately (below), so price/
+  // stock/rating edits are never served stale after a mutation.
+  const SEARCH_CACHE_TTL_MS = 15_000;
+  let searchCacheGen = 0;
+  let catalogCache: { at: number; products: any[]; categories: any[]; brands: any[] } | null = null;
+  let catalogLoading: Promise<any> | null = null;
+  let customersCache: { at: number; rows: any[] } | null = null;
+  const invalidateSearchCaches = () => { searchCacheGen++; catalogCache = null; customersCache = null; };
+  const loadCatalogFresh = (): Promise<any> => {
+    if (catalogLoading) return catalogLoading;
+    const gen = searchCacheGen;
+    catalogLoading = (async () => {
+      const [products, categories, brands, ratings]: any[] = await Promise.all([
+        Product.find({ isActive: true }).select("-purchasePrice").lean(),
+        Category.find({}).sort({ sortOrder: 1, name: 1 }).lean(),
+        Brand.find({}).sort({ name: 1 }).lean(),
+        Review.aggregate([
+          { $match: { status: { $ne: "hidden" } } },
+          { $group: { _id: "$product", total: { $sum: 1 }, avg: { $avg: "$rating" } } },
+        ]),
+      ]);
+      const catById = new Map<string, any>(categories.map((c: any) => [String(c._id), c]));
+      const brandById = new Map<string, any>(brands.map((b: any) => [String(b._id), b]));
+      const live = new Map<string, any>(ratings.map((r: any) => [String(r._id),
+        { total: r.total, average: Math.round(r.avg * 10) / 10 }]));
+      const heal: any[] = [];
+      for (const prod of products) {
+        const c = catById.get(String(prod.category));
+        prod.category = c ? { _id: c._id, name: c.name, slug: c.slug } : prod.category;
+        const b = prod.brand ? brandById.get(String(prod.brand)) : null;
+        prod.brand = b ? { _id: b._id, name: b.name, slug: b.slug } : null;
+        // Live rating from visible reviews only — deleted/hidden review
+        // drops the rating on the next snapshot (writes invalidate).
+        const v = live.get(String(prod._id)) || { total: 0, average: 0 };
+        if (Number(prod.rating || 0) !== v.average || Number(prod.reviewCount || 0) !== v.total)
+          heal.push({ updateOne: { filter: { _id: prod._id },
+            update: { $set: { rating: v.average, reviewCount: v.total } } } });
+        prod.rating = v.average; prod.reviewCount = v.total;
+      }
+      // Legacy/drifted stored ratings are healed in DB (only when drift
+      // exists, so the normal snapshot load stays one round-trip).
+      if (heal.length) await Product.bulkWrite(heal).catch(() => {});
+      const snap = { at: Date.now(), products, categories, brands };
+      if (gen === searchCacheGen) catalogCache = snap;
+      return snap;
+    })().finally(() => { catalogLoading = null; });
+    return catalogLoading;
+  };
+  const getCatalog = async () => {
+    if (catalogCache) {
+      if (Date.now() - catalogCache.at > SEARCH_CACHE_TTL_MS)
+        void loadCatalogFresh().catch(() => {});
+      return catalogCache;
+    }
+    return loadCatalogFresh();
+  };
+  const catalogSearchMatch = (prod: any, term: string) => {
+    const t = term.toLowerCase();
+    return [prod.name, prod.sku, prod.packageSize, prod.category?.name, prod.brand?.name,
+      ...(prod.tags || [])].some(v => String(v || "").toLowerCase().includes(t));
+  };
   // Express 4 does not catch async handler rejections: wrap every route
   // handler so DB/Cast errors reach the error middleware instead of
   // hanging the request / crashing the process (search "[" DoS).
@@ -513,6 +587,13 @@ export function createApp() {
   app.use(express.json({ limit: "8mb", verify: (req: any, _res, buf) => { req.rawBody = buf; } }));
   // Payment status must never be stale: slip/history/ledger always from DB.
   app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }); // headroom for base64 image uploads (<=~4MB decoded)
+  // Any successful write (product/price/stock/review/order/customer...)
+  // drops the search snapshots so the next search reloads fresh data.
+  app.use("/api", (req, res, next) => {
+    if (req.method !== "GET")
+      res.on("finish", () => { if (res.statusCode < 400) invalidateSearchCaches(); });
+    next();
+  });
   // CSRF defence-in-depth: auth is Bearer-token based (no ambient cookie),
   // but state-changing calls must still be JSON (a cross-site HTML form
   // cannot send application/json without a CORS preflight this API denies
@@ -2598,89 +2679,103 @@ export function createApp() {
 
   // ---------- CATALOG ----------
   app.get("/api/categories", async (_req, res) => {
-    const data = await Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 });
-    res.json({ success: true, data });
+    const { categories } = await getCatalog();
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+    res.json({ success: true, data: categories.filter((c: any) => c.isActive) });
   });
-  app.get("/api/brands", async (_req, res) => res.json({ success: true, data: await Brand.find({ isActive: true }).sort({ name: 1 }) }));
+  app.get("/api/brands", async (_req, res) => {
+    const { brands } = await getCatalog();
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+    res.json({ success: true, data: brands.filter((b: any) => b.isActive) });
+  });
 
   app.get("/api/products", async (req, res) => {
     const { category, brand, sort, flash, best, imported, minPrice, maxPrice } = req.query as any;
     const search = String(req.query.search || req.query.q || "").trim().slice(0, 120);
     const { page, limit } = parsePagination(req.query, 24, 60);
-    const q: any = { isActive: true };
-    if (search) {
-      const rx = { $regex: escapeRegex(search), $options: "i" };
-      const [cats, brands] = await Promise.all([
-        Category.find({ name: rx }).select("_id").lean(),
-        Brand.find({ name: rx }).select("_id").lean(),
-      ]);
-      q.$or = [{ name: rx }, { sku: rx }, { tags: rx }, { packageSize: rx },
-        ...(cats.length ? [{ category: { $in: cats.map((c: any) => c._id) } }] : []),
-        ...(brands.length ? [{ brand: { $in: brands.map((b: any) => b._id) } }] : [])];
+    const snap = await getCatalog();
+    let rows = snap.products;
+    if (search) rows = rows.filter((x: any) => catalogSearchMatch(x, search));
+    if (category) {
+      const c = snap.categories.find((x: any) => x.isActive &&
+        (x.slug === category || String(x._id) === String(category)));
+      rows = c ? rows.filter((x: any) => String(x.category?._id || x.category) === String(c._id)) : [];
     }
-    if (category) { const c = await Category.findOne({ isActive: true, $or: [{ slug: category }, ...(mongoose.isValidObjectId(category) ? [{ _id: category }] : [])] }); q.category = c?._id || null; }
-    if (brand) { const b = await Brand.findOne({ isActive: true, $or: [{ slug: brand }, ...(mongoose.isValidObjectId(brand) ? [{ _id: brand }] : [])] }); q.brand = b?._id || null; }
-    if (flash) q.isFlashSale = true;
-    // topRated/rating sort use LIVE ratings below, never the stored cache.
-    if (best) q.isBestSeller = true;
-    if (imported) q.isImported = true;
+    if (brand) {
+      const b = snap.brands.find((x: any) => x.isActive &&
+        (x.slug === brand || String(x._id) === String(brand)));
+      rows = b ? rows.filter((x: any) => String(x.brand?._id || "") === String(b._id)) : [];
+    }
+    if (flash) rows = rows.filter((x: any) => x.isFlashSale);
+    if (best) rows = rows.filter((x: any) => x.isBestSeller);
+    if (imported) rows = rows.filter((x: any) => x.isImported);
     const minP = Number(minPrice), maxP = Number(maxPrice);
-    if ((minPrice && Number.isFinite(minP)) || (maxPrice && Number.isFinite(maxP)))
-      q.price = { ...(minPrice && Number.isFinite(minP) ? { $gte: Math.max(0, minP) } : {}),
-                  ...(maxPrice && Number.isFinite(maxP) ? { $lte: Math.max(0, maxP) } : {}) };
-    const sortMap: any = { newest: { createdAt: -1 }, priceAsc: { price: 1 }, priceDesc: { price: -1 }, popular: { soldCount: -1 }, rating: { rating: -1, reviewCount: -1, soldCount: -1 } };
-    let total = await Product.countDocuments(q);
-    let data: any[];
-    if (sort === "rating" || req.query.topRated) {
-      // King: Top Rated = real visible reviews only, recalculated now.
-      // A deleted/hidden review drops the product's rating (and the
-      // product itself, when none remain) immediately — no stale row.
-      const rows: any[] = await Product.find(q).populate("category brand", "name slug");
-      await applyLiveRatings(rows);
-      const rated = req.query.topRated
-        ? rows.filter((x: any) => x.reviewCount > 0 && x.rating > 0) : rows;
-      rated.sort((a: any, b: any) => b.rating - a.rating
-        || b.reviewCount - a.reviewCount || (b.soldCount || 0) - (a.soldCount || 0)
-        || String(b._id).localeCompare(String(a._id)));
-      total = rated.length;
-      data = rated.slice((page - 1) * limit, page * limit);
-    } else if (sort === "discount" || sort === "priceAsc" || sort === "priceDesc") {
-      // Computed sorts (small catalog): discount % and EFFECTIVE price —
-      // sorting by regular price put discounted items in the wrong place.
-      const rows: any[] = await Product.find(q).populate("category brand", "name slug");
-      const eff = (x: any) => (x.discountPrice > 0 && x.discountPrice < x.price ? x.discountPrice : x.price);
-      data = rows
-        .map((x: any) => ({ x, pct: x.discountPrice > 0 && x.discountPrice < x.price ? (1 - x.discountPrice / x.price) * 100 : 0 }))
-        // _id tiebreak: equal discount/price rows must not repeat or vanish
-        // between pages when the sort key alone ties.
-        .sort((a, b) => (sort === "discount"
-          ? b.pct - a.pct || eff(b.x) - eff(a.x)
-          : sort === "priceAsc" ? eff(a.x) - eff(b.x) : eff(b.x) - eff(a.x))
-          || String(b.x._id).localeCompare(String(a.x._id)))
-        .slice((page - 1) * limit, page * limit)
-        .map(r => r.x);
-    } else {
-      data = await Product.find(q).populate("category brand", "name slug")
-        .sort({ ...(sortMap[sort] || { createdAt: -1 }), _id: -1 }).skip((page - 1) * limit).limit(limit);
-    }
-    await applyLiveRatings(data);
+    if (minPrice && Number.isFinite(minP)) rows = rows.filter((x: any) => x.price >= Math.max(0, minP));
+    if (maxPrice && Number.isFinite(maxP)) rows = rows.filter((x: any) => x.price <= Math.max(0, maxP));
+    // topRated/rating use the snapshot's LIVE ratings (visible reviews
+    // only) — a deleted/hidden review drops the row immediately because
+    // the review write invalidated the snapshot.
+    if (req.query.topRated) rows = rows.filter((x: any) => x.reviewCount > 0 && x.rating > 0);
+    const eff = (x: any) => (x.discountPrice > 0 && x.discountPrice < x.price ? x.discountPrice : x.price);
+    const pct = (x: any) => (x.discountPrice > 0 && x.discountPrice < x.price ? (1 - x.discountPrice / x.price) * 100 : 0);
+    const byIdDesc = (a: any, b: any) => String(b._id).localeCompare(String(a._id));
+    const sorted = [...rows].sort((a: any, b: any) => {
+      if (sort === "rating" || req.query.topRated)
+        return b.rating - a.rating || b.reviewCount - a.reviewCount
+          || (b.soldCount || 0) - (a.soldCount || 0) || byIdDesc(a, b);
+      if (sort === "discount") return pct(b) - pct(a) || eff(b) - eff(a) || byIdDesc(a, b);
+      if (sort === "priceAsc") return eff(a) - eff(b) || byIdDesc(a, b);
+      if (sort === "priceDesc") return eff(b) - eff(a) || byIdDesc(a, b);
+      if (sort === "popular") return (b.soldCount || 0) - (a.soldCount || 0) || byIdDesc(a, b);
+      return +new Date(b.createdAt || 0) - +new Date(a.createdAt || 0) || byIdDesc(a, b);
+    });
+    const total = sorted.length;
+    const data = sorted.slice((page - 1) * limit, page * limit);
     const pages = Math.ceil(total / limit);
     const hasMore = page * limit < total;
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
     res.json({ success: true, data: data.map(publicProduct),
       pagination: { page, limit, total, pages, totalPages: pages, hasMore, hasNextPage: hasMore } });
+  });
+
+  // King: instant search suggestions while typing (customer + guest
+  // header) — minimal payload from the same snapshot, no DB hit.
+  app.get("/api/products/suggest", async (req, res) => {
+    const search = String(req.query.q || req.query.search || "").trim().slice(0, 80);
+    if (search.length < 2) return res.json({ success: true, data: [] });
+    const snap = await getCatalog();
+    const t = search.toLowerCase();
+    const rank = (x: any) => {
+      const name = String(x.name || "").toLowerCase();
+      return name.startsWith(t) ? 0 : name.includes(t) ? 1 : 2;
+    };
+    const data = snap.products
+      .filter((x: any) => catalogSearchMatch(x, search))
+      .sort((a: any, b: any) => rank(a) - rank(b)
+        || (b.soldCount || 0) - (a.soldCount || 0)
+        || String(a.name).localeCompare(String(b.name)))
+      .slice(0, 8)
+      .map((x: any) => ({ _id: x._id, slug: x.slug || "", name: x.name,
+        image: x.images?.[0] || "", price: x.price, discountPrice: x.discountPrice || null,
+        effectivePrice: effectivePrice(x), availableStock: availableStock(x),
+        rating: x.rating || 0, reviewCount: x.reviewCount || 0,
+        brand: x.brand?.name || "", category: x.category?.name || "",
+        packageSize: x.packageSize || "" }));
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
+    res.json({ success: true, data });
   });
 
   // King: hero section first slide = product with the BIGGEST discount.
   // Admin changes discount/name/pic -> this returns the new winner automatically.
   app.get("/api/products/biggest-discount", async (_req, res) => {
-    const rows: any[] = await Product.find({ isActive: true, discountPrice: { $gt: 0 } })
-      .populate("category brand", "name slug").lean();
-    const discounted = rows.filter(x => x.discountPrice < x.price && availableStock(x) > 0)
-      .map(x => ({ ...x, _pct: (1 - x.discountPrice / x.price) * 100, _save: x.price - x.discountPrice }))
-      .sort((a, b) => b._pct - a._pct || b._save - a._save
-        || new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
-    const top = discounted[0];
-    if (top) { delete top._pct; delete top._save; await applyLiveRatings([top]); }
+    const snap = await getCatalog();
+    const discounted = snap.products
+      .filter((x: any) => x.discountPrice > 0 && x.discountPrice < x.price && availableStock(x) > 0)
+      .map((x: any) => ({ x, pct: (1 - x.discountPrice / x.price) * 100, save: x.price - x.discountPrice }))
+      .sort((a: any, b: any) => b.pct - a.pct || b.save - a.save
+        || +new Date(b.x.updatedAt || 0) - +new Date(a.x.updatedAt || 0));
+    const top = discounted[0]?.x;
+    res.set("Cache-Control", "public, max-age=15, stale-while-revalidate=60");
     res.json({ success: true, data: top ? publicProduct(top) : null });
   });
 
@@ -2697,10 +2792,11 @@ export function createApp() {
       const mime = m[1] === "jpg" ? "image/jpeg" : `image/${m[1]}`;
       const localColors = Array.isArray(req.body?.colors) ? req.body.colors.slice(0, 6) : [];
       const analysis = await analyzeImage(mime, m[2], localColors);
-      const products: any[] = await Product.find({ isActive: true })
-        .populate("category brand", "name slug").sort({ soldCount: -1, createdAt: -1 }).limit(500).lean();
-      const ranked = rankProducts(products, analysis);
-      await applyLiveRatings(ranked.map((x: any) => x.p));
+      const snap = await getCatalog();
+      const products = [...snap.products]
+        .sort((a: any, b: any) => (b.soldCount || 0) - (a.soldCount || 0)
+          || +new Date(b.createdAt || 0) - +new Date(a.createdAt || 0)).slice(0, 500);
+      const ranked = rankProducts(products, analysis); // snapshot ratings are already live
       const { aiError: _aiError, ...safeAnalysis } = analysis as any;
       res.json({ success: true, analysis: safeAnalysis,
         aiConfigured: !!process.env.GEMINI_API_KEY,
@@ -4711,16 +4807,29 @@ export function createApp() {
 
   app.get("/api/admin/products", ...A, async (req, res) => {
     const q: any = {};
-    if (req.query.search) q.name = { $regex: escapeRegex(req.query.search), $options: "i" };
+    if (req.query.search) {
+      const rx = { $regex: escapeRegex(String(req.query.search).slice(0, 80)), $options: "i" };
+      q.$or = [{ name: rx }, { sku: rx }, { barcode: rx }, { tags: rx }];
+    }
     // Default = latest 200 exactly as before (existing panels filter
     // locally); ?page=&limit= (max 200/page) reaches older products and
     // pagination metadata says whether more exist.
+    // King search-speed: lean rows + category/brand joined from parallel
+    // taxonomy queries in the SAME round-trip (populate added a stage).
     const { page, limit } = parsePagination(req.query, 200, 200);
-    const [total, data] = await Promise.all([
+    const [total, data, cats, brands]: any[] = await Promise.all([
       Product.countDocuments(q),
-      Product.find(q).populate("category brand", "name slug")
-        .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
+      Product.find(q).sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * limit).limit(limit).lean(),
+      Category.find({}).select("name slug").lean(),
+      Brand.find({}).select("name slug").lean(),
     ]);
+    const catById = new Map<string, any>(cats.map((c: any) => [String(c._id), c]));
+    const brandById = new Map<string, any>(brands.map((b: any) => [String(b._id), b]));
+    for (const prod of data) {
+      prod.category = catById.get(String(prod.category)) || prod.category;
+      prod.brand = prod.brand ? (brandById.get(String(prod.brand)) || null) : null;
+    }
     res.json({ success: true,
       data: data.map((p: any) => adminProductView(req, p, { availableStock: availableStock(p) })),
       pagination: paginationMeta(page, limit, total) });
@@ -4987,10 +5096,10 @@ export function createApp() {
     const [total, rows]: [number, any[]] = await Promise.all([
       Order.countDocuments(q),
       Order.find(q).populate("user", "name email phone")
-        .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
+        .sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     ]);
     const data = rows.map((o: any) => {
-      const obj = o.toObject();
+      const obj = { ...o };
       obj.customerKey = o.user ? String(o.user._id || o.user)
         : guestCustomerKey(o.guestPhone || o.address?.phone, o.address?.email, o.orderNumber);
       return obj;
@@ -5604,11 +5713,18 @@ export function createApp() {
     };
   };
 
-  const buildAdminCustomers = async (searchRaw = "", operator = false) => {
+  const buildAdminCustomersFresh = async (searchRaw = "", operator = false) => {
     const search = String(searchRaw || "").trim().toLowerCase();
+    // King search-speed: lean + field whitelist only (full user/order
+    // documents incl. items/security were dragged over the wire on every
+    // keystroke), and no populate stage — grouping needs only the user id.
     const [users, orders]: any[] = await Promise.all([
-      User.find({ role: "customer" }).sort({ createdAt: -1 }).limit(500),
-      Order.find({}).populate("user", "name email phone avatar").sort({ createdAt: -1 }).limit(2000),
+      User.find({ role: "customer" })
+        .select("name email phone avatar role emailVerified phoneVerified isBlocked addresses wishlist createdAt updatedAt")
+        .sort({ createdAt: -1 }).limit(500).lean(),
+      Order.find({})
+        .select("user guestName guestPhone address orderNumber total status paymentStatus paidAmount dueAmount createdAt")
+        .sort({ createdAt: -1 }).limit(2000).lean(),
     ]);
     const byUser = new Map<string, any[]>(), guests = new Map<string, any[]>();
     for (const o of orders) {
@@ -5661,6 +5777,36 @@ export function createApp() {
       (operator ? [c.name, c.area] : [c.name, c.email, c.phone, c.area])
         .join(" ").toLowerCase().includes(search));
     return data;
+  };
+
+  // King search-speed: customer directory snapshot (15s, stale-while-
+  // revalidate, dropped on any successful write). Searching filters the
+  // snapshot in memory instead of rebuilding 500 users + 2000 orders.
+  let customersLoading: Promise<any[]> | null = null;
+  const refreshCustomersCache = (): Promise<any[]> => {
+    if (customersLoading) return customersLoading;
+    const gen = searchCacheGen;
+    customersLoading = buildAdminCustomersFresh("", false)
+      .then(rows => { if (gen === searchCacheGen) customersCache = { at: Date.now(), rows }; return rows; })
+      .finally(() => { customersLoading = null; });
+    return customersLoading;
+  };
+  const buildAdminCustomers = async (searchRaw = "", operator = false) => {
+    let rows: any[];
+    if (customersCache) {
+      rows = customersCache.rows;
+      if (Date.now() - customersCache.at > SEARCH_CACHE_TTL_MS)
+        void refreshCustomersCache().catch(() => {});
+    } else {
+      rows = await refreshCustomersCache();
+    }
+    const search = String(searchRaw || "").trim().toLowerCase();
+    if (!search) return rows;
+    return rows.filter((c: any) =>
+      // Operator: name/area only — searching by phone/email would let them
+      // reconstruct the masked number digit by digit.
+      (operator ? [c.name, c.area] : [c.name, c.email, c.phone, c.area])
+        .join(" ").toLowerCase().includes(search));
   };
 
   const buildAdminCustomerDetail = async (keyRaw: string) => {
@@ -5977,23 +6123,32 @@ export function createApp() {
     if (q.length < 2) return res.json({ success: true, data: { products: [], orders: [], customers: [] } });
     const rx = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
     const isOp = req.user?.role === "operator";
-    const [products, orders, customers] = await Promise.all([
+    // King search-speed: lean + whitelisted fields + first image only
+    // (full product docs with every base64 image used to cross the wire),
+    // category/brand names joined from parallel taxonomy queries.
+    const [products, orders, customers, cats, brands]: any[] = await Promise.all([
       Product.find({ $or: [{ name: rx }, { sku: rx }, { barcode: rx }, { tags: rx }] })
-        .populate("category brand", "name").sort({ createdAt: -1 }).limit(10),
+        .select("name sku price discountPrice physicalStock reservedStock category brand isActive")
+        .slice("images", 1).sort({ createdAt: -1 }).limit(10).lean(),
       // Operator search: order number + customer name only (no phone oracle).
       Order.find({ $or: isOp
           ? [{ orderNumber: rx }, { guestName: rx }, { "address.fullName": rx }]
           : [{ orderNumber: rx }, { guestName: rx }, { guestPhone: rx }, { "address.fullName": rx }, { "address.phone": rx }] })
-        .populate("user", "name").sort({ createdAt: -1 }).limit(10),
+        .select("orderNumber total status paymentStatus paymentMethod guestName guestPhone address createdAt")
+        .populate("user", "name").sort({ createdAt: -1 }).limit(10).lean(),
       User.find({ role: "customer", $or: isOp ? [{ name: rx }] : [{ name: rx }, { email: rx }, { phone: rx }] })
-        .select("name email phone avatar").limit(10),
+        .select("name email phone avatar").sort({ createdAt: -1 }).limit(10).lean(),
+      Category.find({}).select("name").lean(),
+      Brand.find({}).select("name").lean(),
     ]);
+    const catName = new Map(cats.map((c: any) => [String(c._id), c.name]));
+    const brandName = new Map(brands.map((b: any) => [String(b._id), b.name]));
     res.json({ success: true, data: forOperator(req, {
       products: products.map((p: any) => ({
         id: String(p._id), name: p.name, sku: p.sku || "", price: p.price,
         discountPrice: p.discountPrice || null, effectivePrice: effectivePrice(p),
         availableStock: availableStock(p), image: p.images?.[0] || "",
-        category: p.category?.name || "", brand: p.brand?.name || "", isActive: p.isActive,
+        category: catName.get(String(p.category)) || "", brand: brandName.get(String(p.brand)) || "", isActive: p.isActive,
       })),
       orders: orders.map((o: any) => ({
         id: String(o._id), orderNumber: o.orderNumber, total: o.total, status: o.status,

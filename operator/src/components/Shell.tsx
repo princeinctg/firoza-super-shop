@@ -113,14 +113,22 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
   const [res, setRes] = useState<any>(null);
   const [openDrop, setOpenDrop] = useState(false);
   const searchSeq = useRef(0);
+  const searchCache = useRef(new Map<string, any>());
   useEffect(() => {
-    if (q.trim().length < 2) { setRes(null); setOpenDrop(false); return; }
+    const term = q.trim();
+    if (term.length < 2) { setRes(null); setOpenDrop(false); return; }
+    const key = term.toLowerCase();
+    const cached = searchCache.current.get(key);
+    if (cached) { setRes(cached); setOpenDrop(true); return; }
     const seq = ++searchSeq.current;
     const id = setTimeout(() => {
-      api("/api/admin/search?q=" + encodeURIComponent(q.trim()))
-        .then(d => { if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); } })
+      api("/api/admin/search?q=" + encodeURIComponent(term))
+        .then(d => {
+          searchCache.current.set(key, d.data);
+          if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); }
+        })
         .catch(() => { if (searchSeq.current === seq) setRes(null); });
-    }, 300);
+    }, 120);
     return () => clearTimeout(id);
   }, [q]);
   const go = (href: string) => { setOpenDrop(false); setQ(""); onNavigate(href); };

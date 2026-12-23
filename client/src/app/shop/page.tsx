@@ -8,6 +8,10 @@ import ShareButton from "@/components/ShareButton";
 import { api, FALLBACK_CATEGORIES } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
 
+// King search-speed: repeat shop/search views render instantly from
+// this in-memory cache while fresh data loads behind them.
+const shopCache = new Map<string, any>();
+
 function ShopInner() {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -35,8 +39,17 @@ function ShopInner() {
     if (params.get("imported")) q.set("imported", "1");
     if (search) q.set("search", search);
     q.set("sort", sort); q.set("limit", "48"); q.set("page", String(page));
-    api("/api/products?" + q.toString())
+    const cacheKey = q.toString();
+    const cached = page === 1 ? shopCache.get(cacheKey) : null;
+    if (cached) {
+      setProducts(cached.data || []);
+      setTotalPages(cached.pagination?.pages || 1);
+      setTotal(cached.pagination?.total ?? (cached.data || []).length);
+      setLoading(false);
+    }
+    api("/api/products?" + cacheKey)
       .then(d => {
+        if (page === 1) shopCache.set(cacheKey, d);
         if (stale) return;
         setProducts(prev => page > 1
           ? Array.from(new Map([...prev, ...(d.data || [])].map((x: any) => [x._id, x])).values())
@@ -44,7 +57,7 @@ function ShopInner() {
         setTotalPages(d.pagination?.pages || d.totalPages || d.pages || 1);
         setTotal(d.pagination?.total ?? (d.data || []).length);
       })
-      .catch(() => { if (!stale) { setLoadError(true); if (page === 1) { setProducts([]); setTotal(0); } } })
+      .catch(() => { if (!stale && !cached) { setLoadError(true); if (page === 1) { setProducts([]); setTotal(0); } } })
       .finally(() => { if (!stale) setLoading(false); });
     return () => { stale = true; };
   }, [category, sort, search, params, page]);

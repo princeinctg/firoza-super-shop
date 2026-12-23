@@ -537,3 +537,32 @@ const FaceAttemptSchema = new Schema({
 FaceAttemptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 FaceAttemptSchema.index({ user: 1, createdAt: -1 });
 export const FaceAttempt = mongoose.model("FaceAttempt", FaceAttemptSchema);
+
+// King 2026-12-23: search was slow on every panel. Substring regex cannot
+// use a normal index, so the hot paths are served from a short-lived
+// in-memory catalog/customer snapshot (app.ts); these compound indexes
+// cover the DB queries that remain (filters, sorts, joins, lookups) so
+// MongoDB never collection-scans as products/orders/customers grow.
+User.schema.index({ role: 1, createdAt: -1 });
+User.schema.index({ role: 1, name: 1 });
+Category.schema.index({ isActive: 1, sortOrder: 1, name: 1 });
+Brand.schema.index({ isActive: 1, name: 1 });
+Product.schema.index({ isActive: 1, createdAt: -1, _id: -1 });
+Product.schema.index({ isActive: 1, category: 1, createdAt: -1 });
+Product.schema.index({ isActive: 1, brand: 1, createdAt: -1 });
+Product.schema.index({ isActive: 1, soldCount: -1, createdAt: -1 });
+Product.schema.index({ isActive: 1, rating: -1, reviewCount: -1, soldCount: -1 });
+Product.schema.index({ isActive: 1, price: 1 });
+Product.schema.index({ isActive: 1, isFlashSale: 1, soldCount: -1 });
+Product.schema.index({ isActive: 1, isBestSeller: 1, soldCount: -1 });
+Product.schema.index({ isActive: 1, isImported: 1, soldCount: -1 });
+Product.schema.index({ barcode: 1 });
+Product.schema.index({ tags: 1 });
+Order.schema.index({ createdAt: -1, _id: -1 });
+Order.schema.index({ user: 1, createdAt: -1 });
+Order.schema.index({ guestPhone: 1, createdAt: -1 });
+Order.schema.index({ "address.phone": 1, createdAt: -1 });
+Order.schema.index({ status: 1, createdAt: -1 });
+Order.schema.index({ paymentStatus: 1, createdAt: -1 });
+Review.schema.index({ product: 1, status: 1, rating: 1 });
+Review.schema.index({ status: 1, product: 1 });

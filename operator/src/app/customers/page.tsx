@@ -9,16 +9,17 @@ import AppIcon from "@/components/AppIcon";
 export default function Customers() {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
-  const [rows, setRows] = useState<any[] | null>(null);
+  const [allRows, setAllRows] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
+  // King search-speed: fetch once, filter locally. Name/area ONLY —
+  // filtering masked phone/email would reopen the digit-oracle.
   useEffect(() => {
-    const id = setTimeout(() => {
-      api("/api/admin/customers" + (q ? "?search=" + encodeURIComponent(q) : ""))
-        .then(d => setRows(d.data)).catch(e => setMsg(e.message));
-    }, q ? 300 : 0);
-    return () => clearTimeout(id);
-  }, [q]);
+    api("/api/admin/customers").then(d => setAllRows(d.data)).catch(e => setMsg(e.message));
+  }, []);
+  const rows = allRows === null ? null : allRows.filter((c: any) =>
+    !q.trim() || [c.name, c.area].join(" ").toLowerCase()
+      .includes(q.trim().toLowerCase()));
   return (
     <div>
       <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black mb-1"><AppIcon kind="users" size={27} className="text-purple-600" />{L("কাস্টমারসমূহ", "Customers")}</h1>

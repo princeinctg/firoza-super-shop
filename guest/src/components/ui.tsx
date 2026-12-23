@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Search, ShoppingCart, Heart, Menu, X, Plus, Minus, Star, User, Home, Store, Sun, Moon, Package, Zap, Globe, ShoppingBag, CircleCheck, ArrowRight } from "lucide-react";
 import { CategoryIcon } from "@/components/icons";
@@ -118,6 +118,29 @@ export function Header() {
   const [wishCount, setWishCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  // King: instant search suggestions while typing (cached per term).
+  const [suggest, setSuggest] = useState<any[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const suggestCache = useRef(new Map<string, any[]>());
+  const suggestSeq = useRef(0);
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) { setSuggest([]); setSuggestOpen(false); return; }
+    const key = term.toLowerCase();
+    const cached = suggestCache.current.get(key);
+    if (cached) { setSuggest(cached); setSuggestOpen(true); return; }
+    const seq = ++suggestSeq.current;
+    const id = setTimeout(() => {
+      api("/api/products/suggest?q=" + encodeURIComponent(term))
+        .then(d => {
+          const rows = d.data || [];
+          suggestCache.current.set(key, rows);
+          if (suggestSeq.current === seq) { setSuggest(rows); setSuggestOpen(true); }
+        })
+        .catch(() => { if (suggestSeq.current === seq) setSuggest([]); });
+    }, 120);
+    return () => clearTimeout(id);
+  }, [q]);
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
   useEffect(() => {
     const sync = () => setCount(cartCount());
@@ -161,13 +184,41 @@ export function Header() {
       </div>
       {/* King shop template: ONE search bar (camera inside) + EN/BN pill */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 pb-2.5 flex items-center gap-2">
-        <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); const term = q.trim(); location.href = term ? "/shop?search=" + encodeURIComponent(term) : "/shop"; }}>
+        <form className="relative flex-1 min-w-0"
+          onSubmit={e => { e.preventDefault(); setSuggestOpen(false); const term = q.trim(); location.href = term ? "/shop?search=" + encodeURIComponent(term) : "/shop"; }}
+          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setSuggestOpen(false); }}>
           <div className="flex items-center h-10 rounded-full bg-slate-100/90 border border-slate-200/80 focus-within:ring-2 focus-within:ring-purple-500/40 focus-within:bg-white transition pl-3.5 pr-1">
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} aria-label={t("search")}
+              autoComplete="off" onFocus={() => suggest.length && setSuggestOpen(true)}
+              onKeyDown={e => { if (e.key === "Escape") setSuggestOpen(false); }}
               className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder-slate-400" />
             <VisualSearchButton />
             <button className="grad text-white w-8 h-8 shrink-0 rounded-full grid place-items-center shadow-sm active:scale-95 transition" aria-label={t("search")}><Search size={16} /></button>
           </div>
+          {suggestOpen && q.trim().length >= 2 && (
+            <div className="absolute left-0 right-0 top-full z-[60] mt-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+              {suggest.length === 0
+                ? <p className="px-4 py-3 text-sm text-slate-400">{L("কিছু পাওয়া যায়নি", "Nothing found")}</p>
+                : <>
+                    {suggest.map((x: any) => (
+                      <Link key={x._id} href={`/product/${x.slug || x._id}`} onClick={() => setSuggestOpen(false)}
+                        className="flex items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-0 hover:bg-purple-50">
+                        {x.image
+                          ? <img src={x.image} alt="" className="h-10 w-10 shrink-0 rounded-lg border object-cover" />
+                          : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-500"><Search size={16} /></span>}
+                        <span className="min-w-0 flex-1">
+                          <b className="block truncate text-sm text-slate-800">{x.name}</b>
+                          <span className="block truncate text-xs text-slate-500">{[x.brand, x.category, x.packageSize].filter(Boolean).join(" • ")}</span>
+                        </span>
+                        <span className="shrink-0 text-sm font-black text-purple-700">{taka(x.effectivePrice)}</span>
+                      </Link>
+                    ))}
+                    <button type="submit" className="w-full bg-purple-50 px-4 py-2.5 text-sm font-black text-purple-700 hover:bg-purple-100">
+                      {L("সব ফলাফল দেখুন", "See all results")} →
+                    </button>
+                  </>}
+            </div>
+          )}
         </form>
         <LangToggle />
       </div>

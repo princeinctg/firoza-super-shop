@@ -99,7 +99,7 @@ export default function AdminProducts() {
   }, []);
 
   useEffect(() => {
-    const t = setTimeout(load, 300);
+    const t = setTimeout(load, 120);
     return () => clearTimeout(t);
   }, [load]);
 
