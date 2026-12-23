@@ -207,7 +207,7 @@ export default function AdminProducts() {
     }
   }
 
-  async function onFiles(files: FileList | null) {
+  async function onFiles(files: File[] | FileList | null) {
     if (!files || files.length === 0) return;
     const list = Array.from(files);
     setUploadError("");
@@ -422,13 +422,13 @@ export default function AdminProducts() {
                 <label className="flex items-center gap-2 grad text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
                   <Upload size={18} /> {upload ? t("products.uploading") : t("products.uploadImage")}
                   <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
-                    disabled={!!upload} onChange={e => { const f = e.target.files; e.target.value = ""; onFiles(f); }} />
+                    disabled={!!upload} onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </label>
                 {/* King: product photo straight from phone camera */}
                 <label className="flex items-center gap-2 bg-emerald-600 text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
                   <Camera size={18} /> {upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Camera" : "ক্যামেরা")}
                   <input type="file" accept="image/*" capture="environment" className="hidden"
-                    disabled={!!upload} onChange={e => { const f = e.target.files; e.target.value = ""; onFiles(f); }} />
+                    disabled={!!upload} onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </label>
                 </div>
                 {upload && (
