@@ -11,7 +11,13 @@ declare global { interface Window { faceapi?: any } }
 const SCRIPT = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
 const MODELS = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights";
 
-async function loadFaceApi() {
+let faceApiPromise: Promise<any> | null = null;
+function loadFaceApi() {
+  // Singleton: models download once; preload on mount makes tap instant.
+  if (!faceApiPromise) faceApiPromise = loadFaceApiOnce().catch(e => { faceApiPromise = null; throw e; });
+  return faceApiPromise;
+}
+async function loadFaceApiOnce() {
   if (!window.faceapi) {
     await new Promise<void>((resolve, reject) => {
       const s = document.createElement("script");
@@ -56,6 +62,12 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   const [busy, setBusy] = useState(false);
   const stop = () => { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setOpen(false); };
   useEffect(() => () => stop(), []);
+  // Preload library + models in idle time so tapping Verify is fast.
+  useEffect(() => {
+    const idle = (window as any).requestIdleCallback || ((f: any) => setTimeout(f, 800));
+    const id = idle(() => { loadFaceApi().catch(() => {}); });
+    return () => { try { (window as any).cancelIdleCallback?.(id); } catch {} };
+  }, []);
 
   async function start() {
     if (busy) return;
@@ -63,11 +75,16 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
     setTimeout(() => videoRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
     try {
-      const challenge = givenChallenge || (await api("/api/auth/security/face/challenge", {
-        method: "POST", body: JSON.stringify({ purpose: mode }),
-      })).data;
-      const faceapi = await loadFaceApi();
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      // Parallel: challenge + models + camera together (was sequential).
+      const [challenge, faceapi, stream] = await Promise.all([
+        givenChallenge || api("/api/auth/security/face/challenge", {
+          method: "POST", body: JSON.stringify({ purpose: mode }),
+        }).then(d => d.data),
+        loadFaceApi(),
+        navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false }),
+      ]);
       streamRef.current = stream;
       const video = videoRef.current!;
       video.srcObject = stream;
@@ -76,12 +93,14 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
       setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes"));
-      while (Date.now() < deadline && !(blink && headTurn && descriptor)) {
-        const det = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
-          .withFaceLandmarks().withFaceDescriptor();
+      const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
+      let lastStep = "";
+      while (Date.now() < deadline && !(blink && headTurn && frames >= 8)) {
+        // Landmarks only in the loop — the heavy recognition net runs
+        // ONCE at the end (was every frame: main slowness).
+        const det = await faceapi.detectSingleFace(video, detectorOpts).withFaceLandmarks();
         if (det) {
           frames++;
-          descriptor = Array.from(det.descriptor as Float32Array);
           const lm = det.landmarks;
           const e = (ear(lm.getLeftEye()) + ear(lm.getRightEye())) / 2;
           if (e < 0.18) earLow = true;
@@ -91,11 +110,29 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           if (challenge.turnDirection === "left" ? ratio < 0.32 : ratio > 0.68) headTurn = true;
           quality = Math.max(quality, det.detection.score || 0);
           faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
-          if (!blink) { setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes")); }
-          else if (!headTurn) { setStep(challenge.turnDirection); setStatus(challenge.turnDirection === "left" ? L("মাথা বামে ঘোরান", "Turn head left") : L("মাথা ডানে ঘোরান", "Turn head right")); }
-          else { setStep("done"); setStatus(L("হয়েছে ✓", "Done ✓")); }
+          const nextStep = !blink ? "blink" : !headTurn ? challenge.turnDirection : "done";
+          if (nextStep !== lastStep) {
+            lastStep = nextStep; setStep(nextStep);
+            setStatus(nextStep === "blink" ? L("চোখের পলক ফেলুন", "Blink your eyes")
+              : nextStep === "done" ? L("সোজা তাকান", "Look straight")
+              : challenge.turnDirection === "left" ? L("মাথা বামে ঘোরান", "Turn head left") : L("মাথা ডানে ঘোরান", "Turn head right"));
+          }
         }
-        await new Promise(r => setTimeout(r, 180));
+        await new Promise(r => setTimeout(r, 50));
+      }
+      // One descriptor capture, face straight, best of a few quick tries.
+      if (blink && headTurn) {
+        const capDeadline = Date.now() + 4000;
+        while (Date.now() < capDeadline && !descriptor) {
+          const det = await faceapi.detectSingleFace(video, detectorOpts)
+            .withFaceLandmarks().withFaceDescriptor();
+          if (det) {
+            frames++;
+            descriptor = Array.from(det.descriptor as Float32Array);
+            quality = Math.max(quality, det.detection.score || 0);
+            faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
+          } else await new Promise(r => setTimeout(r, 50));
+        }
       }
       if (!descriptor || !blink || !headTurn || frames < 8)
         throw new Error(L("লাইভ ফেস ধরা যায়নি — ভালো আলোতে আবার চেষ্টা করুন",
