@@ -168,7 +168,7 @@ export default function ProductPage() {
               {images.length > 0 && <span className="absolute right-3 bottom-3 bg-black/60 text-white text-xs font-black px-2 py-1 rounded-md">{img + 1}/{images.length}</span>}
             </div>
             {images.length > 1 && <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">{images.map((src, i) => (
-              <button key={i} onClick={() => setImg(i)} aria-label={`${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={src} alt="" className="w-full h-full object-cover" /></button>
+              <button key={i} onClick={() => setImg(i)} aria-label={`${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={src} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /></button>
             ))}</div>}
           </div>
 

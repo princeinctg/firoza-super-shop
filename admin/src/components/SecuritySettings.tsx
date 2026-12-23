@@ -398,8 +398,8 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         </div>
         {!data.faceEnabled && (
           <p className="text-xs font-semibold text-slate-500 mt-2">
-            {L("বাটনে চাপ দিলেই সম্মতি — পলক + মাথা ঘোরান। ছবি রাখা হয় না; ভুল Face হলে প্রমাণের ছবি ইমেইলে যাবে (এনক্রিপ্ট, ৩০ দিন)।",
-              "Tap the button to agree — blink + turn your head. No photo is stored; a wrong face emails an evidence photo (encrypted, 30 days).")}
+            {L("বাটনে চাপ দিলেই সম্মতি — পলক + মাথা ঘোরান। সাধারণ ছবি রাখা হয় না; ভুল Face হলে প্রমাণের ছবি এনক্রিপ্ট করে ৩০ দিন রাখা হয় ও ইমেইলে যায়।",
+              "Tap the button to agree — blink + turn your head. No normal photo is stored; if the face is wrong, an evidence photo is kept encrypted for 30 days and emailed to you.")}
           </p>
         )}
         {data.faceEnabled ? (

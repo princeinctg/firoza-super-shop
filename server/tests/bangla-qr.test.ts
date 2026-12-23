@@ -86,6 +86,25 @@ describe("Bangla QR payment setting", () => {
     expect(pub.body.data.configured).toBe(false);
   });
 
+  it("SureCash removed from checkout (King), historical paidMethod kept", async () => {
+    const fs = await import("fs"); const path = await import("path");
+    const read = (p: string) => fs.readFileSync(path.join(process.cwd(), "..", p), "utf8");
+    for (const f of ["client/src/app/checkout/page.tsx", "guest/src/app/checkout/page.tsx"])
+      expect(read(f), f).not.toContain("SureCash");
+    // Historical display/enum untouched: old SureCash orders still render.
+    expect(read("server/src/models.ts")).toContain('"SureCash"');
+    expect(read("admin/src/components/PaymentLogo.tsx")).toContain("SureCash");
+    const view = await request(app).get("/api/settings/payment-methods");
+    expect(view.body.data).not.toHaveProperty("SureCash");
+    const guest = await request(app).post("/api/guest/orders").send({ updateConsent: true, address: addr,
+      paymentMethod: "SureCash", items: [{ productId: String(product._id), quantity: 1 }] });
+    expect(guest.status).toBe(400);
+    const cust = await request(app).post("/api/orders").set("Authorization", `Bearer ${customerToken}`)
+      .send({ updateConsent: true, address: addr, paymentMethod: "SureCash",
+        items: [{ productId: String(product._id), quantity: 1 }] });
+    expect(cust.status).toBe(400);
+  });
+
   it("payment method toggles: admin off hides + server rejects, on restores", async () => {
     const all = await request(app).get("/api/settings/payment-methods");
     expect(all.body.data).toMatchObject({ COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, Bank: true });
@@ -105,11 +124,11 @@ describe("Bangla QR payment setting", () => {
     expect(noAuth.status).toBe(401);
     const allOff = await request(app).post("/api/admin/settings/payment-methods")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ methods: { COD: false, bKash: false, BanglaQR: false, Nagad: false, Rocket: false, Upay: false, SureCash: false, Bank: false, Visa: false, Mastercard: false, OKWallet: false } });
+      .send({ methods: { COD: false, bKash: false, BanglaQR: false, Nagad: false, Rocket: false, Upay: false, Bank: false, Visa: false, Mastercard: false, OKWallet: false } });
     expect(allOff.status).toBe(400);
     const back = await request(app).post("/api/admin/settings/payment-methods")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ methods: { COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, SureCash: true, Bank: true, Visa: true, Mastercard: true, OKWallet: true } });
+      .send({ methods: { COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, Bank: true, Visa: true, Mastercard: true, OKWallet: true } });
     expect(back.body.data.bKash).toBe(true);
     // Audit fix: partial update must not turn omitted methods back ON.
     const partial = await request(app).post("/api/admin/settings/payment-methods")

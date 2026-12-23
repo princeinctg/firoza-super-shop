@@ -112,13 +112,34 @@ describe("audit fixes 2026-12-23", () => {
       expect(src, f).toContain("label={({ percent }: any)");
     }
     const profile = read("client/src/app/profile/page.tsx");
+    // Separate-page profile: menu routes to own pages, no hash scrolling,
+    // so no competing scroll owners. AutoScrollClicked still honours
+    // data-no-scroll for components that scroll themselves.
     expect(profile).not.toContain('location.hash = "security-');
-    expect(profile).toContain("history.replaceState");
-    expect(profile).toContain("data-no-scroll");
+    expect(profile).not.toContain('href="#security');
+    for (const href of ["/profile/password", "/profile/face", "/profile/twofa", "/profile/address"])
+      expect(profile).toContain(`"${href}"`);
+    const section = read("client/src/components/ProfileSectionPage.tsx");
+    expect(section).toContain("SecuritySettings");
+    expect(section).toContain("AddressBookManager");
+    expect(read("client/src/components/AutoScrollClicked.tsx")).toContain("data-no-scroll");
     for (const f of ["operator/src/app/orders/page.tsx", "admin/src/app/orders/page.tsx"]) {
       const src = read(f);
       expect(src, f).not.toContain("callPhone");
       expect(src, f).toContain("/call`");
+    }
+    // Guest: English-default title, /login+/register real redirects, no auth form.
+    const guestLayout = read("guest/src/app/layout.tsx");
+    expect(guestLayout).toContain('title: "Firoza Super Shop (Guest) — No Login Needed"');
+    expect(guestLayout).not.toContain("ফিরোজা সুপার শপ (অতিথি)");
+    const guestCfg = read("guest/next.config.mjs");
+    expect(guestCfg).toContain('{ source: "/login", destination: "/", permanent: false }');
+    expect(guestCfg).toContain('{ source: "/register", destination: "/", permanent: false }');
+    for (const f of ["guest/src/app/login/page.tsx", "guest/src/app/register/page.tsx"]) {
+      const src = read(f);
+      expect(src, f).toContain('redirect("/")');
+      expect(src, f).not.toContain("<form");
+      expect(src, f).not.toContain("password");
     }
     const settings = read("admin/src/app/settings/page.tsx");
     expect(settings).not.toContain('"/api/auth/profile", { method: "PATCH", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) }');

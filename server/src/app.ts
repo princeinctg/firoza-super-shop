@@ -3191,6 +3191,10 @@ export function createApp() {
   });
 
   const PAYMENT_METHODS = ["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "SureCash", "Bank", "Visa", "Mastercard", "OKWallet"];
+  // King 2026-12-23: SureCash is bad — removed from customer+guest checkout.
+  // PAYMENT_METHODS/enum stay so historical orders/ledger paidMethod=SureCash
+  // still display and can be marked; only NEW checkout orders exclude it.
+  const CHECKOUT_PAYMENT_METHODS = PAYMENT_METHODS.filter(m => m !== "SureCash");
   // Delivery areas: Halishahar L Block free (King rule), admin-editable charges.
   const DEFAULT_DELIVERY_AREAS = [
     { name: "Halishahar L Block", charge: 0 },
@@ -3240,7 +3244,7 @@ export function createApp() {
   // prices + stock always from DB (client price never trusted), atomic stock reservation.
   async function createOrder(opts: { userId: any; guestName?: string; guestPhone?: string; lines: { productId: string; quantity: number }[]; addr: any; paymentMethod: string; couponCode?: string; marketingConsent?: boolean; updateConsent?: boolean; idempotencyKey?: string }) {
     const fail = (message: string, status = 400) => Object.assign(new Error(message), { status });
-    if (!PAYMENT_METHODS.includes(opts.paymentMethod)) throw fail("Invalid payment method");
+    if (!CHECKOUT_PAYMENT_METHODS.includes(opts.paymentMethod)) throw fail("Invalid payment method");
     if (!Array.isArray(opts.lines) || opts.lines.length > 50) throw fail("Invalid items");
     if (opts.couponCode !== undefined && (typeof opts.couponCode !== "string" || opts.couponCode.length > 30))
       throw fail("Invalid coupon");
@@ -3479,7 +3483,7 @@ export function createApp() {
   // Payment method active/inactive toggles (admin Settings). Inactive methods
   // are hidden from client+guest checkout and rejected by order creation.
   const paymentMethodsView = (s: any) => Object.fromEntries(
-    PAYMENT_METHODS.map(m => [m, s?.paymentMethods?.[m] !== false]));
+    CHECKOUT_PAYMENT_METHODS.map(m => [m, s?.paymentMethods?.[m] !== false]));
   app.get("/api/settings/payment-methods", async (_req, res) => {
     const s: any = await Setting.findOne({ key: "paymentMethods" });
     res.json({ success: true, data: paymentMethodsView(s) });
@@ -3503,7 +3507,7 @@ export function createApp() {
       email: z.string().trim().email("Please enter a valid email for your slip").max(120).optional().or(z.literal("")),
     }),
     items: z.array(guestItemSchema).min(1, "Cart is empty").max(50),
-    paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "SureCash", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
+    paymentMethod: z.enum(["COD", "bKash", "BanglaQR", "Nagad", "Rocket", "Upay", "Bank", "Visa", "Mastercard", "OKWallet"]).default("COD"),
     couponCode: z.string().trim().max(30).optional(),
     idempotencyKey: z.string().trim().max(128).optional(),
     updateConsent: z.literal(true, { errorMap: () => ({ message: "অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন / Please tick the order updates and terms box to place your order" }) }),
@@ -4173,7 +4177,7 @@ export function createApp() {
     // back ON — omitted keeps its current saved state.
     const current = paymentMethodsView(await Setting.findOne({ key: "paymentMethods" }));
     const methods: Record<string, boolean> = {};
-    for (const m of PAYMENT_METHODS)
+    for (const m of CHECKOUT_PAYMENT_METHODS)
       methods[m] = m in incoming ? incoming[m] !== false : current[m] !== false;
     if (!Object.values(methods).some(Boolean))
       return res.status(400).json({ success: false, message: "At least one payment method must stay active" });

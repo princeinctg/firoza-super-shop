@@ -123,7 +123,13 @@ describe("King: saved delivery info multiple, update, default", () => {
     expect(checkout).toMatch(/saveAddress/);
     expect(checkout).toMatch(/\/api\/addresses/);
     const profile = readFileSync("../client/src/app/profile/page.tsx", "utf8");
-    expect(profile).toMatch(/AddressBookManager/);
+    // Separate-page profile (King): menu links to its own address page,
+    // which renders AddressBookManager via ProfileSectionPage.
+    expect(profile).toContain('"/profile/address"');
+    const section = readFileSync("../client/src/components/ProfileSectionPage.tsx", "utf8");
+    expect(section).toMatch(/AddressBookManager/);
+    const addressPage = readFileSync("../client/src/app/profile/address/page.tsx", "utf8");
+    expect(addressPage).toContain('section="address"');
     const comp = readFileSync("../client/src/components/SavedAddresses.tsx", "utf8");
     expect(comp).toMatch(/method: "PATCH"/); expect(comp).toMatch(/method: "DELETE"/);
     const guest = readFileSync("../guest/src/app/checkout/page.tsx", "utf8");

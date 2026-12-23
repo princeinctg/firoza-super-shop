@@ -3,6 +3,15 @@
 // hashed /_next/static assets stay immutable (Next default).
 export default {
   images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
+  // Guest panel: no login/signup ever. Config redirects always send a real
+  // Location header (a static page redirect() served 307 with no Location).
+  async redirects() {
+    return [
+      { source: "/login", destination: "/", permanent: false },
+      { source: "/register", destination: "/", permanent: false },
+      { source: "/orders", destination: "/track", permanent: false },
+    ];
+  },
   async headers() {
     return [
       { source: "/sw.js", headers: [

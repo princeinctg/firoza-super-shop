@@ -14,13 +14,13 @@ function siteUrl(fallback: string): URL {
 }
 export const metadata: Metadata = {
   metadataBase: siteUrl("https://firoza-super-shop-guest.onrender.com"),
-  openGraph: { title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি — হালিশহর এল ব্লকে ডেলিভারি ফ্রি", siteName: "Firoza Super Shop", type: "website", locale: "bn_BD", images: [{ url: "/pwa-icon/512", alt: "Firoza Super Shop" }] },
-  twitter: { card: "summary_large_image", title: "Firoza Super Shop", description: "আসল পণ্য, ক্যাশ অন ডেলিভারি", images: ["/pwa-icon/512"] },
+  openGraph: { title: "Firoza Super Shop (Guest) — No Login Needed", description: "100% authentic imported and local products, cash on delivery — free delivery in Halishahar L Block.", siteName: "Firoza Super Shop", type: "website", locale: "en_US", images: [{ url: "/pwa-icon/512", alt: "Firoza Super Shop" }] },
+  twitter: { card: "summary_large_image", title: "Firoza Super Shop (Guest) — No Login Needed", description: "Authentic products, cash on delivery — order without an account.", images: ["/pwa-icon/512"] },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Firoza Guest", statusBarStyle: "default" },
   icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" },
-  title: "ফিরোজা সুপার শপ (অতিথি) — লগইন লাগবে না",
-  description: "গেস্ট দোকান — লগইন বা পাসওয়ার্ড ছাড়াই অর্ডার করুন। ১০০% আসল আমদানি করা ও স্থানীয় পণ্য সারা বাংলাদেশে ডেলিভারি।",
+  title: "Firoza Super Shop (Guest) — No Login Needed",
+  description: "Guest shop — order without login or password. 100% authentic imported and local products delivered across Bangladesh.",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#6d28d9" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
