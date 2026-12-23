@@ -2261,13 +2261,14 @@ export function createApp() {
     if (category) { const c = await Category.findOne({ isActive: true, $or: [{ slug: category }, ...(mongoose.isValidObjectId(category) ? [{ _id: category }] : [])] }); q.category = c?._id || null; }
     if (brand) { const b = await Brand.findOne({ isActive: true, $or: [{ slug: brand }, ...(mongoose.isValidObjectId(brand) ? [{ _id: brand }] : [])] }); q.brand = b?._id || null; }
     if (flash) q.isFlashSale = true;
+    if (req.query.topRated) { q.reviewCount = { $gt: 0 }; q.rating = { $gt: 0 }; }
     if (best) q.isBestSeller = true;
     if (imported) q.isImported = true;
     const minP = Number(minPrice), maxP = Number(maxPrice);
     if ((minPrice && Number.isFinite(minP)) || (maxPrice && Number.isFinite(maxP)))
       q.price = { ...(minPrice && Number.isFinite(minP) ? { $gte: Math.max(0, minP) } : {}),
                   ...(maxPrice && Number.isFinite(maxP) ? { $lte: Math.max(0, maxP) } : {}) };
-    const sortMap: any = { newest: { createdAt: -1 }, priceAsc: { price: 1 }, priceDesc: { price: -1 }, popular: { soldCount: -1 }, rating: { rating: -1 } };
+    const sortMap: any = { newest: { createdAt: -1 }, priceAsc: { price: 1 }, priceDesc: { price: -1 }, popular: { soldCount: -1 }, rating: { rating: -1, reviewCount: -1, soldCount: -1 } };
     const total = await Product.countDocuments(q);
     let data: any[];
     if (sort === "discount" || sort === "priceAsc" || sort === "priceDesc") {

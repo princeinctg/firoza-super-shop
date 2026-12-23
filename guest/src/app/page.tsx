@@ -38,15 +38,17 @@ export default function Home() {
   const [flash, setFlash] = useState<any[]>([]);
   const [best, setBest] = useState<any[]>([]);
   const [imported, setImported] = useState<any[]>([]);
+  const [topRated, setTopRated] = useState<any[]>([]);
   const [brands, setBrands] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [all, setAll] = useState<any[]>([]);
   useEffect(() => {
     api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {});
-    api("/api/products?flash=1&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([])).finally(() => setLoaded(true));
-    api("/api/products?best=1&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([]));
-    api("/api/products?imported=1&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([]));
-    api("/api/products?limit=50").then(d => setAll(d.data || [])).catch(() => setAll([]));
+    api("/api/products?topRated=1&sort=rating&limit=10").then(d => setTopRated(d.data || [])).catch(() => setTopRated([]));
+    api("/api/products?flash=1&sort=rating&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([])).finally(() => setLoaded(true));
+    api("/api/products?best=1&sort=rating&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([]));
+    api("/api/products?imported=1&sort=rating&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([]));
+    api("/api/products?sort=rating&limit=50").then(d => setAll(d.data || [])).catch(() => setAll([]));
     api("/api/brands").then(d => setBrands(d.data || [])).catch(() => {});
   }, []);
 
@@ -85,6 +87,8 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {topRated.length > 0 && <section className="mt-10"><SectionTitle title={L("⭐ সেরা রেটিং পণ্য", "⭐ Top Rated Products")} sub={L("আসল ক্রেতা রিভিউ অনুযায়ী সবার আগে", "Real customer reviews first")} href="/shop?sort=rating" />{grid(topRated)}</section>}
 
       {(!loaded || flash.length > 0) && <section className="mt-10">
         <Reveal>

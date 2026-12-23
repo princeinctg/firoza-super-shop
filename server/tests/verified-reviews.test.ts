@@ -309,6 +309,21 @@ describe("King: verified purchase reviews only", () => {
     }
   });
 
+  it("King: top rated first (real ratings only) + Top Rated section/badge wiring", async () => {
+    const { readFileSync } = await import("fs");
+    for (const panel of ["client", "guest"]) {
+      expect(readFileSync(`../${panel}/src/app/shop/page.tsx`, "utf8")).toContain('useState("rating")');
+      expect(readFileSync(`../${panel}/src/app/page.tsx`, "utf8")).toContain("topRated=1&sort=rating");
+      expect(readFileSync(`../${panel}/src/app/page.tsx`, "utf8")).toContain("Top Rated Products");
+      expect(readFileSync(`../${panel}/src/components/ui.tsx`, "utf8")).toContain("Top Rated");
+    }
+    const rated = await request(app).get("/api/products?topRated=1&sort=rating&limit=10");
+    expect(rated.status).toBe(200);
+    for (const p of rated.body.data) { expect(p.reviewCount).toBeGreaterThan(0); expect(p.rating).toBeGreaterThan(0); }
+    const ratings = rated.body.data.map((p: any) => p.rating);
+    expect(ratings).toEqual([...ratings].sort((a: number, b: number) => b - a));
+  });
+
   it("King: admin+operator shop reply with verified badge, customer notified, operator audited", async () => {
     expect(tokenAdmin).toBeTruthy();
     const o = await makeOrder(userA, "Paid", "REV-REPLY-1", "Confirmed");

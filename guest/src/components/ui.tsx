@@ -300,6 +300,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
           </Link>
           {p.discountPercent > 0 && <span className="absolute top-2.5 left-2.5 grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">-{p.discountPercent}%</span>}
+          {Number(p.rating) >= 4 && Number(p.reviewCount) > 0 && <span className="absolute bottom-2.5 left-2.5 bg-amber-400 text-amber-950 text-[11px] font-black px-2 py-0.5 rounded-full shadow-sm">⭐ {lang === "en" ? "Top Rated" : "সেরা রেটিং"} {Number(p.rating).toFixed(1)}</span>}
           <span className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
             <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={lang === "en" ? `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery)` : `🛍️ ${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
             <WishlistButton p={p} floating />
