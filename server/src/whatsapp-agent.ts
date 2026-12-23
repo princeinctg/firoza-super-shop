@@ -105,8 +105,8 @@ const T = {
     en: "Want to order? Add to cart on our website or tell me the product name. Cash on Delivery available 🚚",
   },
   delivery: {
-    bn: "🚚 ডেলিভারি: ঢাকার ভিতরে ২৪–৪৮ ঘণ্টা, ডেলিভারি চার্জ ৳৬০ (৳১,৫০০ বা তার বেশি অর্ডারে ফ্রি)। পেমেন্ট: ক্যাশ অন ডেলিভারি, বিকাশ, নগদ, রকেট, উপায়, ব্যাংক। অর্ডার ট্র্যাক করতে ওয়েবসাইটে অর্ডার নম্বর ও মোবাইল নম্বর দিন, অথবা অর্ডার নম্বরটি এখানে পাঠান — আমাদের মালিক দেখে জানাবেন।",
-    en: "🚚 Delivery: Inside Dhaka 24-48 hrs, delivery charge ৳60 (FREE on orders ৳1,500+). Payment: Cash on Delivery, bKash, Nagad, Rocket, Upay, Bank. To track an order, enter your order number and mobile number on the website, or share your order number here and our owner will check.",
+    bn: "🚚 ডেলিভারি: হালিশহর এল ব্লকে ফ্রি, হালিশহরে ৳৪০, অন্য এলাকায় ৳৬০ (৳১,৫০০ বা তার বেশি অর্ডারে ফ্রি)। পেমেন্ট: ক্যাশ অন ডেলিভারি, বিকাশ, নগদ, রকেট, উপায়, ব্যাংক। অর্ডার ট্র্যাক করতে ওয়েবসাইটে অর্ডার নম্বর ও মোবাইল নম্বর দিন, অথবা অর্ডার নম্বরটি এখানে পাঠান — আমাদের মালিক দেখে জানাবেন।",
+    en: "🚚 Delivery: Halishahar L Block FREE, Halishahar ৳40, other areas ৳60 (FREE on orders ৳1,500+). Payment: Cash on Delivery, bKash, Nagad, Rocket, Upay, Bank. To track an order, enter your order number and mobile number on the website, or share your order number here and our owner will check.",
   },
   escalationNotified: {
     bn: "দুঃখিত, এই প্রশ্নের উত্তর আমি নিজে দিতে পারলাম না 🙏 আমাদের দোকানের মালিক Zakaria Islam Farhan-কে জানানো হয়েছে। তিনি শীঘ্রই আপনাকে উত্তর দেবেন। এর মধ্যে যেকোনো প্রোডাক্টের দাম বা স্টক সম্পর্কে জিজ্ঞেস করতে পারেন।",

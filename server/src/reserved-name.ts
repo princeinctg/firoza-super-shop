@@ -107,6 +107,14 @@ export function isReservedName(raw: unknown): boolean {
   if (CONTAINS.some((c) => compact.includes(c) || squeezed.includes(squeeze(c))))
     return true;
 
+  // Joined forms: AdminBD / SupportBD / FirozaSuper / SuperFiroza.
+  for (const t of ["admin", "operator", "support", "verified", "official", "moderator", "helpdesk"])
+    if (squeezed.startsWith(t) || squeezed.endsWith(t)) return true;
+  for (const v of FIROZA_VARIANTS)
+    if (squeezed.startsWith(v) && squeezed.length > v.length &&
+        [...FIROZA_COMBO].some((c) => squeezed.slice(v.length).startsWith(c))) return true;
+    else if (squeezed.endsWith(v) && squeezed.length > v.length &&
+        [...FIROZA_COMBO].some((c) => squeezed.slice(0, -v.length).endsWith(c))) return true;
   const tokens = tokensOf(raw);
   for (const t of tokens)
     if (BLOCK_TOKENS.has(t) || BLOCK_TOKENS_SQUEEZED.has(squeeze(t))) return true;

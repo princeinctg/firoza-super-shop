@@ -19,9 +19,11 @@ export async function analyzeImage(mime: string, base64: string, localColors: st
     "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest"].filter(Boolean))] as string[];
   const prompt = `Identify the single main retail product in this photo for a Bangladeshi super shop search.
 Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand":"visible brand or empty","categoryGuess":"one of: chocolate, skin care, cosmetics, grocery, baby care, household, snacks, drinks, personal care, other","colors":["main packaging colors"],"keywords":["english search words incl. visible label words, flavour, size if readable"]}`;
+  const deadline = Date.now() + 30_000;
   for (const model of models) {
+  if (Date.now() > deadline) break;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25_000);
+  const timer = setTimeout(() => ctrl.abort(), Math.max(1000, Math.min(15_000, deadline - Date.now())));
   try {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST", signal: ctrl.signal,
@@ -33,7 +35,7 @@ Reply ONLY with JSON: {"productType":"short english type e.g. face wash","brand"
     if (!r.ok) { const body = (await r.text().catch(() => "")).slice(0, 300);
       console.error("visual-search gemini", model, r.status, body);
       let msg = ""; try { msg = JSON.parse(body)?.error?.message || ""; } catch {}
-      fallback.aiError = `${model} HTTP ${r.status} ${String(msg).slice(0, 120)}`; continue; }
+      fallback.aiError = `${model} HTTP ${r.status} ${String(msg).slice(0, 120)}`; if (r.status === 429) break; continue; }
     const j: any = await r.json().catch(() => null);
     const text = j?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || "";
     const parsed = JSON.parse(text.replace(/```json|```/g, "").trim());

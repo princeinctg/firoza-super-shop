@@ -578,3 +578,9 @@ const StoredImageSchema = new Schema({
   createdBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true });
 export const StoredImage = mongoose.model("StoredImage", StoredImageSchema);
+
+// Indexes declared after model creation only exist once syncIndexes runs.
+export async function ensureIndexes() {
+  await Promise.all([User, Category, Brand, Product, Order, Review, StoredImage]
+    .map(m => m.syncIndexes().catch(() => null)));
+}

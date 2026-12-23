@@ -126,7 +126,7 @@ const operatorAllowed = (req: Request, res: Response, next: NextFunction) =>
   ["admin", "manager", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/manager/operator access required" });
 // Deletes in Products/Categories are part of operator power (not Coupons).
 const adminOrOperator = (req: Request, res: Response, next: NextFunction) =>
-  ["admin", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/operator access required" });
+  ["admin", "manager", "operator"].includes(req.user?.role) ? next() : res.status(403).json({ success: false, message: "Admin/manager/operator access required" });
 const blockOperator = (label: string) => (req: Request, res: Response, next: NextFunction) =>
   req.user?.role === "operator" ? res.status(403).json({ success: false, message: `${label} access required` }) : next();
 
@@ -645,7 +645,7 @@ export function createApp() {
   // Any successful write (product/price/stock/review/order/customer...)
   // drops the search snapshots so the next search reloads fresh data.
   app.use("/api", (req, res, next) => {
-    if (req.method !== "GET")
+    if (req.method !== "GET" && /^\/(admin\/(products|categories|brands|customers|coupons)|products\/[^/]+\/reviews|auth\/(register|profile)|guest\/orders|orders)/.test(req.path))
       res.on("finish", () => { if (res.statusCode < 400) invalidateSearchCaches(); });
     next();
   });
@@ -2887,7 +2887,7 @@ export function createApp() {
   // deterministic similarity ranking over real DB products. Public
   // (customer + guest), rate-limited, image never stored.
   app.post("/api/products/visual-search",
-    rateLimit({ windowMs: 60_000, max: 20, standardHeaders: true, legacyHeaders: false }),
+    rateLimit({ windowMs: 60_000, max: 6, standardHeaders: true, legacyHeaders: false }),
     async (req, res) => {
       const image = String(req.body?.image || "");
       const m = image.match(/^data:image\/(png|jpe?g|webp);base64,([A-Za-z0-9+/=]+)$/);
@@ -2985,14 +2985,26 @@ export function createApp() {
     if (heal.length) await Product.bulkWrite(heal).catch(() => {});
     return list;
   }
-  const cleanReviewImages = (raw: any): string[] | null => {
+  // Review pics go to MongoDB image storage (not base64 in the review
+  // doc): magic-byte checked, served from /api/images/:id.
+  const cleanReviewImages = async (raw: any, req: any): Promise<string[] | null> => {
     if (raw === undefined) return [];
     if (!Array.isArray(raw) || raw.length > 3) return null;
+    const out: string[] = [];
     for (const img of raw) {
-      if (typeof img !== "string" || img.length > 1_600_000 ||
-        !/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(img)) return null;
+      if (typeof img === "string" && /\/api\/images\/[a-f0-9]{24}$/.test(img)) { out.push(img); continue; }
+      const m = typeof img === "string" && img.length <= 1_600_000
+        ? img.match(/^data:image\/(png|jpe?g|webp);base64,([A-Za-z0-9+/=]+)$/) : null;
+      if (!m) return null;
+      const kind = m[1] === "jpg" ? "jpeg" : m[1];
+      const buf = Buffer.from(m[2], "base64");
+      const magic: Record<string, boolean> = {
+        png: buf[0] === 0x89 && buf[1] === 0x50, jpeg: buf[0] === 0xff && buf[1] === 0xd8,
+        webp: buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP" };
+      if (!magic[kind]) return null;
+      out.push(await storeImageInMongo(buf, `image/${kind}`, req, req?.user?._id));
     }
-    return raw;
+    return out;
   };
   const findProductBySlugOrId = async (id: string) =>
     Product.findOne(mongoose.isValidObjectId(id) ? { _id: id } : { slug: id });
@@ -3031,7 +3043,7 @@ export function createApp() {
     if (!Number.isInteger(rating) || rating < 1 || rating > 5)
       return res.status(400).json({ success: false, message: "Rating 1-5" });
     const comment = String(req.body?.comment || "").trim().slice(0, 1000);
-    const images = cleanReviewImages(req.body?.images);
+    const images = await cleanReviewImages(req.body?.images, req);
     if (!images) return res.status(400).json({ success: false, message: "ছবি ঠিক নেই (সর্বোচ্চ ৩টি) / Invalid images (max 3)" });
     const { orderId, orderItemId } = req.body || {};
     if (!mongoose.isValidObjectId(orderId) || !orderItemId)
@@ -3081,7 +3093,7 @@ export function createApp() {
     }
     if (req.body?.comment !== undefined) review.comment = String(req.body.comment || "").trim().slice(0, 1000);
     if (req.body?.images !== undefined) {
-      const images = cleanReviewImages(req.body.images);
+      const images = await cleanReviewImages(req.body.images, req);
       if (!images) return res.status(400).json({ success: false, message: "ছবি ঠিক নেই (সর্বোচ্চ ৩টি) / Invalid images (max 3)" });
       review.images = images;
     }
@@ -4477,7 +4489,7 @@ export function createApp() {
     console.log("image upload: mongo", Math.round(decoded.length / 1024) + "KB");
     return reply(200, { success: true, url, provider: "mongo" });
   }
-  app.post("/api/admin/upload/image", ...A, async (req, res) => {
+  app.post("/api/admin/upload/image", ...A, rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {
     const r = await uploadImage(req.body?.dataUrl, req); res.status(r.status).json(r.body);
   });
   // Customer profile picture: MongoDB-stored upload, saved on user.
