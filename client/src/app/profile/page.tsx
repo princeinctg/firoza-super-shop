@@ -63,12 +63,12 @@ export default function Profile() {
     </div>
   );
   const menu: [ProfileIconKind, string, string, string][] = [
-    ["orders", L("আমার অর্ডার", "My Orders"), L("অর্ডার ও খরচের হিসাব", "Orders & cost history"), "/orders"],
-    ["wishlist", t("wishlist"), L("পছন্দের পণ্য", "Saved products"), "/wishlist"],
-    ["security", L("নিরাপত্তা", "Security"), L("পাসওয়ার্ড ও সেশন", "Password & sessions"), "#security"],
-    ["face", L("Face যাচাই", "Face Verification"), L("ঐচ্ছিক, নিজে চালু করুন", "Optional, you control it"), "#security"],
-    ["twofa", L("2FA যাচাই", "2FA Verification"), L("ইমেইল / Authenticator", "Email / Authenticator"), "#security"],
-    ["address", L("ঠিকানা", "Addresses"), L("Save করা ডেলিভারি তথ্য", "Saved delivery info"), "#addresses"],
+    ["orders", L("আমার অর্ডার", "My Orders"), L("কী কিনেছেন দেখুন", "See what you bought"), "/orders"],
+    ["wishlist", L("পছন্দের পণ্য", "Wishlist"), L("পছন্দ করে রাখা পণ্য", "Products you saved"), "/wishlist"],
+    ["security", L("পাসওয়ার্ড নিরাপত্তা", "Password Security"), L("পাসওয়ার্ড বদলান", "Change your password"), "#security"],
+    ["face", L("Face দিয়ে যাচাই", "Face Check"), L("মুখ দেখিয়ে যাচাই", "Verify with your face"), "#security"],
+    ["twofa", L("ইমেইল কোড", "Email Code"), L("লগইনে কোড লাগবে", "Code needed at login"), "#security"],
+    ["address", L("ডেলিভারি ঠিকানা", "Delivery Address"), L("বাসা / অফিসের ঠিকানা", "Home / office address"), "#addresses"],
   ];
   const logout = async () => {
     await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {});
