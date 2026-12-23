@@ -234,6 +234,15 @@ const ReviewSchema = new Schema({
   verifiedPurchase: { type: Boolean, default: false },
   status: { type: String, enum: ["visible", "hidden"], default: "visible", index: true },
   reports: [{ user: { type: Schema.Types.ObjectId, ref: "User" }, reason: { type: String, maxlength: 300 }, at: { type: Date, default: Date.now } }],
+  // King: shop reply (admin/operator) shown under the customer review
+  // with a verified shop badge. One reply per review, editable.
+  reply: {
+    text: { type: String, trim: true, maxlength: 1000 },
+    by: { type: Schema.Types.ObjectId, ref: "User" },
+    byName: { type: String, maxlength: 120 },
+    byRole: { type: String, enum: ["admin", "manager", "operator"] },
+    at: Date, editedAt: Date,
+  },
   editedAt: Date,
 }, { timestamps: true });
 ReviewSchema.index({ order: 1, orderItemId: 1 }, { unique: true, partialFilterExpression: { order: { $exists: true, $ne: null }, orderItemId: { $exists: true, $ne: null } } });

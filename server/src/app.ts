@@ -2337,7 +2337,7 @@ export function createApp() {
     let related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
     if (!related.length)
       related = await Product.find({ _id: { $ne: p._id }, isActive: true }).sort({ soldCount: -1, createdAt: -1 }).limit(8).populate("category brand", "name slug");
-    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
+    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by").populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
     const reviewSummary = await reviewSummaryFor(p._id);
     // King: already-discounted product shows NO coupon; max 1 coupon per product.
     const coupons = (p.discountPrice && p.discountPrice < p.price) ? []
@@ -2397,7 +2397,7 @@ export function createApp() {
     const p: any = await findProductBySlugOrId(req.params.id);
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
     const sortMap: any = { latest: { createdAt: -1 }, highest: { rating: -1, createdAt: -1 }, lowest: { rating: 1, createdAt: -1 } };
-    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } })
+    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by")
       .populate("user", "name avatar").sort(sortMap[String(req.query.sort)] || sortMap.latest).limit(100);
     res.json({ success: true, data: reviews, reviewSummary: await reviewSummaryFor(p._id) });
   });
@@ -2568,6 +2568,78 @@ export function createApp() {
     await review.deleteOne();
     await recomputeProductRating(productId);
     logActivity(req, "review-delete", `review ${req.params.id}`);
+    res.json({ success: true });
+  });
+
+  // King: admin + operator can reply to a customer review. The reply
+  // shows under the review on customer/guest with a verified shop
+  // badge; the customer gets a notification; operator reply/edit/delete
+  // alerts admin (audit). Operator list never carries customer
+  // email/phone (masked rule) and operator cannot moderate reviews.
+  app.get("/api/staff/reviews", auth, operatorAllowed, async (req, res) => {
+    const isOp = req.user.role === "operator";
+    const data = await Review.find({})
+      .populate("user", isOp ? "name" : "name email phone")
+      .populate("product", "name slug images rating reviewCount")
+      .populate("order", "orderNumber status paymentStatus createdAt")
+      .sort({ createdAt: -1 }).limit(200).lean();
+    if (isOp) for (const r of data as any[]) { delete r.reports; if (r.user) { delete r.user.email; delete r.user.phone; } }
+    res.json({ success: true, data });
+  });
+  async function notifyReviewReply(review: any, actor: any, edited: boolean) {
+    try {
+      const prod: any = await Product.findById(review.product).select("name slug images").lean();
+      const link = `/product/${prod?.slug || review.product}#reviews`;
+      const title = edited ? "💬 দোকানের উত্তর বদলেছে / Shop reply updated" : "💬 দোকান আপনার রিভিউতে উত্তর দিয়েছে / Shop replied to your review";
+      const message = `${prod?.name || "Product"}: ${String(review.reply?.text || "").slice(0, 160)}`;
+      await Notification.create({ user: review.user, audience: "customer", title, message,
+        type: "review-reply", category: "orders", link, image: prod?.images?.[0] || undefined,
+        publishAt: new Date(), dedupeKey: `review-reply:${review._id}:${Date.now()}` });
+      const payload = { title, body: message, url: link, tag: `firoza-review-reply-${review._id}`, category: "orders" };
+      await Promise.allSettled([sendPushToUsers([String(review.user)], payload), sendFcmToUsers([String(review.user)], payload)]);
+    } catch (e: any) { console.error("Review reply notification failed:", e?.message); }
+  }
+  async function auditOperatorReply(req: any, review: any, action: string) {
+    if (req.user.role !== "operator") return;
+    try { await notifyStaff({ type: "review-reply", category: "support", link: "/reviews",
+      title: `💬 অপারেটর রিভিউ উত্তর / Operator review reply (${action})`,
+      roles: ["admin", "manager"], actor: req.user,
+      message: `${req.user.name} (${req.user.email}) ${action} a reply on review ${review._id}: ${String(review.reply?.text || "").slice(0, 160)}`,
+      dedupeKey: `op-review-reply:${review._id}:${action}:${Date.now()}` }); } catch {}
+  }
+  app.put("/api/staff/reviews/:id/reply", auth, operatorAllowed, async (req, res) => {
+    const text = String(req.body?.text || "").trim().slice(0, 1000);
+    if (!text) return res.status(400).json({ success: false, message: "উত্তর লিখুন / Write a reply" });
+    const review: any = await Review.findById(req.params.id);
+    if (!review) return res.status(404).json({ success: false, message: "Review not found" });
+    const existing = review.reply?.text ? review.reply : null;
+    // Operator may edit only own reply; admin/manager may edit any.
+    if (existing && req.user.role === "operator" && String(existing.by) !== String(req.user._id))
+      return res.status(403).json({ success: false, message: "এই উত্তর অন্যের — অ্যাডমিন বদলাতে পারবে / Another staff reply — admin can edit it" });
+    review.reply = { text, by: req.user._id, byName: req.user.name || "Firoza Super Shop",
+      byRole: req.user.role, at: existing?.at || new Date(), editedAt: existing ? new Date() : undefined };
+    await review.save();
+    logActivity(req, existing ? "review-reply-edit" : "review-reply", `review ${review._id}: ${text.slice(0, 160)}`);
+    await auditOperatorReply(req, review, existing ? "edited" : "posted");
+    if (review.status !== "hidden") await notifyReviewReply(review, req.user, !!existing);
+    res.json({ success: true, data: review });
+  });
+  app.delete("/api/staff/reviews/:id/reply", auth, operatorAllowed, async (req, res) => {
+    const review: any = await Review.findById(req.params.id);
+    if (!review || !review.reply?.text) return res.status(404).json({ success: false, message: "Reply not found" });
+    if (req.user.role === "operator" && String(review.reply.by) !== String(req.user._id))
+      return res.status(403).json({ success: false, message: "এই উত্তর অন্যের — অ্যাডমিন মুছতে পারবে / Another staff reply — admin can delete it" });
+    const oldText = review.reply.text;
+    review.reply = undefined;
+    await review.save();
+    logActivity(req, "review-reply-delete", `review ${review._id}: ${String(oldText).slice(0, 160)}`);
+    if (req.user.role === "operator") {
+      try { await notifyStaff({ type: "review-reply", category: "support", link: "/reviews",
+        title: "💬 অপারেটর রিভিউ উত্তর মুছেছে / Operator deleted review reply",
+        roles: ["admin", "manager"], actor: req.user,
+        message: `${req.user.name} (${req.user.email}) deleted reply on review ${review._id}: ${String(oldText).slice(0, 160)}`,
+        dedupeKey: `op-review-reply:${review._id}:deleted:${Date.now()}` }); } catch {}
+    }
     res.json({ success: true });
   });
 
@@ -4756,33 +4828,69 @@ export function createApp() {
   app.patch("/api/admin/operators/:id", auth, superAdmin, async (req, res) => {
     const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
     if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    const before = { name: u.name, email: u.email || "", phones: operatorPhones(u) };
+    const changes: string[] = [];
+    // Validate everything before mutating anything.
+    let nextName: string | undefined, nextEmail: string | undefined,
+      nextPassword: string | undefined, nextPhones: string[] | undefined;
     if (req.body?.name !== undefined) {
-      const name = String(req.body.name || "").trim();
-      if (name.length < 2) return res.status(400).json({ success: false, message: "অপারেটরের নাম দিন / Operator name required" });
-      u.name = name;
+      nextName = String(req.body.name || "").trim();
+      if (nextName.length < 2) return res.status(400).json({ success: false, message: "অপারেটরের নাম দিন / Operator name required" });
+      if (nextName !== before.name) changes.push(`name: ${before.name} -> ${nextName}`);
     }
     if (req.body?.email !== undefined) {
-      const email = String(req.body.email || "").trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
-      const clash: any = await User.findOne({ email });
+      nextEmail = String(req.body.email || "").trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
+      const clash: any = await User.findOne({ email: nextEmail });
       if (clash && String(clash._id) !== String(u._id))
         return res.status(409).json({ success: false, message: "এই ইমেইলে অ্যাকাউন্ট আছে / Email already registered" });
-      u.email = email;
+      if (nextEmail !== before.email) changes.push(`email: ${before.email} -> ${nextEmail}`);
     }
     if (req.body?.password) {
-      const password = String(req.body.password);
-      if (password.length < 6 || password.length > 72) return res.status(400).json({ success: false, message: "পাসওয়ার্ড ৬–৭২ অক্ষর / Password 6-72 characters" });
-      u.passwordHash = await hashPassword(password);
-      u.tokenVersion = (u.tokenVersion || 0) + 1; // old operator session dies
-      await revokeUserSessions(u._id);
+      nextPassword = String(req.body.password);
+      if (nextPassword.length < 6 || nextPassword.length > 72) return res.status(400).json({ success: false, message: "পাসওয়ার্ড ৬–৭২ অক্ষর / Password 6-72 characters" });
+      changes.push("password changed");
     }
     if (req.body?.phones !== undefined) {
       const phones = cleanPhones(req.body.phones);
       if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
-      u.phones = phones; u.phone = undefined;
+      if (phones.length) {
+        const clash: any = await User.findOne({ _id: { $ne: u._id },
+          $or: [{ phone: { $in: phones } }, { phones: { $in: phones } }] }).select("name email role").lean();
+        if (clash) return res.status(409).json({ success: false, message: "এই মোবাইল নম্বর অন্য অ্যাকাউন্টে আছে / Mobile number already used by another account" });
+      }
+      nextPhones = phones;
+      if (phones.join(",") !== before.phones.join(",")) changes.push(`phones: ${before.phones.join(", ") || "-"} -> ${phones.join(", ") || "-"}`);
     }
+    const emailChanged = !!nextEmail && nextEmail !== before.email;
+    if (nextName !== undefined) u.name = nextName;
+    if (nextEmail !== undefined) u.email = nextEmail;
+    if (nextPassword) u.passwordHash = await hashPassword(nextPassword);
+    if (nextPhones !== undefined) { u.phones = nextPhones; u.phone = undefined; }
+    // Email or password change kills every existing operator session.
+    if (emailChanged || nextPassword) u.tokenVersion = (u.tokenVersion || 0) + 1;
     await u.save();
-    logActivity(req, "operator-edit", `${u.name} (${u.email})`);
+    if (emailChanged || nextPassword) await revokeUserSessions(u._id);
+    logActivity(req, "operator-edit", `${before.name} (${before.email}) ${changes.join("; ") || "no change"}`);
+    if (changes.length) {
+      // Audit alert to admin/manager + email alert to old and new
+      // operator addresses (never includes the password itself).
+      try { await notifyStaff({ type: "operator-account-change", category: "security", link: "/operators",
+        title: "👷 অপারেটর তথ্য বদলেছে / Operator account changed",
+        roles: ["admin", "manager"], actor: req.user,
+        message: `${before.name} (${before.email}): ${changes.join("; ")} — by ${req.user.name} (${req.user.email})`,
+        dedupeKey: `operator-edit:${u._id}:${Date.now()}` }); } catch {}
+      const subject = "⚠️ Security Alert – Your Firoza operator account was updated";
+      const text = `Admin updated your operator account.\nChanges: ${changes.join("; ")}\n` +
+        (emailChanged || nextPassword ? "You have been logged out everywhere — login again with the new details.\n" : "") +
+        "If this was not expected, contact the shop admin immediately.";
+      const html = `<p>Admin updated your operator account.</p><p>Changes: ${esc(changes.join("; "))}</p>` +
+        (emailChanged || nextPassword ? "<p>You have been logged out everywhere — login again with the new details.</p>" : "") +
+        "<p>If this was not expected, contact the shop admin immediately.</p>";
+      const recipients = [...new Set([before.email, u.email].filter(Boolean))];
+      await Promise.allSettled(recipients.map(to =>
+        sendMail(to, subject, html, text, { type: "operator-account-change" })));
+    }
     res.json({ success: true, data: operatorView(u) });
   });
   // Operator adds own number only — deliberately NO operator delete/update route.

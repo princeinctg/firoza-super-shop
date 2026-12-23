@@ -16,6 +16,8 @@ export default function ReviewsPage() {
   const [summary, setSummary] = useState<any>(null);
   const [productAverages, setProductAverages] = useState<any[]>([]);
   const [msg, setMsg] = useState("");
+  const [replyDraft, setReplyDraft] = useState<Record<string, string>>({});
+  const [replyBusy, setReplyBusy] = useState("");
 
   async function load(f = filter, prod = product, rate = rating) {
     try {
@@ -45,6 +47,22 @@ export default function ReviewsPage() {
       }
       setMsg(L("হয়েছে ✅", "Done ✅")); load();
     } catch (e: any) { setMsg(e?.message || ""); }
+  }
+
+  async function saveReply(r: any) {
+    const text = (replyDraft[r._id] ?? r.reply?.text ?? "").trim();
+    if (!text) { setMsg(L("উত্তর লিখুন", "Write a reply")); return; }
+    setReplyBusy(r._id);
+    try {
+      await api(`/api/staff/reviews/${r._id}/reply`, { method: "PUT", body: JSON.stringify({ text }) });
+      setMsg(L("উত্তর প্রকাশ হয়েছে ✅ কাস্টমার notification পেয়েছে", "Reply published ✅ customer notified")); load();
+    } catch (e: any) { setMsg(e?.message || ""); }
+    setReplyBusy("");
+  }
+  async function deleteReply(r: any) {
+    if (!confirm(L("দোকানের উত্তর মুছে ফেলবেন?", "Delete the shop reply?"))) return;
+    try { await api(`/api/staff/reviews/${r._id}/reply`, { method: "DELETE" }); setMsg(L("উত্তর মুছে গেছে ✅", "Reply deleted ✅")); load(); }
+    catch (e: any) { setMsg(e?.message || ""); }
   }
 
   const dist = summary?.distribution || {};
@@ -150,6 +168,22 @@ export default function ReviewsPage() {
               {r.images?.length > 0 && <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
                 {r.images.map((src: string, i: number) => <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0"><img src={src} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>)}
               </div>}
+              {/* King: shop reply with verified badge, shown under the review */}
+              <div className="mt-3 bg-purple-50 border border-purple-100 rounded-2xl p-3">
+                <p className="font-black text-sm flex flex-wrap items-center gap-2">💬 {L("দোকানের উত্তর", "Shop reply")}
+                  <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত দোকান", "Verified Shop")}</span>
+                  {r.reply?.text && <span className="text-xs text-slate-500 font-bold">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")} • {r.reply.byName} • {r.reply.at ? new Date(r.reply.at).toLocaleDateString() : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>}
+                </p>
+                <textarea rows={2} maxLength={1000} value={replyDraft[r._id] ?? r.reply?.text ?? ""}
+                  onChange={e => setReplyDraft(d => ({ ...d, [r._id]: e.target.value }))}
+                  placeholder={L("কাস্টমারকে উত্তর লিখুন…", "Reply to the customer…")}
+                  className="mt-2 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 bg-white outline-none focus:border-purple-400 text-sm" />
+                <div className="mt-2 flex flex-wrap gap-2 text-sm font-black">
+                  <button disabled={replyBusy === r._id} onClick={() => saveReply(r)} className="grad text-white px-4 py-2 rounded-full disabled:opacity-50">
+                    {replyBusy === r._id ? L("পাঠানো হচ্ছে…", "Sending…") : r.reply?.text ? L("উত্তর বদলান", "Edit reply") : L("উত্তর দিন", "Post reply")}</button>
+                  {r.reply?.text && <button onClick={() => deleteReply(r)} className="bg-red-100 text-red-700 px-4 py-2 rounded-full">{L("উত্তর মুছুন", "Delete reply")}</button>}
+                </div>
+              </div>
               <div className="mt-3 flex flex-wrap gap-2 text-sm font-black">
                 {r.status === "hidden"
                   ? <button onClick={() => act(r, "approved")} className="bg-green-100 text-green-700 px-4 py-2 rounded-full">✅ {L("অনুমোদন করুন", "Approve")}</button>

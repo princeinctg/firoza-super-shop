@@ -237,6 +237,18 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                     ))}
                   </div>
                 )}
+                {r.reply?.text && (
+                  <div className="mt-3 ml-3 sm:ml-8 bg-purple-50 border border-purple-100 rounded-2xl p-3 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <img src="/logo-mark.svg" alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />
+                      <b className="text-sm break-words">Firoza Super Shop</b>
+                      <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">✓ {L("যাচাইকৃত দোকান", "Verified Shop")}</span>
+                      <span className="text-xs text-slate-500">{r.reply.byRole === "operator" ? L("অপারেটর", "Operator") : L("অ্যাডমিন", "Admin")}{r.reply.byName ? ` • ${r.reply.byName}` : ""}</span>
+                      <span className="text-xs text-slate-400 ml-auto">{r.reply.at ? new Date(r.reply.at).toLocaleDateString(lang === "en" ? "en-GB" : "bn-BD") : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>
+                    </div>
+                    <p className="mt-1.5 text-slate-700 leading-relaxed break-words">{r.reply.text}</p>
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap gap-2 text-sm font-bold">
                   {mine && !guest && <>
                     <button onClick={() => startEdit(r)} className="text-purple-700 bg-purple-50 px-3 py-1.5 rounded-full">✏️ {L("বদলান", "Edit")}</button>

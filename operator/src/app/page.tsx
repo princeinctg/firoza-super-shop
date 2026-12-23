@@ -47,6 +47,7 @@ export default function OperatorPanel() {
     [L("রিমাইন্ডার", "Reminders"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders"],
     [L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন (দেখা যাবে)", "Facebook & ads (view only)"), "/marketing"],
     [L("সাপোর্ট", "Support"), L("অভিযোগ ও স্টক অনুরোধ", "Complaints & stock requests"), "/support"],
+    [L("রিভিউ", "Reviews"), L("কাস্টমার রিভিউতে উত্তর দিন", "Reply to customer reviews"), "/reviews"],
   ];
   return (
     <div>

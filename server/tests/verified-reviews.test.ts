@@ -308,4 +308,74 @@ describe("King: verified purchase reviews only", () => {
       expect(comp).toContain('q.get("reviewItem")');
     }
   });
+
+  it("King: admin+operator shop reply with verified badge, customer notified, operator audited", async () => {
+    expect(tokenAdmin).toBeTruthy();
+    const o = await makeOrder(userA, "Paid", "REV-REPLY-1", "Confirmed");
+    const created = await request(app).post(`/api/products/${product._id}/reviews`).set(auth(tokenA))
+      .send({ rating: 4, comment: "ভালো, ধন্যবাদ", orderId: String(o._id), orderItemId: String(o.items[0]._id) });
+    expect(created.status).toBe(201);
+    const rid = created.body.data._id;
+    // customer cannot reply
+    expect((await request(app).put(`/api/staff/reviews/${rid}/reply`).set(auth(tokenA)).send({ text: "hi" })).status).toBe(403);
+    expect((await request(app).get("/api/staff/reviews").set(auth(tokenA))).status).toBe(403);
+    // admin replies -> public shows verified shop reply, customer notified
+    const notesBefore = await Notification.countDocuments({ user: userA._id, type: "review-reply" });
+    const rep = await request(app).put(`/api/staff/reviews/${rid}/reply`).set(auth(tokenAdmin))
+      .send({ text: "ধন্যবাদ King-এর কাস্টমার! আবার আসবেন।" });
+    expect(rep.status).toBe(200);
+    expect(rep.body.data.reply.byRole).toBe("admin");
+    let pub = await request(app).get(`/api/products/${product._id}/reviews`);
+    let row = pub.body.data.find((x: any) => String(x._id) === rid);
+    expect(row.reply.text).toContain("ধন্যবাদ");
+    expect(row.reply.byRole).toBe("admin");
+    expect(row.reply.by).toBeUndefined(); // staff id not public
+    expect(row.reports).toBeUndefined();
+    expect(row.verifiedPurchase).toBe(true);
+    expect(await Notification.countDocuments({ user: userA._id, type: "review-reply" })).toBe(notesBefore + 1);
+    const note: any = await Notification.findOne({ user: userA._id, type: "review-reply" }).sort({ createdAt: -1 }).lean();
+    expect(note.link).toContain("#reviews");
+    // operator: list masked, cannot edit admin reply, cannot moderate
+    const opCreate = await request(app).post("/api/admin/operators").set(auth(tokenAdmin))
+      .send({ name: "Reply Op", email: "reply-op@test.shop", password: "Operator123", phones: "01911111111" });
+    expect(opCreate.status).toBe(201);
+    const opToken = (await request(app).post("/api/auth/login").send({ email: "reply-op@test.shop", password: "Operator123" })).body.token;
+    expect(opToken).toBeTruthy();
+    const staffList = await request(app).get("/api/staff/reviews").set(auth(opToken));
+    expect(staffList.status).toBe(200);
+    const opRow = staffList.body.data.find((x: any) => String(x._id) === rid);
+    expect(opRow.user.email).toBeUndefined();
+    expect(opRow.user.phone).toBeUndefined();
+    expect((await request(app).put(`/api/staff/reviews/${rid}/reply`).set(auth(opToken)).send({ text: "hack" })).status).toBe(403);
+    expect((await request(app).patch(`/api/admin/reviews/${rid}`).set(auth(opToken)).send({ status: "hidden" })).status).toBe(403);
+    // admin deletes reply, operator posts own -> admin audit notification
+    expect((await request(app).delete(`/api/staff/reviews/${rid}/reply`).set(auth(tokenAdmin))).status).toBe(200);
+    const auditBefore = await Notification.countDocuments({ type: "review-reply", audience: "admin" });
+    const opRep = await request(app).put(`/api/staff/reviews/${rid}/reply`).set(auth(opToken))
+      .send({ text: "অপারেটর থেকে ধন্যবাদ!" });
+    expect(opRep.status).toBe(200);
+    expect(opRep.body.data.reply.byRole).toBe("operator");
+    expect(await Notification.countDocuments({ type: "review-reply", audience: "admin" })).toBeGreaterThan(auditBefore);
+    // operator edits + deletes own reply
+    const opEdit = await request(app).put(`/api/staff/reviews/${rid}/reply`).set(auth(opToken)).send({ text: "আপডেট ধন্যবাদ!" });
+    expect(opEdit.status).toBe(200);
+    expect(opEdit.body.data.reply.editedAt).toBeTruthy();
+    pub = await request(app).get(`/api/products/${product._id}/reviews`);
+    row = pub.body.data.find((x: any) => String(x._id) === rid);
+    expect(row.reply.text).toBe("আপডেট ধন্যবাদ!");
+    expect(row.reply.byRole).toBe("operator");
+    expect((await request(app).delete(`/api/staff/reviews/${rid}/reply`).set(auth(opToken))).status).toBe(200);
+    pub = await request(app).get(`/api/products/${product._id}/reviews`);
+    expect(pub.body.data.find((x: any) => String(x._id) === rid).reply?.text).toBeFalsy();
+    // UI wiring: verified shop badge both panels, operator page+nav
+    for (const panel of ["client", "guest"]) {
+      const comp = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
+      expect(comp).toContain("Verified Shop");
+      expect(comp).toContain("Verified Purchase");
+      expect(comp).toContain("r.reply.text");
+    }
+    expect(readFileSync("../admin/src/app/reviews/page.tsx", "utf8")).toContain("/api/staff/reviews/");
+    expect(readFileSync("../operator/src/app/reviews/page.tsx", "utf8")).toContain("/api/staff/reviews");
+    expect(readFileSync("../operator/src/components/Shell.tsx", "utf8")).toContain('"/reviews"');
+  });
 });

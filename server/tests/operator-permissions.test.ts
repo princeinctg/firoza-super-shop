@@ -220,6 +220,27 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     const dup = await request(app).patch(`/api/admin/operators/${opId}`)
       .set(auth(adminToken)).send({ email: "admin@firoza.shop" });
     expect(dup.status).toBe(409);
+    // email+password change killed the pre-edit operator session
+    expect((await request(app).get("/api/auth/me").set(auth(opToken))).status).toBe(401);
+    // audit + email alerts (old + new address, no password in mail)
+    const mails: any[] = await EmailLog.find({ type: "operator-account-change" }).lean();
+    expect(mails.map(m => m.to)).toEqual(expect.arrayContaining(["op@test.shop", "op2@test.shop"]));
+    expect(JSON.stringify(mails)).not.toContain("NewPass123");
+    expect(await Notification.countDocuments({ type: "operator-account-change" })).toBeGreaterThan(0);
+    expect(await ActivityLog.countDocuments({ action: "operator-edit" })).toBeGreaterThan(0);
+    // phone uniqueness: another operator's number cannot be taken
+    const other = await request(app).post("/api/admin/operators").set(auth(adminToken))
+      .send({ name: "Op Other", email: "op-other@test.shop", password: "Operator123", phones: "01922222222" });
+    expect(other.status).toBe(201);
+    expect((await request(app).patch(`/api/admin/operators/${opId}`)
+      .set(auth(adminToken)).send({ phones: "01922222222" })).status).toBe(409);
+    // name-only edit keeps session alive
+    const sess = (await request(app).post("/api/auth/login").send({ email: "op2@test.shop", password: "NewPass123" })).body.token;
+    expect((await request(app).patch(`/api/admin/operators/${opId}`)
+      .set(auth(adminToken)).send({ name: "Op Renamed 2" })).status).toBe(200);
+    expect((await request(app).get("/api/auth/me").set(auth(sess))).status).toBe(200);
+    // restore name for later tests
+    await request(app).patch(`/api/admin/operators/${opId}`).set(auth(adminToken)).send({ name: "Op Renamed" });
   });
 
   it("operator sees customer name + order id clear, phone/email middle masked everywhere", async () => {

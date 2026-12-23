@@ -36,6 +36,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.reminders", "/reminders", AlarmClock],
   ["nav.marketing", "/marketing", BarChart3],
   ["nav.support", "/support", Users],
+  ["nav.reviews", "/reviews", Users],
 ];
 
 // ---- notification shape (tolerant of server field naming) -------------------
