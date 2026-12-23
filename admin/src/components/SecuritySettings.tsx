@@ -121,8 +121,10 @@ export default function SecuritySettings() {
       body: JSON.stringify({ currentPassword: curPass, newPassword: newPass, ...(proof || {}) }) }));
     if (d) {
       setCurPass(""); setNewPass(""); setConfirmPass("");
-      setPassMsg(L("✅ ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে।",
-        "✅ Approve / Reject sent to your email. Tap Approve in the email and the new password starts working."));
+      setPassMsg(d.data?.changedDirectly
+        ? L("✅ পাসওয়ার্ড বদলে গেছে। অন্য ডিভাইস লগআউট হয়েছে।", "✅ Password changed. Other devices were signed out.")
+        : L("✅ ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে।",
+          "✅ Approve / Reject sent to your email. Tap Approve in the email and the new password starts working."));
     }
   }
 

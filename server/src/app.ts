@@ -2134,6 +2134,7 @@ export function createApp() {
       { upsert: true });
     s.faceDescriptorEnc = "";
     s.faceProvider = "open-source-face-api"; s.faceEnrolledAt = new Date(); s.faceEnabled = true;
+    s.faceTrustedDevice = requestContext(req).fingerprint;
     await req.user.save();
     await recordSecurityEvent(req.user, "face-enrolled", "medium", requestContext(req));
     res.json({ success: true, data: securitySummary(req.user) });
@@ -2144,9 +2145,9 @@ export function createApp() {
     res.json({ success: true, data: { verified: true } });
   });
 
-  // Password change: current password + face (if enabled) first, then a
-  // single-use email Approve/Reject decides. Nothing changes until the
-  // email approval POST; reject/expiry keeps the old password.
+  // Password change: current password + face (if enabled). Face verified
+  // on trusted device changes directly (+ alert email). Different device
+  // or no face: single-use email Approve/Reject decides.
   app.post("/api/auth/security/password-change", auth, securityRoleOnly, twoFactorLimiter, async (req, res) => {
     const user = req.user, s = secOf(user), ctx = requestContext(req);
     const { currentPassword, newPassword } = req.body || {};
@@ -2161,6 +2162,33 @@ export function createApp() {
     if (s.faceEnabled) {
       const face = await verifyFaceForUser(user, req, "password-change");
       if (!face.ok) return res.status(face.status).json({ success: false, code: face.code, message: face.message });
+      // King: face verified on the trusted (enroll) device = change
+      // directly, no email Approve wait. Email Approve is only for a
+      // different device; a password-change alert email always goes out.
+      const trusted = !s.faceTrustedDevice || s.faceTrustedDevice === ctx.fingerprint;
+      if (trusted) {
+        if (!s.faceTrustedDevice) s.faceTrustedDevice = ctx.fingerprint;
+        user.passwordHash = await hashPassword(newPassword);
+        await user.save();
+        // Other devices logged out; this session stays.
+        await AuthSession.updateMany(
+          { user: user._id, revokedAt: { $exists: false },
+            ...(req.sessionId ? { _id: { $ne: req.sessionId } } : {}) },
+          { $set: { revokedAt: new Date() } }).catch(() => {});
+        await recordSecurityEvent(user, "password-changed", "medium", ctx, "face-verified direct");
+        securityEmail(user, "🔐 Password changed — Firoza Super Shop",
+          `Hello ${user.name || ""}, your password was changed after face verification. Other devices were signed out. If this was not you, contact the shop immediately.`, ctx);
+        await Notification.create({
+          user: user.role === "customer" ? user._id : undefined,
+          audience: user.role === "customer" ? "customer" : "admin",
+          adminOnly: user.role !== "customer",
+          recipientUsers: user.role === "customer" ? [] : [user._id],
+          title: "🔐 Password changed", type: "security", category: "security",
+          message: `Password changed after face verification • ${ctx.device} • ${ctx.browser} • ${dhakaTime(ctx.at)}`,
+          publishAt: new Date(),
+        }).catch(() => {});
+        return res.json({ success: true, data: { changedDirectly: true, pendingEmailApproval: false } });
+      }
     }
     const approveToken = newSecurityToken(), rejectToken = newSecurityToken();
     const changeReq: any = await PasswordResetRequest.create({

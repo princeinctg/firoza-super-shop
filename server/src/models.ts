@@ -75,6 +75,7 @@ export const User = mongoose.model<IUser>("User", new Schema({
     faceEnrollmentId: { type: String, default: "" }, // provider-side ref only
     faceDescriptorEnc: { type: String, default: "" }, // AES-256-GCM encrypted 128-d descriptor, no photo
     faceEnrolledAt: Date,
+    faceTrustedDevice: { type: String, default: "" }, // fingerprint hash of enroll device
     knownDevices: [{
       _id: false,
       fingerprintHash: String, label: { type: String, maxlength: 160 },

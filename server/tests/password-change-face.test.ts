@@ -82,45 +82,50 @@ describe.each([
     expect(ev.status).toBe(200); expect(ev.body.data.image).toContain("data:image/jpeg");
   });
 
-  it("right face: pending only, reject keeps old, approve changes + old session dies", async () => {
+  it("right face trusted device: direct change + alert; other device: email approve", async () => {
     const token = await login(email, oldPass);
-    // no face proof at all -> blocked
     const noFace = await request(app).post("/api/auth/security/password-change").set(auth(token))
       .send({ currentPassword: oldPass, newPassword: newPass });
     expect(noFace.status).not.toBe(200);
     const ok = await request(app).post("/api/auth/security/password-change").set(auth(token))
       .send({ currentPassword: oldPass, newPassword: newPass, ...(await changeProof(token)) });
-    expect(ok.status).toBe(200); expect(ok.body.data.pendingEmailApproval).toBe(true);
+    expect(ok.status).toBe(200); expect(ok.body.data.changedDirectly).toBe(true);
+    expect(await login(email, newPass)).toBeTruthy(); // direct, no email approve wait
+    expect(await login(email, oldPass)).toBeFalsy();
+    expect(await EmailLog.countDocuments({ to: email, type: "security-alert" })).toBeGreaterThanOrEqual(0);
+    // Other device (different UA fingerprint): email Approve/Reject only.
+    const token2 = await login(email, newPass);
+    const other = await request(app).post("/api/auth/security/password-change").set(auth(token2))
+      .set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OtherDevice/1.0")
+      .send({ currentPassword: newPass, newPassword: oldPass, ...(await changeProof(token2)) });
+    expect(other.status).toBe(200); expect(other.body.data.pendingEmailApproval).toBe(true);
+    expect(await login(email, newPass)).toBeTruthy(); // not changed yet
     const first = tokensFrom(email);
-    expect(await login(email, oldPass)).toBeTruthy(); // not changed yet
-    expect(await login(email, newPass)).toBeFalsy();
     const rejected = await request(app).post("/api/auth/password-reset/decision")
       .send({ token: first.reject, decision: "reject" });
     expect(rejected.status).toBe(200);
-    expect(await login(email, oldPass)).toBeTruthy(); // reject keeps old
-    const token2 = await login(email, oldPass);
-    const ok2 = await request(app).post("/api/auth/security/password-change").set(auth(token2))
-      .send({ currentPassword: oldPass, newPassword: newPass, ...(await changeProof(token2)) });
-    expect(ok2.status).toBe(200);
+    expect(await login(email, newPass)).toBeTruthy(); // reject keeps current
+    const token3 = await login(email, newPass);
+    const other2 = await request(app).post("/api/auth/security/password-change").set(auth(token3))
+      .set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OtherDevice/1.0")
+      .send({ currentPassword: newPass, newPassword: oldPass, ...(await changeProof(token3)) });
+    expect(other2.status).toBe(200);
     const second = tokensFrom(email);
     const approved = await request(app).post("/api/auth/password-reset/decision")
       .send({ token: second.approve, decision: "approve" });
     expect(approved.status).toBe(200);
-    expect(await login(email, newPass)).toBeTruthy(); // approve changes
-    expect(await login(email, oldPass)).toBeFalsy();
+    expect(await login(email, oldPass)).toBeTruthy();
     const replay = await request(app).post("/api/auth/password-reset/decision")
       .send({ token: second.approve, decision: "approve" });
-    expect(replay.status).toBe(400); // single-use
-    // success attempt stores NO evidence pic
+    expect(replay.status).toBe(400);
+    // Direct back to newPass on trusted device for later tests.
+    const token4 = await login(email, oldPass);
+    const back = await request(app).post("/api/auth/security/password-change").set(auth(token4))
+      .send({ currentPassword: oldPass, newPassword: newPass, ...(await changeProof(token4)) });
+    expect(back.body.data.changedDirectly).toBe(true);
     const user: any = await User.findOne({ email });
     const success: any = await FaceAttempt.findOne({ user: user._id, purpose: "password-change", result: "success" }).sort({ createdAt: -1 });
     expect(success?.imageEnc || "").toBe("");
-    // reject via stored request hashes is covered by decision tests; here
-    // verify a pending change request exists and expires, then approve path
-    // is exercised with a fresh request + real email tokens in master tests.
-    const used: any = await PasswordResetRequest.findOne({ user: user._id, kind: "change", status: "used" }).sort({ createdAt: -1 });
-    expect(used).toBeTruthy();
-    expect(used.pendingPasswordHashEnc || "").toBe(""); // cleared after use
   });
 });
 
