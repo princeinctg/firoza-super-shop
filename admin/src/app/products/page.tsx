@@ -161,7 +161,10 @@ export default function AdminProducts() {
     if (form.purchasePrice !== "" && !(Number(form.purchasePrice) >= 0))
       return setMsg(L("ক্রয়মূল্য ০ বা তার বেশি হতে হবে", "Purchase price must be 0 or more"));
 
-    if (uploadError && !window.confirm(L("ছবি upload fail হয়েছে — ছবি ছাড়াই save করবে?", "Image upload failed — save without the image?"))) return;
+    // King rule: product pic is MUST — no save without at least one image.
+    if (upload) return setMsg(L("ছবি upload হচ্ছে — শেষ হলে Save চাপো", "Image is uploading — press Save when it finishes"));
+    if (!form.images.some(x => x.trim()))
+      return setMsg(L("ছবি must — অন্তত ১টা product pic দাও, তারপর Save হবে", "Product picture is required — add at least 1 image, then Save"));
     const payload: any = {
       name: form.name.trim(),
       category: form.category,
@@ -390,7 +393,7 @@ export default function AdminProducts() {
 
           {/* images */}
           <div className="mt-5 border-t pt-4">
-            <label className={label}>{t("products.images", { count: form.images.length })}</label>
+            <label className={label}>{t("products.images", { count: form.images.length })} <span className="text-red-600">*</span></label>
             {form.images.length > 0 && (
               <div className="flex flex-wrap gap-3 mb-3">
                 {form.images.map((src, i) => (

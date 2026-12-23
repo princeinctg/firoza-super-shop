@@ -45,7 +45,7 @@ describe("operator products: purchasePrice stripped and ignored", () => {
     // Create: supplied cost is ignored (DB keeps the 0 default), not stored.
     const made = await request(app).post("/api/admin/products").set(auth(opToken)).send({
       name: "Operator Cost Probe", category: String(category._id), price: 500,
-      purchasePrice: 999, physicalStock: 3,
+      purchasePrice: 999, physicalStock: 3, images: ["https://example.com/operator-probe.jpg"],
     });
     expect(made.status).toBe(201);
     expect(made.body.data.purchasePrice).toBeUndefined();

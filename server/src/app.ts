@@ -4871,10 +4871,22 @@ export function createApp() {
         if (b[k] !== undefined) b[k] = v;
       }
     }
-    if (b.images !== undefined) {
-      if (!Array.isArray(b.images) || b.images.length > 10
-        || b.images.some((x: any) => typeof x !== "string" || x.length > 6_000_000))
+    // King rule (2026-12-23): product upload MUST include a pic.
+    // Create needs at least one image and an edit cannot remove the
+    // last image. The admin/operator form always sends images, so
+    // editing a legacy no-pic product there also requires adding one;
+    // a partial API patch that does not touch images (e.g. price) and
+    // separate stock adjustments stay possible for legacy rows.
+    const isCreate = !base || !base._id;
+    if (isCreate || b.images !== undefined) {
+      const mergedImages = merged.images;
+      if (!Array.isArray(mergedImages) || mergedImages.length === 0
+        || mergedImages.every((x: any) => typeof x !== "string" || !x.trim()))
+        return { error: "Product image required — ছবি ছাড়া product save হবে না / A product picture is required" };
+      if (mergedImages.length > 10
+        || mergedImages.some((x: any) => typeof x !== "string" || !x.trim() || x.length > 6_000_000))
         return { error: "Invalid images (max 10)" };
+      if (b.images !== undefined) b.images = b.images.map((x: string) => x.trim());
     }
     if (b.tags !== undefined) {
       if (!Array.isArray(b.tags) || b.tags.length > 30

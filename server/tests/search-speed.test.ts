@@ -81,7 +81,7 @@ describe("King: fast search on every web (snapshot cache + index + lean)", () =>
 
     const cat: any = await Category.findOne({ isActive: true });
     const created = await request(app).post("/api/admin/products").set(auth(tokenAdmin)).send({
-      name: "Zebra Searchspeed Widget", category: String(cat._id), price: 321, physicalStock: 5,
+      name: "Zebra Searchspeed Widget", category: String(cat._id), price: 321, physicalStock: 5, images: ["https://example.com/zebra.jpg"],
     });
     expect(created.status).toBe(201);
     const found = await request(app).get("/api/products?search=zebra%20searchspeed");

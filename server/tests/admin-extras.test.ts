@@ -232,7 +232,7 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
     const since = new Date(Date.now() - 1000).toISOString();
     const created = await request(app).post("/api/admin/products")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ name: "Broadcast Test Honey", category: String(cat._id), price: 500, physicalStock: 10 });
+      .send({ name: "Broadcast Test Honey", category: String(cat._id), price: 500, physicalStock: 10, images: ["https://example.com/honey.jpg"] });
     expect(created.status).toBe(201);
 
     const all = await publicTitles();
@@ -276,7 +276,7 @@ describe("Customer broadcast notifications (new product / offer / public poll)",
     const cat: any = await Category.findOne();
     const created = await request(app).post("/api/admin/products")
       .set("Authorization", `Bearer ${adminToken}`)
-      .send({ name: "Price Drop Test Dates", category: String(cat._id), price: 800, physicalStock: 5 });
+      .send({ name: "Price Drop Test Dates", category: String(cat._id), price: 800, physicalStock: 5, images: ["https://example.com/dates.jpg"] });
     const id = created.body.data._id;
     const patch = (body: any) => request(app).patch(`/api/admin/products/${id}`)
       .set("Authorization", `Bearer ${adminToken}`).send(body);

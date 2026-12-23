@@ -296,7 +296,7 @@ describe("validation / mass-assignment", () => {
     const fakeId = new mongoose.Types.ObjectId();
     const r = await request(app).post("/api/admin/products").set(auth(adminToken)).send({
       _id: String(fakeId), name: "Audit Mass Assign", category: String(category._id),
-      price: 100, physicalStock: 5, reservedStock: 99, soldCount: 99, rating: 5,
+      price: 100, physicalStock: 5, reservedStock: 99, soldCount: 99, rating: 5, images: ["https://example.com/audit.jpg"],
     });
     expect(r.status).toBe(201);
     expect(String(r.body.data._id)).not.toBe(String(fakeId));
