@@ -2,9 +2,11 @@
 // King: automatic PWA update — HTML/SW/manifest never stuck in cache;
 // hashed /_next/static assets stay immutable (Next default).
 export default {
-  images: { remotePatterns: [{ protocol: "https", hostname: "**" }] },
+  images: { remotePatterns: [{ protocol: "https", hostname: "**" }], formats: ["image/avif", "image/webp"], minimumCacheTTL: 2592000, deviceSizes: [360, 480, 640, 750, 828, 1080, 1200], imageSizes: [64, 96, 128, 160, 192, 256, 320, 384, 480] },
+  compress: true,
   async headers() {
     return [
+      { source: "/:dir(hero|brands|payment)/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, stale-while-revalidate=604800" }] },
       { source: "/sw.js", headers: [
         { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
         { key: "Content-Type", value: "application/javascript; charset=utf-8" },

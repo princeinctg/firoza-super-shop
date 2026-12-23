@@ -11,6 +11,7 @@ import NotificationBell from "@/components/NotificationBell";
 import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
 import { LangToggle, useLang, categoryLabel } from "@/lib/i18n";
 import VisualSearchButton from "@/components/VisualSearch";
+import { optimizedImage } from "@/lib/image";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
   <motion.div className={className} initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
@@ -194,7 +195,7 @@ export function Header() {
       <div className="max-w-7xl mx-auto px-2 sm:px-3 pt-2.5 pb-1 flex items-center gap-1.5 sm:gap-3">
         <button type="button" className="md:hidden p-2 -ml-1 shrink-0 rounded-xl hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(true)} aria-label={t("menu")} aria-expanded={open}><Menu size={20} /></button>
         <Link href="/" className="shrink-0 flex items-center gap-2 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
-          <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
+          <img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
           <span><span className="text-[15px] min-[400px]:text-lg sm:text-3xl font-black grad-text">FIROZA</span>
           <span className="block text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span></span>
         </Link>
@@ -203,7 +204,7 @@ export function Header() {
           {user ? (
             <Link href="/profile" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
               {user?.avatar
-                ? <img src={user.avatar} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
+                ? <img decoding="async" loading="lazy" src={optimizedImage(user.avatar, 256)} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
                 : <User size={20} />}
               <span className="text-[11px] sm:text-xs font-bold max-w-[64px] sm:max-w-[96px] truncate">{(user.name || "").split(" ")[0]}</span>
             </Link>
@@ -246,7 +247,7 @@ export function Header() {
                       <Link key={x._id} href={`/product/${x.slug || x._id}`} onClick={() => setSuggestOpen(false)}
                         className="flex items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-0 hover:bg-purple-50">
                         {x.image
-                          ? <img src={x.image} alt="" className="h-10 w-10 shrink-0 rounded-lg border object-cover" />
+                          ? <img decoding="async" loading="lazy" src={optimizedImage(x.image, 192)} alt="" className="h-10 w-10 shrink-0 rounded-lg border object-cover" />
                           : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-500"><Search size={16} /></span>}
                         <span className="min-w-0 flex-1">
                           <b className="block truncate text-sm text-slate-800">{x.name}</b>
@@ -278,7 +279,7 @@ export function Header() {
         <aside className={`absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl flex flex-col border-r border-slate-200/70 transition-transform duration-300 ${open ? "translate-x-0" : "-translate-x-full"}`}>
           <div className="px-4 h-16 flex items-center justify-between border-b border-slate-100 shrink-0">
             <span className="flex items-center gap-2.5">
-              <img src="/logo-mark.svg" alt="" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
+              <img decoding="async" src="/logo-mark.svg" alt="" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
               <span className="leading-tight"><span className="block text-sm font-black grad-text">FIROZA</span>
               <span className="block text-[9px] font-bold tracking-[0.16em] text-slate-400">SUPER SHOP</span></span>
             </span>
@@ -329,7 +330,7 @@ export function Header() {
           { href: "/shop", label: t("shop"), icon: <Store size={22} />, badge: 0 },
           { href: "/cart", label: t("cart"), icon: <ShoppingCart size={22} />, badge: count },
           { href: "/wishlist", label: t("wishlist"), icon: <Heart size={22} />, badge: wishCount },
-          { href: user ? "/profile" : "/login", label: t("profile"), icon: user?.avatar ? <img src={user.avatar} alt="" className="w-[22px] h-[22px] rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />, badge: 0 },
+          { href: user ? "/profile" : "/login", label: t("profile"), icon: user?.avatar ? <img decoding="async" loading="lazy" src={optimizedImage(user.avatar, 256)} alt="" className="w-[22px] h-[22px] rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />, badge: 0 },
         ].map(item => {
           const active = pathname === item.href;
           return (
@@ -356,7 +357,7 @@ export function Footer() {
     <footer className="mt-16 bg-[#17102e] text-purple-100">
       <div className="max-w-7xl mx-auto px-4 py-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-sm">
         <div>
-          <div className="flex items-center gap-3"><img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-12 h-12 rounded-2xl object-cover shadow" /><div className="text-2xl font-black text-white">FIROZA <span className="block text-pink-400 text-sm tracking-[0.3em]">SUPER SHOP</span></div></div>
+          <div className="flex items-center gap-3"><img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-12 h-12 rounded-2xl object-cover shadow" /><div className="text-2xl font-black text-white">FIROZA <span className="block text-pink-400 text-sm tracking-[0.3em]">SUPER SHOP</span></div></div>
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
           <p className="mt-3">{t("weAccept")}</p>
         </div>
@@ -401,7 +402,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
         <div className="relative w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
           <Link href={`/product/${p.slug || p._id}`} className="absolute inset-0 block" aria-label={p.name}>
             {p.images?.[0]
-              ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+              ? <img decoding="async" src={optimizedImage(p.images[0], 480)} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
               : <div className="absolute inset-0 grid place-items-center text-purple-300"><ShoppingBag size={56} strokeWidth={1.4} aria-hidden="true" /></div>}
             {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
           </Link>

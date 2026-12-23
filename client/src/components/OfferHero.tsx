@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock, Flame, Percent, Zap } from "lucide-react";
 import { API, localizeSystemText, timeoutSignal } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { optimizedImage } from "@/lib/image";
 
 // King: BIG international-style offer hero at the top of customer + guest
 // home, driven ONLY by a real active campaign from the server
@@ -148,7 +149,7 @@ export default function OfferHero() {
         {image && (
           <div className="relative order-1 h-44 sm:h-60 md:order-2 md:h-auto md:min-h-[360px]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={image} alt={title} loading="eager" onError={() => setImgOk(false)}
+            <img src={optimizedImage(image, 1080)} alt={title} loading="eager" onError={() => setImgOk(false)}
               className="absolute inset-0 h-full w-full object-cover" />
             <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#2e1065]/55 via-transparent to-transparent md:bg-gradient-to-r md:from-[#6d28d9]/45 md:via-transparent md:to-transparent" />
             {discount > 0 && (

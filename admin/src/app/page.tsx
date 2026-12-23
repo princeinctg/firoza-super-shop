@@ -4,6 +4,7 @@ import { ArrowRight, Banknote, BarChart3, Bell, CalendarDays, ChevronDown, Chevr
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { optimizedImage } from "@/lib/image";
 const chartLoading = () => <div className="h-64 w-full animate-pulse bg-slate-50 rounded-2xl" />;
 const SalesChart = dynamic(() => import("@/components/DashboardCharts").then(m => m.SalesChart), { ssr: false, loading: chartLoading });
 const CategoryChart = dynamic(() => import("@/components/DashboardCharts").then(m => m.CategoryChart), { ssr: false, loading: chartLoading });
@@ -74,7 +75,7 @@ export default function Dashboard() {
           </p>
           <Link href="/profile" className="inline-flex items-center gap-2.5 mt-3 bg-white/20 hover:bg-white/30 rounded-full pl-1.5 pr-4 py-1.5 font-black text-sm max-w-full">
             {me?.avatar
-              ? <img src={me.avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+              ? <img decoding="async" loading="lazy" src={optimizedImage(me.avatar, 192)} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
               : <span className="w-8 h-8 rounded-full bg-white/30 flex items-center justify-center shrink-0">{String(me?.name || "A")[0]?.toUpperCase()}</span>}
             <span className="truncate">{me?.title || L("আমার প্রোফাইল সাজান", "Set up my profile")} <Pencil size={13} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-1px]" /></span>
           </Link>

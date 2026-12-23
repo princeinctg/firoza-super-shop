@@ -326,7 +326,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         <div ref={totpRef} data-pwa-update-block className="bg-purple-50 rounded-2xl p-4 mt-4 text-center scroll-mt-32">
           <p className="font-black">{L("অথেনটিকেটর অ্যাপে QR স্ক্যান করুন", "Scan this QR with your authenticator app")}</p>
           {totpSetup.qrDataUrl
-            ? <img src={totpSetup.qrDataUrl} alt="TOTP QR" className="mx-auto my-3 w-56 h-56 bg-white rounded-2xl p-2" />
+            ? <img decoding="async" src={totpSetup.qrDataUrl} alt="TOTP QR" className="mx-auto my-3 w-56 h-56 bg-white rounded-2xl p-2" />
             : null}
           {totpSetup.otpauthUrl && (
             <a href={totpSetup.otpauthUrl}
@@ -512,7 +512,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
               {a.hasEvidence && <button type="button" className="text-purple-700 font-black mt-1"
                 onClick={() => api(`/api/auth/security/face/attempts/${a.id}/image`).then(d => setEvidence({ id: a.id, image: d.data.image })).catch(e => setMsg(e.message))}>
                 {L("প্রমাণের ছবি দেখুন", "View evidence photo")}</button>}
-              {evidence?.id === a.id && <img src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-40 rounded-2xl" />}
+              {evidence?.id === a.id && <img decoding="async" src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-40 rounded-2xl" />}
             </div>))}</div>)}
       </div>
       )}

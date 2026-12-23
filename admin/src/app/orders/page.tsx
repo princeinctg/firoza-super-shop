@@ -9,6 +9,7 @@ import { useLang, type TKey } from "@/lib/i18n";
 import { SlipModal } from "@/components/Slip";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
+import { optimizedImage } from "@/lib/image";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
 const STATUS_ICON: Record<string, LucideIcon> = {
   Pending: Bell, Confirmed: CircleCheck, Processing: Package, Packed: PackageCheck, Shipped: Truck,
@@ -178,7 +179,7 @@ export default function AdminOrders() {
                 {o.items.map((x: any, itemIndex: number) => (
                   <div key={`${x.product || x.name}-${itemIndex}`} className="flex min-w-0 items-center gap-3">
                     {x.image
-                      ? <img src={x.image} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-purple-100 object-cover dark:border-purple-500/25" />
+                      ? <img decoding="async" loading="lazy" src={optimizedImage(x.image, 192)} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-purple-100 object-cover dark:border-purple-500/25" />
                       : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-purple-50 text-3xl dark:bg-purple-500/15" aria-hidden="true"><Package size={30} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>}
                     <div className="min-w-0">
                       <p className="break-words font-black leading-snug">{x.name}</p>

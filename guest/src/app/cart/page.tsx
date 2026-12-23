@@ -5,6 +5,7 @@ import { Reveal, readLocalCart } from "@/components/ui";
 import { taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { ShoppingCart, Trash2, ShoppingBag, Minus, Plus, X, ArrowRight } from "lucide-react";
+import { optimizedImage } from "@/lib/image";
 
 export default function CartPage() {
   const { lang, t } = useLang();
@@ -34,7 +35,7 @@ export default function CartPage() {
             {cart.map((i, idx) => (
               <Reveal key={i._id} delay={idx * 0.05} className="min-w-0 w-full">
                 <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-4 flex flex-wrap sm:flex-nowrap gap-3 sm:gap-4 items-center w-full min-w-0">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-purple-50 grid place-items-center text-3xl shrink-0 overflow-hidden">{i.image ? <img src={i.image} alt="" className="w-full h-full object-cover" /> : <ShoppingBag size={28} className="text-purple-300" strokeWidth={1.6} aria-hidden="true" />}</div>
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl bg-purple-50 grid place-items-center text-3xl shrink-0 overflow-hidden">{i.image ? <img decoding="async" loading="lazy" src={optimizedImage(i.image, 192)} alt="" className="w-full h-full object-cover" /> : <ShoppingBag size={28} className="text-purple-300" strokeWidth={1.6} aria-hidden="true" />}</div>
                   <div className="flex-1 min-w-0 basis-[calc(100%-4.25rem)] sm:basis-auto"><b className="block break-words leading-snug">{i.name}</b><span className="text-purple-700 font-bold">{taka(i.price)}</span></div>
                   <div className="flex items-center border rounded-full shrink-0 ml-auto sm:ml-0">
                     <button className="min-w-11 min-h-11 grid place-items-center" aria-label={t("decrease")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}><Minus size={16} aria-hidden="true" /></button>

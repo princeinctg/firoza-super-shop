@@ -154,7 +154,7 @@ export default function AdminSecurity() {
               {a.hasEvidence && <button type="button" className="text-purple-700 font-black mt-1"
                 onClick={() => api(`/api/auth/security/face/attempts/${a.id}/image`).then(d => setEvidence({ id: a.id, image: d.data.image })).catch(e => setMsg(e.message))}>
                 {L("প্রমাণের ছবি দেখুন", "View evidence photo")}</button>}
-              {evidence?.id === a.id && <img src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-44 rounded-2xl" />}
+              {evidence?.id === a.id && <img decoding="async" src={evidence?.image} alt={L("প্রমাণের ছবি", "Evidence photo")} className="mt-2 w-44 rounded-2xl" />}
             </div>))}</div>
         </div>
       )}

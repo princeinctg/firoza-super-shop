@@ -1,7 +1,7 @@
 // King: fully automatic PWA update (v4). Versioned caches, old cache
 // cleanup, network-first HTML (never stale), hashed assets cache-first,
 // offline fallback. Push handlers below are preserved per panel.
-const PWA_VERSION = "firoza-guest-pwa-v4";
+const PWA_VERSION = "firoza-guest-pwa-v5";
 const PAGE_CACHE = PWA_VERSION + "-pages";
 const ASSET_CACHE = PWA_VERSION + "-assets";
 self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
@@ -29,7 +29,19 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return; // API/media: network only
+  if (url.origin !== self.location.origin) {
+    // King: product pics (Cloudinary CDN) cached on device — repeat views
+    // load instantly instead of re-downloading every pic.
+    if (url.hostname === "res.cloudinary.com" && req.destination === "image") {
+      e.respondWith((async () => {
+        const c = await caches.open(ASSET_CACHE);
+        const hit = await c.match(req);
+        const net = fetch(req).then((res) => { if (res && (res.ok || res.type === "opaque")) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit);
+        return hit || net;
+      })());
+    }
+    return;
+  }
   if (url.pathname.startsWith("/api/")) return;
   if (url.pathname === "/sw.js" || url.pathname === "/manifest.webmanifest") return;
   if (req.mode === "navigate") {

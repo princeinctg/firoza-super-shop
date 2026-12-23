@@ -100,7 +100,7 @@ export default function AdminLogin() {
   return (
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
-        <img src="/logo.svg" alt="Firoza Super Shop Admin" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
+        <img decoding="async" src="/logo.svg" alt="Firoza Super Shop Admin" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : mode === "twofa" ? L("টু-স্টেপ যাচাই — ইমেইল/অথেনটিকেটর কোড বা রিকভারি কোড দিন", "Two-step verification — enter your email/authenticator or recovery code") : L("পাসওয়ার্ড ফিরে পান — ইমেইলে OTP যাবে", "Recover password — OTP will go to your email")}</p>
         <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} className={input} placeholder={t("login.email")} autoComplete="email" />
         {mode === "login" && <>

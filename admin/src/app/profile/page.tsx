@@ -1,12 +1,11 @@
 "use client";
-// King: admin panel e profile deta parbe — custom profile system.
-// Admin sets own picture, name, title, bio, phone, WhatsApp, address and
-// own custom label/value fields. Login email change needs current password.
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { Camera, Plus, Save, Trash2, UserRound,
   ImagePlus, LockKeyhole, Mail, MapPin, MessageCircle, Smartphone, Star, Tag, TriangleAlert, PenLine,
 } from "lucide-react";
+// King: admin panel e profile deta parbe — custom profile system.
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { optimizedImage, compressUpload } from "@/lib/image";
 import { Reveal } from "@/components/Shell";
 import { api, storeStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -45,9 +44,7 @@ export default function AdminProfile() {
     if (file.size > 4 * 1024 * 1024) { setMsg(L("ছবি ৪MB-এর বেশি", "Image larger than 4MB")); return; }
     setBusy(true); setMsg("");
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
-      });
+      const dataUrl: string = await compressUpload(file, 384, 180_000);
       const d = await api("/api/auth/profile/picture", { method: "POST", body: JSON.stringify({ dataUrl }) });
       setMe(d.user); setMsg(L("প্রোফাইল ছবি সেভ হয়েছে", "Profile picture saved"));
     } catch (e: any) { setMsg(e.message); }
@@ -100,7 +97,7 @@ export default function AdminProfile() {
           <div aria-hidden className="absolute -right-10 -top-10 w-44 h-44 rounded-full bg-white/20" />
           <div className="relative flex flex-wrap items-center gap-4">
             {me.avatar
-              ? <img src={me.avatar} alt="" className="w-24 h-24 rounded-full object-cover border-4 border-white/70 shadow" />
+              ? <img decoding="async" loading="lazy" src={optimizedImage(me.avatar, 192)} alt="" className="w-24 h-24 rounded-full object-cover border-4 border-white/70 shadow" />
               : <span className="w-24 h-24 rounded-full bg-white/25 border-4 border-white/70 font-black text-4xl flex items-center justify-center">{String(name || "A")[0]?.toUpperCase()}</span>}
             <div className="min-w-0 flex-1">
               <h2 className="text-2xl font-black break-words">{name || "—"}</h2>

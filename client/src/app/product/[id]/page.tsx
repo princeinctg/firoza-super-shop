@@ -7,6 +7,7 @@ import ShareButton from "@/components/ShareButton";
 import ProductReviews from "@/components/ProductReviews";
 import { api, taka } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
+import { optimizedImage } from "@/lib/image";
 
 // King 2026-12-23: product choose korle Daraz screenshot moto hbe —
 // top search/back/cart/share bar, sticky Overview/Ratings/Details/
@@ -153,7 +154,7 @@ export default function ProductPage() {
                 if (Math.abs(dx) > 40) setImg(i => (i + (dx < 0 ? 1 : -1) + images.length) % images.length);
                 touchX.current = null;
               }}>
-              {images[img] ? <img src={images[img]} alt={p.name} loading={img === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={img === 0 ? "high" : "low"} className="absolute inset-0 w-full h-full object-contain bg-white" /> : <span className="text-purple-300"><ShoppingBag size={110} strokeWidth={1.2} aria-hidden="true" /></span>}
+              {images[img] ? <img src={optimizedImage(images[img], 900)} alt={p.name} loading={img === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={img === 0 ? "high" : "low"} className="absolute inset-0 w-full h-full object-contain bg-white" /> : <span className="text-purple-300"><ShoppingBag size={110} strokeWidth={1.2} aria-hidden="true" /></span>}
               <div className="absolute left-3 bottom-3 flex flex-wrap gap-1.5">
                 {freeArea && <span className="bg-green-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><Truck size={14} aria-hidden="true" />{L("ফ্রি ডেলিভারি", "FREE DELIVERY")} · {freeArea.name}</span>}
                 {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><TicketPercent size={14} aria-hidden="true" />{L("ভাউচার আছে", "VOUCHER")}</span>}
@@ -168,7 +169,7 @@ export default function ProductPage() {
               {images.length > 0 && <span className="absolute right-3 bottom-3 bg-black/60 text-white text-xs font-black px-2 py-1 rounded-md">{img + 1}/{images.length}</span>}
             </div>
             {images.length > 1 && <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">{images.map((src, i) => (
-              <button key={i} onClick={() => setImg(i)} aria-label={`${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={src} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /></button>
+              <button key={i} onClick={() => setImg(i)} aria-label={`${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={optimizedImage(src, 320)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /></button>
             ))}</div>}
           </div>
 

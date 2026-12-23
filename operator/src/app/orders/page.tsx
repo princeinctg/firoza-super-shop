@@ -9,6 +9,7 @@ import { PaymentLogo } from "@/components/PaymentLogo";
 import { enqueueCallAudit } from "@/lib/callQueue";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 import ColorIcon from "@/components/ColorIcon";
+import { optimizedImage } from "@/lib/image";
 const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
 const STATUS_ICON: Record<string, AppIconKind> = {
   Pending: "bellRing", Confirmed: "checkCircle", Processing: "package", Packed: "gift",
@@ -178,7 +179,7 @@ export default function AdminOrders() {
                 {o.items.map((x: any, itemIndex: number) => (
                   <div key={`${x.product || x.name}-${itemIndex}`} className="flex min-w-0 items-center gap-3">
                     {x.image
-                      ? <img src={x.image} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-purple-100 object-cover dark:border-purple-500/25" />
+                      ? <img decoding="async" loading="lazy" src={optimizedImage(x.image, 192)} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-purple-100 object-cover dark:border-purple-500/25" />
                       : <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-purple-50 text-purple-400 dark:bg-purple-500/15" aria-hidden="true"><AppIcon kind="package" size={30} /></span>}
                     <div className="min-w-0">
                       <p className="break-words font-black leading-snug">{x.name}</p>

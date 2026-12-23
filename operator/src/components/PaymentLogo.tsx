@@ -1,3 +1,4 @@
+import { optimizedImage } from "@/lib/image";
 // Original payment brand logos (public brand artwork: Wikimedia Commons for
 // bKash/Nagad/Rocket/Upay/Visa/Mastercard/Bangla QR, official OK Wallet app
 // icon from Google Play), hosted locally in /public/payment so they always
@@ -21,7 +22,7 @@ export function PaymentLogo({ method, height = 34 }: { method: string; height?: 
     return (
       <span className="inline-flex items-center justify-center bg-white rounded-lg border border-slate-100 px-1.5 shrink-0 overflow-hidden" style={{ height, width: 92 }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={L(`${method} লোগো`, `${method} logo`)} style={{ maxHeight: height - 6, maxWidth: 82 }} className="object-contain" loading="lazy" />
+        <img decoding="async" src={optimizedImage(src, 320)} alt={L(`${method} লোগো`, `${method} logo`)} style={{ maxHeight: height - 6, maxWidth: 82 }} className="object-contain" loading="lazy" />
       </span>
     );
   }

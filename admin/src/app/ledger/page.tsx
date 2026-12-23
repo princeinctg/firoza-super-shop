@@ -3,6 +3,7 @@ import { Mail, MapPin, NotebookText, Smartphone, UserRound, Users } from "lucide
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
+import { optimizedImage } from "@/lib/image";
 const LedgerGraphs = dynamic(() => import("@/components/LedgerCharts"),
   { ssr: false, loading: () => <div className="bg-white rounded-3xl h-64 animate-pulse mb-5" /> });
 import { api, taka } from "@/lib/api";
@@ -82,7 +83,7 @@ export default function Ledger() {
             <Link key={c.key} href={`/customers/${encodeURIComponent(c.key)}`} className="block bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition">
               <div className="flex gap-3 items-start">
                 {c.avatar
-                  ? <img src={c.avatar} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
+                  ? <img decoding="async" loading="lazy" src={optimizedImage(c.avatar, 160)} alt="" className="w-11 h-11 shrink-0 rounded-full object-cover" />
                   : <span className="w-11 h-11 shrink-0 rounded-full grad text-white text-lg font-black flex items-center justify-center">{displayName(c)[0]?.toUpperCase()}</span>}
                 <div className="flex-1 min-w-0">
                   <b className="block text-base sm:text-lg font-black text-slate-800 break-words leading-snug"><UserRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {displayName(c)}</b>

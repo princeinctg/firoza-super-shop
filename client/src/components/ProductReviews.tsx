@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, token, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Star, BadgeCheck, Camera, Pencil, Trash2, Flag, X } from "lucide-react";
+import { optimizedImage } from "@/lib/image";
 
 // King: Daraz-style verified reviews. Only a customer whose order is
 // Paid (not Cancelled/Refunded) can review (backend enforces), one per
@@ -27,12 +28,12 @@ async function fileToDataUrl(file: File): Promise<string> {
     const img = await new Promise<HTMLImageElement>((res, rej) => {
       const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = raw;
     });
-    const scale = Math.min(1, 900 / Math.max(img.width, img.height));
-    if (scale >= 1 && raw.length < 700_000) return raw;
+    const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+    if (scale >= 1 && raw.length < 350_000) return raw;
     const c = document.createElement("canvas");
     c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
     c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.82);
+    const webp = c.toDataURL("image/webp", 0.75); return webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/jpeg", 0.75);
   } catch { return raw; }
 }
 
@@ -184,7 +185,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {images.map((src, i) => (
               <span key={i} className="relative">
-                <img src={src} alt="" className="w-16 h-16 object-cover rounded-xl" />
+                <img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-16 h-16 object-cover rounded-xl" />
                 <button type="button" onClick={() => setImages(images.filter((_, j) => j !== i))}
                   className="absolute -top-2 -right-2 bg-red-600 text-white w-6 h-6 rounded-full grid place-items-center" aria-label={L("ছবি বাদ দিন", "Remove photo")}><X size={13} aria-hidden="true" /></button>
               </span>
@@ -238,14 +239,14 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                   <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
                     {r.images.map((src: string, i: number) => (
                       <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0">
-                        <img src={src} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>
+                        <img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>
                     ))}
                   </div>
                 )}
                 {r.reply?.text && (
                   <div className="mt-3 ml-3 sm:ml-8 bg-purple-50 border border-purple-100 rounded-2xl p-3 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-6 h-6 rounded-md object-cover shrink-0" />
+                      <img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-6 h-6 rounded-md object-cover shrink-0" />
                       <b className="text-sm break-words">Firoza Super Shop</b>
                       <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={12} aria-hidden="true" />{L("যাচাইকৃত দোকান", "Verified Shop")}</span>
                       <span className="text-xs text-slate-400 ml-auto">{r.reply.at ? fmtDate(r.reply.at) : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>

@@ -23,6 +23,7 @@ import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
   stockReminderMinutes,
 } from "@/lib/reminders";
+import { optimizedImage, compressUpload } from "@/lib/image";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
   <motion.div className={className} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }}
@@ -148,7 +149,7 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
             {res.products?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/products?edit=${x.id}&search=${encodeURIComponent(x.name)}`)}>
                 <span className="flex items-center gap-2 min-w-0">
-                  {x.image ? <img src={x.image} alt="" className="w-9 h-9 rounded-lg object-cover border shrink-0" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-400"><AppIcon kind="package" size={18} /></span>}
+                  {x.image ? <img decoding="async" loading="lazy" src={optimizedImage(x.image, 192)} alt="" className="w-9 h-9 rounded-lg object-cover border shrink-0" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-400"><AppIcon kind="package" size={18} /></span>}
                   <span className="min-w-0 flex-1">
                     <b className="block text-sm break-words">{x.name}</b>
                     <span className="block text-xs text-slate-500">{taka(x.effectivePrice)}{x.discountPrice ? ` (${L("আগে", "was")} ${taka(x.price)})` : ""} • {L("মজুদ", "Stock")} {x.availableStock}{x.sku ? ` • ${x.sku}` : ""}</span>
@@ -197,9 +198,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       pushToast({ kind: "info", title: L("শুধু ৪MB-এর কম ছবি দিন", "Image only, under 4MB"), body: "" });
       return;
     }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
-    });
+    const dataUrl: string = await compressUpload(file, 384, 180_000);
     try {
       const d = await api("/api/auth/profile/picture", { method: "POST", body: JSON.stringify({ dataUrl }) });
       setMe(d.user);
@@ -800,7 +799,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {me && (
           <label className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50 cursor-pointer" title={L("প্রোফাইল ছবি বদলাতে চাপুন", "Tap to change profile picture")}>
             {me.avatar
-              ? <img src={me.avatar} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
+              ? <img decoding="async" loading="lazy" src={optimizedImage(me.avatar, 192)} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
               : <span className="w-10 h-10 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(me.name || "A")[0]?.toUpperCase()}</span>}
             <span className="min-w-0">
               <b className="block truncate text-sm">{me.name}</b>

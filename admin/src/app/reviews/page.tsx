@@ -4,6 +4,7 @@ import { Check, MessageCircle, ReceiptText, Star, Flag,
 import { useEffect, useState } from "react";
 import { api, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { optimizedImage } from "@/lib/image";
 
 // King: admin review moderation — filter by product/rating/status,
 // approve (show) / hide / delete, verified-purchase info (order +
@@ -168,7 +169,7 @@ export default function ReviewsPage() {
               )}
               {r.comment && <p className="mt-1.5 text-slate-700 break-words">{r.comment}</p>}
               {r.images?.length > 0 && <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
-                {r.images.map((src: string, i: number) => <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0"><img src={src} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>)}
+                {r.images.map((src: string, i: number) => <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0"><img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>)}
               </div>}
               {/* King: shop reply with verified badge, shown under the review */}
               <div className="mt-3 bg-purple-50 border border-purple-100 rounded-2xl p-3">

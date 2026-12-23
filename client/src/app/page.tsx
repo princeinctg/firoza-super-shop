@@ -132,7 +132,7 @@ export default function Home() {
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
                 <Link href={`/shop?brand=${b.slug}`} className="flex flex-col items-center justify-center gap-1.5 bg-white rounded-2xl shadow-sm py-4 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words min-h-[92px]">
-                  {BRAND_LOGOS[b.slug] ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={BRAND_LOGOS[b.slug]} alt={L(`${b.name} লোগো`, `${b.name} logo`)} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span></> : b.name}
+                  {BRAND_LOGOS[b.slug] ? <>{/* eslint-disable-next-line @next/next/no-img-element */}<img decoding="async" src={BRAND_LOGOS[b.slug]} alt={L(`${b.name} লোগো`, `${b.name} logo`)} className="h-10 max-w-[110px] object-contain" loading="lazy" /><span className="text-xs">{b.name}</span></> : b.name}
                 </Link>
               </Reveal>
             ))}

@@ -1,5 +1,6 @@
 "use client";
 import { Check, Save, Undo2 } from "lucide-react";
+import { optimizedImage } from "@/lib/image";
 // Admin returns workflow (server: /api/admin/returns). Restock happens
 // server-side exactly once, only for Inspected + resalable items.
 import { useCallback, useEffect, useState } from "react";
@@ -62,7 +63,7 @@ export default function AdminReturns() {
               <div className="flex gap-2 overflow-x-auto">
                 {r.images.map((src: string, i: number) => (
                   <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0">
-                    <img src={src} alt="" className="w-20 h-20 object-cover rounded-xl border" /></a>
+                    <img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-20 h-20 object-cover rounded-xl border" /></a>
                   ))}
               </div>
             )}

@@ -9,6 +9,7 @@ import { PaymentLogo } from "@/components/PaymentLogo";
 import { useLang, type TKey } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
 import CustomerFixTools from "@/components/CustomerFixTools";
+import { optimizedImage } from "@/lib/image";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -82,7 +83,7 @@ export default function CustomerDetail() {
       <Reveal><section className="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
           {c.avatar
-            ? <img src={c.avatar} alt="" className="w-16 h-16 rounded-2xl object-cover shrink-0 shadow-md" />
+            ? <img decoding="async" loading="lazy" src={optimizedImage(c.avatar, 160)} alt="" className="w-16 h-16 rounded-2xl object-cover shrink-0 shadow-md" />
             : <span className="w-16 h-16 rounded-2xl grad text-white text-xl font-black flex items-center justify-center shrink-0 shadow-md">{initials(c.name)}</span>}
           <div className="min-w-0 w-full space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">

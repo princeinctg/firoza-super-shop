@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { QrCode, Hourglass } from "lucide-react";
+import { optimizedImage } from "@/lib/image";
 
 // Bangla QR manual payment: customer scans the shop QR and pays in their
 // bKash/banking app. Order stays Pending/Unpaid until admin verifies the
@@ -20,7 +21,7 @@ export function BanglaQrPanel({ total }: { total?: number }) {
       {qr?.configured && qr.imageUrl ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qr.imageUrl} alt="Bangla QR" className="w-56 max-w-full mx-auto rounded-2xl bg-white p-2 shadow" />
+          <img decoding="async" src={optimizedImage(qr.imageUrl, 640)} alt="Bangla QR" className="w-56 max-w-full mx-auto rounded-2xl bg-white p-2 shadow" />
           {qr.accountName && <p className="text-center font-bold">{qr.accountName}</p>}
         </>
       ) : (

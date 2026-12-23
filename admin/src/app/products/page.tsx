@@ -6,6 +6,7 @@ import { Pencil, X, Upload, ImagePlus, Star, Camera,
 import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
+import { optimizedImage, compressUpload } from "@/lib/image";
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -32,30 +33,6 @@ const imageUrls = (v: any): string[] =>
 const listOf = (d: any): any[] =>
   Array.isArray(d?.data) ? d.data : Array.isArray(d) ? d : [];
 
-/** Read a file, downscale to max 1000px, return JPEG data URL (quality 0.82). */
-async function compressImage(file: File, t: TFunc): Promise<string> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const i = new Image();
-      i.onload = () => resolve(i);
-      i.onerror = () => reject(new Error(t("products.errImageRead", { name: file.name })));
-      i.src = url;
-    });
-    const scale = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const cx = canvas.getContext("2d");
-    if (!cx) throw new Error(t("products.errCanvas"));
-    cx.fillStyle = "#ffffff"; // JPEG has no transparency
-    cx.fillRect(0, 0, canvas.width, canvas.height);
-    cx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.82);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
 
 export default function AdminProducts() {
   const { t, lang } = useLang();
@@ -234,7 +211,7 @@ export default function AdminProducts() {
     for (const file of list) {
       setUpload({ done, total: list.length, name: file.name });
       try {
-        const dataUrl = await compressImage(file, t);
+        const dataUrl = await compressUpload(file, 900);
         const d = await api("/api/admin/upload/image", {
           method: "POST",
           body: JSON.stringify({ dataUrl }),
@@ -401,7 +378,7 @@ export default function AdminProducts() {
                 {form.images.map((src, i) => (
                   <div key={src + i} className="relative w-24">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={src} alt="" className="w-24 h-24 object-cover rounded-2xl border bg-purple-50" />
+                    <img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-24 h-24 object-cover rounded-2xl border bg-purple-50" />
                     {i === 0 && (
                       <span className="absolute top-1 left-1 bg-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{t("products.main")}</span>
                     )}
@@ -484,7 +461,7 @@ export default function AdminProducts() {
           return (
             <article key={p._id} className={`bg-white rounded-3xl shadow-sm p-3.5 ${editingId === p._id ? "ring-2 ring-purple-500" : ""}`}>
               <div className="flex gap-3 items-start min-w-0">
-                {thumb ? <img src={thumb} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
+                {thumb ? <img decoding="async" loading="lazy" src={optimizedImage(thumb, 192)} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
                   : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-xl shrink-0"><Package size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>}
                 <div className="min-w-0 flex-1">
                   <b className="block break-words leading-snug">{p.name}</b>
@@ -526,7 +503,7 @@ export default function AdminProducts() {
                     <td className="p-3">
                       {thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumb} alt="" className="w-12 h-12 object-cover rounded-xl border bg-purple-50" />
+                        <img decoding="async" loading="lazy" src={optimizedImage(thumb, 192)} alt="" className="w-12 h-12 object-cover rounded-xl border bg-purple-50" />
                       ) : (
                         <span className="w-12 h-12 grid place-items-center rounded-xl bg-purple-50 text-xl"><Package size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
                       )}

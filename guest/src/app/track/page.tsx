@@ -6,6 +6,7 @@ import { api, taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang, statusLabel, paymentLabel } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
 import { Package, Search, ShoppingBag, Star, ReceiptText, CircleX, ChevronRight, ArrowRight } from "lucide-react";
+import { optimizedImage } from "@/lib/image";
 
 const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
 
@@ -91,7 +92,7 @@ export default function TrackOrder() {
                   <div key={x._id || i} className="flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-2.5 min-w-0">
                     <Link href={productHref} className="flex items-center gap-3 min-w-[170px] flex-1" aria-label={x.productName || x.name}>
                       {x.image
-                        ? <img src={x.image} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
+                        ? <img decoding="async" src={optimizedImage(x.image, 192)} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
                         : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-purple-400 shrink-0" aria-hidden="true"><ShoppingBag size={24} strokeWidth={1.6} /></span>}
                       <span className="min-w-0">
                         <span className="block font-bold text-sm break-words">{x.productName || x.name}</span>
@@ -155,7 +156,7 @@ export default function TrackOrder() {
                       <div key={x._id || i} className="flex flex-wrap items-center gap-3 rounded-2xl bg-slate-50 p-2.5 min-w-0">
                         <Link href={productHref} className="flex items-center gap-3 min-w-[170px] flex-1" aria-label={x.productName || x.name}>
                           {x.image
-                            ? <img src={x.image} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
+                            ? <img decoding="async" src={optimizedImage(x.image, 192)} alt={x.productName || x.name} className="w-14 h-14 rounded-xl object-cover bg-white shrink-0" loading="lazy" />
                             : <span className="w-14 h-14 rounded-xl bg-purple-100 grid place-items-center text-purple-400 shrink-0" aria-hidden="true"><ShoppingBag size={24} strokeWidth={1.6} /></span>}
                           <span className="min-w-0">
                             <span className="block font-bold text-sm break-words">{x.productName || x.name}</span>

@@ -5,6 +5,7 @@ import { api, API, localizeMessage, timeoutSignal, token, fmtDate, fmtDateTime }
 import { useLang } from "@/lib/i18n";
 import { Bell, BellRing, X, CircleCheck, ArrowRight } from "lucide-react";
 import { NotificationIcon } from "@/components/icons";
+import { optimizedImage } from "@/lib/image";
 
 // Daraz-style notifications (King): logged-in customers get the
 // authenticated feed — server decides eligibility from registration time,
@@ -202,7 +203,7 @@ export default function NotificationBell() {
               const body = (
                 <>
                   {n.image
-                    ? <img src={n.image} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" loading="lazy" />
+                    ? <img decoding="async" src={optimizedImage(n.image, 192)} alt="" className="w-12 h-12 rounded-xl object-cover shrink-0" loading="lazy" />
                     : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-purple-50 text-purple-600" aria-hidden="true"><NotificationIcon category={n.category} size={22} /></span>}
                   <span className="min-w-0 flex-1">
                     <b className="block text-sm leading-snug break-words">{n.title}</b>

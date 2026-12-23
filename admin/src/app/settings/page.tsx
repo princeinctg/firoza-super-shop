@@ -9,6 +9,7 @@ import { useLang } from "@/lib/i18n";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import AlertControls from "@/components/AlertControls";
 import OperatorControl from "@/components/OperatorControl";
+import { optimizedImage } from "@/lib/image";
 
 export default function AdminSettings() {
   const { lang } = useLang();
@@ -198,7 +199,7 @@ export default function AdminSettings() {
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">
           {shown ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={shown} alt="Bangla QR" className="w-64 max-w-full mx-auto rounded-2xl border p-2" />
+            <img decoding="async" src={optimizedImage(shown, 640)} alt="Bangla QR" className="w-64 max-w-full mx-auto rounded-2xl border p-2" />
           ) : (
             <p className="text-center text-slate-400 bg-slate-50 rounded-2xl py-10 px-4"><Camera size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("এখনো QR যোগ করা হয়নি — চেকআউটে কাস্টমার দেখবে অ্যাডমিন শীঘ্রই যোগ করবেন", "No QR added yet — checkout shows admin will add it soon")}</p>
           )}

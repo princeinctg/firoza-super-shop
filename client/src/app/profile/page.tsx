@@ -6,6 +6,7 @@ import { clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 import ProfileIcon, { ProfileIconKind } from "@/components/ProfileIcon";
 import { User, Sparkles, Camera, ChevronRight } from "lucide-react";
+import { optimizedImage, compressUpload } from "@/lib/image";
 
 export default function Profile() {
   const { lang, t } = useLang();
@@ -36,9 +37,7 @@ export default function Profile() {
     if (file.size > 4 * 1024 * 1024) { setMsg(L("ছবি ৪ মেগাবাইটের বেশি হবে না", "Image must not exceed 4MB")); return; }
     setBusy(true); setMsg("");
     try {
-      const dataUrl: string = await new Promise((res, rej) => {
-        const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(file);
-      });
+      const dataUrl: string = await compressUpload(file, 384, 180_000);
       const d = await api("/api/auth/profile/picture", { method: "POST", body: JSON.stringify({ dataUrl }) });
       setUser(d.user);
       localStorage.setItem("firoza-user", JSON.stringify(d.user));
@@ -78,7 +77,7 @@ export default function Profile() {
       <h1 className="text-3xl font-black mb-5 flex items-center gap-2.5"><User size={30} className="text-purple-700" aria-hidden="true" />{L("আমার প্রোফাইল", "My Profile")}</h1>
       <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-purple-600 to-pink-500 text-white rounded-[1.75rem] shadow-xl p-6 sm:p-8 text-center">
         {user?.avatar
-          ? <img src={user.avatar} alt={t("profile")} className="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover mx-auto border-4 border-white/70 shadow-lg" />
+          ? <img decoding="async" loading="lazy" src={optimizedImage(user.avatar, 256)} alt={t("profile")} className="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover mx-auto border-4 border-white/70 shadow-lg" />
           : <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white/20 text-white text-5xl font-black flex items-center justify-center mx-auto border-4 border-white/50">{(user?.name || "?")[0]}</div>}
         <h2 className="text-xl sm:text-2xl font-black mt-4 break-words">{user?.name}</h2>
         <p className="text-sm text-white/85 break-all">{user?.email || user?.phone}</p>

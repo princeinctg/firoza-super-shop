@@ -1,4 +1,5 @@
 "use client";
+import { optimizedImage } from "@/lib/image";
 // Daraz-style visual search (King): camera icon beside search bar ->
 // take/upload photo -> preview/retake -> AI matches real DB products.
 import Link from "next/link";
@@ -113,7 +114,7 @@ export default function VisualSearchButton() {
               </div>
             ) : (
               <div className="mt-4">
-                <img src={preview} alt={L("আপনার ছবি", "Your photo")} className="w-full max-h-64 object-contain rounded-2xl bg-purple-50" />
+                <img decoding="async" src={preview} alt={L("আপনার ছবি", "Your photo")} className="w-full max-h-64 object-contain rounded-2xl bg-purple-50" />
                 <div className="flex flex-wrap gap-2 mt-3">
                   <button onClick={search} disabled={busy} className="grad text-white rounded-full px-5 min-h-11 font-black inline-flex items-center gap-2 disabled:opacity-60">
                     {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
@@ -141,7 +142,7 @@ export default function VisualSearchButton() {
                   <Link key={p._id} href={`/product/${p.slug || p._id}`} onClick={() => setOpen(false)}
                     className="border rounded-2xl overflow-hidden hover:shadow-lg transition min-w-0">
                     <div className="relative aspect-[4/3] bg-purple-50">
-                      {p.images?.[0] ? <img src={p.images[0]} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
+                      {p.images?.[0] ? <img decoding="async" src={optimizedImage(p.images[0], 480)} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
                         : <div className="absolute inset-0 grid place-items-center text-purple-300"><ShoppingBag size={40} strokeWidth={1.4} aria-hidden="true" /></div>}
                       <span className="absolute top-1.5 left-1.5 grad text-white text-[11px] font-black px-2 py-0.5 rounded-full">{p.similarity}% {L("মিল", "match")}</span>
                     </div>

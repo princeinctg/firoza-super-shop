@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Candy, Zap, Sparkles, ShoppingBasket, Flame, ArrowRight, ShieldCheck, Truck, Wallet } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import { api } from "@/lib/api";
+import { optimizedImage } from "@/lib/image";
 
 const SLIDES = [
   { bn: { badge: "প্রতিদিনের প্রয়োজন | সর্বোচ্চ ৪০% ছাড়", title: <>আমদানি করা চকলেট<br /><span className="grad-text">ও প্রসাধনী</span></>, sub: "যুক্তরাজ্য, যুক্তরাষ্ট্র, কোরিয়া ও ইউরোপের আসল পণ্য — আপনার দরজায় পৌঁছে যাবে।", cta: "এখনই কিনুন" },
@@ -84,7 +85,7 @@ export default function HeroCarousel() {
           <div className="grid md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] w-full min-w-0">
             <div className="relative order-1 md:order-2 h-56 sm:h-72 md:h-auto md:min-h-[400px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={s.img} alt={s.badge} loading={i === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={i === 0 ? "high" : "low"} className={`absolute inset-0 w-full h-full ${s.product ? "object-contain p-4 sm:p-8" : "object-cover object-[78%_center]"}`} />
+              <img src={optimizedImage(s.img, s.product ? 750 : 1080)} alt={s.badge} loading={i === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={i === 0 ? "high" : "low"} className={`absolute inset-0 w-full h-full ${s.product ? "object-contain p-4 sm:p-8" : "object-cover object-[78%_center]"}`} />
               {s.icon && <span className="absolute top-3 right-3 grid h-11 w-11 place-items-center rounded-full bg-white/90 text-purple-700 shadow-lg" aria-hidden="true"><s.icon size={22} /></span>}
             </div>
             <div className="order-2 md:order-1 min-w-0 px-4 py-6 sm:px-10 sm:py-12 lg:py-16 flex flex-col justify-center">

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
+import { optimizedImage } from "@/lib/image";
 
 // King: operator can reply to customer reviews (verified shop badge
 // under the review on customer/guest). No moderation powers here —
@@ -71,7 +72,7 @@ export default function OperatorReviewsPage() {
                 <p className="text-sm text-slate-500 mt-1 break-words">{r.user?.name}</p>
                 {r.comment && <p className="mt-1.5 text-slate-700 break-words">{r.comment}</p>}
                 {r.images?.length > 0 && <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
-                  {r.images.map((src: string, i: number) => <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0"><img src={src} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>)}
+                  {r.images.map((src: string, i: number) => <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0"><img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>)}
                 </div>}
                 <div className="mt-3 bg-purple-50 border border-purple-100 rounded-2xl p-3">
                   <p className="font-black text-sm flex flex-wrap items-center gap-2"><AppIcon kind="message" size={16} className="text-purple-600" />{L("দোকানের উত্তর", "Shop reply")}

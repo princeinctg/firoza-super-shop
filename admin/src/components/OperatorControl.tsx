@@ -1,6 +1,7 @@
 "use client";
 import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronUp, EllipsisVertical, Eye, EyeOff, Lock, Mail, Phone, Plus, Save, Search, Smartphone, Store, Trash2, UserCog, UserPlus, UserRound, Users, X, Ban,
 } from "lucide-react";
+import { optimizedImage } from "@/lib/image";
 // King: dedicated Operator Control portion for admin — create operators,
 // see pic/name/email/numbers, edit name/email/password/numbers,
 // Block/Unblock, Delete. Operator cannot change own name/email/password.
@@ -237,7 +238,7 @@ export default function OperatorControl() {
               <div className="flex items-start gap-3">
                 <div className="relative shrink-0">
                   {o.avatar
-                    ? <img src={o.avatar} alt="" className="h-16 w-16 rounded-full object-cover ring-4 ring-purple-100 dark:ring-purple-500/20" />
+                    ? <img decoding="async" loading="lazy" src={optimizedImage(o.avatar, 192)} alt="" className="h-16 w-16 rounded-full object-cover ring-4 ring-purple-100 dark:ring-purple-500/20" />
                     : <span className="grad flex h-16 w-16 items-center justify-center rounded-full text-2xl font-black text-white ring-4 ring-purple-100 dark:ring-purple-500/20">{String(o.name || "O")[0]?.toUpperCase()}</span>}
                   <span className={`absolute bottom-0 right-0 h-4 w-4 rounded-full border-2 border-white dark:border-[#17142b] ${o.isBlocked ? "bg-red-500" : "bg-green-500"}`} />
                 </div>
