@@ -1,6 +1,6 @@
 import "dotenv/config";
 import mongoose from "mongoose";
-import { createApp } from "./app";
+import { createApp, migrateCloudinaryImagesToMongo } from "./app";
 import { startStatementScheduler } from "./email";
 import { startReminderScheduler } from "./reminder-scheduler";
 const port = Number(process.env.PORT) || 4000;
@@ -19,5 +19,7 @@ mongoose.connect(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/firoza-su
     startStatementScheduler();
     // Reminder push with screen off / site closed (server-side firing).
     startReminderScheduler();
+    // King: Cloudinary bad — move old pic URLs into MongoDB (idempotent).
+    migrateCloudinaryImagesToMongo().catch(e => console.error("Mongo pic migration failed", e.message));
   })
   .catch(e => { console.error("MongoDB connection failed", e.message); process.exit(1); });

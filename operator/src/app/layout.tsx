@@ -12,7 +12,7 @@ const bootScript = `(function(){try{var d=localStorage.getItem('firoza-theme')==
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head><link rel="preconnect" href="https://res.cloudinary.com" crossOrigin="anonymous" /><link rel="dns-prefetch" href="https://res.cloudinary.com" />
+      <head><link rel="preconnect" href="https://firoza-super-shop-server.onrender.com" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>

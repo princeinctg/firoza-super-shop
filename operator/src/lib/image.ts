@@ -1,16 +1,11 @@
-// King: pics were making the web slow. Cloudinary CDN serves a small
-// WebP/AVIF (f_auto) at the exact display width; other remote pics go
-// through Next's image optimizer (resize + WebP + long cache). Data/blob/
+// King: pics live in MongoDB, served by our API; Next image optimizer
+// resizes to WebP/AVIF at the exact display width with long cache. Data/blob/
 // SVG/local pics pass through untouched.
 const WIDTHS = [64, 96, 128, 160, 192, 256, 320, 384, 480, 640, 750, 828, 1080, 1200];
 export function optimizedImage(src: any, width = 480): string {
   const s = typeof src === "string" ? src : "";
   if (!s || s.startsWith("data:") || s.startsWith("blob:") || /\.svg($|\?)/i.test(s)) return s;
   const w = WIDTHS.find((x) => x >= width) || 1200;
-  if (s.includes("res.cloudinary.com") && s.includes("/image/upload/")) {
-    if (s.includes("/image/upload/f_auto")) return s;
-    return s.replace("/image/upload/", `/image/upload/f_auto,q_auto:eco,w_${w},c_limit/`);
-  }
   if (/^https:\/\//i.test(s) || /^\/(?!\/)/.test(s))
     return `/_next/image?url=${encodeURIComponent(s)}&w=${w}&q=72`;
   return s;

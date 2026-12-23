@@ -55,12 +55,12 @@ describe("custom admin alarm sound (default always fallback)", () => {
     const r = await request(app).post("/api/admin/settings/alarm-sound").set(auth())
       .send({ dataUrl: WAV, name: "my-alarm.wav" });
     expect(r.status).toBe(200);
-    expect(r.body.provider).toBe("cloudinary");
+    expect(r.body.provider).toBe("mongo");
     expect(r.body.data).toMatchObject({ mode: "custom", hasCustom: true, customName: "my-alarm.wav" });
     vi.unstubAllGlobals();
     const got = await request(app).get("/api/admin/settings/alarm-sound").set(auth());
     expect(got.body.data.mode).toBe("custom");
-    expect(got.body.data.customUrl).toContain("cloudinary");
+    expect(got.body.data.customUrl).toContain("/api/images/");
   });
 
   it("can switch back to default and re-select custom (file kept)", async () => {

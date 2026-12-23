@@ -31,69 +31,28 @@ beforeAll(async () => {
 afterAll(async () => { vi.unstubAllGlobals(); await mongoose.disconnect(); await mongo.stop(); });
 
 describe("Admin image upload", () => {
-  it("falls back to base64 when Cloudinary fails", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down"); }));
-    const r = await request(app).post("/api/admin/upload/image")
-      .set("Authorization", `Bearer ${adminToken}`).send({ dataUrl: PNG_1PX });
-    expect(r.status).toBe(200);
-    expect(r.body).toEqual({ success: true, url: PNG_1PX, provider: "base64" });
-    vi.unstubAllGlobals();
-  });
-
-  it("returns Cloudinary url on unsigned upload success", async () => {
-    const fetchMock = vi.fn(async (url: string, opts: any) => {
-      expect(url).toContain("api.cloudinary.com/v1_1/vaaejjvb/image/upload");
-      expect(opts.body.get("upload_preset")).toBe("EcoCollect");
-      expect(opts.body.get("file")).toBe(PNG_1PX);
-      return { ok: true, status: 200, json: async () => ({ secure_url: "https://res.cloudinary.com/x/image.png" }) };
-    });
+  it("stores pic in MongoDB and serves it from /api/images/:id (no Cloudinary)", async () => {
+    const fetchMock = vi.fn(async () => { throw new Error("must not call external upload"); });
     vi.stubGlobal("fetch", fetchMock);
     const r = await request(app).post("/api/admin/upload/image")
       .set("Authorization", `Bearer ${adminToken}`).send({ dataUrl: PNG_1PX });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ success: true, url: "https://res.cloudinary.com/x/image.png", provider: "cloudinary" });
+    expect(r.body.provider).toBe("mongo");
+    expect(r.body.url).toMatch(/\/api\/images\/[a-f0-9]{24}$/);
+    expect(fetchMock).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
-  });
-
-  it("signed upload when Cloudinary env keys are set; template secret never used", async () => {
-    const crypto = await import("crypto");
-    process.env.CLOUDINARY_CLOUD_NAME = "testcloud";
-    process.env.CLOUDINARY_API_KEY = "123456789012345";
-    process.env.CLOUDINARY_API_SECRET = "test-secret-value-123";
-    try {
-      const fetchMock = vi.fn(async (url: string, opts: any) => {
-        expect(url).toContain("api.cloudinary.com/v1_1/testcloud/image/upload");
-        expect(opts.body.get("api_key")).toBe("123456789012345");
-        expect(opts.body.get("folder")).toBe("firoza-super-shop");
-        const ts = opts.body.get("timestamp");
-        const expected = crypto.createHash("sha1")
-          .update(`folder=firoza-super-shop&timestamp=${ts}test-secret-value-123`).digest("hex");
-        expect(opts.body.get("signature")).toBe(expected);
-        return { ok: true, status: 200, json: async () => ({ secure_url: "https://res.cloudinary.com/testcloud/image.png" }) };
-      });
-      vi.stubGlobal("fetch", fetchMock);
-      const r = await request(app).post("/api/admin/upload/image")
-        .set("Authorization", `Bearer ${adminToken}`).send({ dataUrl: PNG_1PX });
-      expect(r.body).toEqual({ success: true, url: "https://res.cloudinary.com/testcloud/image.png", provider: "cloudinary" });
-      vi.unstubAllGlobals();
-      // A pasted template line as the secret must fall back, never sign with it.
-      process.env.CLOUDINARY_API_SECRET = "CLOUDINARY_URL=cloudinary://<your_api_key>:<your_api_secret>@testcloud";
-      const fallbackMock = vi.fn(async (url: string, opts: any) => {
-        expect(url).toContain("api.cloudinary.com/v1_1/vaaejjvb/image/upload");
-        expect(opts.body.get("upload_preset")).toBe("EcoCollect");
-        return { ok: true, status: 200, json: async () => ({ secure_url: "https://res.cloudinary.com/x/fallback.png" }) };
-      });
-      vi.stubGlobal("fetch", fallbackMock);
-      const r2 = await request(app).post("/api/admin/upload/image")
-        .set("Authorization", `Bearer ${adminToken}`).send({ dataUrl: PNG_1PX });
-      expect(r2.body.provider).toBe("cloudinary");
-      vi.unstubAllGlobals();
-    } finally {
-      delete process.env.CLOUDINARY_CLOUD_NAME;
-      delete process.env.CLOUDINARY_API_KEY;
-      delete process.env.CLOUDINARY_API_SECRET;
-      vi.unstubAllGlobals();
-    }
+    const id = r.body.url.split("/").pop();
+    const got = await request(app).get(`/api/images/${id}`);
+    expect(got.status).toBe(200);
+    expect(got.headers["content-type"]).toContain("image/png");
+    expect(got.headers["cache-control"]).toContain("immutable");
+    expect(Buffer.from(got.body).length).toBeGreaterThan(0);
+    // Same pic again: dedupe, same URL.
+    const r2 = await request(app).post("/api/admin/upload/image")
+      .set("Authorization", `Bearer ${adminToken}`).send({ dataUrl: PNG_1PX });
+    expect(r2.body.url.split("/").pop()).toBe(id);
+    const missing = await request(app).get("/api/images/000000000000000000000000");
+    expect(missing.status).toBe(404);
   });
 
   it("rejects non-image, mismatched magic bytes, oversize; admin only", async () => {

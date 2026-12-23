@@ -7,7 +7,7 @@ import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { z } from "zod";
 import mongoose from "mongoose";
-import { User, Otp, Category, Brand, Product, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, SupportRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
+import { User, Otp, Category, Brand, Product, StoredImage, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, SupportRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
 import { agentReply, sendWhatsApp } from "./whatsapp-agent";
 import { emailCustomerSlip, emailAdminOrder, emailOperatorOrder, alertOwnerNewOrder, emailStatement, buildStatement, adminEmails, sendMail, esc, dhakaDate, fmtDateOnly, adminPanelOrderUrl, panelButtonHtml } from "./email";
 import { EmailLog, PushSubscription, ActivityLog, AuthSession, DeviceToken, NOTIFICATION_CATEGORIES } from "./models";
@@ -461,6 +461,61 @@ const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone
         // high security by itself — email 2FA or TOTP must also be on.
         highSecurityMet: !!(u.security?.email2faEnabled || u.security?.totpEnabled) }
     : { email2faEnabled: false, totpEnabled: false, faceEnabled: false, highSecurityRequired: false, highSecurityMet: false } });
+
+
+// King 2026-12-23: Cloudinary bad — pics stored in MongoDB, served by
+// our API with immutable cache. Absolute URL so every panel/app can
+// render it directly; Next image optimizer resizes it per display size.
+export const publicApiBase = (req?: any) =>
+  (process.env.PUBLIC_API_URL || "").replace(/\/$/, "") ||
+  (req ? `${req.protocol}://${req.get("host")}` : "") ||
+  (process.env.RENDER ? "https://firoza-super-shop-server.onrender.com" : "http://localhost:4000");
+export async function storeImageInMongo(data: Buffer, contentType: string, req?: any, userId?: any): Promise<string> {
+  const sha256 = crypto.createHash("sha256").update(data).digest("hex");
+  let doc: any = await StoredImage.findOne({ sha256 }).select("_id").lean();
+  if (!doc) {
+    try { doc = await StoredImage.create({ data, contentType, size: data.length, sha256, createdBy: userId || undefined }); }
+    catch { doc = await StoredImage.findOne({ sha256 }).select("_id").lean(); }
+  }
+  return `${publicApiBase(req)}/api/images/${doc._id}`;
+}
+// One-time/idempotent: move existing Cloudinary pic URLs into MongoDB.
+export async function migrateCloudinaryImagesToMongo() {
+  const isCloud = (u: any) => typeof u === "string" && u.includes("res.cloudinary.com");
+  const cache = new Map<string, string>();
+  const convert = async (url: string): Promise<string> => {
+    if (cache.has(url)) return cache.get(url)!;
+    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`fetch ${r.status}`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length || buf.length > 8 * 1024 * 1024) throw new Error("bad size");
+    const ct = (r.headers.get("content-type") || "image/jpeg").split(";")[0];
+    const out = await storeImageInMongo(buf, ct);
+    cache.set(url, out);
+    return out;
+  };
+  let moved = 0;
+  const products: any[] = await Product.find({ images: /res\.cloudinary\.com/ });
+  for (const prod of products) {
+    prod.images = await Promise.all(prod.images.map(async (u: string) => isCloud(u) ? convert(u).catch(() => u) : u));
+    await prod.save(); moved++;
+  }
+  const users: any[] = await User.find({ avatar: /res\.cloudinary\.com/ });
+  for (const u of users) { u.avatar = await convert(u.avatar).catch(() => u.avatar); await u.save(); moved++; }
+  const reviews: any[] = await Review.find({ images: /res\.cloudinary\.com/ });
+  for (const rev of reviews) {
+    rev.images = await Promise.all((rev.images || []).map(async (u: string) => isCloud(u) ? convert(u).catch(() => u) : u));
+    await rev.save(); moved++;
+  }
+  const settings: any[] = await Setting.find({ $or: [{ imageUrl: /res\.cloudinary\.com/ }, { "alarm.url": /res\.cloudinary\.com/ }] });
+  for (const st of settings) {
+    if (isCloud(st.imageUrl)) st.imageUrl = await convert(st.imageUrl).catch(() => st.imageUrl);
+    if (isCloud(st.alarm?.url)) st.alarm = { ...st.alarm, url: await convert(st.alarm.url).catch(() => st.alarm.url) };
+    await st.save(); moved++;
+  }
+  if (moved) console.log(`Mongo pic migration: ${moved} doc(s), ${cache.size} image(s) moved from Cloudinary`);
+  return { docs: moved, images: cache.size };
+}
 
 export function createApp() {
   // King: existing special codes become lifetime-unlimited (idempotent).
@@ -1297,6 +1352,17 @@ export function createApp() {
     marketingConsent: z.boolean().optional(),
   }).refine(d => d.email || d.phone, { message: "Email or phone required" })
     .refine(d => !d.confirmPassword || d.confirmPassword === d.password, { message: "Passwords do not match" });
+  app.get("/api/images/:id", async (req, res) => {
+    if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).end();
+    const img: any = await StoredImage.findById(req.params.id).lean().catch(() => null);
+    if (!img) return res.status(404).end();
+    const etag = `"${img.sha256}"`;
+    if (req.headers["if-none-match"] === etag) return res.status(304).end();
+    res.set({ "Content-Type": img.contentType, "Content-Length": String(img.size),
+      "Cache-Control": "public, max-age=31536000, immutable", ETag: etag,
+      "X-Content-Type-Options": "nosniff" });
+    res.send(Buffer.from(img.data.buffer || img.data));
+  });
 
   app.post("/api/auth/register", async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
@@ -1885,12 +1951,49 @@ export function createApp() {
     res.json({ success: true, message: "Password reset. Please login with your new password." });
   });
 
+
+  // King: logout notification — bell + push + email, so a logout is
+  // never silent (operator logout alerts admin; own logout alerts self).
+  async function notifyLogout(req: Request, allDevices = false) {
+    try {
+      const user: any = req.user; if (!user) return;
+      const ctx = requestContext(req);
+      const who = `${user.name || user.role} (${user.role})`;
+      const scope = allDevices ? "all devices / সব ডিভাইস" : "this device / এই ডিভাইস";
+      const title = `🚪 Logout / লগআউট — ${who}`;
+      const message = `${who} logged out (${scope}) • ${dhakaTime(ctx.at)} • ${ctx.device} • IP ${ctx.ip || "Unknown"}`;
+      const dedupeKey = `logout:${user._id}:${allDevices ? "all" : "one"}:${Math.floor(Date.now() / 60000)}`;
+      if (user.role === "operator") {
+        await notifyStaff({ title, message, type: "logout", category: "security",
+          link: "/activity", roles: ["admin", "manager"], actor: user, dedupeKey });
+        const admins = await adminEmails().catch(() => [] as string[]);
+        for (const to of admins)
+          void sendMail(to, `🚪 Operator logout — ${user.name || "Operator"}`,
+            `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚪 Firoza Super Shop</h2><p>${esc(message)}</p></div>`,
+            message, { type: "logout-alert" }).catch(() => {});
+      } else if (user.role === "admin" || user.role === "manager") {
+        await notifyStaff({ title, message, type: "logout", category: "security",
+          link: "/security", roles: ["admin", "manager"], actor: user, dedupeKey });
+        securityEmail(user, "🚪 Logout — Firoza Super Shop",
+          `Hello ${user.name || ""}, your admin account was logged out (${scope}).`, ctx);
+      } else {
+        await Notification.create({ user: user._id, audience: "customer", title,
+          message, type: "logout", category: "security", link: "/profile",
+          publishAt: new Date(), dedupeKey }).catch(() => {});
+        securityEmail(user, "🚪 Logout — Firoza Super Shop",
+          `Hello ${user.name || ""}, your account was logged out (${scope}).`, ctx);
+      }
+      await recordSecurityEvent(user, allDevices ? "logout-all" : "logout", "info", ctx).catch(() => null);
+    } catch (e: any) { console.error("Logout notification failed:", e?.message); }
+  }
+
   app.get("/api/auth/me", auth, (req, res) => res.json({ success: true, user: publicUser(req.user) }));
   // Logout everywhere: revoke every existing session for this account.
   app.post("/api/auth/logout-all", auth, async (req, res) => {
     req.user.tokenVersion = (req.user.tokenVersion || 0) + 1;
     await req.user.save(); await revokeUserSessions(req.user._id);
     logActivity(req, "logout-all", req.user.email || "");
+    await notifyLogout(req, true);
     res.json({ success: true, message: "All sessions logged out" });
   });
   // Rotating refresh: each use mints a new refresh token and revokes the
@@ -1965,6 +2068,7 @@ export function createApp() {
         { $set: { revokedAt: new Date() } }).catch(() => {});
     }
     logActivity(req, "logout", req.user.email || "");
+    await notifyLogout(req, false);
     res.json({ success: true, message: "Logged out" });
   });
   const sessionView = (x: any, currentId?: string) => ({
@@ -4350,64 +4454,15 @@ export function createApp() {
   const A = [auth, adminOnly];
 
   // ---------- ADMIN IMAGE UPLOAD ----------
-  // JSON { dataUrl } base64 image. Signed Cloudinary upload first when
-  // CLOUDINARY_CLOUD_NAME + CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET are set
-  // (King's own account, 2026-12-23); unsigned preset as fallback; on any
-  // Cloudinary failure returns the dataUrl itself so the admin UI still works.
-  async function cloudinaryUpload(dataUrl: string, resource: "image" | "video", timeoutMs: number): Promise<string | null> {
-    const cloud = (process.env.CLOUDINARY_CLOUD_NAME || "").trim();
-    const apiKey = (process.env.CLOUDINARY_API_KEY || "").trim();
-    const apiSecret = (process.env.CLOUDINARY_API_SECRET || "").trim();
-    const attempts: Array<{ cloud: string; form: () => FormData }> = [];
-    // A real API secret is one token; a pasted template line (with < > = : @)
-    // must never be used as the signing secret.
-    if (cloud && /^\d+$/.test(apiKey) && /^[A-Za-z0-9_-]{10,}$/.test(apiSecret)) {
-      attempts.push({ cloud, form: () => {
-        const timestamp = Math.floor(Date.now() / 1000);
-        const folder = "firoza-super-shop";
-        const signature = crypto.createHash("sha1")
-          .update(`folder=${folder}&timestamp=${timestamp}${apiSecret}`).digest("hex");
-        const form = new FormData();
-        form.append("file", dataUrl);
-        form.append("api_key", apiKey);
-        form.append("timestamp", String(timestamp));
-        form.append("folder", folder);
-        form.append("signature", signature);
-        return form;
-      }});
-    }
-    const preset = (process.env.CLOUDINARY_UPLOAD_PRESET || "").trim();
-    // Legacy unsigned preset only as a temporary fallback (old EcoCollect
-    // cloud) until the signed secret above is valid; never mix the new cloud
-    // name with a preset that does not exist on it.
-    attempts.push({ cloud: preset && cloud ? cloud : "vaaejjvb", form: () => {
-      const form = new FormData();
-      form.append("file", dataUrl);
-      form.append("upload_preset", preset || "EcoCollect");
-      return form;
-    }});
-    for (const attempt of attempts) {
-      try {
-        const r = await fetch(`https://api.cloudinary.com/v1_1/${attempt.cloud}/${resource}/upload`, {
-          method: "POST", body: attempt.form(), signal: AbortSignal.timeout(timeoutMs),
-        });
-        const j: any = await r.json().catch(() => null);
-        const url = j?.secure_url || j?.url;
-        if (r.ok && url) return url;
-        console.error("Cloudinary upload failed:", r.status, j?.error?.message || "");
-      } catch (e: any) {
-        console.error("Cloudinary upload error:", e?.message);
-      }
-    }
-    return null;
-  }
+  // JSON { dataUrl } base64 image -> stored in MongoDB (King: Cloudinary
+  // bad, 2026-12-23), served from /api/images/:id with immutable cache.
   const IMAGE_MAGIC: Record<string, (b: Buffer) => boolean> = {
     png: b => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47,
     jpeg: b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
     gif: b => b.length > 6 && b.toString("ascii", 0, 4) === "GIF8",
     webp: b => b.length > 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP",
   };
-  async function uploadImage(dataUrl: any): Promise<{ status: number; body: any }> {
+  async function uploadImage(dataUrl: any, req?: any): Promise<{ status: number; body: any }> {
     const reply = (status: number, body: any) => ({ status, body });
     const m = typeof dataUrl === "string"
       ? dataUrl.match(/^data:image\/(png|jpe?g|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/) : null;
@@ -4418,17 +4473,16 @@ export function createApp() {
       return reply(413, { success: false, message: "Image too large (max ~4MB)" });
     if (!IMAGE_MAGIC[kind](decoded))
       return reply(400, { success: false, message: "Image data does not match its declared type" });
-    const url = await cloudinaryUpload(dataUrl, "image", 20_000);
-    console.log("image upload:", url ? "cloudinary" : "base64-fallback", Math.round(decoded.length / 1024) + "KB");
-    if (url) return reply(200, { success: true, url, provider: "cloudinary" });
-    return reply(200, { success: true, url: dataUrl, provider: "base64" });
+    const url = await storeImageInMongo(decoded, `image/${kind}`, req, req?.user?._id);
+    console.log("image upload: mongo", Math.round(decoded.length / 1024) + "KB");
+    return reply(200, { success: true, url, provider: "mongo" });
   }
   app.post("/api/admin/upload/image", ...A, async (req, res) => {
-    const r = await uploadImage(req.body?.dataUrl); res.status(r.status).json(r.body);
+    const r = await uploadImage(req.body?.dataUrl, req); res.status(r.status).json(r.body);
   });
-  // Customer profile picture: Cloudinary upload, saved on user, shown in header/profile.
+  // Customer profile picture: MongoDB-stored upload, saved on user.
   app.post("/api/auth/profile/picture", auth, rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
-    const r = await uploadImage(req.body?.dataUrl);
+    const r = await uploadImage(req.body?.dataUrl, req);
     if (r.status !== 200) return res.status(r.status).json(r.body);
     req.user.avatar = r.body.url; await req.user.save();
     res.json({ success: true, avatar: r.body.url, provider: r.body.provider, user: publicUser(req.user) });
@@ -4437,7 +4491,7 @@ export function createApp() {
     req.user.avatar = ""; await req.user.save();
     res.json({ success: true, user: publicUser(req.user) });
   });
-  // Admin: Bangla QR setting — upload image (Cloudinary, base64 fallback),
+  // Admin: Bangla QR setting — upload image (MongoDB-stored),
   // edit instructions/account name, or remove. Public checkout reads it above.
   app.get("/api/admin/settings/payment-qr", ...A, async (_req, res) => {
     const s: any = await Setting.findOne({ key: "banglaQr" });
@@ -4449,7 +4503,7 @@ export function createApp() {
     let imageUrl: string | undefined;
     let provider: string | undefined;
     if (req.body?.dataUrl) {
-      const r = await uploadImage(req.body.dataUrl);
+      const r = await uploadImage(req.body.dataUrl, req);
       if (r.status !== 200) return res.status(r.status).json(r.body);
       imageUrl = r.body.url; provider = r.body.provider;
     }
@@ -4505,7 +4559,7 @@ export function createApp() {
     mp4: b => b.length > 8 && b.toString("ascii", 4, 8) === "ftyp", // m4a/aac container
     webm: b => b.length > 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
   };
-  async function uploadAudio(dataUrl: any): Promise<{ status: number; body: any }> {
+  async function uploadAudio(dataUrl: any, req?: any): Promise<{ status: number; body: any }> {
     const reply = (status: number, body: any) => ({ status, body });
     const m = typeof dataUrl === "string"
       ? dataUrl.match(/^data:audio\/(mpeg|mp3|wav|x-wav|ogg|mp4|x-m4a|webm|aac);base64,([A-Za-z0-9+/=\s]+)$/) : null;
@@ -4516,10 +4570,9 @@ export function createApp() {
       return reply(413, { success: false, message: "Alarm sound too large (max ~5MB)" });
     if (!AUDIO_MAGIC[kind]?.(decoded))
       return reply(400, { success: false, message: "Audio data does not match its declared type" });
-    // Cloudinary stores audio under the video resource type.
-    const url = await cloudinaryUpload(dataUrl, "video", 30_000);
-    if (url) return reply(200, { success: true, url, provider: "cloudinary" });
-    return reply(200, { success: true, url: dataUrl, provider: "base64" });
+    const ct = ({ mpeg: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", mp4: "audio/mp4", webm: "audio/webm" } as any)[kind] || "audio/mpeg";
+    const url = await storeImageInMongo(decoded, ct, req, req?.user?._id);
+    return reply(200, { success: true, url, provider: "mongo" });
   }
   app.get("/api/admin/settings/alarm-sound", ...A, async (_req, res) => {
     const s: any = await Setting.findOne({ key: "alarmSound" });
@@ -4531,7 +4584,7 @@ export function createApp() {
     let name = existing?.alarm?.name || "";
     let provider: string | undefined;
     if (req.body?.dataUrl) {
-      const r = await uploadAudio(req.body.dataUrl);
+      const r = await uploadAudio(req.body.dataUrl, req);
       if (r.status !== 200) return res.status(r.status).json(r.body);
       url = r.body.url; provider = r.body.provider;
       name = String(req.body?.name || "custom-alarm").trim().slice(0, 120);

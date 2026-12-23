@@ -566,3 +566,15 @@ Order.schema.index({ status: 1, createdAt: -1 });
 Order.schema.index({ paymentStatus: 1, createdAt: -1 });
 Review.schema.index({ product: 1, status: 1, rating: 1 });
 Review.schema.index({ status: 1, product: 1 });
+
+// King 2026-12-23: Cloudinary bad — pics live in MongoDB itself and are
+// served by our own API (/api/images/:id) with long immutable cache.
+// Dedupe by content hash so re-uploading the same pic stores it once.
+const StoredImageSchema = new Schema({
+  data: { type: Buffer, required: true },
+  contentType: { type: String, required: true },
+  size: { type: Number, required: true },
+  sha256: { type: String, required: true, unique: true, index: true },
+  createdBy: { type: Schema.Types.ObjectId, ref: "User" },
+}, { timestamps: true });
+export const StoredImage = mongoose.model("StoredImage", StoredImageSchema);

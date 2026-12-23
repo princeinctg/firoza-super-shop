@@ -47,11 +47,11 @@ describe("Bangla QR payment setting", () => {
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ dataUrl: PNG_1PX, instructions: "Scan kore total taka pathan", accountName: "Firoza Super Shop" });
     expect(r.status).toBe(200);
-    expect(r.body.provider).toBe("cloudinary");
+    expect(r.body.provider).toBe("mongo");
     expect(r.body.data.configured).toBe(true);
     vi.unstubAllGlobals();
     const pub = await request(app).get("/api/settings/payment-qr");
-    expect(pub.body.data.imageUrl).toContain("cloudinary");
+    expect(pub.body.data.imageUrl).toContain("/api/images/");
     expect(pub.body.data.instructions).toContain("Scan");
     expect(pub.body.data.accountName).toBe("Firoza Super Shop");
   });
