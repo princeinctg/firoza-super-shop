@@ -62,6 +62,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   const [status, setStatus] = useState("");
   const [step, setStep] = useState("");
   const [busy, setBusy] = useState(false);
+  const [lowLight, setLowLight] = useState(false);
   const stop = () => { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setOpen(false); };
   useEffect(() => () => stop(), []);
   // Preload library + models in idle time so tapping Verify is fast.
@@ -73,7 +74,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
 
   async function start() {
     if (busy) return;
-    setBusy(true); setOpen(true);
+    setBusy(true); setOpen(true); setLowLight(false);
     setTimeout(() => videoRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
     try {
@@ -92,16 +93,40 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       const video = videoRef.current!;
       video.srcObject = stream;
       await video.play();
+      // Low-light help: detection runs on a brightened canvas copy
+      // (brightness + contrast), and the screen itself becomes a
+      // soft white light (glow ring) when the room is dark.
+      const work = document.createElement("canvas");
+      work.width = 480; work.height = 360;
+      const wctx = work.getContext("2d", { willReadFrequently: true })!;
+      const probe = document.createElement("canvas"); probe.width = 32; probe.height = 24;
+      const pctx = probe.getContext("2d", { willReadFrequently: true })!;
+      let frameNo = 0;
+      const enhancedFrame = () => {
+        frameNo++;
+        if (frameNo % 12 === 1) {
+          try {
+            pctx.drawImage(video, 0, 0, 32, 24);
+            const px = pctx.getImageData(0, 0, 32, 24).data;
+            let sum = 0; for (let i = 0; i < px.length; i += 16) sum += (px[i] + px[i + 1] + px[i + 2]) / 3;
+            setLowLight(sum / (px.length / 16) < 70);
+          } catch {}
+        }
+        try { (wctx as any).filter = "brightness(1.7) contrast(1.25) saturate(1.1)"; } catch {}
+        wctx.drawImage(video, 0, 0, work.width, work.height);
+        try { (wctx as any).filter = "none"; } catch {}
+        return work;
+      };
       let blink = false, headTurn = false, frames = 0, earLow = false, quality = 0, faceRatio = 0;
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
       setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes"));
-      const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 160, scoreThreshold: 0.4 });
+      const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.25 });
       let lastStep = "";
       while (Date.now() < deadline && !(blink && headTurn && frames >= 5)) {
         // Landmarks only in the loop — the heavy recognition net runs
         // ONCE at the end (was every frame: main slowness).
-        const det = await faceapi.detectSingleFace(video, detectorOpts).withFaceLandmarks();
+        const det = await faceapi.detectSingleFace(enhancedFrame(), detectorOpts).withFaceLandmarks();
         if (det) {
           frames++;
           const lm = det.landmarks;
@@ -112,7 +137,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           const ratio = (nose.x - left.x) / Math.max(1, right.x - left.x);
           if (challenge.turnDirection === "left" ? ratio < 0.38 : ratio > 0.62) headTurn = true;
           quality = Math.max(quality, det.detection.score || 0);
-          faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
+          faceRatio = Math.max(faceRatio, det.detection.box.width / work.width);
           const nextStep = !blink ? "blink" : !headTurn ? challenge.turnDirection : "done";
           if (nextStep !== lastStep) {
             lastStep = nextStep; setStep(nextStep);
@@ -127,13 +152,13 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       if (blink && headTurn) {
         const capDeadline = Date.now() + 4000;
         while (Date.now() < capDeadline && !descriptor) {
-          const det = await faceapi.detectSingleFace(video, detectorOpts)
+          const det = await faceapi.detectSingleFace(enhancedFrame(), detectorOpts)
             .withFaceLandmarks().withFaceDescriptor();
           if (det) {
             frames++;
             descriptor = Array.from(det.descriptor as Float32Array);
             quality = Math.max(quality, det.detection.score || 0);
-            faceRatio = Math.max(faceRatio, det.detection.box.width / Math.max(1, video.videoWidth));
+            faceRatio = Math.max(faceRatio, det.detection.box.width / work.width);
           } else await new Promise(r => setTimeout(r, 30));
         }
       }
@@ -142,7 +167,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           "Live face not detected — retry in good light"));
       const canvas = document.createElement("canvas");
       canvas.width = 240; canvas.height = Math.round(240 * video.videoHeight / Math.max(1, video.videoWidth));
-      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.getContext("2d")?.drawImage(enhancedFrame(), 0, 0, canvas.width, canvas.height);
       const attemptImage = canvas.toDataURL("image/jpeg", 0.7);
       const proof: FaceProof = { descriptor, challengeToken: challenge.challengeToken,
         liveness: { blink, headTurn, frames, turnDirection: challenge.turnDirection },
@@ -175,12 +200,13 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       </button>
       {open && (
         <div className="relative mt-3 w-full max-w-xs mx-auto overflow-hidden rounded-[2rem] bg-black">
-          <video ref={videoRef} playsInline muted className="w-full aspect-[3/4] object-cover -scale-x-100" />
+          <video ref={videoRef} playsInline muted className="w-full aspect-[3/4] object-cover -scale-x-100 brightness-[1.35] contrast-[1.1]" />
+          {lowLight && <div className="pointer-events-none absolute inset-0 rounded-[2rem] border-[14px] border-white shadow-[0_0_90px_45px_rgba(255,255,255,0.95)]" aria-hidden="true" />}
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 62% 46% at 50% 44%, transparent 62%, rgba(0,0,0,.72) 63%)" }} />
           <div className={`pointer-events-none absolute left-1/2 top-[44%] h-[62%] w-[72%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-4 border-dashed ${step === "done" ? "border-green-400" : "border-white"}`} />
           <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-black/70 px-3 py-2 text-center text-white">
             <p className="text-lg font-black flex items-center justify-center gap-2">{step === "blink" ? <Eye size={20} aria-hidden="true" /> : step === "left" ? <ArrowLeft size={20} aria-hidden="true" /> : step === "right" ? <ArrowRight size={20} aria-hidden="true" /> : step === "done" ? <Check size={20} aria-hidden="true" /> : null}{status}</p>
-            <p className="text-xs font-bold text-white/80">{L("পলক • বাম • ডান • উপর • নিচ", "Blink • Left • Right • Up • Down")}</p>
+            <p className="text-xs font-bold text-white/80">{lowLight ? L("আলো কম — স্ক্রিনের আলো মুখের কাছে রাখুন", "Low light — keep the screen light near your face") : L("পলক • বাম • ডান • উপর • নিচ", "Blink • Left • Right • Up • Down")}</p>
           </div>
         </div>
       )}
