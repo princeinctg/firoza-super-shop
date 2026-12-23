@@ -167,5 +167,5 @@ export const FALLBACK_PRODUCTS = [
 ].map(([name, price, discountPrice]: any, i) => ({
   _id: "sample" + i, name, price, discountPrice, effectivePrice: discountPrice,
   discountPercent: Math.round((1 - discountPrice / price) * 100), availableStock: 20,
-  packageSize: "", rating: 4.5, reviewCount: 0, images: [], brand: { name: "Firoza" }, category: { name: "Imported" },
+  packageSize: "", rating: 0, reviewCount: 0, images: [], brand: { name: "Firoza" }, category: { name: "Imported" },
 }));

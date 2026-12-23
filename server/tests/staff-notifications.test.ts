@@ -15,7 +15,7 @@ const feed = async (t: string) => (await request(app).get("/api/notifications").
 const makeOrder = async () => {
   const r = await request(app).post("/api/orders").set(auth(cust)).send({
     updateConsent: true,
-    address: { fullName: "Staff Cust", phone: "01744444441", area: "Halishahar L Block", details: "House 1" },
+    address: { fullName: "Notify Cust", phone: "01744444441", area: "Halishahar L Block", details: "House 1" },
     items: [{ productId, quantity: 1 }], paymentMethod: "COD" });
   expect(r.status).toBe(201);
   return r.body.data._id;
@@ -33,7 +33,7 @@ beforeAll(async () => {
   op1 = await login("op1@firoza.shop", "Operator123");
   op2 = await login("op2@firoza.shop", "Operator123");
   await request(app).post("/api/auth/register").send({
-    name: "Staff Cust", email: "staff-cust@example.com", phone: "01744444441",
+    name: "Notify Cust", email: "staff-cust@example.com", phone: "01744444441",
     password: "secret123", updateConsent: true });
   cust = await login("staff-cust@example.com", "secret123");
   const p: any = await Product.findOne({ isActive: true, physicalStock: { $gt: 10 } });

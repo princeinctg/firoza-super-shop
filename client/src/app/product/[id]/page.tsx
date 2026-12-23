@@ -272,7 +272,7 @@ export default function ProductPage() {
 
       {/* Ratings */}
       <div id="ratings" className="scroll-mt-[9.5rem] md:scroll-mt-[13.5rem]">
-        <ProductReviews productId={String(p._id)} initialReviews={reviews} initialSummary={summary} />
+        <ProductReviews productId={String(p._id)} initialReviews={reviews} initialSummary={summary} onSummary={setSummary} />
       </div>
 
       {/* Product details */}

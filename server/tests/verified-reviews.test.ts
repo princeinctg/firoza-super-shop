@@ -142,7 +142,7 @@ describe("King: verified purchase reviews only", () => {
       expect(comp).toContain("distribution");
     }
     const guestPage = readFileSync("../guest/src/app/product/[id]/page.tsx", "utf8");
-    expect(guestPage).toContain("guest />");
+    expect(guestPage).toContain("guest onSummary={setSummary} />");
     const adminPage = readFileSync("../admin/src/app/reviews/page.tsx", "utf8");
     expect(adminPage).toContain("/api/admin/reviews");
   });

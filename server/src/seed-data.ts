@@ -59,15 +59,17 @@ export async function seedAll() {
   for (const [name, ci, brand, price, discountPrice, stock, pkg, imported, flash, best] of PRODUCTS) {
     await Product.findOneAndUpdate(
       { slug: slugify(name) },
-      {
+      { $set: {
         name, slug: slugify(name), sku: "FSS-" + slugify(name).slice(0, 18).toUpperCase(),
         description: `${name} — 100% original product from Firoza Super Shop. Quality guaranteed, fast delivery across Bangladesh.`,
         category: cats[ci]._id, brand: brandMap[brand]._id,
         images: [], unit: "pcs", packageSize: pkg,
         purchasePrice: Math.round(price * 0.7), price, discountPrice,
-        physicalStock: stock, reservedStock: 0, rating: 4.5, reviewCount: 0,
+        physicalStock: stock, reservedStock: 0,
         isImported: imported, isFlashSale: flash, isBestSeller: best, isActive: true,
-      },
+        // King: rating comes only from real reviews — seed sets 0 on
+        // insert and never overwrites a live rating on reseed.
+      }, $setOnInsert: { rating: 0, reviewCount: 0 } },
       { upsert: true, new: true });
   }
   await Coupon.findOneAndUpdate({ code: "FIROZA200" },

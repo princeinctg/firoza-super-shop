@@ -11,6 +11,7 @@ import { Reveal } from "@/components/Shell";
 import { api, storeStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
+import { isReservedName, normalizeReservedName } from "@/lib/reserved-name";
 
 type Field = { label: string; value: string };
 
@@ -60,6 +61,9 @@ export default function AdminProfile() {
     setBusy(false);
   }
   async function save() {
+    if (isReservedName(name) && normalizeReservedName(name) !== normalizeReservedName(me?.name)) {
+      setMsg(L("এই নামটি দোকানের জন্য সংরক্ষিত — নিজের আসল নাম ব্যবহার করুন।", "This name is reserved for the shop — please use your real name.")); return;
+    }
     setBusy(true); setMsg("");
     try {
       const body: any = { name, title, bio, phone, whatsapp, profileAddress: address, customFields: fields };

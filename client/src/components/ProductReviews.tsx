@@ -36,8 +36,8 @@ async function fileToDataUrl(file: File): Promise<string> {
   } catch { return raw; }
 }
 
-export default function ProductReviews({ productId, initialReviews, initialSummary, guest = false }:
-  { productId: string; initialReviews: any[]; initialSummary: any; guest?: boolean }) {
+export default function ProductReviews({ productId, initialReviews, initialSummary, guest = false, onSummary }:
+  { productId: string; initialReviews: any[]; initialSummary: any; guest?: boolean; onSummary?: (s: any) => void }) {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [reviews, setReviews] = useState<any[]>(initialReviews || []);
@@ -57,7 +57,10 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
   async function load(nextSort = sort) {
     try {
       const d = await api(`/api/products/${productId}/reviews?sort=${nextSort}`);
-      setReviews(d.data || []); if (d.reviewSummary) setSummary(d.reviewSummary);
+      setReviews(d.data || []);
+      // King: header rating recalcs with the list — delete/hide/edit
+      // never leaves a stale rating on the product page.
+      if (d.reviewSummary) { setSummary(d.reviewSummary); onSummary?.(d.reviewSummary); }
     } catch {}
   }
   async function loadEligibility() {
@@ -242,7 +245,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                 {r.reply?.text && (
                   <div className="mt-3 ml-3 sm:ml-8 bg-purple-50 border border-purple-100 rounded-2xl p-3 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <img src="/logo-mark.svg" alt="" className="w-6 h-6 rounded-md object-cover shrink-0" />
+                      <img src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-6 h-6 rounded-md object-cover shrink-0" />
                       <b className="text-sm break-words">Firoza Super Shop</b>
                       <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={12} aria-hidden="true" />{L("যাচাইকৃত দোকান", "Verified Shop")}</span>
                       <span className="text-xs text-slate-400 ml-auto">{r.reply.at ? fmtDate(r.reply.at) : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>

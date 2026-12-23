@@ -26,6 +26,7 @@ import {
   type RequestContext,
 } from "./security";
 import QRCode from "qrcode";
+import { isReservedName, normalizeReservedName, RESERVED_NAME_MESSAGE } from "./reserved-name";
 
 const secret = () => {
   if (!process.env.JWT_SECRET && (process.env.NODE_ENV === "production" || process.env.RENDER))
@@ -1219,7 +1220,10 @@ export function createApp() {
   app.post("/api/auth/register", async (req, res) => {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const { name, password, marketingConsent, updateConsent, area, address } = parsed.data; const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
+    const { name, password, marketingConsent, updateConsent, area, address } = parsed.data;
+    // King: nobody signs up as the shop/staff (Verified Shop, Admin, ...).
+    if (isReservedName(name))
+      return res.status(400).json({ success: false, code: "RESERVED_NAME", message: RESERVED_NAME_MESSAGE }); const email = parsed.data.email?.trim().toLowerCase(); const phone = parsed.data.phone ? normalizePhone(parsed.data.phone) : undefined;
     if (email && await User.findOne({ email })) return res.status(409).json({ success: false, message: "Email already registered" });
     if (phone && await User.findOne({ phone })) return res.status(409).json({ success: false, message: "Phone already registered" });
     const user = await User.create({ name, email, phone, passwordHash: await hashPassword(password), role: "customer",
@@ -1511,8 +1515,11 @@ export function createApp() {
       if (user?.isBlocked) return googleErrorRedirect(res, origin, "google_blocked");
       if (!user) {
         try {
+          const googleName = String(profile.name || email.split("@")[0]).slice(0, 80);
           user = await User.create({
-            name: String(profile.name || email.split("@")[0]).slice(0, 80),
+            // King: a reserved Google display name never becomes the
+            // account name; the customer can set a real name later.
+            name: isReservedName(googleName) ? "Customer" : googleName,
             email, googleId: sub,
             avatar: picture, role: "customer", emailVerified: true,
           });
@@ -2397,6 +2404,11 @@ export function createApp() {
     if (req.body.name !== undefined) {
       const name = String(req.body.name).trim();
       if (!name || name.length > 80) return bad("নাম ১–৮০ অক্ষর হতে হবে / Name must be 1-80 characters");
+      // King: no renaming into a reserved shop/staff name. An existing
+      // account keeping its current name is untouched (admin profile
+      // saves resend the name with every edit).
+      if (isReservedName(name) && normalizeReservedName(name) !== normalizeReservedName(req.user.name))
+        return res.status(400).json({ success: false, code: "RESERVED_NAME", message: RESERVED_NAME_MESSAGE });
       req.user.name = name;
     }
     for (const [key, max] of [["title", 80], ["bio", 500], ["profileAddress", 300]] as const) {
@@ -2609,7 +2621,7 @@ export function createApp() {
     if (category) { const c = await Category.findOne({ isActive: true, $or: [{ slug: category }, ...(mongoose.isValidObjectId(category) ? [{ _id: category }] : [])] }); q.category = c?._id || null; }
     if (brand) { const b = await Brand.findOne({ isActive: true, $or: [{ slug: brand }, ...(mongoose.isValidObjectId(brand) ? [{ _id: brand }] : [])] }); q.brand = b?._id || null; }
     if (flash) q.isFlashSale = true;
-    if (req.query.topRated) { q.reviewCount = { $gt: 0 }; q.rating = { $gt: 0 }; }
+    // topRated/rating sort use LIVE ratings below, never the stored cache.
     if (best) q.isBestSeller = true;
     if (imported) q.isImported = true;
     const minP = Number(minPrice), maxP = Number(maxPrice);
@@ -2617,9 +2629,22 @@ export function createApp() {
       q.price = { ...(minPrice && Number.isFinite(minP) ? { $gte: Math.max(0, minP) } : {}),
                   ...(maxPrice && Number.isFinite(maxP) ? { $lte: Math.max(0, maxP) } : {}) };
     const sortMap: any = { newest: { createdAt: -1 }, priceAsc: { price: 1 }, priceDesc: { price: -1 }, popular: { soldCount: -1 }, rating: { rating: -1, reviewCount: -1, soldCount: -1 } };
-    const total = await Product.countDocuments(q);
+    let total = await Product.countDocuments(q);
     let data: any[];
-    if (sort === "discount" || sort === "priceAsc" || sort === "priceDesc") {
+    if (sort === "rating" || req.query.topRated) {
+      // King: Top Rated = real visible reviews only, recalculated now.
+      // A deleted/hidden review drops the product's rating (and the
+      // product itself, when none remain) immediately — no stale row.
+      const rows: any[] = await Product.find(q).populate("category brand", "name slug");
+      await applyLiveRatings(rows);
+      const rated = req.query.topRated
+        ? rows.filter((x: any) => x.reviewCount > 0 && x.rating > 0) : rows;
+      rated.sort((a: any, b: any) => b.rating - a.rating
+        || b.reviewCount - a.reviewCount || (b.soldCount || 0) - (a.soldCount || 0)
+        || String(b._id).localeCompare(String(a._id)));
+      total = rated.length;
+      data = rated.slice((page - 1) * limit, page * limit);
+    } else if (sort === "discount" || sort === "priceAsc" || sort === "priceDesc") {
       // Computed sorts (small catalog): discount % and EFFECTIVE price —
       // sorting by regular price put discounted items in the wrong place.
       const rows: any[] = await Product.find(q).populate("category brand", "name slug");
@@ -2638,6 +2663,7 @@ export function createApp() {
       data = await Product.find(q).populate("category brand", "name slug")
         .sort({ ...(sortMap[sort] || { createdAt: -1 }), _id: -1 }).skip((page - 1) * limit).limit(limit);
     }
+    await applyLiveRatings(data);
     const pages = Math.ceil(total / limit);
     const hasMore = page * limit < total;
     res.json({ success: true, data: data.map(publicProduct),
@@ -2654,7 +2680,7 @@ export function createApp() {
       .sort((a, b) => b._pct - a._pct || b._save - a._save
         || new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
     const top = discounted[0];
-    if (top) { delete top._pct; delete top._save; }
+    if (top) { delete top._pct; delete top._save; await applyLiveRatings([top]); }
     res.json({ success: true, data: top ? publicProduct(top) : null });
   });
 
@@ -2674,6 +2700,7 @@ export function createApp() {
       const products: any[] = await Product.find({ isActive: true })
         .populate("category brand", "name slug").sort({ soldCount: -1, createdAt: -1 }).limit(500).lean();
       const ranked = rankProducts(products, analysis);
+      await applyLiveRatings(ranked.map((x: any) => x.p));
       const { aiError: _aiError, ...safeAnalysis } = analysis as any;
       res.json({ success: true, analysis: safeAnalysis,
         aiConfigured: !!process.env.GEMINI_API_KEY,
@@ -2687,7 +2714,9 @@ export function createApp() {
     if (!related.length)
       related = await Product.find({ _id: { $ne: p._id }, isActive: true }).sort({ soldCount: -1, createdAt: -1 }).limit(8).populate("category brand", "name slug");
     const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by -reply.byName -reply.byRole").populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
-    const reviewSummary = await reviewSummaryFor(p._id);
+    const reviewSummary = await recomputeProductRating(p._id);
+    (p as any).rating = reviewSummary.average; (p as any).reviewCount = reviewSummary.total;
+    await applyLiveRatings(related);
     // King: already-discounted product shows NO coupon; max 1 coupon per product.
     const coupons = (p.discountPrice && p.discountPrice < p.price) ? []
       : await Coupon.find({ isActive: true, isVisible: true, products: p._id })
@@ -2729,6 +2758,32 @@ export function createApp() {
     const sum = await reviewSummaryFor(productId);
     await Product.findByIdAndUpdate(productId, { rating: sum.average, reviewCount: sum.total });
     return sum;
+  }
+  // King: no stale rating ever. Product.rating/reviewCount are a cache
+  // of the visible reviews; every public read recomputes them live from
+  // the Review collection (delete/hide/edit/legacy seed values can never
+  // leave a stale rating or a stale Top Rated row), and drifted stored
+  // values are healed in the DB at the same time.
+  async function applyLiveRatings(products: any[]): Promise<any[]> {
+    const list = (products || []).filter(Boolean);
+    if (!list.length) return list;
+    const ids = list.map((x: any) => x._id);
+    const rows: any[] = await Review.aggregate([
+      { $match: { product: { $in: ids }, status: { $ne: "hidden" } } },
+      { $group: { _id: "$product", total: { $sum: 1 }, avg: { $avg: "$rating" } } },
+    ]);
+    const live = new Map(rows.map((r: any) => [String(r._id),
+      { total: r.total, average: Math.round(r.avg * 10) / 10 }]));
+    const heal: any[] = [];
+    for (const prod of list) {
+      const v = live.get(String(prod._id)) || { total: 0, average: 0 };
+      if (Number(prod.rating || 0) !== v.average || Number(prod.reviewCount || 0) !== v.total)
+        heal.push({ updateOne: { filter: { _id: prod._id },
+          update: { $set: { rating: v.average, reviewCount: v.total } } } });
+      prod.rating = v.average; prod.reviewCount = v.total;
+    }
+    if (heal.length) await Product.bulkWrite(heal).catch(() => {});
+    return list;
   }
   const cleanReviewImages = (raw: any): string[] | null => {
     if (raw === undefined) return [];
@@ -2921,18 +2976,18 @@ export function createApp() {
     if (!status) return res.status(400).json({ success: false, message: "status visible/hidden (approve/hide)" });
     const review: any = await Review.findByIdAndUpdate(req.params.id, { status }, { new: true });
     if (!review) return res.status(404).json({ success: false, message: "Review not found" });
-    await recomputeProductRating(review.product);
+    const reviewSummary = await recomputeProductRating(review.product);
     logActivity(req, "review-moderate", `${status} review ${review._id}`);
-    res.json({ success: true, data: review });
+    res.json({ success: true, data: review, reviewSummary });
   });
   app.delete("/api/admin/reviews/:id", auth, managerOnly, async (req, res) => {
     const review: any = await Review.findById(req.params.id);
     if (!review) return res.status(404).json({ success: false, message: "Review not found" });
     const productId = review.product;
     await review.deleteOne();
-    await recomputeProductRating(productId);
+    const reviewSummary = await recomputeProductRating(productId);
     logActivity(req, "review-delete", `review ${req.params.id}`);
-    res.json({ success: true });
+    res.json({ success: true, reviewSummary });
   });
 
   // King: admin + operator can reply to a customer review. The reply
