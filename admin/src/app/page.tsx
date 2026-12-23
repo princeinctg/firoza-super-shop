@@ -25,7 +25,7 @@ export default function Dashboard() {
   const [showAllKpis, setShowAllKpis] = useState(false);
   useEffect(() => {
     try {
-      setShowCharts(localStorage.getItem("firoza-admin-charts") === "1");
+      localStorage.removeItem("firoza-admin-charts");
       setShowHelp(localStorage.getItem("firoza-admin-help") !== "0");
     } catch {}
   }, []);
@@ -207,7 +207,7 @@ export default function Dashboard() {
       )}
 
 
-      <button onClick={() => { const n = !showCharts; setShowCharts(n); try { localStorage.setItem("firoza-admin-charts", n ? "1" : "0"); } catch {} }}
+      <button type="button" aria-expanded={showCharts} onClick={() => setShowCharts(v => !v)}
         className="w-full mt-5 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base sm:text-lg px-5 py-4 flex items-center gap-2">
         <TrendingUp size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("বিস্তারিত গ্রাফ ও রিপোর্ট", "Detailed graphs & reports")}
         <span className="ml-auto inline-flex items-center gap-1 text-purple-700">{showCharts ? <>{L("লুকান", "Hide")} <ChevronUp size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></> : <>{L("দেখুন", "Show")} <ChevronDown size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></>}</span>

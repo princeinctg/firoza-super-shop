@@ -14,6 +14,7 @@ export default function Ledger() {
   const [msg, setMsg] = useState("");
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<"all" | "email" | "guest">("all");
+  const [showGraphs, setShowGraphs] = useState(false);
   useEffect(() => { api("/api/admin/ledger").then(r => setD(r.data)).catch(e => setMsg(e.message)); }, []);
   if (msg) return <div className="bg-white rounded-3xl p-8 text-center text-red-600">{msg}</div>;
   if (!d) return <div className="bg-white rounded-3xl h-40 animate-pulse" />;
@@ -52,6 +53,13 @@ export default function Ledger() {
         <h2 className="font-black mb-2">{L("কোন মাধ্যমে টাকা পেয়েছেন", "Paid by method")}</h2>
         <div className="flex flex-wrap gap-2">{d.paidByMethod.map((m: any) => <span key={m.method} className="inline-flex items-center gap-2 rounded-full bg-green-50 border border-green-200 px-3 py-1.5 text-sm font-black text-green-800"><PaymentLogo method={m.method} height={22} />{m.method} • {taka(m.amount)} • {m.orders} {L("অর্ডার", "orders")}</span>)}</div>
       </div>}
+      <button type="button" aria-expanded={showGraphs} onClick={() => setShowGraphs(v => !v)}
+        className="w-full mb-5 bg-white rounded-3xl shadow-sm border-2 border-purple-100 font-black text-base sm:text-lg px-5 py-4 flex items-center gap-2">
+        <AppIcon kind="chart" size={20} className="text-purple-600" />
+        {L("গ্রাফ ও রিপোর্ট", "Graphs & reports")}
+        <span className="ml-auto text-purple-700">{showGraphs ? L("লুকান ▲", "Hide ▲") : L("দেখুন ▼", "Show ▼")}</span>
+      </button>
+      {showGraphs && (<>
       <div className="grid lg:grid-cols-2 gap-4 mb-5">
         <div className="bg-white rounded-3xl shadow-sm p-5 h-full">
           <h2 className="font-black text-lg mb-2">{L("ক্যাশ বনাম অনলাইন পেমেন্ট", "Cash vs Online Payment")}</h2>
@@ -96,6 +104,7 @@ export default function Ledger() {
           </ResponsiveContainer></div>
         </div>
       </div>
+      </>)}
       <div className="flex flex-wrap gap-2 mb-3">
         {([["all", "users", L(`সবাই (${t.customers})`, `All (${t.customers})`)],
            ["email", "mail", L(`ইমেইল কাস্টমার (${t.registeredCustomers ?? 0})`, `Email customers (${t.registeredCustomers ?? 0})`)],
