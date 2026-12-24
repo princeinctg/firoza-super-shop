@@ -8,6 +8,7 @@ import { downloadCustomerCsv, printAllCustomersPdf, printCustomerPdf } from "@/l
 import { useLang } from "@/lib/i18n";
 import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
 import { optimizedImage } from "@/lib/image";
+import { DeliveryNames } from "@/components/DeliveryNames";
 
 export default function Customers() {
   const { lang } = useLang();
@@ -53,7 +54,7 @@ export default function Customers() {
                 <div className="min-w-0 flex-1">
                   <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
                   <p className="text-xs font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
-                  {!!c.orderNames?.length && <p className="text-sm font-black text-purple-700 break-words">{L("অর্ডারের নাম", "Order name(s)")}: {c.orderNames.map((x: any) => `${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join(" • ")}</p>}
+                  <DeliveryNames names={c.orderNames} accountName={c.accountName || c.name} />
                   <p className="text-sm text-slate-600 break-all flex flex-wrap items-center gap-2"><span><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span><CopyEmail email={c.email} compact /></p>
                   <p className="text-sm text-slate-500 break-words"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {c.phone || "—"}</p>
                   <p className="text-sm text-slate-500 break-words"><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {[c.area, c.address].filter(Boolean).join(" • ") || L("ঠিকানা দেওয়া নেই", "No address given")}</p>

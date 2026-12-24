@@ -155,8 +155,8 @@ export default function AdminOrders() {
               <div className="mt-4 grid gap-3 border-b border-purple-100 pb-4 dark:border-purple-500/20 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                 <div className="min-w-0 space-y-2">
                   <Link href={`/customers/${encodeURIComponent(o.customerKey || o.user?._id || o.orderNumber)}`}
-                    className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">{L("অর্ডারের নাম", "Order name")}: {customerName}</Link>
-                    {accountName && orderName && accountName !== orderName && <p className="text-xs font-semibold text-slate-500">{L("অ্যাকাউন্ট", "Account")}: {accountName}</p>}
+                    className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">1. {L("ডেলিভারি নাম", "Delivery name")}: {customerName}</Link>
+                    {accountName && orderName && accountName !== orderName && <p className="text-xs font-semibold text-slate-500">2. {L("অ্যাকাউন্ট", "Account")}: {accountName}</p>}
                     {!orderName && accountName && <p className="text-xs font-semibold text-slate-500">{L("অ্যাকাউন্টের নাম (অর্ডারের নাম নেই)", "Account name (no order name)")}</p>}
                     {(email || phone) && <p className="flex min-w-0 items-center gap-2 text-sm">
                       <AppIcon kind="lock" size={15} className="text-slate-400" />

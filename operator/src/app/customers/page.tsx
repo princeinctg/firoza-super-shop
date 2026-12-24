@@ -6,6 +6,7 @@ import { api, taka, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
 import { optimizedImage } from "@/lib/image";
+import { DeliveryNames } from "@/components/DeliveryNames";
 
 export default function Customers() {
   const { lang } = useLang();
@@ -42,7 +43,7 @@ export default function Customers() {
                 <div className="min-w-0 flex-1">
                   <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
                   <p className="text-xs font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
-                  {!!c.orderNames?.length && <p className="text-sm font-black text-purple-700 break-words">{L("অর্ডারের নাম", "Order name(s)")}: {c.orderNames.map((x: any) => `${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join(" • ")}</p>}
+                  <DeliveryNames names={c.orderNames} accountName={c.accountName || c.name} />
                   <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-500 break-words"><AppIcon kind="phone" size={14} /> {c.phone || "—"}{c.email ? <span className="inline-flex items-center gap-1.5">• <AppIcon kind="mail" size={14} /> {c.email}</span> : ""}</p>
                   <p className="flex items-start gap-1.5 text-sm text-slate-500 break-words"><AppIcon kind="pin" size={14} className="mt-0.5" /> {c.area || L("এলাকা দেওয়া নেই", "No area given")}{c.address ? ` • ${c.address}` : ""}</p>
                   <p className="text-xs text-slate-400 mt-1">

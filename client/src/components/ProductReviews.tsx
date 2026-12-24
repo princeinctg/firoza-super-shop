@@ -208,10 +208,10 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                 <p className="text-sm font-black">{L("রিভিউতে কোন নাম দেখাবে?", "Which name will show on your review?")}</p>
                 <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={L("রিভিউর নাম", "Review name")}>
                   {([["delivery", L("ডেলিভারির নাম", "Delivery name"), deliveryName],
-                     ["account", L("অ্যাকাউন্টের নাম", "Account name"), accountName]] as const).map(([v, label, nm]) => (
+                     ["account", L("অ্যাকাউন্টের নাম", "Account name"), accountName]] as const).map(([v, label, nm], idx) => (
                     <button key={v} type="button" role="radio" aria-checked={nameChoice === v} onClick={() => setNameChoice(v)}
                       className={`rounded-xl border-2 px-3 py-2.5 text-left min-h-11 ${nameChoice === v ? "border-purple-600 bg-white" : "border-purple-100 bg-white/60"}`}>
-                      <span className="block text-xs font-black text-purple-700">{nameChoice === v ? "● " : "○ "}{label}</span>
+                      <span className="flex items-center gap-2 text-xs font-black text-purple-700"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-purple-600 text-[11px] font-black text-white">{idx + 1}</span>{nameChoice === v ? "● " : "○ "}{label}</span>
                       <span className="block font-black break-words">{nm || "—"}</span>
                     </button>
                   ))}

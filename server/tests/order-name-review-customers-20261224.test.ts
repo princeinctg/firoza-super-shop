@@ -92,8 +92,9 @@ describe("King: review + customers show order-time name", () => {
     }
     for (const p of ["admin", "operator"]) {
       expect(readFileSync(`../${p}/src/app/customers/page.tsx`, "utf8")).toContain("c.orderNames");
-      expect(readFileSync(`../${p}/src/app/customers/[id]/page.tsx`, "utf8")).toContain("Delivery name");
-      expect(readFileSync(`../${p}/src/app/orders/page.tsx`, "utf8")).toContain("Order name");
+      expect(readFileSync(`../${p}/src/app/customers/[id]/page.tsx`, "utf8")).toContain("DeliveryNames");
+      expect(readFileSync(`../${p}/src/components/DeliveryNames.tsx`, "utf8")).toContain("{i + 1}");
+      expect(readFileSync(`../${p}/src/app/orders/page.tsx`, "utf8")).toContain("Delivery name");
     }
   });
 });

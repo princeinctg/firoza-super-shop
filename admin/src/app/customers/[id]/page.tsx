@@ -12,6 +12,7 @@ import { useLang, type TKey } from "@/lib/i18n";
 import { CopyNumber, CopyEmail } from "@/components/CopyNumber";
 import CustomerFixTools from "@/components/CustomerFixTools";
 import { optimizedImage } from "@/lib/image";
+import { DeliveryNames } from "@/components/DeliveryNames";
 
 const addrLine = (a: any) => [a?.details || a?.address, a?.house, a?.road, a?.flat, a?.area, a?.upazila, a?.district, a?.division, a?.postalCode]
   .filter(Boolean).join(", ");
@@ -68,7 +69,7 @@ export default function CustomerDetail() {
     : <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">{L("না", "No")}</span>;
   const info: [string, any][] = [
     [L("অ্যাকাউন্টের নাম", "Account name"), c.accountName || c.name],
-    [L("অর্ডারের নাম", "Order name(s)"), c.orderNames?.length ? c.orderNames.map((x: any) => `${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join(" • ") : L("অর্ডার নেই", "No orders")], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
+    [L("অর্ডারের নাম", "Order name(s)"), c.orderNames?.length ? c.orderNames.map((x: any, i: number) => `${i + 1}. ${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join("  ") : L("অর্ডার নেই", "No orders")], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
     [L("মোবাইল", "Phone"), c.phone || L("দেওয়া নেই", "Not given")], [L("এলাকা", "Area"), c.area || L("দেওয়া নেই", "Not given")],
     [L("ঠিকানা", "Address"), c.address || L("দেওয়া নেই", "Not given")],
     [L("অ্যাকাউন্ট", "Account"), c.isGuest ? L("অতিথি (প্রবেশ ছাড়া অর্ডার)", "Guest (ordered without login)") : L("নিবন্ধিত", "Registered")],
@@ -93,7 +94,7 @@ export default function CustomerDetail() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-black leading-tight break-words">{c.name}</h1>
               <p className="w-full text-sm font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
-              {!!c.orderNames?.length && <p className="w-full text-sm font-black text-purple-700 break-words">{L("অ্যাকাউন্ট", "Account")}: {c.accountName || c.name} → {L("ডেলিভারি নাম", "Delivery name")}: {c.orderNames.map((x: any) => `${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join(" • ")}</p>}
+              <DeliveryNames names={c.orderNames} accountName={c.accountName || c.name} />
               {c.isGuest
                 ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" />{L("অতিথি", "Guest")}</span>
                 : <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><span className="w-1.5 h-1.5 rounded-full bg-green-500" />{L("নিবন্ধিত", "Registered")}</span>}

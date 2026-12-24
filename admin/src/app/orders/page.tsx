@@ -142,6 +142,7 @@ export default function AdminOrders() {
           <Reveal key={o._id} delay={(i % 5) * 0.04}>
             <article className="overflow-hidden rounded-[2rem] border border-purple-100 bg-white p-4 shadow-sm dark:border-purple-400/35 dark:bg-[#17142b] dark:shadow-[0_0_35px_rgba(124,58,237,.22)] sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-purple-600 text-sm font-black text-white">{i + 1}</span>
                 <span className="text-xl" aria-hidden="true"><ReceiptText size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
                 <b className="min-w-0 break-all text-lg font-black">{o.orderNumber}</b>
                 {o.isGuest && <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">{t("orders.guest")}</span>}
@@ -153,8 +154,8 @@ export default function AdminOrders() {
               <div className="mt-4 grid gap-3 border-b border-purple-100 pb-4 dark:border-purple-500/20 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                 <div className="min-w-0 space-y-2">
                   <Link href={`/customers/${encodeURIComponent(o.customerKey || o.user?._id || o.orderNumber)}`}
-                    className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">{L("অর্ডারের নাম", "Order name")}: {customerName}</Link>
-                    {accountName && orderName && accountName !== orderName && <p className="text-xs font-semibold text-slate-500">{L("অ্যাকাউন্ট", "Account")}: {accountName}</p>}
+                    className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">1. {L("ডেলিভারি নাম", "Delivery name")}: {customerName}</Link>
+                    {accountName && orderName && accountName !== orderName && <p className="text-xs font-semibold text-slate-500">2. {L("অ্যাকাউন্ট", "Account")}: {accountName}</p>}
                     {!orderName && accountName && <p className="text-xs font-semibold text-slate-500">{L("অ্যাকাউন্টের নাম (অর্ডারের নাম নেই)", "Account name (no order name)")}</p>}
                     <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                       <span aria-hidden="true"><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
