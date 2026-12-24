@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, token, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { Star, BadgeCheck, Camera, ImagePlus, Pencil, Trash2, Flag, X, Settings } from "lucide-react";
+import { Star, BadgeCheck, Camera, ImagePlus, Pencil, Trash2, Flag, X, Settings, ChevronDown, Check } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
 import { nativeBridge, openAppSettings, permissionStatus, requestCameraPermission } from "@/lib/push";
 
@@ -57,6 +57,18 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
   const [busy, setBusy] = useState(false);
   const [cameraDenied, setCameraDenied] = useState(false);
   const [nameChoice, setNameChoice] = useState<"delivery" | "account">("delivery");
+  const [nameOpen, setNameOpen] = useState(false);
+  const nameBoxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!nameOpen) return;
+    const close = (e: MouseEvent | TouchEvent) => {
+      if (nameBoxRef.current && !nameBoxRef.current.contains(e.target as Node)) setNameOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setNameOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("touchstart", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("touchstart", close); document.removeEventListener("keydown", esc); };
+  }, [nameOpen]);
 
   async function load(nextSort = sort) {
     try {
@@ -203,20 +215,38 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
             const accountName = editing?.accountName || sel?.accountName || me?.name || "";
             const deliveryName = editing?.deliveryName || editing?.orderName || sel?.deliveryName || accountName;
             const preview = nameChoice === "account" ? accountName : deliveryName;
+            const options = [
+              { v: "delivery" as const, label: L("ডেলিভারির নাম", "Delivery name"), nm: deliveryName },
+              { v: "account" as const, label: L("অ্যাকাউন্টের নাম", "Account name"), nm: accountName },
+            ];
+            const selected = options.find(o => o.v === nameChoice) || options[0];
             return (
-              <div className="mt-3 rounded-2xl bg-purple-50 border border-purple-100 p-3">
-                <p className="text-sm font-black">{L("রিভিউতে কোন নাম দেখাবে?", "Which name will show on your review?")}</p>
-                <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={L("রিভিউর নাম", "Review name")}>
-                  {([["delivery", L("ডেলিভারির নাম", "Delivery name"), deliveryName],
-                     ["account", L("অ্যাকাউন্টের নাম", "Account name"), accountName]] as const).map(([v, label, nm], idx) => (
-                    <button key={v} type="button" role="radio" aria-checked={nameChoice === v} onClick={() => setNameChoice(v)}
-                      className={`rounded-xl border-2 px-3 py-2.5 text-left min-h-11 ${nameChoice === v ? "border-purple-600 bg-white" : "border-purple-100 bg-white/60"}`}>
-                      <span className="flex items-center gap-2 text-xs font-black text-purple-700"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-purple-600 text-[11px] font-black text-white">{idx + 1}</span>{nameChoice === v ? "● " : "○ "}{label}</span>
-                      <span className="block font-black break-words">{nm || "—"}</span>
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-sm text-slate-600">{L("দেখাবে", "Will show")}: <b className="text-slate-900">{preview}</b> ✓ {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</p>
+              <div ref={nameBoxRef} className="relative mt-3 max-w-full">
+                <button type="button" aria-haspopup="listbox" aria-expanded={nameOpen}
+                  aria-label={L("রিভিউতে কোন নাম দেখাবে?", "Which name will show on your review?")}
+                  onClick={() => setNameOpen(o => !o)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border-2 border-purple-600 bg-purple-50 px-3 py-1.5 text-left min-h-11">
+                  <span className="min-w-0">
+                    <span className="block text-[11px] leading-tight font-semibold text-purple-700">{L("রিভিউতে কোন নাম দেখাবে?", "Which name will show on your review?")}</span>
+                    <span className="block truncate text-sm leading-tight font-bold text-slate-900">{selected.nm || "—"}</span>
+                  </span>
+                  <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-purple-700 transition ${nameOpen ? "rotate-180" : ""}`} />
+                </button>
+                {nameOpen && (
+                  <div role="listbox" aria-label={L("রিভিউর নাম", "Review name")}
+                    className="absolute left-0 right-0 top-full z-30 mt-1 overflow-hidden rounded-lg border border-purple-100 bg-white shadow-lg">
+                    {options.map((o, idx) => (
+                      <button key={o.v} type="button" role="option" aria-selected={nameChoice === o.v}
+                        onClick={() => { setNameChoice(o.v); setNameOpen(false); }}
+                        className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm min-h-11 ${nameChoice === o.v ? "bg-purple-400 text-white" : "bg-white text-slate-800"}`}>
+                        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-black ${nameChoice === o.v ? "bg-white text-purple-700" : "bg-purple-600 text-white"}`}>{idx + 1}</span>
+                        <span className="min-w-0 flex-1 truncate"><b>{o.label}</b> - {o.nm || "—"}</span>
+                        {nameChoice === o.v && <Check size={16} aria-hidden="true" className="shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <p className="mt-1.5 text-[13px] text-slate-600">{L("দেখাবে", "Will show")}: <b className="text-slate-900">{preview}</b> ✓ {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</p>
               </div>
             );
           })()}
