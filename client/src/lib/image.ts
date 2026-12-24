@@ -5,11 +5,18 @@ const WIDTHS = [64, 96, 128, 160, 192, 256, 320, 384, 480, 640, 750, 828, 1080, 
 export function optimizedImage(src: any, width = 480): string {
   const s = typeof src === "string" ? src : "";
   if (!s || s.startsWith("data:") || s.startsWith("blob:") || /\.svg($|\?)/i.test(s)) return s;
-  // King fast app 2026-12-24: MongoDB pics are already compressed WebP
-  // on upload; routing them through /_next/image measured 8.3s vs 0.7s
-  // direct on Render. Serve /api/images/ directly (immutable cache +
-  // service-worker cache make repeat views instant).
-  if (s.includes("/api/images/")) return s;
+  // King CDN 2026-12-24: MongoDB pics served direct from Render free
+  // origin measured ~1.0-1.3s each (cf-cache DYNAMIC). Route them
+  // through the owner Vercel project's image optimizer instead: first
+  // hit MISS, then Vercel edge HIT (measured 0.74s from a far VM,
+  // 17.9KB vs 22.4KB direct) with 1y cache. NOT the Render /_next/image
+  // (that measured 8.3s). Widths bucketed to 480/750/1080 to limit
+  // optimizer transformations. onImageError falls back to the original
+  // MongoDB URL if the CDN ever fails, so pics never break.
+  if (s.includes("/api/images/")) {
+    const bw = width <= 480 ? 480 : width <= 750 ? 750 : 1080;
+    return `https://firoza-super-shop-wv57.vercel.app/_next/image?url=${encodeURIComponent(s)}&w=${bw}&q=72`;
+  }
   const w = WIDTHS.find((x) => x >= width) || 1200;
   if (/^https:\/\//i.test(s) || /^\/(?!\/)/.test(s))
     return `/_next/image?url=${encodeURIComponent(s)}&w=${w}&q=72`;

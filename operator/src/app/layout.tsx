@@ -12,7 +12,7 @@ const bootScript = `(function(){try{var d=localStorage.getItem('firoza-theme')==
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <head><link rel="preconnect" href="https://firoza-super-shop-server.onrender.com" crossOrigin="anonymous" />
+      <head><link rel="preconnect" href="https://firoza-super-shop-server.onrender.com" crossOrigin="anonymous" /><link rel="preconnect" href="https://firoza-super-shop-wv57.vercel.app" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>
