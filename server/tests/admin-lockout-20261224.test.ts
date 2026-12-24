@@ -55,7 +55,7 @@ describe("King: email down must not lock admin out", () => {
     expect(login.status).toBe(200);
     expect(login.body.methods).toContain("face");
     const faceCh = await request(app).post("/api/auth/2fa/face/challenge")
-      .send({ challengeToken: login.body.challengeToken });
+      .send({ twoFactorToken: login.body.challengeToken });
     expect(faceCh.status).toBe(200);
     expect(faceCh.body.data.challengeToken).toBeTruthy();
     await User.updateOne({ email: "admin@firoza.shop" },

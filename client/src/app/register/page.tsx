@@ -45,7 +45,7 @@ export default function Register() {
     if (busyRef.current) return;
     if (!updateConsent) { setMsg(L("সাইন আপ করতে অ্যাকাউন্ট আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the account updates and terms box to sign up.")); return; }
     if (f.password !== f.confirmPassword) { setMsg(L("দুই পাসওয়ার্ড মিলছে না।", "Passwords do not match.")); return; }
-    if (isReservedName(f.name)) { setMsg(L("এই নামটি দোকানের জন্য সংরক্ষিত — নিজের আসল নাম ব্যবহার করুন।", "This name is reserved for the shop — please use your real name.")); return; }
+    if (isReservedName(f.name)) { setMsg(L("এই নাম ব্যবহার হবে না, আসল নাম ব্যবহার করুন।", "This name cannot be used, please use your real name.")); return; }
     if (!f.email.trim() && !f.phone.trim()) { setMsg(L("ইমেইল অথবা মোবাইল নম্বর দিন।", "Enter your email or mobile number.")); return; }
     busyRef.current = true; setBusy(true);
     try {

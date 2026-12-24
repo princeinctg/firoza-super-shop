@@ -59,7 +59,7 @@ export default function AdminProfile() {
   }
   async function save() {
     if (isReservedName(name) && normalizeReservedName(name) !== normalizeReservedName(me?.name)) {
-      setMsg(L("এই নামটি দোকানের জন্য সংরক্ষিত — নিজের আসল নাম ব্যবহার করুন।", "This name is reserved for the shop — please use your real name.")); return;
+      setMsg(L("এই নাম ব্যবহার হবে না, আসল নাম ব্যবহার করুন।", "This name cannot be used, please use your real name.")); return;
     }
     setBusy(true); setMsg("");
     try {

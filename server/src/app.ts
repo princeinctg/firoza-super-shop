@@ -5667,6 +5667,8 @@ export function createApp() {
     const email = String(req.body?.email || "").trim().toLowerCase();
     const password = String(req.body?.password || "");
     if (name.length < 2) return res.status(400).json({ success: false, message: "অপারেটরের নাম দিন / Operator name required" });
+    if (isReservedName(name))
+      return res.status(400).json({ success: false, code: "RESERVED_NAME", message: RESERVED_NAME_MESSAGE });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ success: false, message: "সঠিক ইমেইল দিন / Valid email required" });
     if (password.length < 6 || password.length > 72) return res.status(400).json({ success: false, message: "পাসওয়ার্ড ৬–৭২ অক্ষর / Password 6-72 characters" });
     if (await User.findOne({ email })) return res.status(409).json({ success: false, message: "এই ইমেইলে অ্যাকাউন্ট আছে / Email already registered" });
@@ -5709,6 +5711,8 @@ export function createApp() {
     if (req.body?.name !== undefined) {
       nextName = String(req.body.name || "").trim();
       if (nextName.length < 2) return res.status(400).json({ success: false, message: "অপারেটরের নাম দিন / Operator name required" });
+      if (isReservedName(nextName) && normalizeReservedName(nextName) !== normalizeReservedName(before.name))
+        return res.status(400).json({ success: false, code: "RESERVED_NAME", message: RESERVED_NAME_MESSAGE });
       if (nextName !== before.name) changes.push(`name: ${before.name} -> ${nextName}`);
     }
     if (req.body?.email !== undefined) {

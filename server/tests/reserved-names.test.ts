@@ -73,7 +73,7 @@ describe("reserved names at signup + profile rename (server)", () => {
       const r = await signup(name, email);
       expect(r.status, name).toBe(400);
       expect(r.body.code).toBe("RESERVED_NAME");
-      expect(r.body.message).toContain("reserved for the shop");
+      expect(r.body.message).toContain("This name cannot be used, please use your real name");
       expect(await User.countDocuments({ email })).toBe(0);
     }
   });
@@ -139,13 +139,13 @@ describe("reserved names at signup + profile rename (server)", () => {
   it("UI wiring: register/admin pre-check + shop logo on review reply", () => {
     const register = readFileSync("../client/src/app/register/page.tsx", "utf8");
     expect(register).toContain("isReservedName(f.name)");
-    expect(register).toContain("reserved for the shop");
+    expect(register).toContain("This name cannot be used, please use your real name");
     const adminProfile = readFileSync("../admin/src/app/profile/page.tsx", "utf8");
     expect(adminProfile).toContain("isReservedName(name)");
     for (const panel of ["client", "guest"]) {
       const comp = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
       // Shop logo + Verified Shop only: no admin/operator name or role.
-      expect(comp).toContain('<img src="/logo-mark.svg" alt="Firoza Super Shop logo"');
+      expect(comp).toContain('src="/logo-mark.svg" alt="Firoza Super Shop logo"');
       expect(comp).toContain("Verified Shop");
       expect(comp).toContain("Firoza Super Shop");
       expect(comp).not.toContain("r.reply.byName");

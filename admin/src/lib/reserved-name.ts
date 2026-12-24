@@ -12,7 +12,7 @@
 // admin/src/lib/reserved-name.ts (instant UI error; server decides).
 
 export const RESERVED_NAME_MESSAGE =
-  "এই নামটি দোকানের জন্য সংরক্ষিত — নিজের আসল নাম ব্যবহার করুন / This name is reserved for the shop — please use your real name";
+  "এই নাম ব্যবহার হবে না, আসল নাম ব্যবহার করুন / This name cannot be used, please use your real name";
 
 // Cyrillic/Greek lookalikes that render like Latin letters.
 const LOOKALIKE: Record<string, string> = {
@@ -107,6 +107,13 @@ export function isReservedName(raw: unknown): boolean {
   if (CONTAINS.some((c) => compact.includes(c) || squeezed.includes(squeeze(c))))
     return true;
 
+  // Joined forms: AdminBD / VerifiedShopBD (narrow: "Admina Khatun"
+  // is a real name and stays allowed).
+  const JOIN_SUFFIX = ["bd", "bangladesh", "official", "team", "shop", "store", "support", "admin", "online"];
+  for (const t of ["admin", "operator", "support", "verified", "official", "moderator", "helpdesk"]) {
+    if (squeezed.startsWith(t) && JOIN_SUFFIX.includes(squeezed.slice(t.length))) return true;
+    if (squeezed.endsWith(t) && JOIN_SUFFIX.includes(squeezed.slice(0, -t.length))) return true;
+  }
   const tokens = tokensOf(raw);
   for (const t of tokens)
     if (BLOCK_TOKENS.has(t) || BLOCK_TOKENS_SQUEEZED.has(squeeze(t))) return true;

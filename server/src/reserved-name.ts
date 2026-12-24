@@ -12,7 +12,7 @@
 // admin/src/lib/reserved-name.ts (instant UI error; server decides).
 
 export const RESERVED_NAME_MESSAGE =
-  "এই নামটি দোকানের জন্য সংরক্ষিত — নিজের আসল নাম ব্যবহার করুন / This name is reserved for the shop — please use your real name";
+  "এই নাম ব্যবহার হবে না, আসল নাম ব্যবহার করুন / This name cannot be used, please use your real name";
 
 // Cyrillic/Greek lookalikes that render like Latin letters.
 const LOOKALIKE: Record<string, string> = {
@@ -107,9 +107,14 @@ export function isReservedName(raw: unknown): boolean {
   if (CONTAINS.some((c) => compact.includes(c) || squeezed.includes(squeeze(c))))
     return true;
 
-  // Joined forms: AdminBD / SupportBD / FirozaSuper / SuperFiroza.
-  for (const t of ["admin", "operator", "support", "verified", "official", "moderator", "helpdesk"])
-    if (squeezed.startsWith(t) || squeezed.endsWith(t)) return true;
+  // Joined forms: AdminBD / SupportBD / VerifiedShopBD. Narrow (King
+  // 2026-12-24): ordinary names must not be falsely blocked — "Admina
+  // Khatun" is a real name, so only a shop-style suffix/prefix counts.
+  const JOIN_SUFFIX = ["bd", "bangladesh", "official", "team", "shop", "store", "support", "admin", "online"];
+  for (const t of ["admin", "operator", "support", "verified", "official", "moderator", "helpdesk"]) {
+    if (squeezed.startsWith(t) && JOIN_SUFFIX.includes(squeezed.slice(t.length))) return true;
+    if (squeezed.endsWith(t) && JOIN_SUFFIX.includes(squeezed.slice(0, -t.length))) return true;
+  }
   for (const v of FIROZA_VARIANTS)
     if (squeezed.startsWith(v) && squeezed.length > v.length &&
         [...FIROZA_COMBO].some((c) => squeezed.slice(v.length).startsWith(c))) return true;
