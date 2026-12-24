@@ -208,6 +208,8 @@ const panelBase = (envVal: string | undefined, fallback: string) => {
 };
 export const adminPanelOrderUrl = (orderNumber: any) =>
   `${panelBase(process.env.ADMIN_PANEL_URL, "https://firoza-super-shop-admin.onrender.com")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
+export const customerTrackUrl = (orderNumber: any) =>
+  `${panelBase(process.env.CUSTOMER_PANEL_URL, "https://firoza-super-shop.onrender.com")}/track?order=${encodeURIComponent(String(orderNumber || ""))}`;
 export const operatorPanelOrderUrl = (orderNumber: any) =>
   `${panelBase(process.env.OPERATOR_PANEL_URL, "https://firoza-super-shop-operator.onrender.com")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
 export const panelButtonHtml = (href: string, label: string) =>
@@ -336,9 +338,12 @@ export async function emailCustomerSlip(order: any, event: "placed" | "delivered
     cancelled: `আসসালামু আলাইকুম ${customerName(order)}, আপনার অর্ডারটি বাতিল করা হয়েছে।`,
     payment: `আসসালামু আলাইকুম ${customerName(order)}, আপনার পেমেন্টের অবস্থা আপডেট হয়েছে। নিচে হালনাগাদ স্লিপ দেওয়া হলো।`,
   } as const;
+  const trackLink = customerTrackUrl(order.orderNumber);
   return sendMail(to,
     `Firoza Super Shop — ${headings[event]} ${order.orderNumber} (${taka(order.total)})`,
-    slipHtml(order, headings[event], notes[event]), slipText(order, headings[event]),
+    slipHtml(order, headings[event], notes[event],
+      { href: trackLink, label: "📦 Track Order / অর্ডার ট্র্যাক করুন" }),
+    `${slipText(order, headings[event])}\n\nOrder code: ${order.orderNumber}\nTrack Order: ${trackLink} (order code + mobile number)`,
     { type: `customer-slip-${event}`, orderNumber: order.orderNumber });
 }
 

@@ -18,7 +18,7 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
     <Reveal delay={i * 0.05}>
       <div className="bg-white rounded-3xl shadow-sm p-5">
         <div className="flex flex-wrap gap-2 items-center">
-          <b>{o.orderNumber}</b>
+          <Link href={`/track?order=${o.orderNumber}`} className="text-purple-700 underline decoration-dotted">{o.orderNumber}</Link>
           {o.isGuest && <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>}
           <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{statusLabel(o.status, lang)}</span>
           <span className="text-xs text-slate-500">{fmtDateTime(o.createdAt)}</span>
@@ -111,7 +111,7 @@ export default function Orders() {
   async function track(orderNumber: string, phone: string) {
     setBusy(true); setTrackMsg(""); setTracked(null);
     try {
-      const d = await api("/api/guest/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
+      const d = await api("/api/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
       setTracked(d.data);
       api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone, orderNumber }) })
         .then(h => { if (!token()) { setSummary(h.data.summary); setOrders(dedupe(h.data.orders)); } }).catch(() => {});

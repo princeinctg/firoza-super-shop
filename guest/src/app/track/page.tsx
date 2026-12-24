@@ -5,6 +5,7 @@ import { Reveal } from "@/components/ui";
 import { api, taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang, statusLabel, paymentLabel } from "@/lib/i18n";
 import { SlipModal, CostSummary } from "@/components/Slip";
+import TrackTimeline from "@/components/TrackTimeline";
 import { Package, Search, ShoppingBag, Star, ReceiptText, CircleX, ChevronRight, ArrowRight } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
 
@@ -33,7 +34,7 @@ export default function TrackOrder() {
     const orderNumber = orderNumberRaw.trim().toUpperCase(); const phone = phoneRaw.trim();
     setBusy(true); setMsg(""); setOrder(null);
     try {
-      const d = await api("/api/guest/orders/track", {
+      const d = await api("/api/orders/track", {
         method: "POST",
         body: JSON.stringify({ orderNumber, phone }),
       });
@@ -85,6 +86,7 @@ export default function TrackOrder() {
               {order.createdAt && <span className="text-xs text-slate-500">{fmtDateTime(order.createdAt)}</span>}
               <b className="ml-auto text-purple-700">{taka(order.total)}</b>
             </div>
+            <TrackTimeline order={order} />
             <div className="mt-3 space-y-2">
               {(order.items || []).map((x: any, i: number) => {
                 const productHref = `/product/${x.productSlug || x.productId || x.product}`;
@@ -114,12 +116,9 @@ export default function TrackOrder() {
               <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(order.total)}</b></p>
             </div>
             <p className="text-sm mt-2"><b className={order.paymentStatus === "Paid" ? "text-green-700" : "text-red-600"}>{paymentLabel(order.paidMethod || order.paymentMethod, lang)} • {statusLabel(order.paymentStatus, lang)} • {L("পরিশোধিত", "Paid")} {taka(order.paidAmount ?? 0)} • {L("বাকি", "Due")} {taka(order.dueAmount ?? order.total)}</b>{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
-            {(order.statusHistory?.length > 1) && (
-              <p className="text-xs text-slate-400 mt-2 flex flex-wrap items-center gap-1">{order.statusHistory.map((h: any, hi: number) => <span key={hi} className="inline-flex items-center gap-1">{hi > 0 && <ChevronRight size={12} aria-hidden="true" />}{statusLabel(h.status, lang)}</span>)}</p>
-            )}
             <div className="flex flex-wrap gap-2 mt-3">
               <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><ReceiptText size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
-              {["Pending", "Confirmed"].includes(order.status) && (
+              {order.isGuest && ["Pending", "Confirmed"].includes(order.status) && (
                 <button disabled={busy} onClick={async () => {
                   if (!window.confirm(L(`অর্ডার ${order.orderNumber} বাতিল করবেন?`, `Cancel order ${order.orderNumber}?`))) return;
                   setBusy(true);

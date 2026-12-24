@@ -304,6 +304,7 @@ export function Header() {
             <div>
               <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{L("অ্যাকাউন্ট", "Account")}</p>
               <Link href="/orders" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("myOrders")}</Link>
+              <Link href="/track" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("trackOrder")}</Link>
               <Link href="/wishlist" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Heart size={16} className="text-slate-400" />{t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
               <Link href="/profile" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><User size={16} className="text-slate-400" />{t("profile")}</Link>
             </div>
@@ -362,7 +363,7 @@ export function Footer() {
           <p className="mt-3">{t("weAccept")}</p>
         </div>
         <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-2 hover:text-white">{x}</Link>)}</div>
-        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/orders" className="block py-2 hover:text-white">{t("trackOrder")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("returns")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("deliveryInfo")}</Link><Link href="/privacy" className="block py-2 hover:text-white">{t("privacy")}</Link></div>
+        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="block py-2 hover:text-white">{t("trackOrder")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("returns")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("deliveryInfo")}</Link><Link href="/privacy" className="block py-2 hover:text-white">{t("privacy")}</Link></div>
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
           <p className="mb-2">{t("newsletterSub")}</p>

@@ -187,7 +187,7 @@ export function useLang() {
 // Display-only translation of server status / payment-method values.
 // Unknown values (brand names, product data) pass through unchanged.
 const STATUS_BN: Record<string, string> = {
- Pending:"অপেক্ষমাণ", Confirmed:"নিশ্চিত", Shipped:"পাঠানো হয়েছে",
+ Pending:"অপেক্ষমাণ", Confirmed:"গৃহীত", Processing:"তৈরি হচ্ছে", Packed:"প্যাক করা হয়েছে", Shipped:"রওনা হয়েছে",
  Delivered:"পৌঁছে গেছে", Cancelled:"বাতিল", Paid:"পরিশোধিত",
  Unpaid:"অপরিশোধিত", Due:"বাকি","Partially Paid":"আংশিক পরিশোধিত",
 };

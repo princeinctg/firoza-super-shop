@@ -60,13 +60,15 @@ export default function Profile() {
       <p className="text-sm text-slate-500 mt-4">{L("পণ্য দেখতে অ্যাকাউন্ট লাগবে না, কিনতে লগইন লাগবে —", "Browsing needs no account; buying needs login —")} <Link href="/shop" className="text-purple-700 font-bold">{t("startShopping")}</Link></p>
     </div>
   );
+  // King 2026-12-24: options kachakachi compact; age Delivery, tarpor Orders, Wishlist.
   const menu: [ProfileIconKind, string, string, string][] = [
+    ["address", L("ডেলিভারি ঠিকানা", "Delivery Address"), L("বাসা / অফিসের ঠিকানা", "Home / office address"), "/profile/address"],
     ["orders", L("আমার অর্ডার", "My Orders"), L("কী কিনেছেন দেখুন", "See what you bought"), "/orders"],
     ["wishlist", L("পছন্দের পণ্য", "Wishlist"), L("পছন্দ করে রাখা পণ্য", "Products you saved"), "/wishlist"],
+    ["track", L("অর্ডার ট্র্যাক", "Track Order"), L("অর্ডার কোড দিয়ে অবস্থা দেখুন", "See status with order code"), "/track"],
     ["security", L("পাসওয়ার্ড বদলান", "Change Password"), L("এখনকার → নতুন পাসওয়ার্ড", "Current → new password"), "/profile/password"],
     ["face", L("Face দিয়ে যাচাই", "Face Check"), L("মুখ দেখিয়ে যাচাই", "Verify with your face"), "/profile/face"],
     ["twofa", L("ইমেইল কোড", "Email Code"), L("লগইনে কোড লাগবে", "Code needed at login"), "/profile/twofa"],
-    ["address", L("ডেলিভারি ঠিকানা", "Delivery Address"), L("বাসা / অফিসের ঠিকানা", "Home / office address"), "/profile/address"],
   ];
   const logout = async () => {
     await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {});
@@ -88,21 +90,25 @@ export default function Profile() {
         {msg && <p className="text-sm mt-3 font-bold">{msg}</p>}
       </div>
 
-      <nav aria-label={L("প্রোফাইল মেনু", "Profile menu")} className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 mt-5">
+      <nav aria-label={L("প্রোফাইল মেনু", "Profile menu")} className="grid grid-cols-2 gap-2 mt-3">
         {menu.map(([icon, title, sub, href]) => (
           <Link key={title} href={href}
-            className="bg-white rounded-3xl shadow-sm border border-slate-200/70 p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition">
+            className="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-3 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition flex items-start gap-2.5">
             <ProfileIcon kind={icon} />
-            <b className="block mt-3 text-sm sm:text-base leading-snug break-words">{title}</b>
-            <span className="block text-xs text-slate-500 mt-0.5 break-words">{sub}</span>
-            <ChevronRight size={18} aria-hidden="true" className="mt-2 text-purple-600" />
+            <span className="min-w-0 flex-1">
+              <b className="block text-[13px] sm:text-sm leading-tight break-words">{title}</b>
+              <span className="block text-[11px] leading-tight text-slate-500 mt-0.5 break-words">{sub}</span>
+            </span>
+            <ChevronRight size={16} aria-hidden="true" className="mt-1 shrink-0 text-purple-600" />
           </Link>
         ))}
         <button type="button" onClick={logout}
-          className="bg-red-50 rounded-3xl shadow-sm border border-red-200 p-4 sm:p-5 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition">
+          className="bg-red-50 rounded-2xl shadow-sm border border-red-200 p-3 min-w-0 text-left hover:shadow-md active:scale-[0.98] transition flex items-start gap-2.5">
           <ProfileIcon kind="logout" />
-          <b className="block mt-3 text-sm sm:text-base leading-snug text-red-700">{L("লগআউট", "Logout")}</b>
-          <span className="block text-xs text-red-500 mt-0.5">{L("এই ডিভাইস থেকে বেরিয়ে যান", "Sign out of this device")}</span>
+          <span className="min-w-0 flex-1">
+            <b className="block text-[13px] sm:text-sm leading-tight text-red-700">{L("লগআউট", "Logout")}</b>
+            <span className="block text-[11px] leading-tight text-red-500 mt-0.5">{L("এই ডিভাইস থেকে বেরিয়ে যান", "Sign out of this device")}</span>
+          </span>
         </button>
       </nav>
 

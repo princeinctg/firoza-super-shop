@@ -4507,19 +4507,68 @@ export function createApp() {
     } catch (e: any) { res.status(e.status || 500).json({ success: false, message: e.message || "Server error" }); }
   });
 
-  // Guest tracking: order number + the phone used at checkout. No password.
-  // Generic 404 for any mismatch so other orders are never leaked.
-  app.post("/api/guest/orders/track", guestTrackLimiter, async (req, res) => {
-    const orderNumber = String(req.body?.orderNumber || "").trim().toUpperCase();
-    const phone = normalizeBdPhone(req.body?.phone);
-    if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order number and mobile number" });
+  // King 2026-12-24: "Oder code deya track kora jai na" + "Statues dekhai na".
+  // Order-code tracking for guest AND registered customer orders: code +
+  // checkout mobile (privacy), or logged-in owner by code alone. Response is
+  // masked (no full address/mobile/email) and always carries a status
+  // timeline derived safely even for old orders missing statusHistory.
+  const TRACK_CHAIN = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered"];
+  const trackTimeline = (o: any) => {
+    const current = String(o.status || "Pending");
+    const hist = (Array.isArray(o.statusHistory) ? o.statusHistory : [])
+      .filter((h: any) => h?.status)
+      .map((h: any) => ({ status: String(h.status), at: h.at || null }));
+    if (!hist.some((h: any) => h.status === "Pending"))
+      hist.unshift({ status: "Pending", at: o.createdAt || null });
+    if (!hist.some((h: any) => h.status === current))
+      hist.push({ status: current, at: o.updatedAt || o.createdAt || null });
+    const seen = new Map<string, any>();
+    for (const h of hist) if (!seen.has(h.status)) seen.set(h.status, h);
+    const terminal = ["Cancelled", "Returned", "Refunded", "ReturnRequested"].includes(current);
+    const upto = terminal ? TRACK_CHAIN.length : TRACK_CHAIN.indexOf(current);
+    const steps = TRACK_CHAIN.map((s, i) => ({
+      status: s,
+      at: seen.get(s)?.at || (i === 0 ? o.createdAt || null : null),
+      done: terminal ? seen.has(s) : i < upto || s === current,
+      current: s === current,
+    }));
+    if (terminal) steps.push({ status: current, at: seen.get(current)?.at || o.updatedAt || null, done: true, current: true });
+    return steps;
+  };
+  const trackedOrderView = async (o: any, viewerId?: any) => {
+    const row: any = (await decorateOrders([o], viewerId))[0];
+    const phone = normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone) || "";
+    row.status = String(row.status || "Pending");
+    row.timeline = trackTimeline(o);
+    row.isGuest = !o.user;
+    row.maskedPhone = phone ? `${phone.slice(0, 3)}****${phone.slice(-3)}` : "";
+    delete row.guestPhone; delete row.guestName; delete row.user;
+    if (row.address) row.address = {
+      area: row.address.area || "", district: row.address.district || "",
+      // Area only: house/road/flat never leaves through code tracking.
+      detailsMasked: row.address.details ? "•••" : "",
+    };
+    delete row.cancellation; delete row.paymentHistory;
+    return row;
+  };
+  const trackByCodeMobile = async (req: any, res: any) => {
+    const orderNumber = String(req.body?.orderNumber || req.body?.orderCode || "").trim().toUpperCase();
+    const phone = normalizeBdPhone(req.body?.phone || req.body?.mobile);
+    if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order code and mobile number" });
     const o: any = await Order.findOne({ orderNumber });
     const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
-    // Audit fix: registered orders are never guest-accessible (login only),
-    // same rule guest history already had.
-    if (!o || o.user || orderPhone !== phone)
-      return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
-    res.json({ success: true, data: (await decorateOrders([o]))[0] });
+    if (!o || orderPhone !== phone)
+      return res.status(404).json({ success: false, message: "Order not found. Check the order code and mobile number." });
+    res.json({ success: true, data: await trackedOrderView(o) });
+  };
+  app.post("/api/orders/track", guestTrackLimiter, trackByCodeMobile);
+  app.post("/api/guest/orders/track", guestTrackLimiter, trackByCodeMobile);
+  // Logged-in customer: own order by code, no mobile re-entry.
+  app.get("/api/orders/track/:orderNumber", auth, async (req, res) => {
+    const orderNumber = String(req.params.orderNumber || "").trim().toUpperCase();
+    const o: any = await Order.findOne({ orderNumber, user: req.user._id });
+    if (!o) return res.status(404).json({ success: false, message: "Order not found." });
+    res.json({ success: true, data: await trackedOrderView(o, req.user._id) });
   });
 
   // Guest slip + cost history: phone-verified like tracking, same DB.

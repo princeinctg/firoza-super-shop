@@ -199,7 +199,7 @@ export default function Checkout() {
         {(done.paymentMethod === "bKash" || done.paymentMethod === "BanglaQR") && <div className="mt-4 text-left"><BanglaQrPanel total={done.total} /></div>}
         <div className="flex flex-wrap justify-center gap-3 mt-5">
           <button onClick={() => setShowSlip(true)} className="grad text-white font-bold px-6 py-3 rounded-full inline-flex items-center gap-2"><Receipt size={17} aria-hidden="true" />{L("স্লিপ দেখুন / ডাউনলোড", "View / Download Slip")}</button>
-          <Link href={`/orders?order=${done.orderNumber}`} className="border-2 border-purple-200 text-purple-700 font-bold px-6 py-3 rounded-full inline-block">{t("trackMyOrder")}</Link>
+          <Link href={`/track?order=${done.orderNumber}`} className="border-2 border-purple-200 text-purple-700 font-bold px-6 py-3 rounded-full inline-block">{t("trackMyOrder")}</Link>
         </div>
         {showSlip && <SlipModal order={done} onClose={() => setShowSlip(false)} />}
       </div></Reveal>
