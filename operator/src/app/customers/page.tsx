@@ -20,13 +20,18 @@ export default function Customers() {
     api("/api/admin/customers").then(d => setAllRows(d.data)).catch(e => setMsg(e.message));
   }, []);
   const rows = allRows === null ? null : allRows.filter((c: any) =>
-    !q.trim() || [c.name, c.area, ...(c.orderNames || []).map((x: any) => x.name)].join(" ").toLowerCase()
+    !q.trim() || [c.name, c.area, `#${c.serial ?? ""}`, ...(c.orderNames || []).map((x: any) => x.name)].join(" ").toLowerCase()
       .includes(q.trim().toLowerCase()));
   return (
     <div>
       <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black mb-1"><AppIcon kind="users" size={27} className="text-purple-600" />{L("কাস্টমারসমূহ", "Customers")}</h1>
       <p className="text-sm text-slate-500 mb-4">{L("কাস্টমারের নাম ও ঠিকানা পরিষ্কার দেখা যাবে; মোবাইল/ইমেইলের মাঝখানে **** থাকবে। এলাকা, ঠিকানা, অর্ডার ও বাকি দেখতে নামে চাপুন।", "Customer name and address are clear; phone/email middle is masked with ****. Tap a name for area, address, orders and due.")}</p>
       <p className="flex items-start gap-2 bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold"><AppIcon kind="lock" size={16} className="mt-0.5" /> {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
+      {allRows && <div className="flex flex-wrap gap-2 mb-4">
+        <span className="grad text-white font-black px-4 py-2 rounded-full text-sm">{L("মোট কাস্টমার", "Total customers")}: {allRows.filter((c: any) => !c.isGuest).length}</span>
+        <span className="bg-green-100 text-green-700 font-black px-4 py-2 rounded-full text-sm">{L("অতিথি", "Guests")}: {allRows.filter((c: any) => c.isGuest).length}</span>
+        {q.trim() && rows && <span className="bg-purple-100 text-purple-700 font-black px-4 py-2 rounded-full text-sm">{L("খুঁজে পাওয়া", "Found")}: {rows.length}</span>}
+      </div>}
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / এলাকা খুঁজুন", "Search name / area")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
@@ -41,7 +46,7 @@ export default function Customers() {
                   ? <img decoding="async" loading="lazy" src={optimizedImage(c.avatar, 160)} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
                   : <span className="w-14 h-14 rounded-full grad text-white text-xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
                 <div className="min-w-0 flex-1">
-                  <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
+                  <b className="block truncate"><span className="mr-1.5 inline-flex items-center justify-center min-w-7 h-7 px-1.5 rounded-full grad text-white text-xs font-black align-middle">#{c.serial ?? "—"}</span>{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
                   <p className="text-xs font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
                   <DeliveryNames names={c.orderNames} accountName={c.accountName || c.name} />
                   <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-500 break-words"><AppIcon kind="phone" size={14} /> {c.phone || "—"}{c.email ? <span className="inline-flex items-center gap-1.5">• <AppIcon kind="mail" size={14} /> {c.email}</span> : ""}</p>

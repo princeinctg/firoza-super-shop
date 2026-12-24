@@ -22,7 +22,7 @@ export default function Customers() {
     api("/api/admin/customers").then(d => setAllRows(d.data)).catch(e => setMsg(e.message));
   }, []);
   const rows = allRows === null ? null : allRows.filter((c: any) =>
-    !q.trim() || [c.name, c.email, c.phone, c.area, ...(c.orderNames || []).map((x: any) => x.name)].join(" ").toLowerCase()
+    !q.trim() || [c.name, c.email, c.phone, c.area, `#${c.serial ?? ""}`, ...(c.orderNames || []).map((x: any) => x.name)].join(" ").toLowerCase()
       .includes(q.trim().toLowerCase()));
   return (
     <div>
@@ -38,6 +38,11 @@ export default function Customers() {
           className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
         <span className="text-xs text-slate-400 self-center">{L("PDF চাপলে ছাপার জানালা খুলবে — সেখান থেকে PDF হিসেবে সংরক্ষণ করুন", "PDF opens the print window — save as PDF from there")}</span>
       </div>)}
+      {allRows && <div className="flex flex-wrap gap-2 mb-4">
+        <span className="grad text-white font-black px-4 py-2 rounded-full text-sm">{L("মোট কাস্টমার", "Total customers")}: {allRows.filter((c: any) => !c.isGuest).length}</span>
+        <span className="bg-green-100 text-green-700 font-black px-4 py-2 rounded-full text-sm">{L("অতিথি", "Guests")}: {allRows.filter((c: any) => c.isGuest).length}</span>
+        {q.trim() && rows && <span className="bg-purple-100 text-purple-700 font-black px-4 py-2 rounded-full text-sm">{L("খুঁজে পাওয়া", "Found")}: {rows.length}</span>}
+      </div>}
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / ইমেইল / মোবাইল / এলাকা খুঁজুন", "Search name / email / mobile / area")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
@@ -52,7 +57,7 @@ export default function Customers() {
                   ? <img decoding="async" loading="lazy" src={optimizedImage(c.avatar, 160)} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
                   : <span className="w-14 h-14 rounded-full grad text-white text-xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
                 <div className="min-w-0 flex-1">
-                  <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
+                  <b className="block truncate"><span className="mr-1.5 inline-flex items-center justify-center min-w-7 h-7 px-1.5 rounded-full grad text-white text-xs font-black align-middle">#{c.serial ?? "—"}</span>{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
                   <p className="text-xs font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
                   <DeliveryNames names={c.orderNames} accountName={c.accountName || c.name} />
                   <p className="text-sm text-slate-600 break-all flex flex-wrap items-center gap-2"><span><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {c.email || L("ইমেইল দেওয়া নেই", "No email given")}</span><CopyEmail email={c.email} compact /></p>

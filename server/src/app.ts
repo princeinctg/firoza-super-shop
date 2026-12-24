@@ -6731,13 +6731,27 @@ export function createApp() {
         ...summarizeOrders(list),
       };
     });
+    // King 2026-12-24: customer account count + serial number.
+    // Serial is stable by joined date (oldest account = #1) and stays the
+    // same under search/filter. Guests get their own G-serial.
+    const byJoined = (a: any, b: any) =>
+      +new Date(a.registeredAt || 0) - +new Date(b.registeredAt || 0)
+      || String(a.key).localeCompare(String(b.key));
+    [...registered].sort(byJoined).forEach((c: any, i: number) => {
+      c.serial = i + 1; c.customerSerial = i + 1;
+      c.totalCustomers = registered.length; c.totalGuests = guestRows.length;
+    });
+    [...guestRows].sort(byJoined).forEach((c: any, i: number) => {
+      c.serial = `G${i + 1}`; c.customerSerial = `G${i + 1}`;
+      c.totalCustomers = registered.length; c.totalGuests = guestRows.length;
+    });
     let data = [...registered, ...guestRows].sort((a, b) =>
       +new Date(b.lastOrderAt || b.registeredAt || 0) - +new Date(a.lastOrderAt || a.registeredAt || 0));
     if (search) data = data.filter(c =>
       // Operator: name/area only — searching by phone/email would let them
       // reconstruct the masked number digit by digit.
-      (operator ? [c.name, c.area, ...(c.orderNames || []).map((x: any) => x.name)]
-        : [c.name, c.email, c.phone, c.area, ...(c.orderNames || []).map((x: any) => x.name)])
+      (operator ? [c.name, c.area, `#${c.serial ?? ""}`, ...(c.orderNames || []).map((x: any) => x.name)]
+        : [c.name, c.email, c.phone, c.area, `#${c.serial ?? ""}`, ...(c.orderNames || []).map((x: any) => x.name)])
         .join(" ").toLowerCase().includes(search));
     return data;
   };
@@ -6768,8 +6782,8 @@ export function createApp() {
     return rows.filter((c: any) =>
       // Operator: name/area only — searching by phone/email would let them
       // reconstruct the masked number digit by digit.
-      (operator ? [c.name, c.area, ...(c.orderNames || []).map((x: any) => x.name)]
-        : [c.name, c.email, c.phone, c.area, ...(c.orderNames || []).map((x: any) => x.name)])
+      (operator ? [c.name, c.area, `#${c.serial ?? ""}`, ...(c.orderNames || []).map((x: any) => x.name)]
+        : [c.name, c.email, c.phone, c.area, `#${c.serial ?? ""}`, ...(c.orderNames || []).map((x: any) => x.name)])
         .join(" ").toLowerCase().includes(search));
   };
 
@@ -6829,8 +6843,14 @@ export function createApp() {
       seenAddr.add(sig); addresses.push(a);
     }
     const { orders: orderRows, summary } = costSummary(orders);
+    // King: same account serial + totals as the customers list.
+    const directory = await buildAdminCustomers("").catch(() => [] as any[]);
+    const mine = directory.find((c: any) => String(c.key) === String(profile.key || profile.id));
     return {
       customer: { ...profile, accountName: profile.name || "", orderNames: orderNamesOf(orders), addresses, area: addresses[0]?.area || "",
+        serial: mine?.serial ?? null, customerSerial: mine?.customerSerial ?? null,
+        totalCustomers: mine?.totalCustomers ?? directory.filter((c: any) => !c.isGuest).length,
+        totalGuests: mine?.totalGuests ?? directory.filter((c: any) => c.isGuest).length,
         address: [addresses[0]?.details || addresses[0]?.address, addresses[0]?.house, addresses[0]?.road, addresses[0]?.flat].filter(Boolean).join(", ") },
       summary: {
         orders: summary.totalOrders, total: summary.totalCost, paid: summary.paidAmount,

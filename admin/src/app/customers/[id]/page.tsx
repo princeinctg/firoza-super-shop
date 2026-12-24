@@ -68,6 +68,7 @@ export default function CustomerDetail() {
     ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("হ্যাঁ", "Yes")}</span>
     : <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">{L("না", "No")}</span>;
   const info: [string, any][] = [
+    [L("কাস্টমার সিরিয়াল", "Customer serial"), c.serial != null ? `#${c.serial}${c.totalCustomers != null && !c.isGuest ? ` / ${c.totalCustomers}` : ""}` : "—"],
     [L("অ্যাকাউন্টের নাম", "Account name"), c.accountName || c.name],
     [L("অর্ডারের নাম", "Order name(s)"), c.orderNames?.length ? c.orderNames.map((x: any, i: number) => `${i + 1}. ${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join("  ") : L("অর্ডার নেই", "No orders")], [L("ইমেইল", "Email"), c.email || L("দেওয়া নেই", "Not given")],
     [L("মোবাইল", "Phone"), c.phone || L("দেওয়া নেই", "Not given")], [L("এলাকা", "Area"), c.area || L("দেওয়া নেই", "Not given")],
@@ -92,7 +93,7 @@ export default function CustomerDetail() {
             : <span className="w-16 h-16 rounded-2xl grad text-white text-xl font-black flex items-center justify-center shrink-0 shadow-md">{initials(c.name)}</span>}
           <div className="min-w-0 w-full space-y-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black leading-tight break-words">{c.name}</h1>
+              <h1 className="text-xl sm:text-2xl font-black leading-tight break-words"><span className="mr-2 inline-flex items-center justify-center min-w-8 h-8 px-2 rounded-full grad text-white text-sm font-black align-middle">#{c.serial ?? "—"}</span>{c.name}</h1>
               <p className="w-full text-sm font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
               <DeliveryNames names={c.orderNames} accountName={c.accountName || c.name} />
               {c.isGuest
