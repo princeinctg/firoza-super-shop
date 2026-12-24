@@ -6,6 +6,7 @@ import { startReminderScheduler } from "./reminder-scheduler";
 import { startGuestExpiryScheduler } from "./guest-expiry";
 import { ensureIndexes } from "./models";
 import { seedKingCadburySilk20261224 } from "./product-seed-20261224";
+import { removePicturelessProducts } from "./pictureless-cleanup";
 const port = Number(process.env.PORT) || 4000;
 // Fail fast rather than silently running on a localhost DB / dev JWT
 // secret if production env is missing.
@@ -29,5 +30,7 @@ mongoose.connect(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/firoza-su
     migrateCloudinaryImagesToMongo().catch(e => console.error("Mongo pic migration failed", e.message));
     // King 2026-12-24: Cadbury Silk Fruit & Nut / Roast Almond / Hazelnut.
     seedKingCadburySilk20261224().catch(e => console.error("Cadbury Silk seed failed", e.message));
+    // King 2026-12-24: pictureless product bad daw (delete, or hide if ordered).
+    removePicturelessProducts().catch(e => console.error("Pictureless cleanup failed", e.message));
   })
   .catch(e => { console.error("MongoDB connection failed", e.message); process.exit(1); });
