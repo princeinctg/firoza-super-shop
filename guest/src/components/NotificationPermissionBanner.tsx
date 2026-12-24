@@ -13,6 +13,7 @@ import { Bell, Camera, Check, MapPin, Phone, Settings } from "lucide-react";
 import { enableGuestNotifications, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, requestLocationPermission, sendBrowserTestNotification, NOTIF_DENIED_STEPS } from "@/lib/push";
 
 const ASKED_KEY = "firoza-notif-permission-asked-at";
+const DONE_KEY = "firoza-notif-access-done"; // King: Done dile refresh-e gate ar ashbe na
 const REASK_MS = 3 * 24 * 60 * 60 * 1000;
 
 export default function NotificationPermissionBanner() {
@@ -23,6 +24,7 @@ export default function NotificationPermissionBanner() {
   const [msg, setMsg] = useState("");
   const [on, setOn] = useState(false); // subscription really saved, not just permission
   const [justOn, setJustOn] = useState(false);
+  const [doneBefore] = useState(() => { try { return localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } });
   const [checked, setChecked] = useState(false);
   const ensured = useRef(false);
   const strict = false || isStandaloneApp();
@@ -45,20 +47,20 @@ export default function NotificationPermissionBanner() {
 
   const ensureOnGrant = async () => {
     try { const r: any = await enableGuestNotifications();
-      if (r?.ok) setOn(true);
+      if (r?.ok) { setOn(true); try { localStorage.setItem(DONE_KEY, "1"); } catch {} }
       else if (!nativeBridge() && r?.message) setMsg(r.message);
     } catch {}
   };
 
   if (!checked) return null;
-  if (nativeBridge() ? granted : (on && !justOn)) return null;
+  if (granted && !justOn && (doneBefore || on || nativeBridge())) return null;
 
   const allow = async () => {
     setBusy(true); setMsg("");
     try {
       const r: any = await enableGuestNotifications();
       if (r?.ok && !nativeBridge()) {
-        setOn(true); setJustOn(true); setGranted(true); setDenied(false);
+        setOn(true); setJustOn(true); setGranted(true); setDenied(false); try { localStorage.setItem(DONE_KEY, "1"); } catch {}
         setMsg("✅ Notifications on");
         void sendBrowserTestNotification();
         return;
@@ -91,7 +93,7 @@ export default function NotificationPermissionBanner() {
         className="grad text-white font-black rounded-full px-6 min-h-12 w-full text-base">
         Send test notification
       </button>
-      <button type="button" onClick={() => setJustOn(false)}
+      <button type="button" onClick={() => { try { localStorage.setItem(DONE_KEY, "1"); } catch {} setJustOn(false); }}
         className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-6 min-h-12 w-full">Done</button>
     </div>
   ) : (

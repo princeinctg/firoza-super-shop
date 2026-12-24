@@ -54,11 +54,24 @@ export const NOTIF_INAPP_MSG =
 export const NOTIF_LOGIN_MSG =
   "Please log in first on this browser, then tap Allow notifications again.";
 export async function sendBrowserTestNotification(): Promise<boolean> {
+  // King: test-e sound shona jay na — age silent/vibrate kichui chilo na,
+  // Android Chrome foreground notification pray-i silent thake. Ekhon
+  // explicit silent:false + vibrate + renotify; page theke loud sound-o
+  // bajano hoy test tap-e (playTestAlertSound), karon browser notification
+  // sound phone-er channel/DND setting-er upor nirbhor kore.
+  try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
+  const bridge = nativeBridge();
+  if (bridge?.showNotification) {
+    try { bridge.showNotification("🔔 Test notification", "Firoza Super Shop notifications are working.", "/orders", "orders"); return true; } catch {}
+  }
   try {
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+    const opts: any = { body: "Firoza Super Shop test notification — sound test", icon: "/pwa-icon/192", badge: "/pwa-icon/192",
+      tag: "firoza-test", silent: false, renotify: true, requireInteraction: true,
+      vibrate: [400, 120, 400, 120, 600], timestamp: Date.now() };
     const reg = await navigator.serviceWorker?.getRegistration("/");
-    if (reg) { await reg.showNotification("✅ Notifications on", { body: "Firoza Super Shop test notification", icon: "/pwa-icon/192", badge: "/pwa-icon/192", tag: "firoza-test" }); return true; }
-    new Notification("✅ Notifications on", { body: "Firoza Super Shop test notification" });
+    if (reg) { await reg.showNotification("🔔 Test notification", opts); return true; }
+    new Notification("🔔 Test notification", opts);
     return true;
   } catch { return false; }
 }

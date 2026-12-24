@@ -8,7 +8,7 @@ import { Volume2,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast, playCrimeAlarm } from "@/lib/alerts";
+import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast, playCrimeAlarm, playTestAlertSound, alertSoundEnabled, setAlertSoundEnabled, alertVolume, setAlertVolume } from "@/lib/alerts";
 import { enablePush, currentPushSubscription, nativeBridge, openNativeNotificationSettings } from "@/lib/push";
 
 export default function AlertControls() {
@@ -17,9 +17,12 @@ export default function AlertControls() {
   const [soundOn, setSoundOn] = useState(false);
   const [pushOn, setPushOn] = useState(false);
   const [msg, setMsg] = useState("");
+  const [prefOn, setPrefOn] = useState(true);
+  const [volume, setVolume] = useState(100);
 
   useEffect(() => {
     setSoundOn(isAudioUnlocked() || localStorage.getItem("firoza-sound-enabled") === "1");
+    setPrefOn(alertSoundEnabled()); setVolume(Math.round(alertVolume() * 100));
     currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
     const onState = (e: Event) => setSoundOn(!!(e as CustomEvent).detail?.unlocked);
     window.addEventListener("firoza-audio-state", onState);
@@ -27,13 +30,14 @@ export default function AlertControls() {
   }, []);
 
   const enableSound = async () => {
-    const ok = await unlockAudio();
+    const ok = await playTestAlertSound();
     await requestNotificationPermission().catch(() => "default");
     if (ok) { try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {} setSoundOn(true); }
     setMsg(ok ? L("শব্দ চালু হয়েছে — অর্ডার এলে জোরে অ্যালার্ম বাজবে", "Sound enabled — new orders will ring loudly")
       : L("শব্দ চালু করার চেষ্টা হয়েছে — আবার চাপুন", "Tried to enable sound — tap again"));
   };
   const onPush = async () => {
+    void playTestAlertSound(); // tap gesture-e loud sound + vibration
     const r = await enablePush();
     setPushOn(r.ok);
     setMsg(r.message);
@@ -62,6 +66,20 @@ export default function AlertControls() {
           <Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {pushOn ? L("পুশ চালু আছে — পরীক্ষা পাঠান", "Push is on — send a test") : L("পুশ চালু করুন (ওয়েবসাইটের বাইরেও অ্যালার্ম)", "Enable Push (alarm outside the website too)")}
         </button>
       </div>
+      <div className="flex flex-wrap items-center gap-3 bg-purple-50 rounded-2xl p-3">
+        <button type="button" onClick={() => { const v = !prefOn; setPrefOn(v); setAlertSoundEnabled(v); setMsg(v ? L("শব্দ চালু — টেস্টে জোরে বাজবে", "Sound on — test will ring loudly") : L("শব্দ বন্ধ — বিজ্ঞপ্তি আসবে, শব্দ হবে না", "Sound off — notifications arrive silently")); }}
+          className={`px-4 py-2 rounded-full font-bold text-sm ${prefOn ? "bg-green-100 text-green-700" : "bg-white text-slate-600 border-2 border-slate-200"}`}>
+          {prefOn ? L("🔊 শব্দ চালু", "🔊 Sound on") : L("🔇 শব্দ বন্ধ", "🔇 Sound off")}
+        </button>
+        <label className="flex items-center gap-2 text-sm font-bold">{L("ভলিউম", "Volume")}
+          <input type="range" min={10} max={100} step={10} value={volume} aria-label="Alert volume"
+            onChange={e => { const v = Number(e.target.value); setVolume(v); setAlertVolume(v / 100); }} className="w-28 accent-purple-600" />
+          {volume}%
+        </label>
+        <button type="button" onClick={async () => { const heard = await playTestAlertSound(); setMsg(heard ? L("🔊 টেস্ট শব্দ বাজলো — শুনতে পেলে ঠিক আছে", "🔊 Test sound played — if you heard it, sound is working") : L("শব্দ শোনা যায়নি — ফোন silent/DND বন্ধ করে ভলিউম বাড়ান, শব্দ চালু আছে কিনা দেখুন", "No sound heard — turn off phone silent/DND, raise volume, check sound is on")); }}
+          className="px-4 py-2 rounded-full font-bold text-sm grad text-white">{L("জোরে টেস্ট শব্দ", "Loud test sound")}</button>
+      </div>
+      <p className="text-xs text-slate-500">{L("শব্দ না শুনলে: ফোন silent / Do Not Disturb বন্ধ করুন, মিডিয়া ভলিউম বাড়ান।", "No sound? Turn off phone silent / Do Not Disturb and raise media volume.")}</p>
       <p className="text-xs text-slate-500">{L("বিজ্ঞপ্তির ধরন: নতুন অর্ডার, বাতিল, পেমেন্ট, স্টক ও নিরাপত্তা — প্রতিটির আলাদা শব্দ/কম্পন channel আছে। অনুমতি বন্ধ থাকলে ফোনের Settings থেকে চালু করুন; বারবার অনুমতি চাওয়া হবে না।",
         "Categories: new orders, cancellations, payments, stock and security — each with its own sound/vibration channel. If permission is off, enable it in phone Settings; you will not be asked repeatedly.")}</p>
       <ul className="text-xs text-slate-500 space-y-0.5">

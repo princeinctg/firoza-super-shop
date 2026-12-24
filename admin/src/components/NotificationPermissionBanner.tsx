@@ -10,9 +10,11 @@
 // and re-asks after 3 days (no spam).
 import { useEffect, useRef, useState } from "react";
 import { Bell, Camera, Check, MapPin, Phone, Settings } from "lucide-react";
+import { playTestAlertSound, unlockAudio, alertSoundEnabled } from "@/lib/alerts";
 import { enablePush, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, requestLocationPermission, sendBrowserTestNotification, NOTIF_DENIED_STEPS } from "@/lib/push";
 
 const ASKED_KEY = "firoza-notif-permission-asked-at";
+const DONE_KEY = "firoza-notif-access-done"; // King: Done dile refresh-e gate ar ashbe na
 const REASK_MS = 3 * 24 * 60 * 60 * 1000;
 
 export default function NotificationPermissionBanner() {
@@ -23,6 +25,7 @@ export default function NotificationPermissionBanner() {
   const [msg, setMsg] = useState("");
   const [on, setOn] = useState(false); // subscription really saved, not just permission
   const [justOn, setJustOn] = useState(false);
+  const [doneBefore] = useState(() => { try { return localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } });
   const [checked, setChecked] = useState(false);
   const ensured = useRef(false);
   const strict = true || isStandaloneApp();
@@ -45,22 +48,23 @@ export default function NotificationPermissionBanner() {
 
   const ensureOnGrant = async () => {
     try { const r: any = await enablePush();
-      if (r?.ok) setOn(true);
+      if (r?.ok) { setOn(true); try { localStorage.setItem(DONE_KEY, "1"); } catch {} }
       else if (!nativeBridge() && r?.message) setMsg(r.message);
     } catch {}
   };
 
   if (!checked) return null;
-  if (nativeBridge() ? granted : (on && !justOn)) return null;
+  if (granted && !justOn && (doneBefore || on || nativeBridge())) return null;
 
   const allow = async () => {
     setBusy(true); setMsg("");
+    void unlockAudio(true); // gesture-er moddhei unlock, na hole pore sound block hoy
     try {
       const r: any = await enablePush();
       if (r?.ok && !nativeBridge()) {
-        setOn(true); setJustOn(true); setGranted(true); setDenied(false);
+        setOn(true); setJustOn(true); setGranted(true); setDenied(false); try { localStorage.setItem(DONE_KEY, "1"); } catch {}
         setMsg("✅ Notifications on");
-        void sendBrowserTestNotification();
+        void (async () => { const heard = await playTestAlertSound(); await sendBrowserTestNotification(); if (!heard) setMsg("✅ Notifications on — sound shona na gele phone silent/DND off kore volume baran."); })();
         return;
       }
       // Native permission dialog is async: poll in effect unlocks on grant.
@@ -87,11 +91,12 @@ export default function NotificationPermissionBanner() {
 
   const buttons = justOn ? (
     <div className="flex flex-col gap-2 w-full">
-      <button type="button" onClick={() => void sendBrowserTestNotification()}
+      <button type="button" onClick={() => void (async () => { const heard = await playTestAlertSound(); await sendBrowserTestNotification(); setMsg(heard ? "🔊 Sound test played — shunte pele Done chap din." : alertSoundEnabled() ? "Sound shona jay ni — phone silent/DND off kore media volume baran, tarpor abar test korun." : "Sound off ache — AlertControls theke sound on korun."); })()}
         className="grad text-white font-black rounded-full px-6 min-h-12 w-full text-base">
-        Send test notification
+        Send test notification (with sound)
       </button>
-      <button type="button" onClick={() => setJustOn(false)}
+      <p className="text-xs text-slate-500">Sound na shunle: phone silent / Do Not Disturb off korun, volume baran.</p>
+      <button type="button" onClick={() => { try { localStorage.setItem(DONE_KEY, "1"); } catch {} setJustOn(false); }}
         className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-6 min-h-12 w-full">Done</button>
     </div>
   ) : (

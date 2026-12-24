@@ -170,17 +170,17 @@ public class MainActivity extends Activity {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         String[][] channels = {
-            {"firoza_orders", "Orders"}, {"firoza_delivery", "Delivery"},
-            {"firoza_offers", "Offers"}, {"firoza_mega", "Mega Deals"},
-            {"firoza_products", "New Products"},
-            {"firoza_admin", "Shop Alerts"},
-            {"firoza_security", "Security"}};
+            {"firoza_orders_v2", "Orders"}, {"firoza_delivery_v2", "Delivery"},
+            {"firoza_offers_v2", "Offers"}, {"firoza_mega_v2", "Mega Deals"},
+            {"firoza_products_v2", "New Products"},
+            {"firoza_admin_v2", "Shop Alerts"},
+            {"firoza_security_v2", "Security"}};
         for (String[] c : channels) {
             NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
             ch.setVibrationPattern(new long[]{0, 500, 150, 500, 150, 800});
             ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
     }
@@ -222,9 +222,9 @@ public class MainActivity extends Activity {
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-            String channel = "firoza_orders";
+            String channel = "firoza_orders_v2";
             if (category != null && category.matches("orders|delivery|offers|mega|products|admin|security"))
-                channel = "firoza_" + category;
+                channel = "firoza_" + category + "_v2";
             Intent intent = new Intent(this, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (url != null && url.startsWith("/") && !url.startsWith("//")) intent.putExtra("url", url);
@@ -237,6 +237,9 @@ public class MainActivity extends Activity {
              .setContentText(body == null ? "" : body)
              .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
              .setAutoCancel(true)
+             .setCategory(Notification.CATEGORY_ALARM)
+             .setVisibility(Notification.VISIBILITY_PUBLIC)
+             .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE)
              .setContentIntent(pi);
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);

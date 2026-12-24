@@ -20,7 +20,7 @@ describe("browser notification on/off diagnosis", () => {
       expect(banner).toContain("justOn");
       // granted permission alone must not hide the banner in a browser:
       // the subscription has to be saved first
-      expect(banner).toContain("on && !justOn");
+      expect(banner).toContain("doneBefore || on"); // King: Done dile refresh-e gate ar na
     }
   });
   it("customer/admin/operator map 401 to log-in-first message", () => {

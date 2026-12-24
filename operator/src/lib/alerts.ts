@@ -36,6 +36,38 @@ export function isAudioUnlocked(): boolean {
   return !!ctx && ctx.state === "running";
 }
 
+// King 2026-12-24: test notification-e sound shona jay na. Sound pref
+// default ON, volume default full; AlertControls theke on/off + volume.
+export const ALERT_SOUND_KEY = "firoza-alert-sound-enabled";
+export const ALERT_VOLUME_KEY = "firoza-alert-volume";
+export function alertSoundEnabled(): boolean {
+  try { return localStorage.getItem(ALERT_SOUND_KEY) !== "0"; } catch { return true; }
+}
+export function alertVolume(): number {
+  try { const v = Number(localStorage.getItem(ALERT_VOLUME_KEY)); return v > 0 && v <= 1 ? v : 1; } catch { return 1; }
+}
+function applyMasterGain() { if (master) master.gain.value = alertSoundEnabled() ? alertVolume() : 0; }
+export function setAlertSoundEnabled(on: boolean) {
+  try { localStorage.setItem(ALERT_SOUND_KEY, on ? "1" : "0"); } catch {}
+  applyMasterGain();
+  if (!on) { try { navigator.vibrate?.(0); } catch {} }
+}
+export function setAlertVolume(v: number) {
+  const vol = Math.min(1, Math.max(0.1, v));
+  try { localStorage.setItem(ALERT_VOLUME_KEY, String(vol)); } catch {}
+  applyMasterGain();
+}
+/** Test tap (user gesture): unlock + LOUD alarm burst + vibration now.
+ *  Returns false if sound pref off or browser still blocks audio. */
+export async function playTestAlertSound(): Promise<boolean> {
+  if (!alertSoundEnabled()) return false;
+  const ok = await unlockAudio(true);
+  if (!ok) return false;
+  applyMasterGain();
+  orderAlarmBurst();
+  return true;
+}
+
 function audioCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
   try {
@@ -46,7 +78,7 @@ function audioCtx(): AudioContext | null {
       // Master chain: full-volume gain -> compressor (prevents clipping
       // distortion while staying as loud as the device allows).
       master = ctx.createGain();
-      master.gain.value = 1.0;
+      master.gain.value = alertSoundEnabled() ? alertVolume() : 0;
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -12;
       comp.ratio.value = 8;
@@ -136,7 +168,7 @@ function makeCustomAudio(loop: boolean): HTMLAudioElement | null {
   try {
     const a = new Audio(alarmSetting.customUrl);
     a.loop = loop;
-    a.volume = 1;
+    a.volume = alertSoundEnabled() ? alertVolume() : 0;
     a.preload = "auto";
     return a;
   } catch { return null; }
