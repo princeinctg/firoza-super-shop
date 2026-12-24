@@ -259,8 +259,8 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
               <article key={r._id} className="border border-slate-100 rounded-2xl p-4 min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="w-9 h-9 rounded-full grad text-white grid place-items-center font-black shrink-0">
-                    {String(r.user?.name || "?").slice(0, 1).toUpperCase()}</span>
-                  <b className="break-words">{r.user?.name || L("ক্রেতা", "Customer")}</b>
+                    {String(r.displayName || r.orderName || r.user?.name || "?").slice(0, 1).toUpperCase()}</span>
+                  <b className="break-words">{r.displayName || r.orderName || r.user?.name || L("ক্রেতা", "Customer")}</b>
                   {r.verifiedPurchase && <span className="bg-green-100 text-green-700 text-xs font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={13} aria-hidden="true" />{L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</span>}
                   <span className="text-xs text-slate-400 ml-auto">{fmtDate(r.createdAt)}</span>
                 </div>

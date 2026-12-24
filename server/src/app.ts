@@ -3485,7 +3485,7 @@ export function createApp() {
     let related = await Product.find({ category: (p as any).category?._id || (p as any).category, _id: { $ne: p._id }, isActive: true }).limit(8).populate("category brand", "name slug");
     if (!related.length)
       related = await Product.find({ _id: { $ne: p._id }, isActive: true }).sort({ soldCount: -1, createdAt: -1 }).limit(8).populate("category brand", "name slug");
-    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by -reply.byName -reply.byRole").populate("user", "name avatar").sort({ createdAt: -1 }).limit(20);
+    const reviews = await decorateReviewNames(await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by -reply.byName -reply.byRole").populate("user", "name avatar").sort({ createdAt: -1 }).limit(20));
     const reviewSummary = await recomputeProductRating(p._id);
     (p as any).rating = reviewSummary.average; (p as any).reviewCount = reviewSummary.total;
     await applyLiveRatings(related);
@@ -3518,6 +3518,30 @@ export function createApp() {
   // AND payment Paid + product in that order; one review per order item;
   // own edit/delete; report + admin moderation. No mock/fake reviews.
   // The frontend only mirrors this — it can never grant eligibility.
+  // King 2026-12-24: review display name = order-time checkout name.
+  const orderCheckoutName = (o: any) => String(o?.address?.fullName || o?.guestName || "").trim();
+  async function decorateReviewNames(rowsIn: any[]) {
+    const rows = (rowsIn || []).map((r: any) => (r?.toObject ? r.toObject() : { ...r }));
+    const need = rows.filter((r: any) => !r.displayName && r.order);
+    if (need.length) {
+      const ids = [...new Set(need.map((r: any) => String(r.order?._id || r.order)))];
+      const orders: any[] = await Order.find({ _id: { $in: ids } }).select("address.fullName guestName").lean();
+      const byId = new Map(orders.map((o: any) => [String(o._id), orderCheckoutName(o)]));
+      const heal: any[] = [];
+      for (const r of need) {
+        const name = byId.get(String(r.order?._id || r.order)) || "";
+        if (name) { r.displayName = name; r.orderName = name;
+          heal.push({ updateOne: { filter: { _id: r._id }, update: { $set: { displayName: name, orderName: name } } } }); }
+      }
+      if (heal.length) await Review.bulkWrite(heal).catch(() => {}); // backfill, no data loss
+    }
+    for (const r of rows) {
+      r.accountName = r.user?.name || "";
+      r.displayName = r.displayName || r.orderName || r.accountName || "";
+      if (r.order && typeof r.order === "object") delete r.order.address;
+    }
+    return rows;
+  }
   async function reviewSummaryFor(productId: any) {
     const all: any[] = await Review.find({ product: productId, status: { $ne: "hidden" } }).select("rating").lean();
     const distribution: any = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
@@ -3585,8 +3609,8 @@ export function createApp() {
     const p: any = await findProductBySlugOrId(req.params.id);
     if (!p || !p.isActive) return res.status(404).json({ success: false, message: "Product not found" });
     const sortMap: any = { latest: { createdAt: -1 }, highest: { rating: -1, createdAt: -1 }, lowest: { rating: 1, createdAt: -1 } };
-    const reviews = await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by -reply.byName -reply.byRole")
-      .populate("user", "name avatar").sort(sortMap[String(req.query.sort)] || sortMap.latest).limit(100);
+    const reviews = await decorateReviewNames(await Review.find({ product: p._id, status: { $ne: "hidden" } }).select("-reports -reply.by -reply.byName -reply.byRole")
+      .populate("user", "name avatar").sort(sortMap[String(req.query.sort)] || sortMap.latest).limit(100));
     res.json({ success: true, data: reviews, reviewSummary: await reviewSummaryFor(p._id) });
   });
 
@@ -3603,7 +3627,7 @@ export function createApp() {
     for (const o of orders) for (const it of o.items || [])
       if (String(it.product) === String(p._id) && !reviewed.has(`${o._id}:${it._id}`))
         eligible.push({ orderId: String(o._id), orderNumber: o.orderNumber, orderItemId: String(it._id), purchasedAt: o.createdAt });
-    res.json({ success: true, eligible, myReviews: mine });
+    res.json({ success: true, eligible, myReviews: await decorateReviewNames(mine) });
   });
 
   app.post("/api/products/:id/reviews", auth, async (req, res) => {
@@ -3630,13 +3654,14 @@ export function createApp() {
       return res.status(409).json({ success: false, message: "এই কেনাকাটার রিভিউ আগেই দেওয়া হয়েছে / Already reviewed this purchase" });
     try {
       const review = await Review.create({ product: p._id, user: req.user._id, order: order._id,
-        orderItemId: String(orderItemId), rating, comment, images, verifiedPurchase: true });
+        orderItemId: String(orderItemId), rating, comment, images, verifiedPurchase: true,
+        displayName: orderCheckoutName(order) || req.user.name || "", orderName: orderCheckoutName(order) });
       const reviewSummary = await recomputeProductRating(p._id);
-      const data = await Review.findById(review._id).populate("user", "name avatar");
+      const data = (await decorateReviewNames([await Review.findById(review._id).populate("user", "name avatar")]))[0];
       // King: new customer review -> admin + operator bell/push/email.
       try {
         const title = `⭐ নতুন কাস্টমার রিভিউ / New customer review (${rating}★)`;
-        const message = `${p.name} — ${req.user.name || "Customer"}: ${comment || "(no comment)"}`.slice(0, 500);
+        const message = `${p.name} — ${orderCheckoutName(order) || req.user.name || "Customer"}: ${comment || "(no comment)"}`.slice(0, 500);
         await notifyStaff({ title, message, type: "review-new", category: "support",
           link: "/reviews", roles: ["admin", "manager", "operator"], actor: req.user,
           dedupeKey: `review-new:${review._id}` });
@@ -3672,7 +3697,7 @@ export function createApp() {
     review.editedAt = new Date();
     await review.save();
     const reviewSummary = await recomputeProductRating(review.product);
-    res.json({ success: true, data: await Review.findById(review._id).populate("user", "name avatar"), reviewSummary });
+    res.json({ success: true, data: (await decorateReviewNames([await Review.findById(review._id).populate("user", "name avatar")]))[0], reviewSummary });
   });
 
   app.delete("/api/reviews/:id", auth, async (req, res) => {
@@ -3718,11 +3743,11 @@ export function createApp() {
       const prod: any = await findProductBySlugOrId(String(req.query.product));
       q.product = prod ? prod._id : new mongoose.Types.ObjectId(); // unknown product = empty, never all
     }
-    const data = await Review.find(q)
+    const data = await decorateReviewNames(await Review.find(q)
       .populate("user", "name email phone")
       .populate("product", "name slug images rating reviewCount")
       .populate("order", "orderNumber status paymentStatus createdAt")
-      .sort({ createdAt: -1 }).limit(200);
+      .sort({ createdAt: -1 }).limit(200));
     const summarize = (rows: any[]) => {
       const distribution: any = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
       for (const r of rows) if (distribution[r.rating] !== undefined) distribution[r.rating]++;
@@ -3781,11 +3806,11 @@ export function createApp() {
   // email/phone (masked rule) and operator cannot moderate reviews.
   app.get("/api/staff/reviews", auth, operatorAllowed, async (req, res) => {
     const isOp = req.user.role === "operator";
-    const data = await Review.find({})
+    const data = await decorateReviewNames(await Review.find({})
       .populate("user", isOp ? "name" : "name email phone")
       .populate("product", "name slug images rating reviewCount")
       .populate("order", "orderNumber status paymentStatus createdAt")
-      .sort({ createdAt: -1 }).limit(200).lean();
+      .sort({ createdAt: -1 }).limit(200).lean());
     if (isOp) for (const r of data as any[]) { delete r.reports; if (r.user) { delete r.user.email; delete r.user.phone; } }
     res.json({ success: true, data });
   });
@@ -3934,6 +3959,7 @@ export function createApp() {
     if (obj.user) obj.user = String(obj.user._id || obj.user); else delete obj.user;
     obj.items = (obj.items || []).map((i: any) => { const { purchasePrice, ...rest } = i; return rest; });
     Object.assign(obj, paymentAmounts(obj));
+    obj.orderName = obj.address?.fullName || obj.guestName || "";
     return obj;
   };
   const slipData = (o: any) => {
@@ -6604,6 +6630,19 @@ export function createApp() {
   });
   const orderPhoneOf = (o: any) =>
     normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone) || normalizeBdPhone(o.user?.phone) || "";
+  // King 2026-12-24: staff must see which name(s) this account ordered with.
+  const orderNamesOf = (orders: any[]) => {
+    const map = new Map<string, any>();
+    for (const o of [...(orders || [])].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))) {
+      const name = String(o.address?.fullName || o.guestName || "").trim();
+      if (!name) continue;
+      const k = name.toLowerCase();
+      const cur = map.get(k);
+      if (cur) cur.count++;
+      else map.set(k, { name, count: 1, lastOrderAt: o.createdAt || null });
+    }
+    return [...map.values()];
+  };
   const summarizeOrders = (orders: any[]) => {
     const { summary } = costSummary(orders);
     return {
@@ -6612,6 +6651,7 @@ export function createApp() {
       paidOrders: summary.paidOrders, dueOrders: summary.dueOrders, unpaidOrders: summary.unpaidOrders,
       pendingOrders: summary.pendingOrders, cancelledOrders: summary.cancelledOrders,
       lastOrderAt: orders[0]?.createdAt || null,
+      orderNames: orderNamesOf(orders),
     };
   };
 
@@ -6648,7 +6688,7 @@ export function createApp() {
       const all = [...own, ...samePhoneGuest].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
       const latestAddr = all[0]?.address || {};
       return {
-        ...adminCustomerProfile(u),
+        ...adminCustomerProfile(u), accountName: u.name || "",
         area: u.addresses?.find((a: any) => a.isDefault)?.area || u.addresses?.[0]?.area || latestAddr.area || "",
         address: [latestAddr.details || latestAddr.address, latestAddr.house, latestAddr.road, latestAddr.flat].filter(Boolean).join(", ")
           || [u.addresses?.find((a: any) => a.isDefault)?.details || u.addresses?.[0]?.details || u.addresses?.[0]?.address,
@@ -6663,6 +6703,7 @@ export function createApp() {
       return {
         id: key, key, isGuest: true,
         name: latest.guestName || latest.address?.fullName || "Guest customer",
+        accountName: latest.guestName || latest.address?.fullName || "Guest customer",
         email: latest.address?.email || "", phone: orderPhoneOf(latest),
         avatar: "", role: "customer", emailVerified: false, phoneVerified: false, isBlocked: false,
         addresses: list.map((o: any) => o.address).filter(Boolean),
@@ -6676,7 +6717,8 @@ export function createApp() {
     if (search) data = data.filter(c =>
       // Operator: name/area only — searching by phone/email would let them
       // reconstruct the masked number digit by digit.
-      (operator ? [c.name, c.area] : [c.name, c.email, c.phone, c.area])
+      (operator ? [c.name, c.area, ...(c.orderNames || []).map((x: any) => x.name)]
+        : [c.name, c.email, c.phone, c.area, ...(c.orderNames || []).map((x: any) => x.name)])
         .join(" ").toLowerCase().includes(search));
     return data;
   };
@@ -6707,7 +6749,8 @@ export function createApp() {
     return rows.filter((c: any) =>
       // Operator: name/area only — searching by phone/email would let them
       // reconstruct the masked number digit by digit.
-      (operator ? [c.name, c.area] : [c.name, c.email, c.phone, c.area])
+      (operator ? [c.name, c.area, ...(c.orderNames || []).map((x: any) => x.name)]
+        : [c.name, c.email, c.phone, c.area, ...(c.orderNames || []).map((x: any) => x.name)])
         .join(" ").toLowerCase().includes(search));
   };
 
@@ -6768,7 +6811,7 @@ export function createApp() {
     }
     const { orders: orderRows, summary } = costSummary(orders);
     return {
-      customer: { ...profile, addresses, area: addresses[0]?.area || "",
+      customer: { ...profile, accountName: profile.name || "", orderNames: orderNamesOf(orders), addresses, area: addresses[0]?.area || "",
         address: [addresses[0]?.details || addresses[0]?.address, addresses[0]?.house, addresses[0]?.road, addresses[0]?.flat].filter(Boolean).join(", ") },
       summary: {
         orders: summary.totalOrders, total: summary.totalCost, paid: summary.paidAmount,

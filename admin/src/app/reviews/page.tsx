@@ -160,7 +160,7 @@ export default function ReviewsPage() {
                 {(r.reports?.length || 0) > 0 && <span className="bg-red-100 text-red-700 text-xs font-black px-2 py-0.5 rounded-full"><Flag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {r.reports.length} {L("রিপোর্ট", "reports")}</span>}
                 <span className="text-xs text-slate-400 ml-auto">{fmtDate(r.createdAt)}</span>
               </div>
-              <p className="text-sm text-slate-500 mt-1 break-words">{r.user?.name} • {r.user?.email}{r.user?.phone ? ` • ${r.user.phone}` : ""}</p>
+              <p className="text-sm text-slate-500 mt-1 break-words"><b className="text-slate-700">{L("অর্ডারের নাম", "Order name")}: {r.displayName || r.orderName || r.user?.name}</b>{(r.accountName || r.user?.name) && (r.displayName || r.orderName) && (r.accountName || r.user?.name) !== (r.displayName || r.orderName) ? ` • ${L("অ্যাকাউন্ট", "Account")}: ${r.accountName || r.user?.name}` : ""} • {r.user?.email}{r.user?.phone ? ` • ${r.user.phone}` : ""}</p>
               {r.order && (
                 <p className="text-xs text-slate-500 mt-0.5 break-words">
                   <ReceiptText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অর্ডার", "Order")} {r.order.orderNumber} • {r.order.status} • {r.order.paymentStatus}

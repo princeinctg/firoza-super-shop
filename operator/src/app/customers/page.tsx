@@ -19,7 +19,7 @@ export default function Customers() {
     api("/api/admin/customers").then(d => setAllRows(d.data)).catch(e => setMsg(e.message));
   }, []);
   const rows = allRows === null ? null : allRows.filter((c: any) =>
-    !q.trim() || [c.name, c.area].join(" ").toLowerCase()
+    !q.trim() || [c.name, c.area, ...(c.orderNames || []).map((x: any) => x.name)].join(" ").toLowerCase()
       .includes(q.trim().toLowerCase()));
   return (
     <div>
@@ -41,6 +41,8 @@ export default function Customers() {
                   : <span className="w-14 h-14 rounded-full grad text-white text-xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
                 <div className="min-w-0 flex-1">
                   <b className="block truncate">{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
+                  <p className="text-xs font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
+                  {!!c.orderNames?.length && <p className="text-sm font-black text-purple-700 break-words">{L("অর্ডারের নাম", "Order name(s)")}: {c.orderNames.map((x: any) => `${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join(" • ")}</p>}
                   <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-500 break-words"><AppIcon kind="phone" size={14} /> {c.phone || "—"}{c.email ? <span className="inline-flex items-center gap-1.5">• <AppIcon kind="mail" size={14} /> {c.email}</span> : ""}</p>
                   <p className="flex items-start gap-1.5 text-sm text-slate-500 break-words"><AppIcon kind="pin" size={14} className="mt-0.5" /> {c.area || L("এলাকা দেওয়া নেই", "No area given")}{c.address ? ` • ${c.address}` : ""}</p>
                   <p className="text-xs text-slate-400 mt-1">

@@ -236,6 +236,9 @@ const ReviewSchema = new Schema({
   comment: { type: String, trim: true, maxlength: 1000, default: "" },
   images: [{ type: String }],
   verifiedPurchase: { type: Boolean, default: false },
+  // King 2026-12-24: review shows the ORDER-TIME (checkout) name, not account name.
+  displayName: { type: String, trim: true, maxlength: 120 },
+  orderName: { type: String, trim: true, maxlength: 120 },
   status: { type: String, enum: ["visible", "hidden"], default: "visible", index: true },
   reports: [{ user: { type: Schema.Types.ObjectId, ref: "User" }, reason: { type: String, maxlength: 300 }, at: { type: Date, default: Date.now } }],
   // King: shop reply (admin/operator) shown under the customer review

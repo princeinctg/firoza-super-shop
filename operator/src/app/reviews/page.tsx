@@ -69,7 +69,7 @@ export default function OperatorReviewsPage() {
                   {r.status === "hidden" && <span className="bg-slate-200 text-slate-600 text-xs font-black px-2 py-0.5 rounded-full">{L("লুকানো", "Hidden")}</span>}
                   <span className="text-xs text-slate-400 ml-auto">{fmtDate(r.createdAt)}</span>
                 </div>
-                <p className="text-sm text-slate-500 mt-1 break-words">{r.user?.name}</p>
+                <p className="text-sm text-slate-500 mt-1 break-words"><b className="text-slate-700">{L("অর্ডারের নাম", "Order name")}: {r.displayName || r.orderName || r.user?.name}</b>{(r.accountName || r.user?.name) && (r.displayName || r.orderName) && (r.accountName || r.user?.name) !== (r.displayName || r.orderName) ? ` • ${L("অ্যাকাউন্ট", "Account")}: ${r.accountName || r.user?.name}` : ""}</p>
                 {r.comment && <p className="mt-1.5 text-slate-700 break-words">{r.comment}</p>}
                 {r.images?.length > 0 && <div className="mt-2 flex gap-2 overflow-x-auto no-scrollbar">
                   {r.images.map((src: string, i: number) => <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0"><img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-20 h-20 object-cover rounded-xl" /></a>)}
