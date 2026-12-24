@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Firoza Import 58</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
+#bar{height:18px;background:#eee;border-radius:9px;overflow:hidden}
+#fill{height:100%;width:0;background:#16a34a;transition:width .3s}
+#log{white-space:pre-wrap;background:#111;color:#d1fae5;padding:14px;border-radius:10px;max-height:55vh;overflow:auto;font-size:13px}
+#result{white-space:pre-wrap;background:#fef9c3;padding:14px;border-radius:10px;font-weight:600}
+</style>
+</head>
+<body>
+<!-- FIROZA-IMPORT58-V1 temporary import page; remove after import -->
+<h1>Firoza Super Shop — Import 58 Products</h1>
+<p id="status">Starting… Do not close this page.</p>
+<div id="bar"><div id="fill"></div></div>
+<p id="counts"></p>
+<div id="result">RUNNING</div>
+<pre id="log"></pre>
+<script>
+(function(){
+"use strict";
+var API="https://firoza-super-shop-server.onrender.com";
+var startedAt=new Date(Date.now()-60000).toISOString();
+var counts={categoriesCreated:0,categoriesSkipped:0,created:0,skippedExisting:0,activated:0,alreadyActive:0,imagesUploaded:0,failed:0};
+var failures=[];
+function el(id){return document.getElementById(id)}
+function log(m){el("log").textContent+=m+"\n";el("log").scrollTop=el("log").scrollHeight;el("counts").textContent=JSON.stringify(counts)}
+function status(m){el("status").textContent=m;log(m)}
+function progress(done,total){el("fill").style.width=(total?Math.round(done*100/total):0)+"%"}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
+function token(){try{return localStorage.getItem("firoza-admin-token")||""}catch(e){return ""}}
+async function refresh(){
+  var rt="";try{rt=localStorage.getItem("firoza-admin-refresh-token")||""}catch(e){}
+  if(!rt)return false;
+  var r=await fetch(API+"/api/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken:rt})});
+  var d=await r.json().catch(function(){return null});
+  if(r.ok&&d&&d.token){try{localStorage.setItem("firoza-admin-token",d.token);if(d.refreshToken)localStorage.setItem("firoza-admin-refresh-token",d.refreshToken)}catch(e){}return true}
+  return false;
+}
+async function api(path,opts,retried){
+  opts=opts||{};
+  var headers=Object.assign({"Content-Type":"application/json"},opts.headers||{});
+  var t=token();if(t)headers.Authorization="Bearer "+t;
+  var r=await fetch(API+path,Object.assign({},opts,{headers:headers,cache:"no-store"}));
+  if(r.status===401&&!retried&&await refresh())return api(path,opts,true);
+  var d=await r.json().catch(function(){return null});
+  if(!r.ok)throw new Error(path+" HTTP "+r.status+" "+((d&&d.message)||""));
+  return d;
+}
+function finish(ok,msg){
+  var out={ok:ok,marker:"FIROZA-IMPORT58-V1",message:msg,counts:counts,failures:failures};
+  el("result").textContent=(ok?"DONE ✅ ":"STOPPED ❌ ")+msg+"\n"+JSON.stringify(out,null,2);
+  el("status").textContent=msg;
+  document.title=(ok?"DONE ":"STOPPED ")+"Firoza Import 58";
+}
+async function publicProductNotifs(){
+  var d=await api("/api/notifications/public?since="+encodeURIComponent(startedAt)+"&category=products");
+  return (d&&d.data)||[];
+}
+async function main(){
+  if(!token()){finish(false,"Admin login token not found. Log in to Admin first, then reload this page.");return}
+  status("Loading payload parts…");
+  var payload={categories:[],products:[]};
+  for(var pi=1;pi<=8;pi++){
+    var pr=await fetch("./pending58-part"+pi+".json",{cache:"no-store"});
+    if(!pr.ok)throw new Error("Payload part "+pi+" HTTP "+pr.status);
+    var part=await pr.json();
+    payload.categories=payload.categories.concat(part.categories||[]);
+    payload.products=payload.products.concat(part.products||[]);
+    log("Payload part "+pi+"/8 loaded");
+  }
+  var products=payload.products||[], cats=payload.categories||[];
+  status("Payload: "+products.length+" products, "+cats.length+" categories");
+  // Categories: map slug->_id, create missing only
+  var catData=await api("/api/admin/categories");
+  var catMap={};(catData.data||[]).forEach(function(c){catMap[c.slug]=c._id});
+  // Also need slugs for existing product categories not in payload
+  var pubCats=await api("/api/categories");
+  (pubCats.data||[]).forEach(function(c){if(!catMap[c.slug])catMap[c.slug]=c._id});
+  for(var i=0;i<cats.length;i++){
+    var c=cats[i];
+    if(catMap[c.slug]){counts.categoriesSkipped++;log("Category exists: "+c.slug);continue}
+    var created=await api("/api/admin/categories",{method:"POST",body:JSON.stringify({name:c.name,slug:c.slug,isActive:true})});
+    catMap[c.slug]=created.data._id;counts.categoriesCreated++;log("Category created: "+c.slug);
+  }
+  // Existing products (admin list includes inactive)
+  var existing=await api("/api/admin/products?limit=200");
+  var byName={};(existing.data||[]).forEach(function(p){byName[String(p.name).trim().toLowerCase()]=p});
+  log("Existing admin products: "+(existing.data||[]).length);
+  var toActivate=[]; // {id,name}
+  var done=0;
+  async function importOne(p,isPilot){
+    var key=String(p.name).trim().toLowerCase();
+    var ex=byName[key];
+    if(ex){
+      counts.skippedExisting++;
+      log("Skip existing: "+p.name+" active="+ex.isActive);
+      if(ex.isActive===false)toActivate.push({id:ex._id,name:p.name});
+      else counts.alreadyActive++;
+      return ex;
+    }
+    if(!catMap[p.categorySlug])throw new Error("No category id for "+p.categorySlug+" ("+p.name+")");
+    var urls=[];
+    for(var j=0;j<(p.imagesBase64||[]).length;j++){
+      var up=await api("/api/admin/upload/image",{method:"POST",body:JSON.stringify({dataUrl:"data:image/webp;base64,"+p.imagesBase64[j]})});
+      if(!up.url)throw new Error("Image upload no url for "+p.name);
+      urls.push(up.url);counts.imagesUploaded++;
+      log("Image "+counts.imagesUploaded+" uploaded: "+p.name);
+      await sleep(2100); // upload rate limit 30/min
+    }
+    var body={name:p.name,description:p.description,category:catMap[p.categorySlug],brand:p.brand,unit:p.unit||"pcs",price:p.price,physicalStock:p.physicalStock,tags:p.tags||[],isImported:p.isImported===true,isActive:false,images:urls};
+    if(p.packageSize)body.packageSize=p.packageSize;
+    if(p.discountPrice&&p.discountPrice<p.price)body.discountPrice=p.discountPrice;
+    var res=await api("/api/admin/products",{method:"POST",body:JSON.stringify(body)});
+    counts.created++;
+    var np=res.data;byName[key]=np;
+    toActivate.push({id:np._id,name:p.name});
+    log((isPilot?"Pilot created inactive: ":"Created inactive: ")+p.name);
+    return np;
+  }
+  if(!products.length)throw new Error("Payload has no products");
+  // Pilot first + notification check
+  var before=await publicProductNotifs();
+  var beforeIds={};before.forEach(function(n){beforeIds[n._id]=true});
+  status("Pilot: "+products[0].name);
+  await importOne(products[0],true);done++;progress(done,products.length);
+  await sleep(3000);
+  var after=await publicProductNotifs();
+  var leaked=after.filter(function(n){return !beforeIds[n._id]&&String(n.title||"").indexOf(products[0].name)>=0});
+  if(leaked.length){finish(false,"Pilot customer notification appeared — stopped before remaining import/activation.");return}
+  log("Pilot OK: no customer notification ✅");
+  for(var k=1;k<products.length;k++){
+    status("Importing "+(k+1)+"/"+products.length+": "+products[k].name);
+    try{await importOne(products[k],false)}
+    catch(e){counts.failed++;failures.push(products[k].name+": "+e.message);log("FAIL "+products[k].name+": "+e.message)}
+    done++;progress(done,products.length);
+  }
+  if(counts.failed){finish(false,counts.failed+" product(s) failed; nothing activated. Fix and reload — existing will be skipped.");return}
+  // Verify all payload products exist inactive/active in admin list
+  var verify=await api("/api/admin/products?limit=200");
+  var vNames={};(verify.data||[]).forEach(function(p){vNames[String(p.name).trim().toLowerCase()]=p});
+  var missing=products.filter(function(p){return !vNames[String(p.name).trim().toLowerCase()]});
+  if(missing.length){finish(false,"Verify failed, missing "+missing.length+": "+missing.map(function(p){return p.name}).join(", "));return}
+  log("Verify OK: all "+products.length+" present, admin total "+(verify.data||[]).length);
+  // Activate only {isActive:true} — no price change, so no offer notification
+  for(var a=0;a<toActivate.length;a++){
+    status("Activating "+(a+1)+"/"+toActivate.length+": "+toActivate[a].name);
+    await api("/api/admin/products/"+toActivate[a].id,{method:"PATCH",body:JSON.stringify({isActive:true})});
+    counts.activated++;
+  }
+  var finalCheck=await api("/api/products?limit=200");
+  var liveNames={};(finalCheck.data||[]).forEach(function(p){liveNames[String(p.name).trim().toLowerCase()]=true});
+  var notLive=products.filter(function(p){return !liveNames[String(p.name).trim().toLowerCase()]});
+  if(notLive.length){finish(false,"Activated but "+notLive.length+" not in public list: "+notLive.map(function(p){return p.name}).join(", "));return}
+  progress(products.length,products.length);
+  finish(true,"All "+products.length+" products imported and live. Public total: "+(finalCheck.data||[]).length);
+}
+main().catch(function(e){finish(false,e.message||String(e))});
+})();
+</script>
+</body>
+</html>
