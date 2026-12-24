@@ -7273,6 +7273,26 @@ export function createApp() {
     }
     res.json({ success: true, data: { subscriptions: await PushSubscription.countDocuments({}) } });
   });
+  // King: send a test notification to MY OWN devices only (all roles).
+  // Creates a bell row + Web Push + FCM (if configured). Never spams others.
+  app.post("/api/notifications/push/test", auth, rateLimit({ windowMs: 60_000, max: 5 }), async (req, res) => {
+    const payload = { title: "🔔 Test notification", body: "Firoza Super Shop notifications are working.",
+      url: "/orders", tag: "firoza-test", category: "system" };
+    try {
+      await Notification.create({ user: req.user._id, audience: req.user.role === "customer" ? "customer" : "admin",
+        recipientUsers: [req.user._id], title: payload.title, message: payload.body,
+        type: "system", category: "system", link: "/orders" });
+    } catch {}
+    const [push, fcm] = await Promise.allSettled([
+      sendPushToUsers([String(req.user._id)], payload),
+      sendFcmToUsers([String(req.user._id)], payload),
+    ]);
+    res.json({ success: true, data: {
+      push: push.status === "fulfilled" ? push.value : { sent: 0, failed: 0, subscriptions: 0 },
+      fcm: fcm.status === "fulfilled" ? fcm.value : { configured: fcmConfigured(), sent: 0, failed: 0, devices: 0 },
+      fcmConfigured: fcmConfigured(),
+    } });
+  });
   // Test blast also messages the owner on WhatsApp: admin/manager only.
   app.post("/api/admin/push/test", auth, managerOnly, async (_req, res) => {
     const r = await alertAdminEverywhere("reminder", "🔔 টেস্ট নোটিফিকেশন", "Push + WhatsApp টেস্ট — Firoza Super Shop", "/");

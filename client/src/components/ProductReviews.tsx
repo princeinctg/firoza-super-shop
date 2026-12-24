@@ -2,8 +2,9 @@
 import { useEffect, useState } from "react";
 import { api, token, fmtDate } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { Star, BadgeCheck, Camera, Pencil, Trash2, Flag, X } from "lucide-react";
+import { Star, BadgeCheck, Camera, ImagePlus, Pencil, Trash2, Flag, X, Settings } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
+import { nativeBridge, openAppSettings, permissionStatus, requestCameraPermission } from "@/lib/push";
 
 // King: Daraz-style verified reviews. Only a customer whose order is
 // Paid (not Cancelled/Refunded) can review (backend enforces), one per
@@ -54,6 +55,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
   const [editing, setEditing] = useState<any>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cameraDenied, setCameraDenied] = useState(false);
 
   async function load(nextSort = sort) {
     try {
@@ -88,11 +90,24 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
   }, [productId]);
 
   async function pickImages(files: FileList | null) {
-    if (!files) return;
+    if (!files || files.length === 0) return; // cancelled picker: review text still submits
     const picked = Array.from(files).slice(0, 3 - images.length);
     const urls: string[] = [];
-    for (const f of picked) if (f.type.startsWith("image/")) urls.push(await fileToDataUrl(f));
-    setImages(prev => [...prev, ...urls].slice(0, 3));
+    for (const f of picked) {
+      if (/^image\/(png|jpe?g|webp)$/.test(f.type)) urls.push(await fileToDataUrl(f));
+      else setMsg(L("শুধু JPG/PNG/WebP ছবি দিন", "Only JPG/PNG/WebP photos"));
+    }
+    if (urls.length) { setCameraDenied(false); setImages(prev => [...prev, ...urls].slice(0, 3)); }
+  }
+  // King: picture access on tap only (never forced at startup). Camera
+  // permission is requested when Take photo is tapped; gallery uses the
+  // Android photo picker (no broad storage permission needed).
+  function onTakePhoto() {
+    if (nativeBridge()) {
+      requestCameraPermission();
+      // If camera is still not granted shortly after, show Settings help.
+      setTimeout(() => { try { if (permissionStatus().camera !== true) setCameraDenied(true); } catch {} }, 1200);
+    }
   }
 
   async function submit() {
@@ -191,12 +206,29 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
               </span>
             ))}
             {images.length < 3 && (
-              <label className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm inline-flex items-center gap-2">
-                <Camera size={17} aria-hidden="true" />{L("ছবি যোগ করুন", "Add photo")}
-                <input type="file" accept="image/*" multiple className="hidden" onChange={e => pickImages(e.target.files)} />
-              </label>
+              <>
+                <label onClick={onTakePhoto} className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm inline-flex items-center gap-2 min-h-11">
+                  <Camera size={17} aria-hidden="true" />{L("ছবি তুলুন", "Take photo")}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" className="hidden"
+                    onChange={e => { pickImages(e.target.files); e.target.value = ""; }} />
+                </label>
+                <label className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm inline-flex items-center gap-2 min-h-11">
+                  <ImagePlus size={17} aria-hidden="true" />{L("গ্যালারি থেকে দিন", "Add from gallery")}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden"
+                    onChange={e => { pickImages(e.target.files); e.target.value = ""; }} />
+                </label>
+              </>
             )}
           </div>
+          {cameraDenied && (
+            <p className="mt-2 text-sm font-bold text-red-700 bg-red-50 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+              {L("ক্যামেরার অনুমতি বন্ধ আছে। Settings থেকে Camera চালু করুন, অথবা গ্যালারি থেকে ছবি দিন। ছবি ছাড়াও রিভিউ দেওয়া যাবে।",
+                 "Camera access is off. Turn on Camera in Settings, or add a photo from gallery. You can still submit the review without a photo.")}
+              {!!nativeBridge() && <button type="button" onClick={openAppSettings}
+                className="border-2 border-red-200 bg-white text-red-700 font-black rounded-full px-4 min-h-11 inline-flex items-center gap-1.5">
+                <Settings size={15} aria-hidden="true" />{L("Settings খুলুন", "Open Settings")}</button>}
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
             <button disabled={busy} onClick={submit} className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-50">
               {busy ? L("পাঠানো হচ্ছে…", "Sending…") : editing ? L("আপডেট করুন", "Update review") : L("রিভিউ প্রকাশ করুন", "Publish review")}

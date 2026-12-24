@@ -367,7 +367,18 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 export function notifyBrowser(title: string, body?: string, href?: string) {
-  if (typeof window === "undefined" || !("Notification" in window)) return;
+  if (typeof window === "undefined") return;
+  // APK: real Android notification via native bridge (WebView has no
+  // Web Push; FCM needs owner Firebase). Works while app process alive.
+  try {
+    const bridge = (window as any).FirozaNative;
+    if (bridge?.showNotification) {
+      bridge.showNotification(title, body || "", href || "/orders", "orders");
+      try { navigator.vibrate?.([300, 120, 300]); } catch {}
+      return;
+    }
+  } catch {}
+  if (!("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
   try {
     const n = new Notification(title, { body: body || "", tag: title + (body || "") });

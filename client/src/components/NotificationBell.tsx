@@ -5,6 +5,7 @@ import { api, API, localizeMessage, timeoutSignal, token, fmtDate, fmtDateTime }
 import { useLang } from "@/lib/i18n";
 import { Bell, X, Flame, Truck, Package, Sparkles, LayoutGrid, ShoppingBag, BellRing, CircleCheck } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
+import { setAppBadge, showNativeNotification } from "@/lib/push";
 
 // Daraz-style notifications (King): logged-in customers get the
 // authenticated feed — server decides eligibility from registration time,
@@ -89,13 +90,19 @@ export default function NotificationBell() {
         if (fresh.length) {
           setToast(fresh);
           if ("Notification" in window && Notification.permission === "granted")
-            fresh.slice(0, 3).forEach(n => {
+            try { navigator.vibrate?.([300, 120, 300]); } catch {}
+          fresh.slice(0, 3).forEach(n => {
+            // APK: real Android notification via native bridge (WebView
+            // has no Web Push). Browser/PWA: local Notification.
+            if (!showNativeNotification(n.title, n.message || "Firoza Super Shop", n.link || "/orders", n.category)) {
               try { new Notification(n.title, { body: n.message || "Firoza Super Shop" }); } catch {}
-            });
+            }
+          });
         }
       }
       knownIds.current = new Set(list.map(n => n.id));
       setItems(list);
+      setAppBadge(list.filter(n => !n.isRead).length);
     } catch { /* offline / backend waking — retry next poll */ }
     finally { polling.current = false; }
   }, []);

@@ -1,61 +1,149 @@
 "use client";
-// Daraz-style permission ask: explain first, ask once, never nag after an
-// answer. Denied users get a settings route instead of repeated prompts.
-import { useEffect, useState } from "react";
-import { enableCustomerPush, ensureCustomerPush, nativeBridge, openNativeNotificationSettings, pushSupported } from "@/lib/push";
-import { Bell, Camera, Image, MapPin } from "lucide-react";
+// King 2026-12-24: "App down korle access must deta hbe" — after
+// downloading the app, notification access MUST be given. Installed app
+// (APK/PWA) is gated full-screen until permission is
+// granted; denying shows the gate again with Allow + Open Settings.
+// Honest limit: Android/browser still lets the user deny in the system
+// dialog — the app cannot force OS permission, it keeps gating.
+// Regular browser shopping is not blocked: a dismissible banner asks,
+// and re-asks after 3 days (no spam).
+import { useEffect, useRef, useState } from "react";
+import { Bell, Camera, Check, MapPin, Phone, Settings } from "lucide-react";
+import { enableCustomerPush, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, requestLocationPermission } from "@/lib/push";
+
+const ASKED_KEY = "firoza-notif-permission-asked-at";
+const REASK_MS = 3 * 24 * 60 * 60 * 1000;
 
 export default function NotificationPermissionBanner() {
-  // King: first-open permission popup is English only, every app.
-  const L = (_bn: string, en: string) => en;
-  const [show, setShow] = useState(false);
+  const [granted, setGranted] = useState(true); // assume ok until checked (no flash-block)
   const [denied, setDenied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [msg, setMsg] = useState("");
+  const ensured = useRef(false);
+  const strict = false || isStandaloneApp();
+
   useEffect(() => {
     const sync = () => {
-      try {
-        const loggedIn = !!localStorage.getItem("firoza-token");
-        const answered = localStorage.getItem("firoza-notif-permission-asked") === "1";
-        const granted = typeof Notification !== "undefined" && Notification.permission === "granted";
-        if (loggedIn && granted) void ensureCustomerPush();
-        setDenied(typeof Notification !== "undefined" && Notification.permission === "denied");
-        setShow(loggedIn && !answered && !granted && (!!nativeBridge() || pushSupported()));
-      } catch {}
+      const g = notificationGranted();
+      setGranted(g);
+      setDenied(notificationDenied());
+      if (g && !ensured.current) { ensured.current = true; void ensureOnGrant(); }
     };
     sync();
-    window.addEventListener("firoza-user", sync);
-    return () => window.removeEventListener("firoza-user", sync);
+    const id = setInterval(sync, 1000); // returning from Settings unlocks
+    window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => { clearInterval(id); window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync); };
   }, []);
-  if (!show) return null;
-  const answer = async (allow: boolean) => {
-    if (!allow) {
-      try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
-      setShow(false); return;
-    }
-    const r = await enableCustomerPush().catch(() => ({ ok: false, denied: false }));
-    if (r.denied) { setDenied(true); return; }
-    if (r.ok || (typeof Notification !== "undefined" && Notification.permission === "granted")) {
-      try { localStorage.setItem("firoza-notif-permission-asked", "1"); } catch {}
-      setShow(false);
-    } else setDenied(true);
+
+  const ensureOnGrant = async () => { try { await enableCustomerPush(); } catch {} };
+
+  if (granted) return null;
+
+  const allow = async () => {
+    setBusy(true); setMsg("");
+    try {
+      const r: any = await enableCustomerPush();
+      // Native permission dialog is async: poll in effect unlocks on grant.
+      if (notificationGranted()) { setGranted(true); return; }
+      if (r?.denied || notificationDenied()) {
+        setDenied(true);
+        setMsg("Notification access is off. Tap Open Settings, turn on Notifications, then come back.");
+      } else if (nativeBridge()) {
+        setMsg("Please tap Allow in the phone permission box.");
+      } else if (r && r.ok === false) {
+        setMsg("Notifications could not be turned on. Please allow notifications, then tap Allow again.");
+      }
+    } catch {
+      setMsg("Notifications could not be turned on. Please allow notifications, then tap Allow again.");
+    } finally { setBusy(false); }
   };
-  return (
-    <div className="mx-3 mt-3 rounded-3xl bg-purple-50 border border-purple-200 p-4 flex flex-col sm:flex-row sm:items-center gap-3" role="region" aria-label="Notification permission">
-      <div className="flex-1 min-w-0">
-        <p className="font-black">{L("লাইভ অর্ডার অ্যালার্ট", "Live order alerts")}</p>
-        <p className="text-sm text-slate-600">{L("ডেলিভারির খবর মিস করবেন না।", "Never miss a delivery.")}</p>
-        <ul className="text-xs text-slate-500 mt-1 space-y-0.5">
-          <li className="flex items-center gap-1.5"><Bell size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("বিজ্ঞপ্তি — অর্ডারের খবর", "Notifications — order updates")}</li>
-          <li className="flex items-center gap-1.5"><Camera size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("ক্যামেরা — শুধু ছবি তোলা/স্ক্যানের জন্য", "Camera — only for photo upload/scan")}</li>
-          <li className="flex items-center gap-1.5"><Image size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("ছবি/ভিডিও — প্রতিবার আপনিই বেছে দেবেন", "Photos/videos — you pick each time")}</li>
-          <li className="flex items-center gap-1.5"><MapPin size={13} className="shrink-0 text-purple-700" aria-hidden="true" />{L("লোকেশন (ঐচ্ছিক) — ডেলিভারি এলাকার জন্য", "Location (optional) — for delivery area")}</li>
-        </ul>
-        {denied && <p className="text-sm text-red-600 font-bold">{L("অনুমতি বন্ধ আছে — ফোনের Settings থেকে চালু করুন।", "Permission is off — enable it in phone Settings.")}</p>}
+
+  const notNow = () => {
+    try { localStorage.setItem(ASKED_KEY, String(Date.now())); } catch {}
+    setBannerDismissed(true);
+  };
+  let recentlyAsked = false;
+  try { recentlyAsked = Date.now() - Number(localStorage.getItem(ASKED_KEY) || 0) < REASK_MS; } catch {}
+
+  const buttons = (
+    <div className="flex flex-col gap-2 w-full">
+      <button type="button" disabled={busy} onClick={allow}
+        className="grad text-white font-black rounded-full px-6 min-h-12 w-full text-base">
+        {busy ? "Please wait…" : "Allow notifications"}
+      </button>
+      {(denied || nativeBridge()) && (
+        <button type="button" onClick={() => nativeBridge() ? openNativeNotificationSettings() : setMsg("Open your browser Settings → Site settings → Notifications → Allow for this site, then come back.")}
+          className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-6 min-h-12 w-full flex items-center justify-center gap-2">
+          <Settings size={18} aria-hidden="true" /> Open Settings
+        </button>
+      )}
+      {!strict && (
+        <button type="button" onClick={notNow}
+          className="text-slate-500 font-bold rounded-full px-6 min-h-11 w-full">Not Now</button>
+      )}
+    </div>
+  );
+
+  if (!strict) {
+    if (bannerDismissed || recentlyAsked) return null;
+    return (
+      <div className="mx-3 mt-3 rounded-3xl bg-purple-50 border border-purple-200 p-4 flex flex-col sm:flex-row sm:items-center gap-3" role="region" aria-label="Notification permission">
+        <div className="flex-1 min-w-0">
+          <p className="font-black flex items-center gap-2"><Bell size={18} className="text-purple-700" aria-hidden="true" />Live order alerts</p>
+          <p className="text-sm text-slate-600">Never miss a delivery. Order and delivery updates will come as notifications.</p>
+          {msg && <p role="status" className="text-sm font-bold text-red-700 mt-1">{msg}</p>}
+        </div>
+        <div className="shrink-0 sm:w-56">{buttons}</div>
       </div>
-      <div className="flex gap-2 shrink-0">
-        {denied && nativeBridge()
-          ? <button type="button" onClick={openNativeNotificationSettings} className="grad text-white font-black rounded-full px-4 min-h-11">{L("Settings খুলুন", "Open Settings")}</button>
-          : <button type="button" onClick={() => answer(true)} className="grad text-white font-black rounded-full px-4 min-h-11">{L("অনুমতি দিন", "Allow")}</button>}
-        <button type="button" onClick={() => answer(false)} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11">{L("এখন না", "Not Now")}</button>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-[9999] bg-white flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label="Notification access required">
+      <div className="w-full max-w-sm text-center space-y-4">
+        <div className="mx-auto w-20 h-20 rounded-full bg-purple-100 grid place-items-center">
+          <Bell size={40} className="text-purple-700" aria-hidden="true" />
+        </div>
+        <h1 className="text-2xl font-black">Live order alerts</h1>
+        <p className="text-slate-600">Never miss a delivery. Order and delivery updates will come as notifications.</p>
+        <p className="text-sm font-bold text-purple-800">Notification access must be allowed to use this app.</p>
+
+        <div className="text-left bg-purple-50 border border-purple-100 rounded-3xl p-4 space-y-3">
+          <p className="font-black">App access</p>
+          <div className="flex items-center gap-3">
+            <Bell size={20} className="text-purple-700 shrink-0" aria-hidden="true" />
+            <div className="flex-1 min-w-0"><p className="font-bold text-sm">Notifications <span className="text-red-600">(must)</span></p>
+            <p className="text-xs text-slate-500">Order and delivery alerts</p></div>
+            {granted ? <Check size={20} className="text-green-600 shrink-0" aria-label="Allowed" />
+              : <button type="button" onClick={allow} className="grad text-white font-black rounded-full px-4 min-h-11 shrink-0">Allow</button>}
+          </div>
+          <div className="flex items-center gap-3">
+            <Camera size={20} className="text-purple-700 shrink-0" aria-hidden="true" />
+            <div className="flex-1 min-w-0"><p className="font-bold text-sm">Camera / Photos</p>
+            <p className="text-xs text-slate-500">Review photo and search by photo</p></div>
+            {permissionStatus().camera === true ? <Check size={20} className="text-green-600 shrink-0" aria-label="Allowed" />
+              : <button type="button" onClick={() => requestCameraPermission()} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11 shrink-0">Allow</button>}
+          </div>
+          <div className="flex items-center gap-3">
+            <MapPin size={20} className="text-purple-700 shrink-0" aria-hidden="true" />
+            <div className="flex-1 min-w-0"><p className="font-bold text-sm">Location</p>
+            <p className="text-xs text-slate-500">Only when you tap — no background tracking</p></div>
+            {permissionStatus().location === true ? <Check size={20} className="text-green-600 shrink-0" aria-label="Allowed" />
+              : <button type="button" onClick={() => requestLocationPermission()} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11 shrink-0">Allow</button>}
+          </div>
+          <div className="flex items-center gap-3">
+            <Phone size={20} className="text-purple-700 shrink-0" aria-hidden="true" />
+            <div className="flex-1 min-w-0"><p className="font-bold text-sm">Call</p>
+            <p className="text-xs text-slate-500">Call buttons open your dialer — no access needed</p></div>
+            <Check size={20} className="text-green-600 shrink-0" aria-label="Ready" />
+          </div>
+        </div>
+        {msg && <p role="status" className="text-sm font-bold text-red-700 bg-red-50 rounded-2xl p-3">{msg}</p>}
+        {buttons}
+        <p className="text-xs text-slate-400">If you tap Deny, this screen will stay. Allow notifications to continue.</p>
       </div>
     </div>
   );

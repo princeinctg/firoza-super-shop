@@ -113,3 +113,42 @@ export function openAppSettings() { try { nativeBridge()?.openAppSettings?.(); }
 export function permissionStatus(): any {
   try { return JSON.parse(nativeBridge()?.getPermissionStatus?.() || "{}"); } catch { return {}; }
 }
+
+// ---- King 2026-12-24: mandatory app notification access ------------------
+// APK WebView has no Web Push and no FCM token until owner Firebase is
+// added, so permission alone delivered nothing. The native shell now
+// shows real Android notifications from in-app polling while the app
+// process is alive; Web Push covers browser/PWA; FCM covers closed app
+// once Firebase is configured.
+export function isStandaloneApp(): boolean {
+  try {
+    return !!nativeBridge()
+      || window.matchMedia?.("(display-mode: standalone)").matches
+      || (window.navigator as any).standalone === true;
+  } catch { return false; }
+}
+export function notificationGranted(): boolean {
+  const bridge = nativeBridge();
+  if (bridge) {
+    try { return JSON.parse(bridge.getPermissionStatus?.() || "{}").notifications === true; }
+    catch { return false; }
+  }
+  return typeof Notification !== "undefined" && Notification.permission === "granted";
+}
+export function notificationDenied(): boolean {
+  if (nativeBridge()) return false; // native status has no denied flag; gate keeps asking
+  return typeof Notification !== "undefined" && Notification.permission === "denied";
+}
+export function showNativeNotification(title: string, body = "", url = "/orders", category = "orders"): boolean {
+  try {
+    const bridge = nativeBridge();
+    if (bridge?.showNotification) { bridge.showNotification(title, body, url, category); return true; }
+  } catch {}
+  return false;
+}
+export function setAppBadge(count: number) {
+  try {
+    const nav: any = navigator;
+    if (count > 0) nav.setAppBadge?.(count); else nav.clearAppBadge?.();
+  } catch {}
+}

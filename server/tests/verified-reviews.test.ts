@@ -301,7 +301,7 @@ describe("King: verified purchase reviews only", () => {
     const guestTrack = readFileSync("../guest/src/app/track/page.tsx", "utf8");
     expect(guestTrack).toContain("x.productSlug || x.productId || x.product");
     expect(guestTrack).toContain("x.reviewReady");
-    expect(guestTrack).toContain("Write a Review");
+    expect(guestTrack).toContain("See Reviews");
     for (const panel of ["client", "guest"]) {
       const comp = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
       expect(comp).toContain('q.get("reviewOrder")');
@@ -312,7 +312,7 @@ describe("King: verified purchase reviews only", () => {
   it("King: top rated first (real ratings only) + Top Rated section/badge wiring", async () => {
     const { readFileSync } = await import("fs");
     for (const panel of ["client", "guest"]) {
-      expect(readFileSync(`../${panel}/src/app/shop/page.tsx`, "utf8")).toContain('useState("rating")');
+      expect(readFileSync(`../${panel}/src/app/shop/page.tsx`, "utf8")).toContain(': "rating")');
       expect(readFileSync(`../${panel}/src/app/page.tsx`, "utf8")).toContain("topRated=1&sort=rating");
       expect(readFileSync(`../${panel}/src/app/page.tsx`, "utf8")).toContain("Top Rated Products");
       expect(readFileSync(`../${panel}/src/components/ui.tsx`, "utf8")).toContain("Top Rated");

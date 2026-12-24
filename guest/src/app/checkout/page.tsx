@@ -145,6 +145,38 @@ export default function Checkout() {
   }
   useEffect(() => { if (pendingCoupon && cart.length) { const c = pendingCoupon; setPendingCoupon(""); applyCoupon(c); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingCoupon, cart.length]);
+
+  // King: location access on tap only — never background tracking.
+  // Fills address suggestion; delivery charge auto-updates from the
+  // detected area text. Denied = manual address still works.
+  const [locBusy, setLocBusy] = useState(false);
+  const [locMsg, setLocMsg] = useState("");
+  async function useMyLocation() {
+    setLocMsg("");
+    try { (window as any).FirozaNative?.requestLocationPermission?.(); } catch {}
+    if (!navigator.geolocation) { setLocMsg(L("এই ডিভাইসে লোকেশন নেই — ঠিকানা নিজে লিখুন।", "Location is not available on this device — please write your address.")); return; }
+    setLocBusy(true);
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      let area = "";
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&zoom=16`,
+          { signal: AbortSignal.timeout(8000), headers: { Accept: "application/json" } });
+        const d = await r.json().catch(() => null);
+        const a = d?.address || {};
+        area = [a.road, a.suburb || a.neighbourhood || a.quarter, a.city || a.town || a.village, a.state]
+          .filter(Boolean).filter((v, i, arr) => arr.indexOf(v) === i).join(", ");
+      } catch {}
+      const suggestion = area || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+      setForm((f: any) => ({ ...f, details: f.details?.trim() ? `${f.details.trim()}, ${suggestion}` : suggestion }));
+      setLocMsg(L("লোকেশন পাওয়া গেছে — ঠিকানাটা দেখে ঠিক করে নিন।", "Location found — please check and fix the address if needed."));
+      setLocBusy(false);
+    }, () => {
+      setLocBusy(false);
+      setLocMsg(L("লোকেশনের অনুমতি বন্ধ আছে — ঠিকানা নিজে লিখলেই হবে। Settings থেকে Location চালু করলে আবার চেষ্টা করতে পারবেন।",
+        "Location access is off — you can write your address manually. Turn on Location in Settings to try again."));
+    }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  }
   async function placeOrder(e: any) {
     e.preventDefault();
     if (placingRef.current || done) return; // double-tap must not order twice
@@ -245,6 +277,14 @@ export default function Checkout() {
               <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} value={form.phone} onChange={set("phone")} className={input} />
               <input type="email" inputMode="email" placeholder={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
             </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={useMyLocation} disabled={locBusy}
+                className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11 inline-flex items-center gap-1.5 disabled:opacity-50">
+                <MapPin size={16} aria-hidden="true" />{locBusy ? L("লোকেশন খুঁজছি…", "Finding location…") : L("আমার লোকেশন ব্যবহার করুন", "Use my location")}
+              </button>
+              <span className="text-xs text-slate-500">{L("শুধু চাপ দিলেই লোকেশন নেওয়া হবে, ব্যাকগ্রাউন্ডে নয়।", "Location is taken only when you tap — never in the background.")}</span>
+            </div>
+            {locMsg && <p role="status" className="text-sm font-bold text-purple-800 bg-purple-50 rounded-2xl px-4 py-2.5">{locMsg}</p>}
             <textarea required minLength={5} placeholder={t("addressDetails") + " *"} value={form.details} onChange={set("details")} className={input} rows={2} />
             {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3"><Truck size={16} className="inline -mt-0.5 mr-1.5" aria-hidden="true" />{L("হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!", "Halishahar L Block — your delivery charge is completely free (৳0), for L Block only!")}</p>}
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />

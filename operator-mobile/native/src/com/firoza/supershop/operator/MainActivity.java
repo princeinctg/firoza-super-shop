@@ -5,6 +5,8 @@ import android.Manifest;
 import android.app.AlertDialog;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.Notification;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -75,7 +77,7 @@ public class MainActivity extends Activity {
         root.addView(bar, bp);
         setContentView(root);
         createNotificationChannels();
-        askNotificationPermissionOnce();
+        requireNotificationAccess();
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -182,19 +184,64 @@ public class MainActivity extends Activity {
             nm.createNotificationChannel(ch);
         }
     }
-    private void askNotificationPermissionOnce() {
+    // King 2026-12-24: "App down korle access must deta hbe" — notification
+    // access is mandatory. Non-cancelable gate on every open until granted;
+    // denying re-shows it with Open Settings. Android still lets the user
+    // deny in the system dialog; the app cannot force OS permission.
+    private boolean notifGateShowing = false;
+    private void requireNotificationAccess() {
         if (Build.VERSION.SDK_INT < 33) return;
         if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
-        SharedPreferences prefs = getSharedPreferences("firoza", MODE_PRIVATE);
-        if (prefs.getBoolean("notif_permission_asked", false)) return;
-        prefs.edit().putBoolean("notif_permission_asked", true).apply();
+        if (notifGateShowing) return;
+        notifGateShowing = true;
         new AlertDialog.Builder(this)
-            .setTitle("Live order alerts")
-            .setMessage("Never miss a delivery.")
-            .setPositiveButton("Allow", (d, w) ->
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001))
-            .setNegativeButton("Not Now", null)
+            .setTitle("Allow notifications")
+            .setMessage("Notification access must be allowed to use this app. Order and delivery alerts will come here.")
+            .setCancelable(false)
+            .setPositiveButton("Allow", (d, w) -> {
+                notifGateShowing = false;
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001);
+            })
+            .setNegativeButton("Open Settings", (d, w) -> {
+                notifGateShowing = false;
+                try {
+                    Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            })
             .show();
+    }
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 2001) requireNotificationAccess(); // denied -> gate again
+    }
+    // Real Android notification from in-app polling while the app process
+    // is alive (WebView has no Web Push; closed-app needs owner Firebase).
+    public void showNativeNotification(String title, String body, String url, String category) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
+            String channel = "firoza_orders";
+            if (category != null && category.matches("orders|delivery|offers|mega|products|admin|security"))
+                channel = "firoza_" + category;
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            if (url != null && url.startsWith("/") && !url.startsWith("//")) intent.putExtra("url", url);
+            PendingIntent pi = PendingIntent.getActivity(this, (int) System.currentTimeMillis(),
+                intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, channel) : new Notification.Builder(this);
+            b.setSmallIcon(android.R.drawable.ic_dialog_info)
+             .setContentTitle(title == null ? "Firoza Super Shop" : title)
+             .setContentText(body == null ? "" : body)
+             .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
+             .setAutoCancel(true)
+             .setContentIntent(pi);
+            if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
+        } catch (Exception ignored) {}
     }
     public class NativeBridge {
         @JavascriptInterface public String getAppRole() { return APP_ROLE; }
@@ -203,6 +250,9 @@ public class MainActivity extends Activity {
         // is added (see FIREBASE-SETUP.md); empty until then — never faked.
         @JavascriptInterface public String getFcmToken() {
             return getSharedPreferences("firoza", MODE_PRIVATE).getString("fcm_token", "");
+        }
+        @JavascriptInterface public void showNotification(String title, String body, String url, String category) {
+            runOnUiThread(() -> showNativeNotification(title, body, url, category));
         }
         @JavascriptInterface public void requestNotificationPermission() {
             runOnUiThread(() -> {
@@ -219,7 +269,13 @@ public class MainActivity extends Activity {
             });
         }
         // Staff apps do not request location permission.
-        @JavascriptInterface public void requestLocationPermission() {}
+        @JavascriptInterface public void requestLocationPermission() {
+            runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION}, 2003);
+            });
+        }
         @JavascriptInterface public String getPermissionStatus() {
             return "{\"notifications\":" + (Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
@@ -332,6 +388,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        requireNotificationAccess();
         checkForWebUpdate();
     }
 

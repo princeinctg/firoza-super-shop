@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, X, ImagePlus, Search, Loader2, Trash2, SearchX, ShoppingBag, RotateCcw } from "lucide-react";
 import { api, taka } from "@/lib/api";
+import { nativeBridge, openAppSettings, permissionStatus, requestCameraPermission } from "@/lib/push";
 import { useLang } from "@/lib/i18n";
 
 const COLOR_NAMES: [string, number, number, number][] = [
@@ -105,7 +106,7 @@ export default function VisualSearchButton() {
               onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
             {!preview ? (
               <div className="grid grid-cols-2 gap-3 mt-4">
-                <button onClick={() => camRef.current?.click()} className="grad text-white rounded-2xl py-6 font-black grid place-items-center gap-2">
+                <button onClick={() => { requestCameraPermission(); camRef.current?.click(); }} className="grad text-white rounded-2xl py-6 font-black grid place-items-center gap-2">
                   <Camera size={30} />{L("ছবি তুলুন", "Take photo")}
                 </button>
                 <button onClick={() => upRef.current?.click()} className="border-2 border-purple-300 text-purple-700 rounded-2xl py-6 font-black grid place-items-center gap-2 hover:bg-purple-50">
@@ -120,12 +121,19 @@ export default function VisualSearchButton() {
                     {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
                     {busy ? L("AI খুঁজছে…", "AI searching…") : L("ছবি দিয়ে খুঁজুন", "Search by image")}
                   </button>
-                  <button onClick={() => camRef.current?.click()} className="border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1.5"><RotateCcw size={15} aria-hidden="true" />{L("আবার তুলুন", "Retake")}</button>
+                  <button onClick={() => { requestCameraPermission(); camRef.current?.click(); }} className="border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1.5"><RotateCcw size={15} aria-hidden="true" />{L("আবার তুলুন", "Retake")}</button>
                   <button onClick={reset} className="border-2 border-red-200 text-red-600 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1"><Trash2 size={16} />{L("মুছুন", "Remove")}</button>
                 </div>
               </div>
             )}
             {error && <p className="mt-3 text-red-600 font-semibold" role="alert">{error}</p>}
+            {!!nativeBridge() && permissionStatus().camera !== true && (
+              <p className="mt-3 text-sm font-bold text-red-700 bg-red-50 rounded-2xl p-3 flex flex-wrap items-center gap-2">
+                {L("ক্যামেরার অনুমতি বন্ধ থাকলে Settings থেকে Camera চালু করুন, অথবা গ্যালারি থেকে ছবি আপলোড করুন।",
+                   "If camera access is off, turn on Camera in Settings, or upload a photo from gallery.")}
+                <button type="button" onClick={openAppSettings} className="border-2 border-red-200 bg-white text-red-700 font-black rounded-full px-4 min-h-11">{L("Settings খুলুন", "Open Settings")}</button>
+              </p>
+            )}
             {analysis?.productType && (
               <p className="mt-4 text-sm text-slate-600">{L("AI বুঝেছে", "AI detected")}: <b className="capitalize">{analysis.brand ? `${analysis.brand} ` : ""}{analysis.productType}</b>
                 {analysis.colors?.length ? ` • ${analysis.colors.join(", ")}` : ""}</p>

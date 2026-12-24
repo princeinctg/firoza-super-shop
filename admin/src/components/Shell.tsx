@@ -764,6 +764,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   );
 
   const unread = notifs.filter(n => !n.isRead).length;
+  useEffect(() => { try { const nav: any = navigator;
+    if (unread > 0) nav.setAppBadge?.(unread); else nav.clearAppBadge?.(); } catch {} }, [unread]);
 
   const acceptPendingOrders = async () => {
     setAccepting(true);

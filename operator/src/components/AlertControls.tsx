@@ -36,7 +36,7 @@ export default function AlertControls() {
     setPushOn(r.ok);
     setMsg(r.message);
     fireToast({ kind: "info", title: r.ok ? L("পুশ চালু", "Push on") : "Push", body: r.message });
-    if (r.ok) api("/api/admin/push/test", { method: "POST" }).catch(() => {});
+    if (r.ok) api("/api/notifications/push/test", { method: "POST" }).catch(() => {});
   };
 
   return (
