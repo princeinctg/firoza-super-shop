@@ -111,6 +111,7 @@ export default function Checkout() {
   const isHal = /(halishahar|halisahar|halishar|হালিশহর)/.test(addrText);
   const isHalishaharL = isHal &&
     (/(^| )(l block|block l)( |$)/.test(addrText) || addrText.includes("lblock") || addrText.includes("এল ব্লক") || addrText.includes("এলব্লক") || addrText.includes("ব্লক এল"));
+  // halishahar-spelling-v5: no area buttons, charge auto from address
   const [areas, setAreas] = useState<any[]>([]);
   useEffect(() => { api("/api/settings/delivery-areas").then(d => setAreas(d.data || [])).catch(() => {}); }, []);
   const areaCharge = (() => {
