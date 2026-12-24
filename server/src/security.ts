@@ -207,6 +207,18 @@ export function safeInternalPath(v: any, fallback = "/orders"): string {
     || /[\u0000-\u001f\u007f]/.test(n) || /^\/[^/]*:/.test(n)) return fallback;
   return n.slice(0, 200);
 }
+/** King (2026-12-24): Admin/Operator Google sign-in. Only the exact
+ * Gmail already set on that staff account may sign in — never a signup,
+ * never a customer, never another staff role. */
+export function googleStaffMatch(panel: any, user: any, googleEmail: any, emailVerified: any): boolean {
+  if (emailVerified !== true || !user || user.isBlocked) return false;
+  const email = String(googleEmail || "").trim().toLowerCase();
+  if (!email || String(user.email || "").trim().toLowerCase() !== email) return false;
+  if (panel === "admin") return user.role === "admin" || user.role === "manager";
+  if (panel === "operator") return user.role === "operator";
+  return false;
+}
+
 /** Absolute return origin must be on the allowlist (exact origin match). */
 export function safeAllowlistedOrigin(v: any, allowlist: string[]): string {
   try {

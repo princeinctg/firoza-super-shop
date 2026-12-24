@@ -57,7 +57,7 @@ export default function Login() {
   async function resend() {
     if (cooldown || busyRef.current) return;
     busyRef.current = true; setBusy(true); setMsg("");
-    try { const d = await requestForgot({ skipFace: true }); if (d.requiresFace) return; setCooldown(60);
+    try { const d = await requestForgot(); if (d.requiresFace) { setOk(L("OTP আবার পেতে Face যাচাই করুন।", "Verify your face to get a new OTP.")); return; } setCooldown(60);
       setOk(L("নতুন ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
     catch (err: any) { setMsg(err.message); } finally { busyRef.current = false; setBusy(false); }
   }
@@ -88,7 +88,7 @@ export default function Login() {
         router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders"; })()); router.refresh();
       } else if (mode === "forgot") {
         const d = await requestForgot();
-        if (d.requiresFace) { setOk(L("Face চালু থাকলে আগে ফেস যাচাই করুন — না থাকলে নিচের OTP কোড পাঠান বাটনে চাপ দিন।", "If Face is set up, verify your face first — otherwise tap Send OTP code below.")); return; }
+        if (d.requiresFace) { setOk(L("এই অ্যাকাউন্টে Face যাচাই চালু আছে — ফেস যাচাই করুন।", "Face verification is on for this account — please verify your face.")); return; }
         setOk(t("otpSent")); setMode("reset"); setCooldown(60);
       } else {
         await api("/api/auth/reset-password", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), code, newPassword }) });
@@ -150,23 +150,13 @@ export default function Login() {
         {(mode === "forgot" || mode === "reset") && faceChallenge && (
           <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
             <p className="font-black flex items-center justify-center gap-2"><ScanFace size={19} className="text-purple-700" aria-hidden="true" />{L("ফেস যাচাই", "Face verification")}</p>
-            <p className="text-sm text-slate-500">{L("এই অ্যাকাউন্টে Face চালু থাকলে ফেস মিললেই OTP ইমেইলে যাবে। Face না থাকলে OTP কোড পাঠান বাটনে চাপ দিন।", "If Face is set up on this account, the OTP is emailed only after your face matches. If not, tap Send OTP code.")}</p>
+            <p className="text-sm text-slate-500">{L("এই অ্যাকাউন্টে Face যাচাই চালু আছে — ফেস মিললেই OTP ইমেইলে যাবে।", "Face verification is on for this account — the OTP is emailed after your face matches.")}</p>
             <FaceVerify mode="forgot" lang={lang} challenge={faceChallenge}
               onProof={async (proof) => {
                 const d = await requestForgot(proof);
                 if (d.requiresFace) throw new Error(L("ফেস যাচাই আবার করুন", "Please verify your face again"));
                 setOk(t("otpSent")); setMode("reset"); setCooldown(60);
               }} />
-            <button type="button" disabled={busy}
-              className="mt-3 border-2 border-purple-300 text-purple-700 font-black px-5 py-2.5 rounded-full disabled:opacity-40"
-              onClick={async () => {
-                try {
-                  await requestForgot({ skipFace: true });
-                  setFaceChallenge(null); setOk(t("otpSent")); setMode("reset"); setCooldown(60);
-                } catch (err: any) { setMsg(err.message); }
-              }}>
-              {L("OTP কোড পাঠান (Face নেই)", "Send OTP code (no Face)")}
-            </button>
           </div>
         )}
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}

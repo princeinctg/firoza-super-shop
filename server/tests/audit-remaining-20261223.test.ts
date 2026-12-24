@@ -198,25 +198,23 @@ describe("6 payment/status race guards", () => {
 });
 
 describe("7 forgot enumeration + face lockout/throttle/image validation", () => {
-  it("first forgot response identical shape for face/non-face/unknown; skipFace issues nothing for face account", async () => {
+  it("face step only for face-ON account; non-face/unknown identical generic OTP reply", async () => {
     await mkUser("customer", "faceforgot@test.shop");
     await User.updateOne({ email: "faceforgot@test.shop" },
       { $set: { "security.faceEnabled": true } });
-    const shapes: any[] = [];
-    for (const email of ["faceforgot@test.shop", "customer@firoza.shop", "nobody-xyz@example.com"]) {
-      const r = await request(app).post("/api/auth/forgot-password").send({ email });
-      expect(r.status).toBe(200); expect(r.body.requiresFace).toBe(true);
-      expect(r.body.devOtp).toBeUndefined();
-      shapes.push(Object.keys(r.body).sort().join(","));
-    }
-    expect(new Set(shapes).size).toBe(1);
+    const face = await request(app).post("/api/auth/forgot-password")
+      .send({ email: "faceforgot@test.shop" });
+    expect(face.status).toBe(200); expect(face.body.requiresFace).toBe(true);
+    expect(face.body.devOtp).toBeUndefined();
+    expect(await Otp.countDocuments({ target: "faceforgot@test.shop", purpose: "reset" })).toBe(0);
+    // skipFace can never bypass a face-ON account
     const skip = await request(app).post("/api/auth/forgot-password")
       .send({ email: "faceforgot@test.shop", skipFace: true });
-    expect(skip.body).toEqual({ success: true, message: "If account exists, OTP sent" });
+    expect(skip.body.requiresFace).toBe(true);
     expect(await Otp.countDocuments({ target: "faceforgot@test.shop", purpose: "reset" })).toBe(0);
-    const skipNobody = await request(app).post("/api/auth/forgot-password")
-      .send({ email: "nobody-xyz@example.com", skipFace: true });
-    expect(skipNobody.body).toEqual(skip.body);
+    const nobody = await request(app).post("/api/auth/forgot-password")
+      .send({ email: "nobody-xyz@example.com" });
+    expect(nobody.body).toEqual({ success: true, message: "If account exists, OTP sent" });
   });
 
   it("liveness failures count toward lockout; alert emails throttled; bad image not stored", async () => {

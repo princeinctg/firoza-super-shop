@@ -22,7 +22,7 @@ import {
   isSecurityRole, requestContext, dhakaTime, hashSecurityToken, newSecurityToken,
   encryptSecret, decryptSecret, encryptBackup, generateTotpSecret, verifyTotp, totpAuthUrl,
   generateRecoveryCodes, hashRecoveryCode, isRecoveryCodeShape,
-  safeInternalPath, safeAllowlistedOrigin, faceProvider, faceStatus, validFaceDescriptor, faceDistance, FACE_MATCH_THRESHOLD,
+  safeInternalPath, safeAllowlistedOrigin, googleStaffMatch, faceProvider, faceStatus, validFaceDescriptor, faceDistance, FACE_MATCH_THRESHOLD,
   type RequestContext,
 } from "./security";
 import QRCode from "qrcode";
@@ -1597,23 +1597,43 @@ export function createApp() {
     res.json({ success: true, user: publicUser(ctx.user), ...(await afterLogin(ctx.user, req, "2fa-face")) });
   });
 
-  // ---------- Google sign-in (customer only) ----------
-  // King approved 2026-12-22. Flow: customer site -> /api/auth/google ->
-  // Google -> callback here -> back to the customer site with our normal
-  // JWT in the URL fragment (never sent to a server / logged). Return
-  // origins are an allowlist (no open redirect); state is a signed,
+  // ---------- Google sign-in (customer + admin + operator) ----------
+  // King approved 2026-12-22 (customer), 2026-12-24 (admin/operator:
+  // only the exact Gmail set on that staff account; no signup, no other
+  // Google account, customer never gains staff access). Same OAuth
+  // client + same server callback for every panel, so no new Google
+  // Cloud redirect URI is needed. Flow: panel -> /api/auth/google ->
+  // Google -> callback here -> back to the panel with our normal JWT in
+  // the URL fragment (never sent to a server / logged). Return origins
+  // are a per-panel allowlist (no open redirect); state is a signed,
   // short-lived token tied to an httpOnly cookie (CSRF protection).
-  const GOOGLE_RETURN_ORIGINS = [
-    "https://firoza-super-shop.onrender.com",
-    "https://firoza-super-shop-wv57.vercel.app",
-    "http://localhost:3000",
-  ];
+  const GOOGLE_PANEL_ORIGINS: Record<string, string[]> = {
+    customer: [
+      "https://firoza-super-shop.onrender.com",
+      "https://firoza-super-shop-wv57.vercel.app",
+      "http://localhost:3000",
+    ],
+    admin: [
+      "https://firoza-super-shop-admin.onrender.com",
+      "https://firoza-super-shop.vercel.app",
+      "http://localhost:3001",
+    ],
+    operator: [
+      "https://firoza-super-shop-operator.onrender.com",
+      "https://firoza-super-shop-1j8x.vercel.app",
+      "http://localhost:3002",
+    ],
+  };
+  const GOOGLE_RETURN_ORIGINS = GOOGLE_PANEL_ORIGINS.customer;
+  const googlePanel = (v: any) => ["admin", "operator"].includes(String(v || "")) ? String(v) : "customer";
   const googleRedirectUri = () =>
     `${(process.env.API_URL || "http://localhost:4000").replace(/\/+$/, "")}/api/auth/google/callback`;
   // Anti-phishing: return origin is an exact allowlist, next is an
   // internal path only (shared hardened helpers in security.ts).
-  const safeNextPath = (v: any) => safeInternalPath(v, "/orders");
-  const safeReturnOrigin = (v: any) => safeAllowlistedOrigin(v, GOOGLE_RETURN_ORIGINS);
+  const safeNextPath = (v: any, panel = "customer") =>
+    safeInternalPath(v, panel === "customer" ? "/orders" : "/");
+  const safeReturnOrigin = (v: any, panel = "customer") =>
+    safeAllowlistedOrigin(v, GOOGLE_PANEL_ORIGINS[panel] || GOOGLE_RETURN_ORIGINS);
   const googleErrorRedirect = (res: Response, origin: string, code: string) =>
     res.redirect(`${origin}/login?error=${encodeURIComponent(code)}`);
   const cookieValue = (req: Request, name: string) => {
@@ -1625,11 +1645,12 @@ export function createApp() {
   };
 
   app.get("/api/auth/google", async (req, res) => {
-    const origin = safeReturnOrigin(req.query.return_to);
+    const panel = googlePanel(req.query.panel);
+    const origin = safeReturnOrigin(req.query.return_to, panel);
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
       return googleErrorRedirect(res, origin, "google_not_configured");
     const nonce = crypto.randomBytes(24).toString("base64url");
-    const state = await new SignJWT({ origin, next: safeNextPath(req.query.next), nonce })
+    const state = await new SignJWT({ origin, panel, next: safeNextPath(req.query.next, panel), nonce })
       .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").sign(secret());
     const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
     res.setHeader("Set-Cookie",
@@ -1645,15 +1666,16 @@ export function createApp() {
   });
 
   app.get("/api/auth/google/callback", async (req, res) => {
-    let origin = GOOGLE_RETURN_ORIGINS[0], next = "/orders";
+    let origin = GOOGLE_RETURN_ORIGINS[0], next = "/orders", panel = "customer";
     // Clear the one-time state cookie whatever happens.
     const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
     res.setHeader("Set-Cookie",
       `firoza_oauth_state=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
     try {
       const { payload }: any = await jwtVerify(String(req.query.state || ""), secret());
-      origin = safeReturnOrigin(payload.origin);
-      next = safeNextPath(payload.next);
+      panel = googlePanel(payload.panel);
+      origin = safeReturnOrigin(payload.origin, panel);
+      next = safeNextPath(payload.next, panel);
       if (!payload.nonce || cookieValue(req, "firoza_oauth_state") !== payload.nonce)
         return googleErrorRedirect(res, origin, "google_failed");
     } catch { return googleErrorRedirect(res, origin, "google_failed"); }
@@ -1694,6 +1716,33 @@ export function createApp() {
       const sub = String(profile.sub);
       const picture = typeof profile.picture === "string" && /^https:\/\//.test(profile.picture)
         ? profile.picture.slice(0, 500) : "";
+      if (panel === "admin" || panel === "operator") {
+        // Staff Google sign-in (King 2026-12-24): exact Gmail set on the
+        // account only. Wrong Gmail / customer / other role = rejected,
+        // nothing created. This is the Brevo-down alternative, so no
+        // email OTP after a successful Google match; password+2FA path
+        // is unchanged.
+        const staff: any = await User.findOne({ email });
+        if (!googleStaffMatch(panel, staff, email, profile.email_verified)
+          || (staff.googleId && staff.googleId !== sub)) {
+          logActivity(req, "google-staff-rejected", `${panel} panel, wrong Gmail`, staff || undefined);
+          return googleErrorRedirect(res, origin, "google_wrong_account");
+        }
+        let changed = false;
+        if (!staff.googleId) { staff.googleId = sub; changed = true; }
+        if (!staff.emailVerified) { staff.emailVerified = true; changed = true; }
+        if (!staff.avatar && picture) { staff.avatar = picture; changed = true; }
+        if (changed) await staff.save();
+        logActivity(req, "login", `${staff.email} via Google (${panel} panel)`, staff);
+        await notifyStaff({ title: `🔐 ${panel === "admin" ? "Admin" : "Operator"} Google login`,
+          message: `${staff.name || ""} • ${staff.email} signed in with Google on the ${panel} panel.`,
+          type: "security", category: "security", link: panel === "admin" ? "/security" : "/operators",
+          roles: ["admin", "manager"], userIds: [String(staff._id)], actor: staff,
+          dedupeKey: `google-staff-login:${staff._id}:${Math.floor(Date.now() / 60000)}` }).catch(() => {});
+        const issued = await afterLogin(staff, req, `google-${panel}`);
+        const frag = new URLSearchParams({ token: issued.token, refreshToken: issued.refreshToken, next });
+        return res.redirect(`${origin}/auth/google/callback#${frag.toString()}`);
+      }
       let user: any = await User.findOne({ googleId: sub })
         || await User.findOne({ email });
       const googleWasNew = !user;
@@ -1772,29 +1821,20 @@ export function createApp() {
     const target = email || normalizePhone(phone);
     if (!target) return res.status(400).json({ success: false, message: "Email or phone required" });
     const user: any = await User.findOne(email ? { email } : { phone: target });
-    // Audit fix (enumeration): the first response is IDENTICAL for every
-    // target — existing face account, non-face account, operator, or no
-    // account at all. Everyone gets the same generic verification step
-    // (face if set up on the account, otherwise "send OTP code"); the
-    // server silently decides. Face still passes BEFORE any OTP/reset
-    // request is created for face accounts (King).
+    // King (2026-12-24): face step shows ONLY when face verification is
+    // ON for that account. Face-OFF / unknown / operator targets go
+    // straight to the generic OTP reply (identical for existing non-face
+    // and non-existing accounts); only a face-ON account is asked to
+    // verify face before any OTP/reset request is created. The endpoint
+    // is rate-limited (forgotLimiter) against probing.
     const faceAccount = !!user && user.role !== "operator"
       && isSecurityRole(user.role) && secOf(user).faceEnabled;
     const hasFaceProof = Array.isArray(req.body?.descriptor);
-    const skipFace = req.body?.skipFace === true;
-    if (!hasFaceProof && !skipFace) {
-      const faceChallenge = faceAccount
-        ? await issueFaceChallenge(user._id, "forgot-password")
-        : { challengeToken: newSecurityToken(),
-            turnDirection: Math.random() < 0.5 ? "left" : "right",
-            expiresInSeconds: 120 };
+    if (faceAccount && !hasFaceProof) {
+      const faceChallenge = await issueFaceChallenge(user._id, "forgot-password");
       return res.json({ success: true, requiresFace: true, faceChallenge,
-        message: "If this account has face verification, verify your face first — otherwise tap Send OTP code / এই অ্যাকাউন্টে Face চালু থাকলে আগে ফেস যাচাই করুন — না থাকলে OTP কোড পাঠান বাটনে চাপ দিন" });
+        message: "Face verification is on for this account — verify your face to get the OTP code / এই অ্যাকাউন্টে Face যাচাই চালু আছে — OTP কোড পেতে ফেস যাচাই করুন" });
     }
-    if (faceAccount && skipFace && !hasFaceProof)
-      // Identical generic reply; no OTP is issued for a face account
-      // without face proof (nothing reveals that here).
-      return res.json({ success: true, message: "If account exists, OTP sent" });
     if (faceAccount && hasFaceProof) {
       const face = await verifyFaceForUser(user, req, "forgot-password");
       if (!face.ok) {

@@ -2,7 +2,7 @@
 import { LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";
+import { api, API, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
 export default function AdminLogin() {
@@ -41,6 +41,12 @@ export default function AdminLogin() {
         clearStaffSession();
       }
       try {
+        const gErr = new URLSearchParams(window.location.search).get("error");
+        if (gErr) setMsg(gErr === "google_wrong_account"
+          ? "এই Gmail দিয়ে Admin লগইন হবে না — অ্যাকাউন্টে দেওয়া Gmail ব্যবহার করুন / This Gmail cannot sign in as Admin — use the Gmail set on the admin account"
+          : gErr === "google_not_configured"
+          ? "Google লগইন এখনো চালু হয়নি / Google login is not active yet"
+          : "Google লগইন হয়নি — আবার চেষ্টা করুন / Google login failed — please try again");
         if (new URLSearchParams(window.location.search).get("expired"))
           setMsg("সেশন শেষ হয়ে গেছে — আবার লগইন করুন / Session expired — please login again");
       } catch {}
@@ -62,7 +68,7 @@ export default function AdminLogin() {
   async function resend() {
     if (cooldown || busyRef.current) return;
     busyRef.current = true; setBusy(true); setMsg("");
-    try { const d = await requestForgot({ skipFace: true }); if (d.requiresFace) return; setCooldown(60);
+    try { const d = await requestForgot(); if (d.requiresFace) { setOk(L("OTP আবার পেতে Face যাচাই করুন।", "Verify your face to get a new OTP.")); return; } setCooldown(60);
       setOk(L("নতুন OTP পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.")); }
     catch (err: any) { setMsg(err.message); } finally { busyRef.current = false; setBusy(false); }
   }
@@ -95,7 +101,7 @@ export default function AdminLogin() {
         router.push(d.user.role === "operator" ? "/operator" : "/");
       } else if (mode === "forgot") {
         const d = await requestForgot();
-        if (d.requiresFace) { setOk(L("Face চালু থাকলে আগে ফেস যাচাই করুন — না থাকলে নিচের OTP কোড পাঠান বাটনে চাপ দিন।", "If Face is set up, verify your face first — otherwise tap Send OTP code below.")); return; }
+        if (d.requiresFace) { setOk(L("এই অ্যাকাউন্টে Face যাচাই চালু আছে — ফেস যাচাই করুন।", "Face verification is on for this account — please verify your face.")); return; }
         setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে (অ্যাকাউন্ট থাকলে)।", "A 6-digit OTP was sent to your email (if the account exists)."));
         setMode("reset"); setCooldown(60);
       } else {
@@ -164,7 +170,7 @@ export default function AdminLogin() {
         {(mode === "forgot" || mode === "reset") && faceChallenge && (
           <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
             <p className="font-black"><LockKeyhole size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ফেস যাচাই", "Face verification")}</p>
-            <p className="text-sm text-slate-500">{L("এই অ্যাকাউন্টে Face চালু থাকলে ফেস মিললেই OTP ইমেইলে যাবে। Face না থাকলে OTP কোড পাঠান বাটনে চাপ দিন।", "If Face is set up on this account, the OTP is emailed only after your face matches. If not, tap Send OTP code.")}</p>
+            <p className="text-sm text-slate-500">{L("এই অ্যাকাউন্টে Face যাচাই চালু আছে — ফেস মিললেই OTP ইমেইলে যাবে।", "Face verification is on for this account — the OTP is emailed after your face matches.")}</p>
             <FaceVerify mode="forgot" lang={lang} challenge={faceChallenge}
               onProof={async (proof) => {
                 const d = await requestForgot(proof);
@@ -172,18 +178,6 @@ export default function AdminLogin() {
                 setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে।", "A 6-digit OTP was sent to your email."));
                 setMode("reset"); setCooldown(60);
               }} />
-            <button type="button" disabled={busy}
-              className="mt-3 border-2 border-purple-300 text-purple-700 font-black px-5 py-2.5 rounded-full disabled:opacity-40"
-              onClick={async () => {
-                try {
-                  await requestForgot({ skipFace: true });
-                  setFaceChallenge(null);
-                  setOk(L("ইমেইলে ৬ সংখ্যার OTP পাঠানো হয়েছে।", "A 6-digit OTP was sent to your email."));
-                  setMode("reset"); setCooldown(60);
-                } catch (err: any) { setMsg(err.message); }
-              }}>
-              {L("OTP কোড পাঠান (Face নেই)", "Send OTP code (no Face)")}
-            </button>
           </div>
         )}
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
@@ -191,6 +185,15 @@ export default function AdminLogin() {
         <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">
           {mode === "login" ? t("login.button") : mode === "twofa" ? L("যাচাই করে লগইন করুন", "Verify & Login") : mode === "forgot" ? L("OTP পাঠান", "Send OTP") : L("পাসওয়ার্ড বদলান", "Reset password")}
         </button>
+        {mode === "login" && <>
+          <div className="flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />{L("অথবা", "OR")}<span className="h-px flex-1 bg-slate-200" /></div>
+          <button type="button" onClick={() => { location.href = `${API}/api/auth/google?panel=admin&return_to=${encodeURIComponent(location.origin)}&next=/`; }}
+            className="w-full border-2 font-bold py-3 rounded-full flex items-center justify-center gap-3 bg-white hover:bg-slate-50">
+            <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+            <span>{L("Google দিয়ে লগইন করুন", "Continue with Google")}</span>
+          </button>
+          <p className="text-center text-xs text-slate-500">{L("শুধু অ্যাকাউন্টে দেওয়া Gmail দিয়েই লগইন হবে।", "Only the Gmail set on this account can sign in.")}</p>
+        </>}
         {mode !== "login" && (
           <p className="text-center text-sm"><button type="button" onClick={() => { setMode("login"); setMsg(""); }}
             className="text-purple-700 font-bold">{L("লগইনে ফিরুন", "Back to login")}</button></p>

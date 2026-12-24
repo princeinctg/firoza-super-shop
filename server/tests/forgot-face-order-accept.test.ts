@@ -76,19 +76,14 @@ describe("forgot password + face enabled (customer)", () => {
     expect(await login("customer@firoza.shop", "FaceReset123")).toBeTruthy();
   });
 
-  it("face OFF account: same generic step, skipFace sends OTP", async () => {
+  it("face OFF account: no face step, OTP sent directly (King 2026-12-24)", async () => {
     const bcrypt = (await import("bcryptjs")).default;
     await User.create({ name: "No Face", email: "noface@example.com", phone: "01755555551",
       passwordHash: await bcrypt.hash("secret123", 10), role: "customer", emailVerified: true });
     const first = await request(app).post("/api/auth/forgot-password").send({ email: "noface@example.com" });
     expect(first.status).toBe(200);
-    expect(first.body.requiresFace).toBe(true); // identical generic step
-    expect(first.body.devOtp).toBeUndefined();
-    const r = await request(app).post("/api/auth/forgot-password")
-      .send({ email: "noface@example.com", skipFace: true });
-    expect(r.status).toBe(200);
-    expect(r.body.requiresFace).toBeUndefined();
-    expect(r.body.devOtp).toMatch(/^\d{6}$/);
+    expect(first.body.requiresFace).toBeUndefined(); // face UI only when face ON
+    expect(first.body.devOtp).toMatch(/^\d{6}$/);
   });
 });
 
