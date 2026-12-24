@@ -272,7 +272,7 @@ export function Header() {
         </aside>
       </div>
       {/* King shop template: 5-item bottom nav, badges, active bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 transform-gpu will-change-transform border-t shadow-[0_-4px_20px_rgba(109,40,217,0.12)] grid grid-cols-5 text-slate-500 pb-[env(safe-area-inset-bottom)]" aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white transform-gpu will-change-transform border-t-2 border-purple-200 shadow-[0_-6px_24px_rgba(76,29,149,0.22)] grid grid-cols-5 text-slate-600 pb-[env(safe-area-inset-bottom)]" aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
         {[
           { href: "/", label: t("home"), icon: <Home size={22} />, badge: 0 },
           { href: "/shop", label: t("shop"), icon: <Store size={22} />, badge: 0 },

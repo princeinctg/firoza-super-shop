@@ -18,7 +18,7 @@ body { @apply bg-[#fbfaff] text-slate-800 antialiased; }
 /* ---- Dark mode (pragmatic overrides; toggled by .dark on <html>) ---- */
 .dark body { background-color: #0f0b1e; color: #e2e8f0; }
 .dark .bg-white { background-color: #1c1633 !important; }
-.dark .bg-white\/95 { background-color: rgba(23,16,46,.95) !important; }
+.dark .bg-white\/95 { background-color: #17102e !important; }
 .dark .bg-white\/70 { background-color: rgba(28,22,51,.75) !important; }
 .dark .bg-purple-50 { background-color: #2a1f4d !important; }
 .dark .bg-purple-100 { background-color: #372a63 !important; }

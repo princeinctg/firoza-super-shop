@@ -133,7 +133,7 @@ export default function ProductPage() {
       </div>
 
       {/* Sticky tabs */}
-      <div className="sticky top-[100px] sm:top-[112px] md:top-[161px] z-40 -mx-3 sm:-mx-4 px-3 sm:px-4 bg-white/95 backdrop-blur border-b border-purple-100">
+      <div className="sticky top-[100px] sm:top-[112px] md:top-[161px] z-40 -mx-3 sm:-mx-4 px-3 sm:px-4 bg-white border-b border-purple-100">
         <div className="flex gap-1 overflow-x-auto no-scrollbar">
           {tabs.map(([s, label]) => (
             <button key={s} onClick={() => goTab(s)} aria-current={tab === s ? "true" : undefined}
@@ -304,10 +304,10 @@ export default function ProductPage() {
       </section>
 
       {/* Sticky bottom: Chat | Buy Now | Add to Cart */}
-      <div className="fixed inset-x-0 bottom-16 md:bottom-0 z-40 border-t border-purple-100 bg-white/97 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
+      <div className="fixed inset-x-0 bottom-16 md:bottom-0 z-40 border-t-2 border-purple-200 bg-white shadow-[0_-8px_28px_rgba(76,29,149,0.25)]">
         <div className="mx-auto flex max-w-7xl items-stretch gap-2 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:px-4">
           <button onClick={() => window.dispatchEvent(new Event("firoza-open-chat"))} aria-label={t("chatOpen")}
-            className="flex w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-purple-200 text-purple-700 font-black text-xs py-2">
+            className="flex w-16 shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-purple-400 bg-purple-100 text-purple-800 font-black text-xs py-2 shadow-sm">
             <MessageCircle size={22} />{L("চ্যাট", "Chat")}
           </button>
           <button disabled={out} onClick={() => buyNow(p, qty)}

@@ -39,8 +39,8 @@ export default function ChatWidget() {
   return (
     <>
       {!onProduct && <button onClick={() => setOpen(!open)} aria-label={t("chatOpen")} aria-expanded={open}
-        className="fixed bottom-20 md:bottom-5 right-3.5 sm:right-5 z-[60] w-11 h-11 md:w-auto md:h-auto md:p-4 grid place-items-center grad text-white rounded-full shadow-lg hover:scale-110 active:scale-95 transition">
-        {open ? <X className="text-white" /> : <MessageCircle className="fill-white text-white" />}
+        className="fixed bottom-24 md:bottom-5 right-3.5 sm:right-5 z-[60] h-12 px-4 inline-flex items-center gap-2 grad text-white font-black text-sm rounded-full shadow-xl ring-2 ring-white hover:scale-105 active:scale-95 transition">
+        {open ? <X className="text-white" /> : <><MessageCircle className="fill-white text-white" size={20} />{lang === "en" ? "Chat" : "চ্যাট"}</>}
       </button>}
       <AnimatePresence>
         {open && (
