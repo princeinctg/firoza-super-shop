@@ -16,13 +16,13 @@ import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 import { analyzeImage, rankProducts } from "./visual-search";
 import { notifyStaff, orderSummary } from "./staff-notifications";
-import { SecurityEvent, PasswordResetRequest, TwoFactorChallenge, FaceTemplate, FaceChallenge, FaceAttempt } from "./models";
+import { SecurityEvent, PasswordResetRequest, LoginConfirmRequest, OperatorInvite, TwoFactorChallenge, FaceTemplate, FaceChallenge, FaceAttempt } from "./models";
 import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
 import {
   isSecurityRole, requestContext, dhakaTime, hashSecurityToken, newSecurityToken,
   encryptSecret, decryptSecret, encryptBackup, generateTotpSecret, verifyTotp, totpAuthUrl,
   generateRecoveryCodes, hashRecoveryCode, isRecoveryCodeShape,
-  safeInternalPath, safeAllowlistedOrigin, googleStaffMatch, faceProvider, faceStatus, validFaceDescriptor, faceDistance, FACE_MATCH_THRESHOLD,
+  safeInternalPath, safeAllowlistedOrigin, googleStaffMatch, deviceInfoLines, faceProvider, faceStatus, validFaceDescriptor, faceDistance, FACE_MATCH_THRESHOLD,
   type RequestContext,
 } from "./security";
 import QRCode from "qrcode";
@@ -254,15 +254,12 @@ export async function alertUnknownStaffLogin(req: Request, input: {
       `Method: ${input.method}`,
       `Targeted account: ${targetedText}`,
       `Time: ${dhakaTime(ctx.at)}`,
-      `IP address: ${ctx.ip || "Unknown"}`,
-      `Device: ${ctx.device}`,
-      `Browser: ${ctx.browser}`,
-      `Approximate location: ${ctx.location}`,
+      ...deviceInfoLines(ctx),
       "",
       "If this was not you/your staff, check Admin → Security and change the admin/operator password.",
       "Firoza Super Shop will never ask for your password or verification code.",
     ];
-    const message = lines.slice(2, 10).join(" • ");
+    const message = lines.slice(3, 16).join(" • ");
     await notifyStaff({ title, message, type: "unknown-staff-login",
       category: "security", link: input.panel === "admin" ? "/security" : "/operators",
       roles: ["admin", "manager"], dedupeKey }).catch(() => {});
@@ -740,16 +737,22 @@ export function createApp() {
   // non-allowlisted Origin is refused. The reset-decision form is the one
   // urlencoded exception — its single-use secret token is the CSRF token.
   app.use("/api/auth/password-reset/decision", express.urlencoded({ extended: false, limit: "4kb" }));
+  app.use("/api/auth/login-confirm", express.urlencoded({ extended: false, limit: "4kb" }));
+  app.use("/api/auth/operator-invite", express.urlencoded({ extended: false, limit: "4kb" }));
   app.use("/api", (req, res, next) => {
     if (!["POST", "PATCH", "PUT", "DELETE"].includes(req.method)) return next();
     const origin = String(req.headers.origin || "");
     if (origin && req.headers.cookie && !origins.includes(origin)
-      && req.path !== "/auth/password-reset/decision")
+      && req.path !== "/auth/password-reset/decision"
+      && !req.path.startsWith("/auth/login-confirm")
+      && !req.path.startsWith("/auth/operator-invite"))
       return res.status(403).json({ success: false, message: "Cross-site request blocked" });
     const hasBody = Number(req.headers["content-length"] || 0) > 0;
     const ct = String(req.headers["content-type"] || "").toLowerCase();
     if (hasBody && !ct.includes("application/json")
-      && req.path !== "/auth/password-reset/decision" && req.path !== "/whatsapp/webhook")
+      && req.path !== "/auth/password-reset/decision" && req.path !== "/whatsapp/webhook"
+      && !req.path.startsWith("/auth/login-confirm")
+      && !req.path.startsWith("/auth/operator-invite"))
       return res.status(415).json({ success: false, message: "JSON body required" });
     next();
   });
@@ -1014,12 +1017,7 @@ export function createApp() {
   };
   const contextLines = (ctx: RequestContext) => [
     `Time: ${dhakaTime(ctx.at)}`,
-    `IP address: ${ctx.ip || "Unknown"}`,
-    `Device name/model: ${ctx.deviceModel || "Not provided by browser"}`,
-    `Device: ${ctx.device}`,
-    `OS: ${ctx.os}`,
-    `Browser: ${ctx.browser}`,
-    `Approximate location: ${ctx.location}`,
+    ...deviceInfoLines(ctx),
   ];
   async function recordSecurityEvent(user: any, type: string,
     severity: "info" | "low" | "medium" | "high" | "critical",
@@ -1186,6 +1184,134 @@ export function createApp() {
   // New-device detection + login security email + session issue. Used by
   // password, Google, OTP-verify and 2FA-verified logins only — refresh /
   // bootstrap / profile re-issues never re-alert.
+  // King (2026-12-24): every Admin/Operator login emails admin with
+  // "✅ Ami login korsi / ❌ Ami kori nai" link buttons (Gmail-safe links,
+  // GET changes nothing). No = revoke all sessions + password change
+  // option on the secure page. Fire-and-forget: Brevo down never delays
+  // login; bell is created regardless.
+  async function sendLoginConfirmAlert(user: any, req: Request, via: string) {
+    try {
+      if (!["admin", "manager", "operator"].includes(user.role)) return;
+      const panel = user.role === "operator" ? "operator" : "admin";
+      const panelLabel = panel === "admin" ? "Admin" : "Operator";
+      const ctx = requestContext(req);
+      const yesToken = newSecurityToken(), noToken = newSecurityToken();
+      const doc: any = await LoginConfirmRequest.create({
+        user: user._id, role: user.role, panel, method: via,
+        yesHash: hashSecurityToken(yesToken), noHash: hashSecurityToken(noToken),
+        ip: ctx.ip, device: ctx.device, browser: ctx.browser, location: ctx.location,
+        deviceInfo: { deviceType: ctx.deviceType, deviceModel: ctx.deviceModel,
+          os: ctx.os, osVersion: ctx.osVersion, browser: ctx.browser,
+          browserVersion: ctx.browserVersion, timezone: ctx.timezone,
+          language: ctx.language, screen: ctx.screen },
+        expiresAt: new Date(Date.now() + 24 * 3600_000),
+      });
+      const base = (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
+      const link = (token: string, decision: string) =>
+        `${base}/api/auth/login-confirm?token=${encodeURIComponent(token)}&decision=${decision}`;
+      const lines = [
+        `${panelLabel} login hoyeche — apni login korsen kina confirm korun.`,
+        `A ${panelLabel} login just happened — please confirm it was you.`,
+        "",
+        `Account: ${user.name || ""} (${user.email || ""})`,
+        `Panel: ${panelLabel}`,
+        `Login method: ${via}`,
+        `Time: ${dhakaTime(ctx.at)}`,
+        ...deviceInfoLines(ctx),
+        "",
+        "✅ Ami login korsi / Yes, it was me:",
+        link(yesToken, "yes"),
+        "",
+        "❌ Ami kori nai / No, it was not me (all sessions will be logged out):",
+        link(noToken, "no"),
+        "",
+        "Buttons work once and expire in 24 hours. Opening the link alone changes nothing.",
+      ];
+      const btn = (token: string, decision: string, label: string, bg: string) =>
+        `<a href="${esc(link(token, decision))}" style="display:inline-block;margin:6px 4px;background:${bg};color:#fff;font-weight:bold;padding:12px 22px;border-radius:999px;text-decoration:none">${label}</a>`;
+      const html = `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">`
+        + `<h2 style="color:#6d28d9">🔐 ${panelLabel} login — apni login korsen?</h2>`
+        + lines.slice(0, 14).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")
+        + `<div style="text-align:center">${btn(yesToken, "yes", "✅ Ami login korsi", "#16a34a")}${btn(noToken, "no", "❌ Ami kori nai", "#dc2626")}</div>`
+        + `<p style="color:#94a3b8;font-size:13px">Buttons work once and expire in 24 hours. Opening the link alone changes nothing. Firoza Super Shop will never ask for your password or code.</p></div>`;
+      await notifyStaff({ title: `🔐 ${panelLabel} login — ami login korsi?`,
+        message: `${user.name || ""} (${user.email || ""}) • ${via} • ${deviceInfoLines(ctx).join(" • ")} • ${dhakaTime(ctx.at)}`,
+        type: "login-confirm", category: "security",
+        link: panel === "admin" ? "/security" : "/operators",
+        roles: ["admin", "manager"], actor: user,
+        dedupeKey: `login-confirm:${doc._id}` }).catch(() => {});
+      const recipients = [...new Set([
+        ...(await adminEmails().catch(() => [] as string[])),
+        "firozasuparshop@gmail.com",
+      ])];
+      await Promise.allSettled(recipients.map(to => sendMail(to,
+        `🔐 ${panelLabel} login — ami login korsi? Firoza Super Shop`,
+        html, lines.join("\n"),
+        { type: "login-confirm-alert", dedupeKey: `login-confirm:${doc._id}:${to}` })));
+    } catch (e: any) { console.error("login confirm alert failed:", e?.message || e); }
+  }
+
+  // King (2026-12-24): operator create/email/password change -> invite
+  // email to operator Gmail. Plain password NEVER emailed: one-time
+  // set-password link (48h) + panel links + Google login note.
+  async function sendOperatorInvite(operator: any, reason: string, req: Request) {
+    const email = String(operator.email || "").toLowerCase();
+    await OperatorInvite.updateMany({ user: operator._id, status: "pending" },
+      { $set: { status: "expired" } }).catch(() => {});
+    const token = newSecurityToken();
+    const invite: any = await OperatorInvite.create({
+      user: operator._id, email, tokenHash: hashSecurityToken(token), reason,
+      expiresAt: new Date(Date.now() + 48 * 3600_000),
+    });
+    const base = (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
+    const setLink = `${base}/api/auth/operator-invite?token=${encodeURIComponent(token)}`;
+    const renderPanel = "https://firoza-super-shop-operator.onrender.com/login";
+    const vercelPanel = "https://firoza-super-shop-1j8x.vercel.app/login";
+    const lines = [
+      `Assalamu alaikum ${operator.name || ""},`,
+      "Firoza Super Shop operator account ready hoyeche. / Your Firoza Super Shop operator account is ready.",
+      "",
+      `Login email: ${email}`,
+      "",
+      "Nijer password set korun (link 48 ghonta, ekbar use hobe): / Set your own password (link works once, 48 hours):",
+      setLink,
+      "",
+      "Operator Panel login:",
+      renderPanel,
+      vercelPanel,
+      "",
+      "Ei Gmail diyei Continue with Google diyeo login korte parben. / You can also use Continue with Google with this same Gmail.",
+      "Password email-e pathano hoy nai — nijer password nije set korun. / Your password is never sent by email.",
+    ];
+    const html = `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">`
+      + `<h2 style="color:#6d28d9">👷 Firoza Super Shop — Operator account ready</h2>`
+      + lines.map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")
+      + `<div style="text-align:center"><a href="${esc(setLink)}" style="display:inline-block;margin:8px 4px;background:#6d28d9;color:#fff;font-weight:bold;padding:12px 22px;border-radius:999px;text-decoration:none">Password set koro</a>`
+      + `<a href="${renderPanel}" style="display:inline-block;margin:8px 4px;background:#16a34a;color:#fff;font-weight:bold;padding:12px 22px;border-radius:999px;text-decoration:none">Operator Panel</a></div></div>`;
+    const result = await sendMail(email,
+      "👷 Firoza Super Shop operator account ready — password set koro",
+      html, lines.join("\n"),
+      { type: "operator-invite", dedupeKey: `operator-invite:${invite._id}` })
+      .catch((e: any) => ({ to: email, status: "failed" as const, error: e?.message || "send error" }));
+    invite.emailStatus = result.status;
+    await invite.save().catch(() => {});
+    const ok = result.status === "sent";
+    await notifyStaff({ title: ok ? "📧 Operator invite email geche" : "⚠️ Operator invite email jay nai",
+      message: `${operator.name || ""} (${maskEmail(email)}) — ${reason} — email ${result.status}${ok ? "" : " — Operator Control theke abar pathan / resend from Operator Control"}`,
+      type: "operator-invite", category: "security", link: "/operators",
+      roles: ["admin", "manager"], actor: req.user,
+      dedupeKey: `operator-invite-bell:${invite._id}` }).catch(() => {});
+    if (!ok) {
+      const recipients = [...new Set([...(await adminEmails().catch(() => [] as string[])), "firozasuparshop@gmail.com"])];
+      void Promise.allSettled(recipients.map(to => sendMail(to,
+        "⚠️ Operator invite email failed — Firoza Super Shop",
+        `<div style="font-family:Arial,sans-serif;padding:20px"><h2 style="color:#dc2626">⚠️ Invite email failed</h2><p>${esc(operator.name || "")} (${esc(maskEmail(email))}) — ${esc(result.status)}. Operator Control theke Resend korun.</p></div>`,
+        `Operator invite email failed for ${operator.name || ""} (${maskEmail(email)}): ${result.status}. Resend from Admin -> Operator Control.`,
+        { type: "operator-invite-failed", dedupeKey: `operator-invite-failed:${invite._id}:${to}` })));
+    }
+    logActivity(req, "operator-invite", `${operator.name} (${maskEmail(email)}) ${reason} email=${result.status}`);
+    return { status: result.status, email: maskEmail(email), sent: ok };
+  }
   async function afterLogin(user: any, req: Request, via: string) {
     const ctx = requestContext(req);
     // King: operator different-device login -> email alert to admin AND
@@ -1221,12 +1347,7 @@ export function createApp() {
           `Operator name: ${user.name || ""}`,
           `Operator email: ${user.email || ""}`,
           ...(phones ? [`Operator phone: ${phones}`] : []),
-          `Device name/model: ${ctx.deviceModel || "Not provided by browser"}`,
-          `Device type: ${ctx.device}`,
-          `OS: ${ctx.os}`,
-          `Browser: ${ctx.browser}`,
-          `IP address: ${ctx.ip || "Unknown"}`,
-          `Approximate location: ${ctx.location}`,
+          ...deviceInfoLines(ctx),
           `Time: ${dhakaTime(ctx.at)}`,
           "",
           "If this was not the operator, block the operator account and change the operator password from Admin → Operator Control immediately.",
@@ -1276,6 +1397,7 @@ export function createApp() {
             `Hello ${user.name || ""}, your Firoza Super Shop account was just signed in.`, ctx);
       }
     }
+    void sendLoginConfirmAlert(user, req, via);
     return issueSession(user, req);
   }
   const twoFactorMethods = (user: any): string[] => {
@@ -1741,7 +1863,9 @@ export function createApp() {
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
       return googleErrorRedirect(res, origin, "google_not_configured");
     const nonce = crypto.randomBytes(24).toString("base64url");
-    const state = await new SignJWT({ origin, panel, next: safeNextPath(req.query.next, panel), nonce })
+    const state = await new SignJWT({ origin, panel, next: safeNextPath(req.query.next, panel), nonce,
+      tz: String(req.query.tz || "").slice(0, 60), lang: String(req.query.lang || "").slice(0, 30),
+      screen: String(req.query.screen || "").slice(0, 20) })
       .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").sign(secret());
     const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
     res.setHeader("Set-Cookie",
@@ -1765,6 +1889,9 @@ export function createApp() {
     try {
       const { payload }: any = await jwtVerify(String(req.query.state || ""), secret());
       panel = googlePanel(payload.panel);
+      // Device info carried from the panel Google button (King: sob info).
+      (req as any).body = { ...((req as any).body || {}),
+        deviceInfo: { timezone: payload.tz || "", language: payload.lang || "", screen: payload.screen || "" } };
       origin = safeReturnOrigin(payload.origin, panel);
       next = safeNextPath(payload.next, panel);
       if (!payload.nonce || cookieValue(req, "firoza_oauth_state") !== payload.nonce)
@@ -2099,6 +2226,240 @@ export function createApp() {
       ? res.json({ success: true, decision, message: "Reset request approved" })
       : decisionPage(res, true, "✅ Reset approved",
           "Thank you. Now enter the 6-digit code from the same email on the website within 1 minute. If it expired, request a new code.");
+  });
+
+  // King (2026-12-24): login confirm page. GET never changes anything
+  // (mail scanners prefetch links); only the POST button decides.
+  const loginConfirmPage = (res: Response, ok: boolean, title: string, inner: string) => {
+    res.status(ok ? 200 : 400).set("Content-Type", "text/html; charset=utf-8")
+      .set("Cache-Control", "no-store").set("Referrer-Policy", "no-referrer").send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+      `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>` +
+      `<body style="font-family:Arial,sans-serif;background:#f8f5ff;margin:0;padding:24px">` +
+      `<div style="max-width:480px;margin:auto;background:#fff;border-radius:20px;padding:28px;text-align:center">` +
+      `<h1 style="color:#6d28d9;font-size:22px">${esc(title)}</h1>${inner}` +
+      `<p style="color:#94a3b8;font-size:13px">Firoza Super Shop</p></div></body></html>`);
+  };
+  app.get("/api/auth/login-confirm", async (req, res) => {
+    const token = String(req.query.token || "");
+    const decision = String(req.query.decision || "");
+    if (!token || token.length > 200 || !["yes", "no"].includes(decision))
+      return loginConfirmPage(res, false, "This link has expired",
+        `<p style="color:#475569;line-height:1.7">This login-confirm link is invalid or has already been used.</p>`);
+    const hash = hashSecurityToken(token);
+    const pending: any = await LoginConfirmRequest.findOne(
+      { status: "pending", expiresAt: { $gt: new Date() },
+        ...(decision === "yes" ? { yesHash: hash } : { noHash: hash }) })
+      .select("_id panel method").lean().catch(() => null);
+    if (!pending)
+      return loginConfirmPage(res, false, "This link has expired",
+        `<p style="color:#475569;line-height:1.7">This login-confirm link is invalid, expired, or has already been used.</p>`);
+    const yes = decision === "yes";
+    const title = yes ? "✅ Ami login korsi" : "❌ Ami kori nai";
+    const body = yes
+      ? "Press the button below to confirm this login was you. / এই লগইন আপনি করেছেন নিশ্চিত করতে বাটনে চাপ দিন।"
+      : "Press the button below if this login was NOT you. All sessions will be logged out immediately and you can set a new password. / এই লগইন আপনি না করে থাকলে বাটনে চাপ দিন। সব সেশন লগআউট হয়ে যাবে, তারপর নতুন পাসওয়ার্ড দিতে পারবেন।";
+    return loginConfirmPage(res, true, title,
+      `<p style="color:#475569;line-height:1.7">${esc(body)}</p>` +
+      `<form method="POST" action="/api/auth/login-confirm">` +
+      `<input type="hidden" name="token" value="${esc(token)}">` +
+      `<input type="hidden" name="decision" value="${decision}">` +
+      `<button type="submit" style="background:${yes ? "#16a34a" : "#dc2626"};color:#fff;border:0;font-weight:bold;font-size:17px;padding:14px 34px;border-radius:999px;cursor:pointer">${esc(title)}</button></form>`);
+  });
+  app.post("/api/auth/login-confirm", decisionLimiter, async (req, res) => {
+    const token = String(req.body?.token || "");
+    const decision = String(req.body?.decision || "");
+    const wantsJson = String(req.headers["content-type"] || "").includes("application/json");
+    const fail = (message: string) => wantsJson
+      ? res.status(400).json({ success: false, message })
+      : loginConfirmPage(res, false, "This button has expired",
+          `<p style="color:#475569;line-height:1.7">${esc(message)}</p>`);
+    if (!token || token.length > 200 || !["yes", "no"].includes(decision))
+      return fail("This login-confirm button is invalid or has already been used.");
+    const hash = hashSecurityToken(token);
+    const ctx = requestContext(req);
+    const changeToken = decision === "no" ? newSecurityToken() : "";
+    // One atomic transition consumes BOTH tokens: replay always fails.
+    const claimed: any = await LoginConfirmRequest.findOneAndUpdate(
+      { status: "pending", expiresAt: { $gt: new Date() },
+        ...(decision === "yes" ? { yesHash: hash } : { noHash: hash }) },
+      { $set: { status: decision === "yes" ? "confirmed" : "not-me",
+          decidedAt: new Date(), decidedIp: ctx.ip,
+          ...(changeToken ? { changeHash: hashSecurityToken(changeToken),
+            expiresAt: new Date(Date.now() + 30 * 60_000) } : {}) } },
+      { new: true });
+    if (!claimed) return fail("This login-confirm button is invalid, expired, or has already been used.");
+    const user: any = await User.findById(claimed.user);
+    const panelLabel = claimed.panel === "admin" ? "Admin" : "Operator";
+    if (decision === "yes") {
+      logActivity(req, "login-confirmed", `${panelLabel} login confirmed (${claimed.method})`, user || undefined);
+      return wantsJson
+        ? res.json({ success: true, decision, message: "Login confirmed" })
+        : loginConfirmPage(res, true, "✅ Dhonnobad / Thank you",
+            `<p style="color:#475569;line-height:1.7">Login confirmed. No change made. / লগইন নিশ্চিত হয়েছে, কোনো পরিবর্তন হয়নি।</p>`);
+    }
+    // "Ami kori nai": kill every session NOW, then password change option.
+    if (user) {
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      await user.save().catch(() => {});
+      await revokeUserSessions(user._id);
+      await recordSecurityEvent(user, "login-not-me", "critical", ctx,
+        `${panelLabel} login via ${claimed.method} reported not-me; all sessions revoked`);
+    }
+    logActivity(req, "login-not-me", `${panelLabel} login reported not-me; sessions revoked`, user || undefined);
+    const alertLines = [
+      `❌ "Ami kori nai" — ${panelLabel} login (${user?.email || ""}) was reported NOT by the owner.`,
+      "All sessions have been logged out immediately.",
+      `Login method: ${claimed.method}`,
+      `Time: ${dhakaTime(ctx.at)}`,
+      ...deviceInfoLines(ctx),
+    ];
+    await notifyStaff({ title: `🚨 ${panelLabel} login ami kori nai — sob session logout`,
+      message: alertLines.join(" • "), type: "login-not-me", category: "security",
+      link: claimed.panel === "admin" ? "/security" : "/operators",
+      roles: ["admin", "manager"], actor: user || undefined,
+      dedupeKey: `login-not-me:${claimed._id}` }).catch(() => {});
+    const recipients = [...new Set([
+      ...(await adminEmails().catch(() => [] as string[])), "firozasuparshop@gmail.com"])];
+    void Promise.allSettled(recipients.map(to => sendMail(to,
+      `🚨 ${panelLabel} login ami kori nai — Firoza Super Shop`,
+      `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto"><h2 style="color:#dc2626">🚨 Ami kori nai</h2>`
+        + alertLines.map(l => `<p style="margin:6px 0">${esc(l)}</p>`).join("") + `</div>`,
+      alertLines.join("\n"),
+      { type: "login-not-me-alert", dedupeKey: `login-not-me:${claimed._id}:${to}` })));
+    if (claimed.panel === "operator") {
+      return wantsJson
+        ? res.json({ success: true, decision, message: "Operator sessions revoked. Admin must change the operator password." })
+        : loginConfirmPage(res, true, "🚨 Operator session logout hoyeche",
+            `<p style="color:#475569;line-height:1.7">Sob operator session logout hoye geche. Admin panel theke operator er password change korun (operator nije password change korte pare na).<br><br>All operator sessions are logged out. Change the operator password from Admin → Operator Control.</p>`);
+    }
+    if (wantsJson)
+      return res.json({ success: true, decision, changeToken,
+        message: "All admin sessions revoked. Set a new password with the change token." });
+    return loginConfirmPage(res, true, "🚨 Sob session logout hoyeche",
+      `<p style="color:#475569;line-height:1.7">Sob admin session logout hoye geche. Ekhon notun strong password din (kompokkhe 8 character, letter + number).<br>All admin sessions are logged out. Set a new strong password now.</p>` +
+      `<form method="POST" action="/api/auth/login-confirm/password" style="text-align:left">` +
+      `<input type="hidden" name="token" value="${esc(changeToken)}">` +
+      `<label style="font-size:14px;color:#475569">New password</label>` +
+      `<input type="password" name="newPassword" required minlength="8" maxlength="72" autocomplete="new-password" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:12px;padding:12px;margin:6px 0 12px">` +
+      `<label style="font-size:14px;color:#475569">Confirm new password</label>` +
+      `<input type="password" name="confirmPassword" required minlength="8" maxlength="72" autocomplete="new-password" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:12px;padding:12px;margin:6px 0 16px">` +
+      `<button type="submit" style="width:100%;background:#6d28d9;color:#fff;border:0;font-weight:bold;font-size:17px;padding:14px;border-radius:999px;cursor:pointer">Password change koro</button></form>`);
+  });
+  app.post("/api/auth/login-confirm/password", decisionLimiter, async (req, res) => {
+    const token = String(req.body?.token || "");
+    const newPassword = String(req.body?.newPassword || "");
+    const confirmPassword = String(req.body?.confirmPassword || "");
+    const wantsJson = String(req.headers["content-type"] || "").includes("application/json");
+    const fail = (message: string) => wantsJson
+      ? res.status(400).json({ success: false, message })
+      : loginConfirmPage(res, false, "Password change hoy nai",
+          `<p style="color:#475569;line-height:1.7">${esc(message)}</p>`);
+    if (!token || token.length > 200)
+      return fail("This password-change link is invalid or has already been used.");
+    if (newPassword.length < 8 || newPassword.length > 72
+      || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword))
+      return fail("Password must be 8-72 characters with a letter and a number. / পাসওয়ার্ড ৮-৭২ অক্ষর, letter + number লাগবে।");
+    if (confirmPassword && confirmPassword !== newPassword)
+      return fail("Passwords do not match. / দুই পাসওয়ার্ড মেলেনি।");
+    const claimed: any = await LoginConfirmRequest.findOneAndUpdate(
+      { status: "not-me", panel: "admin", changeHash: hashSecurityToken(token),
+        expiresAt: { $gt: new Date() } },
+      { $set: { status: "password-changed", changeHash: "", decidedAt: new Date() } },
+      { new: true });
+    if (!claimed) return fail("This password-change link is invalid, expired, or has already been used.");
+    const user: any = await User.findById(claimed.user);
+    if (!user) return fail("Account not found.");
+    user.passwordHash = await hashPassword(newPassword);
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+    await revokeUserSessions(user._id);
+    const ctx = requestContext(req);
+    await recordSecurityEvent(user, "password-changed-not-me", "critical", ctx,
+      "Admin password changed via login-confirm not-me flow");
+    logActivity(req, "password-changed-not-me", user.email || "", user);
+    const lines = [
+      "Admin password was changed via the \"Ami kori nai\" login-confirm flow.",
+      "All previous sessions were signed out. Login again with the new password + 2FA/Google.",
+      `Time: ${dhakaTime(ctx.at)}`, ...deviceInfoLines(ctx),
+    ];
+    await notifyStaff({ title: "🔐 Admin password changed (ami kori nai flow)",
+      message: lines.join(" • "), type: "password-changed", category: "security",
+      link: "/security", roles: ["admin", "manager"], actor: user,
+      dedupeKey: `login-confirm-password:${claimed._id}` }).catch(() => {});
+    const recipients = [...new Set([
+      ...(await adminEmails().catch(() => [] as string[])), "firozasuparshop@gmail.com"])];
+    void Promise.allSettled(recipients.map(to => sendMail(to,
+      "🔐 Admin password changed — Firoza Super Shop",
+      `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto"><h2 style="color:#6d28d9">🔐 Password changed</h2>`
+        + lines.map(l => `<p style="margin:6px 0">${esc(l)}</p>`).join("") + `</div>`,
+      lines.join("\n"),
+      { type: "password-changed-alert", dedupeKey: `login-confirm-password:${claimed._id}:${to}` })));
+    return wantsJson
+      ? res.json({ success: true, message: "Password changed. Login again with new password." })
+      : loginConfirmPage(res, true, "✅ Password change hoyeche",
+          `<p style="color:#475569;line-height:1.7">Notun password diye abar login korun (2FA/Google shoho).<br>Login again with the new password.</p>`);
+  });
+
+  // Operator invite set-password page. GET shows form only.
+  app.get("/api/auth/operator-invite", async (req, res) => {
+    const token = String(req.query.token || "");
+    const pending: any = token && token.length <= 200
+      ? await OperatorInvite.findOne({ tokenHash: hashSecurityToken(token),
+          status: "pending", expiresAt: { $gt: new Date() } }).select("_id email").lean().catch(() => null)
+      : null;
+    if (!pending)
+      return loginConfirmPage(res, false, "This link has expired",
+        `<p style="color:#475569;line-height:1.7">This operator invite link is invalid, expired, or already used. Admin ke bolun abar invite pathate.</p>`);
+    return loginConfirmPage(res, true, "👷 Operator password set koro",
+      `<p style="color:#475569;line-height:1.7">Login email: <b>${esc(pending.email)}</b><br>Nijer notun password din (kompokkhe 8 character, letter + number).</p>` +
+      `<form method="POST" action="/api/auth/operator-invite" style="text-align:left">` +
+      `<input type="hidden" name="token" value="${esc(token)}">` +
+      `<label style="font-size:14px;color:#475569">New password</label>` +
+      `<input type="password" name="newPassword" required minlength="8" maxlength="72" autocomplete="new-password" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:12px;padding:12px;margin:6px 0 12px">` +
+      `<label style="font-size:14px;color:#475569">Confirm new password</label>` +
+      `<input type="password" name="confirmPassword" required minlength="8" maxlength="72" autocomplete="new-password" style="width:100%;box-sizing:border-box;border:1px solid #ddd;border-radius:12px;padding:12px;margin:6px 0 16px">` +
+      `<button type="submit" style="width:100%;background:#6d28d9;color:#fff;border:0;font-weight:bold;font-size:17px;padding:14px;border-radius:999px;cursor:pointer">Password set koro</button></form>` +
+      `<p style="color:#64748b;font-size:14px">Ei Gmail diye Continue with Google diyeo login korte parben.</p>`);
+  });
+  app.post("/api/auth/operator-invite", decisionLimiter, async (req, res) => {
+    const token = String(req.body?.token || "");
+    const newPassword = String(req.body?.newPassword || "");
+    const confirmPassword = String(req.body?.confirmPassword || "");
+    const wantsJson = String(req.headers["content-type"] || "").includes("application/json");
+    const fail = (message: string) => wantsJson
+      ? res.status(400).json({ success: false, message })
+      : loginConfirmPage(res, false, "Password set hoy nai",
+          `<p style="color:#475569;line-height:1.7">${esc(message)}</p>`);
+    if (!token || token.length > 200)
+      return fail("This invite link is invalid or has already been used.");
+    if (newPassword.length < 8 || newPassword.length > 72
+      || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword))
+      return fail("Password must be 8-72 characters with a letter and a number.");
+    if (confirmPassword && confirmPassword !== newPassword)
+      return fail("Passwords do not match.");
+    const claimed: any = await OperatorInvite.findOneAndUpdate(
+      { tokenHash: hashSecurityToken(token), status: "pending", expiresAt: { $gt: new Date() } },
+      { $set: { status: "used", usedAt: new Date() } }, { new: true });
+    if (!claimed) return fail("This invite link is invalid, expired, or has already been used.");
+    const user: any = await User.findOne({ _id: claimed.user, role: "operator" });
+    if (!user || String(user.email || "").toLowerCase() !== claimed.email)
+      return fail("Operator account changed. Admin ke bolun abar invite pathate.");
+    user.passwordHash = await hashPassword(newPassword);
+    user.emailVerified = true;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+    await revokeUserSessions(user._id);
+    logActivity(req, "operator-invite-used", `${user.name} (${maskEmail(user.email)})`, user);
+    await notifyStaff({ title: "✅ Operator password set koreche",
+      message: `${user.name || ""} (${maskEmail(user.email || "")}) invite link diye nijer password set koreche.`,
+      type: "operator-invite-used", category: "security", link: "/operators",
+      roles: ["admin", "manager"], actor: user,
+      dedupeKey: `operator-invite-used:${claimed._id}` }).catch(() => {});
+    return wantsJson
+      ? res.json({ success: true, message: "Password set. Login to Operator Panel." })
+      : loginConfirmPage(res, true, "✅ Password set hoyeche",
+          `<p style="color:#475569;line-height:1.7">Ekhon Operator Panel-e login korun:<br><a href="https://firoza-super-shop-operator.onrender.com/login">Operator Panel (Render)</a><br><a href="https://firoza-super-shop-1j8x.vercel.app/login">Operator Panel (Vercel)</a><br><br>Ei Gmail diye Continue with Google diyeo login hobe.</p>`);
   });
 
   app.post("/api/auth/reset-password", async (req, res) => {
@@ -5810,8 +6171,9 @@ export function createApp() {
     const phones = cleanPhones(req.body?.phones ?? req.body?.phone ?? []);
     if (!phones) return res.status(400).json({ success: false, message: "সঠিক মোবাইল নম্বর দিন (01 দিয়ে ১১ সংখ্যা) / Valid mobile number required (11 digits starting 01)" });
     const u = await User.create({ name, email, phones, passwordHash: await hashPassword(password), role: "operator", emailVerified: true });
-    logActivity(req, "operator-create", `${name} (${email})`);
-    res.status(201).json({ success: true, data: operatorView(u) });
+    logActivity(req, "operator-create", `${name} (${maskEmail(email)})`);
+    const invite = await sendOperatorInvite(u, "create", req);
+    res.status(201).json({ success: true, data: operatorView(u), invite });
   });
   app.patch("/api/admin/operators/:id/block", auth, superAdmin, async (req, res) => {
     const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
@@ -5903,7 +6265,10 @@ export function createApp() {
       await Promise.allSettled(recipients.map(to =>
         sendMail(to, subject, html, text, { type: "operator-account-change" })));
     }
-    res.json({ success: true, data: operatorView(u) });
+    const invite = (emailChanged || nextPassword)
+      ? await sendOperatorInvite(u, emailChanged ? "email-change" : "password-change", req)
+      : undefined;
+    res.json({ success: true, data: operatorView(u), ...(invite ? { invite } : {}) });
   });
   // Operator adds own number only — deliberately NO operator delete/update route.
   app.post("/api/admin/operator/phones", auth, async (req, res) => {
@@ -5918,6 +6283,15 @@ export function createApp() {
       logActivity(req, "operator-phone-add", phones[0]);
     }
     res.json({ success: true, data: operatorView(req.user) });
+  });
+  app.post("/api/admin/operators/:id/invite", auth, superAdmin, async (req, res) => {
+    const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
+    if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    if (!u.email) return res.status(400).json({ success: false, message: "Operator email set nai / Operator email not set" });
+    const invite = await sendOperatorInvite(u, "resend", req);
+    res.json({ success: true, invite,
+      message: invite.sent ? "Invite email geche / Invite email sent"
+        : "Invite email jay nai — abar try korun / Invite email failed, please retry" });
   });
   app.delete("/api/admin/operators/:id", auth, superAdmin, async (req, res) => {
     const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;

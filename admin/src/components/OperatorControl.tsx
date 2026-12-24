@@ -45,11 +45,14 @@ export default function OperatorControl() {
     if (pass.length < 6) { setMsg(L("পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে", "Password must be at least 6 characters")); return; }
     if (phones.trim() && !validPhones(phones)) { setMsg(L("নম্বর 01 দিয়ে ১১ সংখ্যা হতে হবে, সর্বোচ্চ ৫টা", "Numbers must be 11 digits starting 01, max 5")); return; }
     try {
-      await api("/api/admin/operators", { method: "POST",
+      const created = await api("/api/admin/operators", { method: "POST",
         body: JSON.stringify({ name: name.trim(), email: email.trim(), password: pass, phones }) });
       setName(""); setEmail(""); setPass(""); setPhones(""); setShowAdd(false); load();
-      setMsg(L("অপারেটর তৈরি হয়েছে — এই ইমেইল+পাসওয়ার্ড দিয়ে অপারেটর প্যানেলে লগইন করবে",
-        "Operator created — they log in to the Operator Panel with this email + password"));
+      setMsg(created.invite?.sent
+        ? L("✅ অপারেটর তৈরি হয়েছে — invite email operator er Gmail-e geche, she nijer password set korbe",
+            "✅ Operator created — invite email sent to the operator Gmail, they set their own password")
+        : L("⚠️ অপারেটর তৈরি হয়েছে, kintu invite email jay nai — operator card theke Resend korun",
+            "⚠️ Operator created, but invite email failed — use Resend on the operator card"));
     } catch (e: any) { setMsg(e.message); }
   }
   async function toggleBlock(o: any) {
@@ -71,14 +74,26 @@ export default function OperatorControl() {
     if (e.password && e.password.length < 6) { setMsg(L("পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে", "Password must be at least 6 characters")); return; }
     if (String(nextPhones).trim() && !validPhones(String(nextPhones))) { setMsg(L("নম্বর 01 দিয়ে ১১ সংখ্যা হতে হবে, সর্বোচ্চ ৫টা", "Numbers must be 11 digits starting 01, max 5")); return; }
     try {
-      await api(`/api/admin/operators/${o.id}`, { method: "PATCH", body: JSON.stringify({
+      const saved = await api(`/api/admin/operators/${o.id}`, { method: "PATCH", body: JSON.stringify({
         name: e.name ?? o.name, email: e.email ?? o.email,
         phones: e.phones ?? (o.phones || []).join(", "),
         ...(e.password ? { password: e.password } : {}),
       }) });
       setEdits({ ...edits, [o.id]: {} }); load();
-      setMsg(L("অপারেটরের তথ্য আপডেট হয়েছে", "Operator info updated"));
+      setMsg(saved.invite
+        ? (saved.invite.sent
+          ? L("✅ তথ্য আপডেট + invite email operator er Gmail-e geche", "✅ Updated + invite email sent to operator Gmail")
+          : L("⚠️ তথ্য আপডেট হয়েছে, kintu invite email jay nai — Resend korun", "⚠️ Updated, but invite email failed — please Resend"))
+        : L("অপারেটরের তথ্য আপডেট হয়েছে", "Operator info updated"));
     } catch (err: any) { setMsg(err.message); }
+  }
+  async function resendInvite(o: any) {
+    try {
+      const d = await api(`/api/admin/operators/${o.id}/invite`, { method: "POST" });
+      setMsg(d.invite?.sent
+        ? L(`✅ Invite email ${o.email}-e geche`, `✅ Invite email sent to ${o.email}`)
+        : L("⚠️ Invite email jay nai — abar try korun", "⚠️ Invite email failed — please retry"));
+    } catch (e: any) { setMsg(e.message); }
   }
   async function toggleSessions(o: any) {
     if (sessions[o.id] !== undefined) { setSessions({ ...sessions, [o.id]: undefined }); return; }
@@ -289,6 +304,10 @@ export default function OperatorControl() {
                 <button type="button" onClick={() => deleteOperator(o)}
                   className="min-w-0 rounded-full bg-red-100 px-2 py-3 text-sm font-black text-red-600 dark:bg-red-500/15 dark:text-red-200"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মুছুন", "Delete")}</button>
               </div>
+              <button type="button" onClick={() => resendInvite(o)}
+                className="mt-2 w-full rounded-full bg-green-50 px-4 py-2.5 text-sm font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">
+                <Mail size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("Invite email abar pathao", "Resend invite email")}
+              </button>
               <button type="button" onClick={() => toggleSessions(o)} aria-expanded={sessions[o.id] !== undefined}
                 className="mt-2 w-full rounded-full bg-purple-50 px-4 py-2.5 text-sm font-black text-purple-700 dark:bg-purple-500/15 dark:text-purple-200">
                 <Smartphone size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("লগইন করা ডিভাইস", "Logged-in devices")} {sessions[o.id] !== undefined ? <ChevronUp size={16} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-3px]" /> : <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-3px]" />}

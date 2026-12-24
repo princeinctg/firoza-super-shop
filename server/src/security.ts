@@ -24,6 +24,10 @@ export interface RequestContext {
   ip: string; device: string; browser: string; os: string;
   deviceName: string; deviceModel: string;
   location: string; userAgent: string; fingerprint: string; at: Date;
+  // King (2026-12-24): "Device er sob info dekhabe" — every field the
+  // browser actually shares; empty when not shared, never faked.
+  deviceType: string; osVersion: string; browserVersion: string;
+  timezone: string; language: string; screen: string; platform: string;
 }
 
 const header = (req: Request, name: string) => {
@@ -35,7 +39,7 @@ const cleanGeo = (v: string) => {
   catch { return v.replace(/[^\w .,'-]/g, "").trim().slice(0, 60); }
 };
 
-export function parseUserAgent(ua: string): { device: string; browser: string; os: string; model: string } {
+export function parseUserAgent(ua: string): { device: string; browser: string; os: string; model: string; osVersion: string; browserVersion: string } {
   const s = String(ua || "");
   const os = /Android/i.test(s) ? "Android"
     : /iPhone|iPad|iPod/i.test(s) ? "iOS"
@@ -43,6 +47,11 @@ export function parseUserAgent(ua: string): { device: string; browser: string; o
     : /Mac OS X|Macintosh/i.test(s) ? "macOS"
     : /CrOS/i.test(s) ? "ChromeOS"
     : /Linux/i.test(s) ? "Linux" : "Unknown OS";
+  const osVersion = (s.match(/Android ([\d.]+)/i)?.[1]
+    || s.match(/(?:iPhone OS|CPU OS|OS) ([\d_]+)/i)?.[1]?.replace(/_/g, ".")
+    || (s.match(/Windows NT ([\d.]+)/i)?.[1] ? `NT ${s.match(/Windows NT ([\d.]+)/i)![1]}` : "")
+    || s.match(/Mac OS X ([\d_]+)/i)?.[1]?.replace(/_/g, ".")
+    || s.match(/CrOS \S+ ([\d.]+)/i)?.[1] || "").slice(0, 30);
   const device = /iPad|Tablet/i.test(s) ? "Tablet"
     : /Mobi|Android|iPhone|iPod/i.test(s) ? "Mobile phone"
     : /Windows|Macintosh|Linux|CrOS/i.test(s) ? "Computer" : "Unknown device";
@@ -53,6 +62,12 @@ export function parseUserAgent(ua: string): { device: string; browser: string; o
     : /Firefox\//i.test(s) ? "Firefox"
     : /CriOS|Chrome\//i.test(s) ? "Chrome"
     : /Safari\//i.test(s) ? "Safari" : "Unknown browser";
+  const browserVersion = (s.match(/Edg\/([\d.]+)/i)?.[1]
+    || s.match(/OPR\/([\d.]+)/i)?.[1]
+    || s.match(/SamsungBrowser\/([\d.]+)/i)?.[1]
+    || s.match(/Firefox\/([\d.]+)/i)?.[1]
+    || s.match(/(?:CriOS|Chrome)\/([\d.]+)/i)?.[1]
+    || s.match(/Version\/([\d.]+)/i)?.[1] || "").slice(0, 30);
   // Device model from the UA when the browser exposes it, e.g.
   // "(Linux; Android 14; SM-A155F Build/...)" or "; POCO X2)".
   // Chrome may freeze/reduce it ("K"); then model stays empty — never fake.
@@ -61,14 +76,30 @@ export function parseUserAgent(ua: string): { device: string; browser: string; o
   if (androidModel && !/^(K|wv|Mobile)$/i.test(androidModel)) model = androidModel.slice(0, 60);
   else if (/iPhone/i.test(s)) model = "iPhone";
   else if (/iPad/i.test(s)) model = "iPad";
-  return { device, browser, os, model };
+  return { device, browser, os, model, osVersion, browserVersion };
 }
 
+const cleanHint = (v: string) => v.replace(/^"|"$/g, "")
+  .replace(/[^\p{L}\p{N} .,_/-]/gu, "").trim().slice(0, 60);
 export function requestContext(req: Request): RequestContext {
   const ua = header(req, "user-agent").slice(0, 300);
-  const { device, browser, os, model } = parseUserAgent(ua);
+  const parsed = parseUserAgent(ua);
+  const { device, browser, os } = parsed;
+  // User-Agent Client Hints (Chrome/Edge Android): real model/platform
+  // when the browser shares them; absent on Safari/Firefox — honest empty.
+  const hintModel = cleanHint(header(req, "sec-ch-ua-model"));
+  const hintPlatform = cleanHint(header(req, "sec-ch-ua-platform"));
+  const hintPlatformVersion = cleanHint(header(req, "sec-ch-ua-platform-version"));
+  const model = (hintModel && !/^(K|wv|Mobile)$/i.test(hintModel)) ? hintModel : parsed.model;
   const deviceName = String((req as any).body?.deviceName || header(req, "x-device-name") || "")
     .replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 60);
+  // Panel-sent device info (login body / Google start query): timezone,
+  // language, screen size — sanitized, display-only.
+  const info = ((req as any).body?.deviceInfo || {}) as any;
+  const q = ((req as any).query || {}) as any;
+  const timezone = cleanHint(String(info.timezone || q.tz || header(req, "x-device-timezone") || ""));
+  const screenRaw = String(info.screen || q.screen || header(req, "x-device-screen") || "");
+  const screen = /^\d{2,5}x\d{2,5}$/.test(screenRaw.trim()) ? screenRaw.trim() : "";
   // Approximate location ONLY from geo headers a trusted proxy/CDN already
   // attached. No third-party IP lookup: it would leak customer IPs to an
   // outside service and is often wrong on mobile networks anyway.
@@ -79,7 +110,7 @@ export function requestContext(req: Request): RequestContext {
   const ip = String(req.ip || header(req, "x-forwarded-for").split(",")[0] || "").trim().slice(0, 80);
   // Device fingerprint: browser/device identity, deliberately NOT the IP
   // (mobile IPs rotate constantly and would cry wolf on every login).
-  const lang = header(req, "accept-language").split(",")[0].slice(0, 20);
+  const lang = cleanHint(String(info.language || q.lang || header(req, "accept-language").split(",")[0] || "")).slice(0, 30);
   const fingerprint = crypto.createHash("sha256")
     .update(`${ua}|${deviceName}|${lang}`).digest("hex");
   const deviceModel = deviceName || model;
@@ -87,7 +118,29 @@ export function requestContext(req: Request): RequestContext {
     ip, browser, os, location, userAgent: ua, fingerprint, at: new Date(),
     deviceName, deviceModel,
     device: deviceModel ? `${deviceModel} (${device}, ${os})` : `${device} (${os})`,
+    deviceType: device,
+    osVersion: hintPlatformVersion || parsed.osVersion,
+    browserVersion: parsed.browserVersion,
+    timezone, language: lang, screen,
+    platform: hintPlatform || os,
   };
+}
+
+// King (2026-12-24): full device info in login/unknown-mail alerts.
+// Honest labels: model only if the device shares it, location is
+// approximate (network), never exact GPS.
+export function deviceInfoLines(ctx: RequestContext): string[] {
+  return [
+    `Device type: ${ctx.deviceType || "Unknown"}`,
+    `Device name/model: ${ctx.deviceModel || "Not shared by browser"}`,
+    `OS: ${ctx.os}${ctx.osVersion ? ` ${ctx.osVersion}` : ""}`,
+    `Browser: ${ctx.browser}${ctx.browserVersion ? ` ${ctx.browserVersion}` : ""}`,
+    `IP address: ${ctx.ip || "Unknown"}`,
+    `Approximate location: ${ctx.location}`,
+    `Timezone: ${ctx.timezone || "Not shared by browser"}`,
+    `Language: ${ctx.language || "Unknown"}`,
+    `Screen size: ${ctx.screen || "Not shared by browser"}`,
+  ];
 }
 
 export const dhakaTime = (d: Date | string | number = new Date()) => {

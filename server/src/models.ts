@@ -478,6 +478,27 @@ const PasswordResetRequestSchema = new Schema({
 PasswordResetRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
 export const PasswordResetRequest = mongoose.model("PasswordResetRequest", PasswordResetRequestSchema);
 
+// King (2026-12-24): every Admin (and Operator) login emails admin
+// "Ami login korsi / Ami kori nai". Yes = confirmed. No = revoke all
+// sessions at once, then a short-lived change token lets admin set a
+// new password on the secure page (operator: admin changes it).
+// Tokens stored only as HMAC hashes, single-use, 24h expiry.
+const LoginConfirmRequestSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  role: String, panel: { type: String, enum: ["admin", "operator"], required: true },
+  method: { type: String, default: "password" },
+  yesHash: { type: String, required: true },
+  noHash: { type: String, required: true },
+  changeHash: { type: String, default: "" },
+  status: { type: String, enum: ["pending", "confirmed", "not-me", "password-changed", "expired"], default: "pending", index: true },
+  ip: String, device: String, browser: String, location: String,
+  deviceInfo: { type: Object, default: {} },
+  decidedAt: Date, decidedIp: String,
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true });
+LoginConfirmRequestSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
+export const LoginConfirmRequest = mongoose.model("LoginConfirmRequest", LoginConfirmRequestSchema);
+
 // Login 2FA challenge: password/Google proved factor 1; no session exists
 // until this single-use, attempt-capped challenge is answered (email code,
 // TOTP, or a recovery code). Only hashes are stored.
@@ -578,6 +599,22 @@ const StoredImageSchema = new Schema({
   createdBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true });
 export const StoredImage = mongoose.model("StoredImage", StoredImageSchema);
+
+// King (2026-12-24): operator email/password set korle operator email-e
+// peye jabe — safe version: plain password NEVER emailed; one-time
+// set-password link (48h, hashed token) + panel links + Google note.
+const OperatorInviteSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
+  email: { type: String, required: true },
+  tokenHash: { type: String, required: true },
+  reason: { type: String, enum: ["create", "email-change", "password-change", "resend"], default: "create" },
+  status: { type: String, enum: ["pending", "used", "expired"], default: "pending", index: true },
+  emailStatus: { type: String, default: "pending" },
+  usedAt: Date,
+  expiresAt: { type: Date, required: true },
+}, { timestamps: true });
+OperatorInviteSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });
+export const OperatorInvite = mongoose.model("OperatorInvite", OperatorInviteSchema);
 
 // Indexes declared after model creation only exist once syncIndexes runs.
 export async function ensureIndexes() {
