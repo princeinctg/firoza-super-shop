@@ -27,35 +27,35 @@ export default function Customers() {
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-1"><Users size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{L("কাস্টমারসমূহ", "Customers")}</h1>
-      <p className="text-sm text-slate-500 mb-4">{L("রেজিস্ট্রেশনে যা যা দিয়েছে সব দেখুন — নাম, ইমেইল, মোবাইল, এলাকা, ঠিকানা, অর্ডার ও বাকি। কাস্টমারকে সাহায্য করতে নামে চাপুন।", "See everything given at registration — name, email, mobile, area, address, orders and due. Tap a name to help the customer.")}</p>
+      <p className="text-[13px] leading-snug text-slate-500 mb-3">{L("রেজিস্ট্রেশনে যা যা দিয়েছে সব দেখুন — নাম, ইমেইল, মোবাইল, এলাকা, ঠিকানা, অর্ডার ও বাকি। কাস্টমারকে সাহায্য করতে নামে চাপুন।", "See everything given at registration — name, email, mobile, area, address, orders and due. Tap a name to help the customer.")}</p>
       {isOperator() ? (
-        <p className="bg-amber-50 text-amber-800 rounded-2xl p-3 mb-5 text-sm font-bold"><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
+        <p className="bg-amber-50 text-amber-800 rounded-2xl p-2.5 mb-3 text-[13px] font-bold"><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
       ) : (
-      <div className="flex flex-wrap gap-2 mb-5">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
         <button onClick={() => downloadCustomerCsv("/api/admin/customers/export.csv" + (q ? "?search=" + encodeURIComponent(q) : ""), "firoza-customers-info-sheet.csv").catch(e => setMsg(e.message))}
-          className="grad text-white font-bold px-4 py-2 rounded-full text-sm"><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার CSV", "All Customers CSV")}</button>
+          className="grad text-white font-bold px-3.5 py-1.5 rounded-full text-[13px]"><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার CSV", "All Customers CSV")}</button>
         <button onClick={() => printAllCustomersPdf(q).catch(e => setMsg(e.message))}
-          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-4 py-2 rounded-full text-sm"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
+          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-3.5 py-1.5 rounded-full text-[13px]"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
         <span className="text-xs text-slate-400 self-center">{L("PDF চাপলে ছাপার জানালা খুলবে — সেখান থেকে PDF হিসেবে সংরক্ষণ করুন", "PDF opens the print window — save as PDF from there")}</span>
       </div>)}
-      {allRows && <div className="flex flex-wrap gap-2 mb-4">
-        <span className="grad text-white font-black px-4 py-2 rounded-full text-sm">{L("মোট কাস্টমার", "Total customers")}: {allRows.filter((c: any) => !c.isGuest).length}</span>
-        <span className="bg-green-100 text-green-700 font-black px-4 py-2 rounded-full text-sm">{L("অতিথি", "Guests")}: {allRows.filter((c: any) => c.isGuest).length}</span>
-        {q.trim() && rows && <span className="bg-purple-100 text-purple-700 font-black px-4 py-2 rounded-full text-sm">{L("খুঁজে পাওয়া", "Found")}: {rows.length}</span>}
+      {allRows && <div className="flex flex-wrap gap-2 mb-2.5">
+        <span className="grad text-white font-black px-3.5 py-1.5 rounded-full text-[13px]">{L("মোট কাস্টমার", "Total customers")}: {allRows.filter((c: any) => !c.isGuest).length}</span>
+        <span className="bg-green-100 text-green-700 font-black px-3.5 py-1.5 rounded-full text-[13px]">{L("অতিথি", "Guests")}: {allRows.filter((c: any) => c.isGuest).length}</span>
+        {q.trim() && rows && <span className="bg-purple-100 text-purple-700 font-black px-3.5 py-1.5 rounded-full text-[13px]">{L("খুঁজে পাওয়া", "Found")}: {rows.length}</span>}
       </div>}
       <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / ইমেইল / মোবাইল / এলাকা খুঁজুন", "Search name / email / mobile / area")}
-        className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
+        className="w-full border-2 border-purple-200 rounded-full px-4 py-2 mb-3 text-sm bg-white outline-none focus:border-purple-500" />
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
       {!rows && !msg && <div className="bg-white rounded-3xl h-40 animate-pulse" />}
-      <div className="grid md:grid-cols-2 gap-3">
+      <div className="grid md:grid-cols-2 gap-2.5 pb-2">
         {(rows || []).map((c, i) => (
           <Reveal key={c.key} delay={(i % 5) * 0.04}>
-            <div className="bg-white rounded-3xl shadow-sm p-4 hover:shadow-md transition h-full">
+            <div className="bg-white rounded-3xl shadow-sm p-3.5 hover:shadow-md transition h-full">
               <Link href={`/customers/${encodeURIComponent(c.key)}`} className="block">
-              <div className="flex gap-3 items-start">
+              <div className="flex gap-2.5 items-start">
                 {c.avatar
-                  ? <img decoding="async" loading="lazy" src={optimizedImage(c.avatar, 160)} alt="" className="w-14 h-14 rounded-full object-cover shrink-0" />
-                  : <span className="w-14 h-14 rounded-full grad text-white text-xl font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
+                  ? <img decoding="async" loading="lazy" src={optimizedImage(c.avatar, 160)} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" />
+                  : <span className="w-12 h-12 rounded-full grad text-lg font-black flex items-center justify-center shrink-0">{(c.name || "?")[0]}</span>}
                 <div className="min-w-0 flex-1">
                   <b className="block truncate"><span className="mr-1.5 inline-flex items-center justify-center min-w-7 h-7 px-1.5 rounded-full grad text-white text-xs font-black align-middle">#{c.serial ?? "—"}</span>{c.name} {c.isGuest && <span className="text-xs bg-green-100 text-green-700 font-bold px-2 py-0.5 rounded-full">{L("অতিথি", "Guest")}</span>}</b>
                   <p className="text-xs font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
@@ -69,23 +69,25 @@ export default function Customers() {
                   </p>
                 </div>
               </div>
-              <div className="mt-4 grid grid-cols-4 gap-2 border-t pt-4 text-center">
-                {[[L("অর্ডার","Orders"),c.orders||0,"text-slate-800 bg-slate-50"],[L("Pending","Pending"),c.pendingOrders||0,"text-amber-700 bg-amber-50"],[L("Paid","Paid"),c.paidOrders||0,"text-green-700 bg-green-50"],[L("Unpaid","Unpaid"),(c.unpaidOrders||0)+(c.dueOrders||0),"text-red-600 bg-red-50"]].map(([label,value,cls]:any)=>(<div key={label} className={`rounded-2xl px-1 py-2.5 ${cls}`}><b className="block text-lg leading-none">{value}</b><span className="mt-1 block text-[11px] font-bold">{label}</span></div>))}
+              <div className="mt-3 grid grid-cols-4 gap-1.5 border-t pt-3 text-center">
+                {[[L("অর্ডার","Orders"),c.orders||0,"text-slate-800 bg-slate-50"],[L("Pending","Pending"),c.pendingOrders||0,"text-amber-700 bg-amber-50"],[L("Paid","Paid"),c.paidOrders||0,"text-green-700 bg-green-50"],[L("Unpaid","Unpaid"),(c.unpaidOrders||0)+(c.dueOrders||0),"text-red-600 bg-red-50"]].map(([label,value,cls]:any)=>(<div key={label} className={`rounded-xl px-1 py-1.5 ${cls}`}><b className="block text-base leading-none">{value}</b><span className="mt-1 block text-[11px] font-bold">{label}</span></div>))}
               </div>
-              <div className="mt-2 grid grid-cols-3 gap-2 text-center text-sm">
-                <div className="rounded-2xl bg-purple-50 px-2 py-2.5"><span className="block text-[11px] font-bold text-slate-500">{L("মোট","Total")}</span><b>{taka(c.total)}</b></div>
-                <div className="rounded-2xl bg-green-50 px-2 py-2.5 text-green-700"><span className="block text-[11px] font-bold">{L("Paid","Paid")}</span><b>{taka(c.paid)}</b></div>
-                <div className="rounded-2xl bg-red-50 px-2 py-2.5 text-red-600"><span className="block text-[11px] font-bold">{L("Due","Due")}</span><b>{taka((c.due||0)+(c.unpaid||0))}</b></div>
+              <div className="mt-1.5 grid grid-cols-3 gap-1.5 text-center text-[13px]">
+                <div className="rounded-xl bg-purple-50 px-2 py-1.5"><span className="block text-[11px] font-bold text-slate-500">{L("মোট","Total")}</span><b>{taka(c.total)}</b></div>
+                <div className="rounded-xl bg-green-50 px-2 py-1.5 text-green-700"><span className="block text-[11px] font-bold">{L("Paid","Paid")}</span><b>{taka(c.paid)}</b></div>
+                <div className="rounded-xl bg-red-50 px-2 py-1.5 text-red-600"><span className="block text-[11px] font-bold">{L("Due","Due")}</span><b>{taka((c.due||0)+(c.unpaid||0))}</b></div>
               </div>
-              <span className="mt-3 flex items-center justify-center gap-1 rounded-full bg-purple-50 py-2.5 text-sm font-black text-purple-700">{L("বিস্তারিত দেখুন","View Details")} →</span>
               </Link>
-              {!isOperator() && <div className="grid grid-cols-3 gap-2 mt-3 [&>*]:justify-center [&>*]:text-center">
-                <CopyNumber phone={c.phone} />
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <Link href={`/customers/${encodeURIComponent(c.key)}`} className="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-purple-50 px-3 py-2 text-[13px] font-black text-purple-700">{L("বিস্তারিত দেখুন","View Details")} →</Link>
+                {!isOperator() && <>
+                <CopyNumber phone={c.phone} compact />
                 <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(c.key)}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-2 py-2.5 rounded-2xl text-xs"><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
+                  className="whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-700"><Download size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px]" />CSV</button>
                 <button onClick={() => printCustomerPdf(c.key).catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-2 py-2.5 rounded-2xl text-xs"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট PDF", "Info Sheet PDF")}</button>
-              </div>}
+                  className="whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-700"><FileText size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px]" />PDF</button>
+                </>}
+              </div>
             </div>
           </Reveal>
         ))}

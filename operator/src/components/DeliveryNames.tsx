@@ -9,15 +9,15 @@ export function DeliveryNames({ names, accountName }: { names?: any[]; accountNa
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   if (!names?.length) return null;
   return (
-    <div className="mt-2 w-full rounded-2xl border border-purple-100 bg-purple-50/70 p-3 text-left">
+    <div className="mt-1.5 w-full rounded-2xl border border-purple-100 bg-purple-50/70 p-2.5 text-left">
       <p className="text-xs font-black uppercase tracking-wide text-purple-700">
         {L("ডেলিভারি নাম", "Delivery names")} ({names.length})
         {accountName ? <span className="normal-case tracking-normal text-slate-500"> — {L("অ্যাকাউন্ট", "Account")}: {accountName}</span> : null}
       </p>
-      <ol className="mt-2 space-y-1.5">
+      <ol className="mt-1.5 space-y-1">
         {names.map((x: any, i: number) => (
-          <li key={`${x.name}-${i}`} className="flex items-center gap-2.5 rounded-xl bg-white px-2.5 py-2 shadow-sm">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-purple-600 text-xs font-black text-white">{i + 1}</span>
+          <li key={`${x.name}-${i}`} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-1.5 shadow-sm">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-purple-600 text-xs font-black text-white">{i + 1}</span>
             <span className="min-w-0 flex-1">
               <b className="block break-words text-sm leading-snug text-slate-900">{x.name}</b>
               <span className="block text-xs font-semibold text-slate-500">
