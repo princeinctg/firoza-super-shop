@@ -16,6 +16,8 @@ export default function Login() {
   const [mode, setMode] = useState<"login" | "forgot" | "reset" | "twofa">("login");
   const [challengeToken, setChallengeToken] = useState("");
   const [twofaMethods, setTwofaMethods] = useState<string[]>([]);
+  const [emailDelivered, setEmailDelivered] = useState(true);
+  const [faceLoginChallenge, setFaceLoginChallenge] = useState<any>(null);
   const [twofaCode, setTwofaCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -67,7 +69,15 @@ export default function Login() {
         const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
         if (d.requires2fa) {
           setChallengeToken(d.challengeToken); setTwofaMethods(d.methods || []); setTwofaCode("");
-          setOk(L("টু-স্টেপ যাচাই: কোড দিন।", "Two-step verification: enter your code."));
+          setEmailDelivered(d.emailDelivered !== false); setFaceLoginChallenge(null);
+          setOk(d.emailDelivered === false
+            ? L("ইমেইল কোড পাঠানো যায়নি — অথেনটিকেটর/রিকভারি কোড বা Face দিয়ে লগইন করুন।", "Email code could not be sent — login with authenticator/recovery code or Face instead.")
+            : L("টু-স্টেপ যাচাই: কোড দিন।", "Two-step verification: enter your code."));
+          if ((d.methods || []).includes("face")) {
+            api("/api/auth/2fa/face/challenge", { method: "POST",
+              body: JSON.stringify({ twoFactorToken: d.challengeToken }) })
+              .then(r => setFaceLoginChallenge(r.data)).catch(() => {});
+          }
           setMode("twofa"); return;
         }
         setSession(d.token, d.user, d.refreshToken);
@@ -103,6 +113,26 @@ export default function Login() {
           <input required autoComplete="one-time-code" value={twofaCode}
             onChange={e => setTwofaCode(e.target.value.slice(0, 20))}
             placeholder={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} className={input} />
+          <p className="text-center text-sm text-slate-500">
+            {[
+              twofaMethods.includes("email") ? (emailDelivered ? L("ইমেইল কোড", "Email code") : L("ইমেইল কোড পাঠানো যায়নি", "Email code not sent")) : "",
+              twofaMethods.includes("totp") ? L("অথেনটিকেটর অ্যাপ কোড", "Authenticator app code") : "",
+              twofaMethods.includes("recovery") ? L("রিকভারি কোড", "Recovery code") : "",
+              twofaMethods.includes("face") ? L("Face যাচাই", "Face verification") : "",
+            ].filter(Boolean).join(" • ")}
+          </p>
+          {twofaMethods.includes("face") && faceLoginChallenge && (
+            <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
+              <FaceVerify mode="forgot" lang={lang} challenge={faceLoginChallenge} fullWidth
+                label={L("Face দিয়ে লগইন করুন", "Login with Face")}
+                onProof={async (proof) => {
+                  const d = await api("/api/auth/2fa/face/verify", { method: "POST",
+                    body: JSON.stringify({ twoFactorToken: challengeToken, ...proof }) });
+                  setSession(d.token, d.user, d.refreshToken);
+                  router.push("/orders"); router.refresh();
+                }} />
+            </div>
+          )}
           {twofaMethods.includes("email") && (
             <p className="text-center text-sm text-slate-500">
               <button type="button" disabled={busy} className="text-purple-700 font-black disabled:text-slate-400"

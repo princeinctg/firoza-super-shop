@@ -161,6 +161,11 @@ export function refreshStaffSessionDetailed(): Promise<RefreshOutcome> {
         } catch {}
         if (data?.code === "SESSION_ROTATED") await new Promise(res => setTimeout(res, 100));
       }
+      // King 2026-12-24: SESSION_ROTATED is not a logout. Another tab
+      // may still write the new pair, and the server now honours the
+      // old token for 15 min after a lost rotation response — keep the
+      // stored session and let the next attempt succeed.
+      if (data?.code === "SESSION_ROTATED") return "transient";
       if (r.status === 401 || r.status === 403) return "invalid";
       return "transient"; // 429 / 5xx / non-JSON: keep the session
     } catch { return "transient"; } finally { timer.done(); }

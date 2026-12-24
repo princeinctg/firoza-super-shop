@@ -515,7 +515,7 @@ export const FaceTemplate = mongoose.model("FaceTemplate", FaceTemplateSchema);
 const FaceChallengeSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
   tokenHash: { type: String, required: true, unique: true },
-  purpose: { type: String, enum: ["enroll", "verify", "password-change", "forgot-password"], required: true },
+  purpose: { type: String, enum: ["enroll", "verify", "password-change", "forgot-password", "login-2fa"], required: true },
   turnDirection: { type: String, enum: ["left", "right"], required: true },
   expiresAt: { type: Date, required: true },
   consumedAt: Date,

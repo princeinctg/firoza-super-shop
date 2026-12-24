@@ -1199,6 +1199,7 @@ export function createApp() {
     const s = secOf(user); const methods: string[] = [];
     if (s.email2faEnabled && user.email) methods.push("email");
     if (s.totpEnabled) methods.push("totp");
+    if (s.faceEnabled && (s.faceEnrollmentId || s.faceProvider)) methods.push("face");
     if (methods.length && (s.recoveryCodeHashes || []).length) methods.push("recovery");
     return methods;
   };
@@ -1226,8 +1227,11 @@ export function createApp() {
           <p style="font-size:32px;font-weight:900;letter-spacing:6px">${emailCode}</p>
           ${lines.slice(1).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")}</div>`,
         lines.join("\n"), { type: "security-2fa-email" }).catch(() => null);
-      emailDelivered = result?.status === "sent" || process.env.NODE_ENV === "test";
-      if (!emailDelivered && !methods.includes("totp")) {
+      emailDelivered = result?.status === "sent"
+        || (process.env.NODE_ENV === "test" && !process.env.BREVO_API_KEY);
+      // King 2026-12-24: email down must not lock admin out when TOTP,
+      // recovery code or Face is also enabled — offer those instead.
+      if (!emailDelivered && !methods.some(m => m !== "email")) {
         await TwoFactorChallenge.deleteOne({ _id: challenge._id }).catch(() => {});
         return { error: "Verification email could not be delivered right now. Please try again shortly or contact the shop. / যাচাই ইমেইল পাঠানো যায়নি — একটু পরে চেষ্টা করুন", status: 503 as const };
       }
@@ -1466,7 +1470,8 @@ export function createApp() {
       if (ch.error) return res.status(ch.status).json({ success: false, message: ch.error });
       res.locals.twoFactorChallenge = true;
       return res.json({ success: true, requires2fa: true, challengeToken: ch.challengeToken,
-        methods: ch.methods, message: "Enter your verification code / যাচাই কোড দিন",
+        methods: ch.methods, emailDelivered: ch.emailDelivered,
+        message: "Enter your verification code / যাচাই কোড দিন",
         ...(ch.devCode ? { devCode: ch.devCode } : {}) });
     }
     // King persistent login: every device gets its own refresh session;
@@ -1549,6 +1554,41 @@ export function createApp() {
     if (result?.status !== "sent" && process.env.NODE_ENV !== "test")
       return res.status(503).json({ success: false, message: "Verification email could not be delivered right now" });
     res.json({ success: true, message: "Code sent", ...(process.env.NODE_ENV === "test" ? { devCode: code } : {}) });
+  });
+
+  // Face as a login 2FA alternative (King 2026-12-24): when the email
+  // code cannot be delivered, an enrolled face can answer the same
+  // password-verified challenge. Challenge token proves the password
+  // step already passed; face proof + lockout rules are the same as
+  // every other face verify. No session is minted on failure.
+  const faceTwoFactorChallenge = async (req: Request) => {
+    // twoFactorToken (password-step challenge) is separate from the
+    // face proof's own challengeToken field.
+    const rawToken = String(req.body?.twoFactorToken || "");
+    if (!rawToken || rawToken.length > 200) return null;
+    const challenge: any = await TwoFactorChallenge.findOne({ tokenHash: hashSecurityToken(rawToken) });
+    if (!challenge || challenge.consumedAt || challenge.expiresAt <= new Date()
+      || !challenge.methods.includes("face")) return null;
+    const user: any = await User.findById(challenge.user);
+    if (!user || user.isBlocked || !isSecurityRole(user.role)) return null;
+    return { challenge, user };
+  };
+  app.post("/api/auth/2fa/face/challenge", twoFactorLimiter, async (req, res) => {
+    const ctx: any = await faceTwoFactorChallenge(req);
+    if (!ctx) return res.status(401).json({ success: false, message: "Verification expired — login again / যাচাইয়ের সময় শেষ — আবার লগইন করুন" });
+    res.json({ success: true, data: await issueFaceChallenge(ctx.user._id, "login-2fa") });
+  });
+  app.post("/api/auth/2fa/face/verify", twoFactorLimiter, async (req, res) => {
+    const ctx: any = await faceTwoFactorChallenge(req);
+    if (!ctx) return res.status(401).json({ success: false, message: "Verification expired — login again / যাচাইয়ের সময় শেষ — আবার লগইন করুন" });
+    const face = await verifyFaceForUser(ctx.user, req, "login-2fa");
+    if (!face.ok) return res.status(face.status).json({ success: false, code: face.code, message: face.message });
+    const consumed = await TwoFactorChallenge.findOneAndUpdate(
+      { _id: ctx.challenge._id, consumedAt: { $exists: false }, expiresAt: { $gt: new Date() } },
+      { $set: { consumedAt: new Date() } }, { new: true });
+    if (!consumed) return res.status(401).json({ success: false, message: "Verification expired — login again" });
+    if (ctx.user.role !== "customer") logActivity(req, "login", ctx.user.email || "", ctx.user);
+    res.json({ success: true, user: publicUser(ctx.user), ...(await afterLogin(ctx.user, req, "2fa-face")) });
   });
 
   // ---------- Google sign-in (customer only) ----------
@@ -2009,13 +2049,26 @@ export function createApp() {
     if (!session || session.refreshHash !== refreshHash(raw.slice(dot + 1)))
       return res.status(401).json({ success: false, message: "Session expired — please login again" });
     if (session.revokedAt) {
-      // Concurrent tabs can replay the just-rotated token within seconds;
-      // that race must not revoke the family (King Vercel operator was
-      // logged out this way). Only older reuse is treated as theft.
+      // King 2026-12-24 operator "Session expired": if the rotation
+      // response is lost (PWA auto-update reload, network drop, tab
+      // frozen by Android), the client still holds the OLD token and
+      // replays it. That must never log staff out or revoke the family:
+      // within 15 minutes the old token mints a fresh pair; after that
+      // it is simply rotated (current token keeps working). Family
+      // revoke is only for replay of a token revoked WITHOUT rotation
+      // (explicit logout/revoke), the real theft signal.
       const rotatedMs = Date.now() - new Date(session.revokedAt).getTime();
-      if (session.replacedBy && rotatedMs >= 0 && rotatedMs < 30_000)
+      if (session.replacedBy) {
+        if (rotatedMs >= 0 && rotatedMs < 15 * 60_000) {
+          const u: any = await User.findById(session.user);
+          if (u && !u.isBlocked && session.expiresAt > new Date() &&
+              (session.tokenVersion || 0) === (u.tokenVersion || 0))
+            return res.json({ success: true, user: publicUser(u),
+              ...(await issueSession(u, req, session.familyId)) });
+        }
         return res.status(401).json({ success: false, code: "SESSION_ROTATED",
           message: "Session expired — please login again" });
+      }
       await AuthSession.updateMany({ familyId: session.familyId, revokedAt: { $exists: false } },
         { $set: { revokedAt: new Date() } }).catch(() => {});
       return res.status(401).json({ success: false, message: "Session expired — please login again" });

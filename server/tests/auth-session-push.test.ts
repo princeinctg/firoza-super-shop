@@ -45,16 +45,20 @@ describe("King: persistent login, refresh rotation, multi-device", () => {
     expect(rotated.status).toBe(200);
     expect(rotated.body.refreshToken).not.toBe(o1.body.refreshToken);
     expect((await request(app).get("/api/auth/me").set(auth(rotated.body.token))).status).toBe(200);
-    // Immediate replay (concurrent-tab race) is rejected but must NOT
-    // revoke the family; older reuse is the theft signal and does.
+    // King 2026-12-24: lost rotation response (PWA reload/network) —
+    // replaying the just-rotated token within 15 min mints a fresh
+    // pair instead of logging staff out; it never revokes the family.
     const replay = await request(app).post("/api/auth/refresh").send({ refreshToken: o1.body.refreshToken });
-    expect(replay.status).toBe(401); expect(replay.body.code).toBe("SESSION_ROTATED");
+    expect(replay.status).toBe(200); expect(replay.body.refreshToken).toBeTruthy();
     const rotated2 = await request(app).post("/api/auth/refresh").send({ refreshToken: rotated.body.refreshToken });
     expect(rotated2.status).toBe(200);
+    // Replay long after rotation: rejected as SESSION_ROTATED, but the
+    // current family token still works (no mass logout).
     await AuthSession.updateMany({ familyId: { $exists: true }, replacedBy: { $exists: true } },
-      { $set: { revokedAt: new Date(Date.now() - 60_000) } });
-    expect((await request(app).post("/api/auth/refresh").send({ refreshToken: o1.body.refreshToken })).status).toBe(401);
-    expect((await request(app).post("/api/auth/refresh").send({ refreshToken: rotated2.body.refreshToken })).status).toBe(401);
+      { $set: { revokedAt: new Date(Date.now() - 20 * 60_000) } });
+    const oldReplay = await request(app).post("/api/auth/refresh").send({ refreshToken: o1.body.refreshToken });
+    expect(oldReplay.status).toBe(401); expect(oldReplay.body.code).toBe("SESSION_ROTATED");
+    expect((await request(app).post("/api/auth/refresh").send({ refreshToken: rotated2.body.refreshToken })).status).toBe(200);
     // Other device family untouched.
     expect((await request(app).post("/api/auth/refresh").send({ refreshToken: o2.body.refreshToken })).status).toBe(200);
     // Stored refresh is hashed, never the raw secret.

@@ -74,24 +74,34 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   if (!key || !from) return log("not-configured", "BREVO_API_KEY + EMAIL_FROM not set");
   // Tolerant: bare email, "Name <email>", or "Name email" all work.
   const senderEmail = (from.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/)?.[0] || from).trim();
-  try {
-    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST", signal: AbortSignal.timeout(10_000),
-      headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        sender: { name: "Firoza Super Shop", email: senderEmail },
-        to: [{ email: recipient }], subject, htmlContent: html, textContent: text,
-        ...(meta.attachment ? { attachment: [meta.attachment] } : {}),
-      }),
-    });
-    if (!r.ok) {
+  // King 2026-12-24 admin lockout: one transient Brevo failure must not
+  // lock admin out of login. Retry network/timeout/429/5xx up to 3 times
+  // with backoff; a hard 4xx (bad key/sender/IP) fails fast. Final
+  // failure is console-logged (type + Brevo status/body only, never the
+  // code or key) so Render logs show the real provider error.
+  let lastError = "Email send error";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST", signal: AbortSignal.timeout(10_000),
+        headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          sender: { name: "Firoza Super Shop", email: senderEmail },
+          to: [{ email: recipient }], subject, htmlContent: html, textContent: text,
+          ...(meta.attachment ? { attachment: [meta.attachment] } : {}),
+        }),
+      });
+      if (r.ok) return log("sent");
       const body = await r.text().catch(() => "");
-      return log("failed", `Brevo ${r.status}: ${body.slice(0, 200)}`);
+      lastError = `Brevo ${r.status}: ${body.slice(0, 200)}`;
+      if (r.status !== 429 && r.status < 500) break;
+    } catch (e: any) {
+      lastError = e?.message || "Email send error";
     }
-    return log("sent");
-  } catch (e: any) {
-    return log("failed", e?.message || "Email send error");
+    if (attempt < 3) await new Promise(res => setTimeout(res, attempt * 1500));
   }
+  console.error(`email send failed type=${meta.type} to=${recipient} error=${lastError}`);
+  return log("failed", lastError);
 }
 
 /** Admin notification recipients: Settings email first, then env, then admin users. */
