@@ -451,7 +451,8 @@ ${extra?.html || ""}
         body: JSON.stringify({
           sender: { name: "Firoza Super Shop", email: senderEmail },
           replyTo: { name: "Firoza Super Shop", email: senderEmail },
-          to: [{ email }],
+          to: [{ email, removeTrackingPixel: true }],
+          headers: { "X-Mailin-Track": "false", "X-Mailin-Track-Clicks": "false", "X-Mailin-Track-Opens": "false" },
           subject,
           htmlContent: html,
           textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.${extra?.text ? `\n\n${extra.text}` : ""}`,
@@ -1219,10 +1220,10 @@ export function createApp() {
         `Time: ${dhakaTime(ctx.at)}`,
         ...deviceInfoLines(ctx),
         "",
-        "✅ Ami login korsi / Yes, it was me:",
+        "✅ Yes, it was me:",
         link(yesToken, "yes"),
         "",
-        "❌ Ami kori nai / No, it was not me (all sessions will be logged out):",
+        "❌ No, it wasn't me (all sessions will be logged out):",
         link(noToken, "no"),
         "",
         "Buttons work once and expire in 24 hours. Opening the link alone changes nothing.",
@@ -1232,7 +1233,7 @@ export function createApp() {
       const html = `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">`
         + `<h2 style="color:#6d28d9">🔐 ${panelLabel} login — apni login korsen?</h2>`
         + lines.slice(0, 14).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")
-        + `<div style="text-align:center">${btn(yesToken, "yes", "✅ Ami login korsi", "#16a34a")}${btn(noToken, "no", "❌ Ami kori nai", "#dc2626")}</div>`
+        + `<div style="text-align:center">${btn(yesToken, "yes", "✅ Yes, it was me", "#16a34a")}${btn(noToken, "no", "❌ No, it wasn't me", "#dc2626")}</div>`
         + `<p style="color:#94a3b8;font-size:13px">Buttons work once and expire in 24 hours. Opening the link alone changes nothing. Firoza Super Shop will never ask for your password or code.</p></div>`;
       await notifyStaff({ title: `🔐 ${panelLabel} login — ami login korsi?`,
         message: `${user.name || ""} (${user.email || ""}) • ${via} • ${deviceInfoLines(ctx).join(" • ")} • ${dhakaTime(ctx.at)}`,
@@ -2255,7 +2256,7 @@ export function createApp() {
       return loginConfirmPage(res, false, "This link has expired",
         `<p style="color:#475569;line-height:1.7">This login-confirm link is invalid, expired, or has already been used.</p>`);
     const yes = decision === "yes";
-    const title = yes ? "✅ Ami login korsi" : "❌ Ami kori nai";
+    const title = yes ? "✅ Yes, it was me" : "❌ No, it wasn't me";
     const body = yes
       ? "Press the button below to confirm this login was you. / এই লগইন আপনি করেছেন নিশ্চিত করতে বাটনে চাপ দিন।"
       : "Press the button below if this login was NOT you. All sessions will be logged out immediately and you can set a new password. / এই লগইন আপনি না করে থাকলে বাটনে চাপ দিন। সব সেশন লগআউট হয়ে যাবে, তারপর নতুন পাসওয়ার্ড দিতে পারবেন।";

@@ -87,7 +87,10 @@ export async function sendMail(to: string, subject: string, html: string, text: 
         headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
         body: JSON.stringify({
           sender: { name: "Firoza Super Shop", email: senderEmail },
-          to: [{ email: recipient }], subject, htmlContent: html, textContent: text,
+          to: [{ email: recipient, removeTrackingPixel: true }], subject, htmlContent: html, textContent: text,
+          // King 2026-12-24: email button Brevo tracking domain-e atke jacchilo.
+          // Tracking off headers so button link direct shop page-e jay.
+          headers: { "X-Mailin-Track": "false", "X-Mailin-Track-Clicks": "false", "X-Mailin-Track-Opens": "false" },
           ...(meta.attachment ? { attachment: [meta.attachment] } : {}),
         }),
       });

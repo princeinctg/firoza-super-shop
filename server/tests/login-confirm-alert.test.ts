@@ -82,7 +82,9 @@ describe("admin login confirm flow", () => {
     expect(await waitFor(() => !!loginMail("Admin", from))).toBe(true);
     const mail = loginMail("Admin", from);
     expect(mail.to[0].email).toBeTruthy();
-    for (const f of ["Ami login korsi", "Ami kori nai", "POCO X2", "Android 14",
+    expect(mail.headers["X-Mailin-Track-Clicks"]).toBe("false");
+    expect(mail.headers["X-Mailin-Track-Opens"]).toBe("false");
+    for (const f of ["Yes, it was me", "No, it wasn't me", "POCO X2", "Android 14",
       "Microsoft Edge", "Timezone: Asia/Dhaka", "Screen size: 412x915", "Panel: Admin"])
       expect(mail.textContent).toContain(f);
     expect(await waitFor(async () =>
@@ -91,7 +93,7 @@ describe("admin login confirm flow", () => {
     expect(yes).toBeTruthy();
     const page = await request(app).get("/api/auth/login-confirm").query({ token: yes, decision: "yes" });
     expect(page.status).toBe(200);
-    expect(page.text).toContain("Ami login korsi");
+    expect(page.text).toContain("Yes, it was me");
     // GET alone changed nothing.
     expect(await LoginConfirmRequest.countDocuments({ status: "pending", panel: "admin" })).toBeGreaterThan(0);
     const post = await request(app).post("/api/auth/login-confirm").send({ token: yes, decision: "yes" });
