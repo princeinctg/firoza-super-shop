@@ -1,3 +1,4 @@
+// access-gate-v2: mandatory notification access (King 2026-12-24)
 "use client";
 // King 2026-12-24: "App down korle access must deta hbe" — after
 // downloading the app, notification access MUST be given. Installed app
