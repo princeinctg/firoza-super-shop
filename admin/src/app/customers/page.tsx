@@ -16,6 +16,8 @@ export default function Customers() {
   const [allRows, setAllRows] = useState<any[] | null>(null);
   const [q, setQ] = useState("");
   const [msg, setMsg] = useState("");
+  const [sheetBusy, setSheetBusy] = useState("");
+  const runSheet = (key: string, job: () => Promise<void>) => { if (sheetBusy) return; setSheetBusy(key); job().catch(e => setMsg(e.message)).finally(() => setTimeout(() => setSheetBusy(""), 2500)); };
   // King search-speed: fetch the directory ONCE, filter locally per
   // keystroke (server search rebuilt every customer on each letter).
   useEffect(() => {
@@ -32,10 +34,10 @@ export default function Customers() {
         <p className="bg-amber-50 text-amber-800 rounded-2xl p-2.5 mb-3 text-[13px] font-bold"><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমারের তথ্য ডাউনলোড শুধু অ্যাডমিনের জন্য। স্ক্রিনশট/প্রিন্টের চেষ্টা অ্যাডমিনকে জানানো হবে।", "Customer info downloads are admin-only. Screenshot/print attempts are reported to admin.")}</p>
       ) : (
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <button onClick={() => downloadCustomerCsv("/api/admin/customers/export.csv" + (q ? "?search=" + encodeURIComponent(q) : ""), "firoza-customers-info-sheet.csv").catch(e => setMsg(e.message))}
-          className="grad text-white font-bold px-3.5 py-1.5 rounded-full text-[13px]"><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার CSV", "All Customers CSV")}</button>
-        <button onClick={() => printAllCustomersPdf(q).catch(e => setMsg(e.message))}
-          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-3.5 py-1.5 rounded-full text-[13px]"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
+        <button type="button" disabled={!!sheetBusy} onClick={() => runSheet("all-csv", () => downloadCustomerCsv("/api/admin/customers/export.csv" + (q ? "?search=" + encodeURIComponent(q) : ""), "firoza-customers-info-sheet.csv"))}
+          className="grad text-white font-bold px-3.5 py-1.5 rounded-full text-[13px] disabled:opacity-60"><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার CSV", "All Customers CSV")}</button>
+        <button type="button" disabled={!!sheetBusy} onClick={() => runSheet("all-pdf", () => printAllCustomersPdf(q))}
+          className="bg-white border-2 border-purple-200 text-purple-700 font-bold px-3.5 py-1.5 rounded-full text-[13px] disabled:opacity-60"><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সব কাস্টমার PDF", "All Customers PDF")}</button>
         <span className="text-xs text-slate-400 self-center">{L("PDF চাপলে ছাপার জানালা খুলবে — সেখান থেকে PDF হিসেবে সংরক্ষণ করুন", "PDF opens the print window — save as PDF from there")}</span>
       </div>)}
       {allRows && <div className="flex flex-wrap gap-2 mb-2.5">
@@ -82,10 +84,10 @@ export default function Customers() {
                 <Link href={`/customers/${encodeURIComponent(c.key)}`} className="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-purple-50 px-3 py-1.5 text-xs font-black text-purple-700">{L("বিস্তারিত দেখুন","View Details")} →</Link>
                 {!isOperator() && <>
                 <CopyNumber phone={c.phone} compact />
-                <button onClick={() => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(c.key)}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => setMsg(e.message))}
-                  className="whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-700"><Download size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px]" />CSV</button>
-                <button onClick={() => printCustomerPdf(c.key).catch(e => setMsg(e.message))}
-                  className="whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-700"><FileText size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px]" />PDF</button>
+                <button type="button" disabled={!!sheetBusy} onClick={() => runSheet(`csv:${c.key}`, () => downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(c.key)}/export.csv`, `firoza-customer-${c.serial ?? "sheet"}-info-sheet.csv`))}
+                  className="whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-700 disabled:opacity-60"><Download size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px]" />CSV</button>
+                <button type="button" disabled={!!sheetBusy} onClick={() => runSheet(`pdf:${c.key}`, () => printCustomerPdf(c.key))}
+                  className="whitespace-nowrap rounded-full bg-purple-50 px-2.5 py-1.5 text-[11px] font-bold text-purple-700 disabled:opacity-60"><FileText size={13} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px]" />PDF</button>
                 </>}
               </div>
             </div>

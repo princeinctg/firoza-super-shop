@@ -1,4 +1,5 @@
 "use client";
+import { useRef, useState } from "react";
 import { taka, isOperator, fmtDate, fmtDateTime } from "@/lib/api";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { CopyNumber } from "@/components/CopyNumber";
@@ -9,6 +10,18 @@ import { useLang, type TKey } from "@/lib/i18n";
 export function SlipModal({ order, onClose }: { order: any; onClose: () => void }) {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  // King: one tap = one slip download. Lock the button while the print /
+  // save-as-PDF sheet opens so double/triple taps cannot queue copies.
+  const [downloading, setDownloading] = useState(false);
+  const lastDownloadAt = useRef(0);
+  const downloadSlip = () => {
+    const now = Date.now();
+    if (downloading || now - lastDownloadAt.current < 2500) return;
+    lastDownloadAt.current = now;
+    setDownloading(true);
+    window.print();
+    setTimeout(() => setDownloading(false), 2500);
+  };
   if (!order) return null;
   const statusLabel = (s: string) => (["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(s) ? t(`status.${s}`as TKey) : s);
   const payLabel = (s: string) => (["Paid","Due","Unpaid","Pending","Failed","Refunded"].includes(s) ? t(`pay.${s}`as TKey) : s);
@@ -97,8 +110,8 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
           </div>
           {/* Actions */}
           <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
-            {!isOperator() && <button onClick={() => window.print()} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98]"
-              style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>{L("ছাপুন / PDF ডাউনলোড", "Print / Download PDF")}</button>}
+            {!isOperator() && <button type="button" disabled={downloading} onClick={downloadSlip} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98] disabled:opacity-60"
+              style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>{L("ডাউনলোড", "Download")}</button>}
             <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98]">{L("ফিরে যান", "Go Back")}</button>
           </div>
         </div>

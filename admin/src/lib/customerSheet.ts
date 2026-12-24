@@ -2,23 +2,65 @@ import { API, api, taka, pick, currentLang, timeoutSignal, handleUnauthorized, r
 
 // Customer info sheet download (King): CSV from server, PDF via print window
 // (browser "Save as PDF") so Bangla text renders with the device font.
-export async function downloadCustomerCsv(path: string, filename: string, retried = false) {
+// King bug: one tap gave 3 copies. Root cause: buttons stayed enabled while
+// the file was preparing, so repeated/double taps each started a download.
+// Central guard: same sheet = one in-flight job, and taps in the short
+// cooldown after it finishes are absorbed. CSV and PDF have separate keys,
+// so one tap on each still gives exactly one file each.
+const sheetJobs = new Map<string, Promise<void>>();
+const sheetDoneAt = new Map<string, number>();
+const SHEET_COOLDOWN_MS = 2500;
+export function onceSheet(key: string, job: () => Promise<void>): Promise<void> {
+  const running = sheetJobs.get(key);
+  if (running) return running;
+  if (Date.now() - (sheetDoneAt.get(key) || 0) < SHEET_COOLDOWN_MS) return Promise.resolve();
+  const p = job().finally(() => {
+    sheetJobs.delete(key);
+    sheetDoneAt.set(key, Date.now());
+  });
+  sheetJobs.set(key, p);
+  return p;
+}
+
+async function saveBlobOnce(blob: Blob, filename: string) {
+  // Admin app WebView: native bridge saves exactly one file to Downloads
+  // (blob: anchors are unreliable in WebView and can be re-handled).
+  const bridge = (window as any).FirozaNative;
+  if (bridge?.saveDownload) {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < buf.length; i += 0x8000)
+      bin += String.fromCharCode.apply(null, Array.from(buf.subarray(i, i + 0x8000)));
+    bridge.saveDownload(filename, blob.type || "text/csv", btoa(bin));
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadCustomerCsv(path: string, filename: string) {
+  return onceSheet(`csv:${path}`, () => downloadCustomerCsvOnce(path, filename));
+}
+
+async function downloadCustomerCsvOnce(path: string, filename: string, retried = false) {
   const t = localStorage.getItem("firoza-admin-token");
   const timer = timeoutSignal(60_000);
   const r = await fetch(API + path, { cache: "no-store", signal: timer.signal,
     headers: t ? { Authorization: `Bearer ${t}` } : {} }).finally(() => timer.done());
   if (r.status === 401 && !retried) {
     const s = await refreshStaffSessionDetailed().catch(() => "transient" as const);
-    if (s === "ok") return downloadCustomerCsv(path, filename, true);
+    if (s === "ok") return downloadCustomerCsvOnce(path, filename, true);
   }
   if (handleUnauthorized(r.status)) throw new Error(pick("সেশন শেষ — আবার লগইন করুন", "Session expired — please login again"));
   if (!r.ok) throw new Error(pick("ডাউনলোড হয়নি", "Download failed"));
-  const blob = await r.blob();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  await saveBlobOnce(await r.blob(), filename);
 }
 
 const STATUS_BN: Record<string, string> = { Pending: "অপেক্ষমাণ", Confirmed: "নিশ্চিত করা হয়েছে", Processing: "প্রক্রিয়াধীন", Packed: "প্যাক করা হয়েছে", Shipped: "পাঠানো হয়েছে", Delivered: "পৌঁছে দেওয়া হয়েছে", Cancelled: "বাতিল", ReturnRequested: "ফেরতের অনুরোধ", Returned: "ফেরত এসেছে", Refunded: "অর্থ ফেরত দেওয়া হয়েছে", Paid: "পরিশোধিত", Due: "বাকি", Unpaid: "অপরিশোধিত", Failed: "ব্যর্থ" };
@@ -51,7 +93,11 @@ function openPrint(title: string, body: string) {
   w.document.close();
 }
 
-export async function printCustomerPdf(key: string, detail?: any) {
+export function printCustomerPdf(key: string, detail?: any) {
+  return onceSheet(`pdf:${key}`, () => printCustomerPdfOnce(key, detail));
+}
+
+async function printCustomerPdfOnce(key: string, detail?: any) {
   const d = detail || (await api(`/api/admin/customers/${encodeURIComponent(key)}`)).data;
   const c = d.customer, s = d.summary;
   openPrint(pick(`কাস্টমার তথ্য শিট - ${c.name}`, `Customer Info Sheet - ${c.name}`), `
@@ -80,7 +126,11 @@ export async function printCustomerPdf(key: string, detail?: any) {
       <td class="num">${esc(taka(o.total))}</td><td class="num">${esc(taka(o.paidAmount))}</td><td class="num">${esc(taka(o.dueAmount))}</td></tr>`).join("") || `<tr><td colspan="8">${pick("অর্ডার নেই", "No orders")}</td></tr>`}</table>`);
 }
 
-export async function printAllCustomersPdf(search = "") {
+export function printAllCustomersPdf(search = "") {
+  return onceSheet(`pdf:all:${search}`, () => printAllCustomersPdfOnce(search));
+}
+
+async function printAllCustomersPdfOnce(search = "") {
   const rows = (await api("/api/admin/customers" + (search ? "?search=" + encodeURIComponent(search) : ""))).data;
   openPrint(pick("সব কাস্টমারের তথ্য শিট", "All Customers Info Sheet"), `
     <div class="head"><h1>FIROZA SUPER SHOP</h1><p class="sub">${pick("সব কাস্টমারের তথ্য শিট", "All Customers Info Sheet")} • ${rows.length} ${pick("জন", "customers")} • ${esc(date(new Date()))}</p></div>

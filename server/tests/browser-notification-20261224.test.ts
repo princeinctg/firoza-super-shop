@@ -16,11 +16,9 @@ describe("browser notification on/off diagnosis", () => {
       expect(push).toContain("sendBrowserTestNotification");
       expect(push).toContain("✅ Notifications on");
       const banner = read(`${panel}/src/components/NotificationPermissionBanner.tsx`);
-      expect(banner).toContain("Send test notification");
-      expect(banner).toContain("justOn");
-      // granted permission alone must not hide the banner in a browser:
-      // the subscription has to be saved first
-      expect(banner).toContain("doneBefore || on"); // King: Done dile refresh-e gate ar na
+      expect(banner).toContain("sendBrowserTestNotification"); // auto test on Allow, no Done tap
+      expect(banner).not.toContain("justOn"); // King: 1 bar Allow = sesh
+      expect(banner).toContain("if (granted) return null;"); // auto close, no Done
     }
   });
   it("customer/admin/operator map 401 to log-in-first message", () => {

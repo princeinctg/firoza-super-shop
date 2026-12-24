@@ -7,12 +7,19 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.content.Intent;
@@ -41,6 +48,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private ProgressBar bar;
     private long lastUpdateCheckAt = 0;
+    private String lastSaveKey = "";
+    private long lastSaveAt = 0;
     private ValueCallback<Uri[]> fileCallback;
 
     @Override protected void onCreate(Bundle saved) {
@@ -235,6 +244,37 @@ public class MainActivity extends Activity {
         // is added (see FIREBASE-SETUP.md); empty until then — never faked.
         @JavascriptInterface public String getFcmToken() {
             return getSharedPreferences("firoza", MODE_PRIVATE).getString("fcm_token", "");
+        }
+        // King: customer slip/info-sheet download — exactly one file per tap.
+        // WebView blob: anchors are unreliable; JS sends the file here once,
+        // and identical saves inside 3s are dropped as duplicate taps.
+        @JavascriptInterface public synchronized void saveDownload(String filename, String mime, String base64) {
+            try {
+                String safe = (filename == null || filename.trim().isEmpty())
+                    ? "firoza-download.csv" : filename.replaceAll("[^A-Za-z0-9._-]", "_");
+                String key = safe + ":" + (base64 == null ? 0 : base64.length());
+                long now = System.currentTimeMillis();
+                if (key.equals(lastSaveKey) && now - lastSaveAt < 3000) return;
+                lastSaveKey = key; lastSaveAt = now;
+                byte[] data = Base64.decode(base64 == null ? "" : base64, Base64.DEFAULT);
+                String type = (mime == null || mime.isEmpty()) ? "text/csv" : mime;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, safe);
+                    v.put(MediaStore.Downloads.MIME_TYPE, type);
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) return;
+                    try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                        if (out != null) out.write(data);
+                    }
+                } else {
+                    File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                    if (dir == null) return;
+                    if (!dir.exists()) dir.mkdirs();
+                    try (OutputStream out = new FileOutputStream(new File(dir, safe))) { out.write(data); }
+                }
+            } catch (Exception ignored) {}
         }
         @JavascriptInterface public void showNotification(String title, String body, String url, String category) {
             runOnUiThread(() -> showNativeNotification(title, body, url, category));

@@ -14,7 +14,7 @@ import { Bell, Camera, Check, MapPin, Phone, Settings } from "lucide-react";
 import { enableCustomerPush, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, requestLocationPermission, sendBrowserTestNotification, NOTIF_DENIED_STEPS } from "@/lib/push";
 
 const ASKED_KEY = "firoza-notif-permission-asked-at";
-const DONE_KEY = "firoza-notif-access-done"; // King: Done dile refresh-e gate ar ashbe na
+const DONE_KEY = "firoza-notif-access-done"; // King 2026-12-24: 1 bar Allow = sesh, Done tap lagbe na, gate auto close
 const REASK_MS = 3 * 24 * 60 * 60 * 1000;
 
 export default function NotificationPermissionBanner() {
@@ -23,9 +23,6 @@ export default function NotificationPermissionBanner() {
   const [busy, setBusy] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [msg, setMsg] = useState("");
-  const [on, setOn] = useState(false); // subscription really saved, not just permission
-  const [justOn, setJustOn] = useState(false);
-  const [doneBefore] = useState(() => { try { return localStorage.getItem(DONE_KEY) === "1"; } catch { return false; } });
   const [checked, setChecked] = useState(false);
   const ensured = useRef(false);
   const strict = false || isStandaloneApp();
@@ -48,20 +45,21 @@ export default function NotificationPermissionBanner() {
 
   const ensureOnGrant = async () => {
     try { const r: any = await enableCustomerPush();
-      if (r?.ok) { setOn(true); try { localStorage.setItem(DONE_KEY, "1"); } catch {} }
+      if (r?.ok) { try { localStorage.setItem(DONE_KEY, "1"); } catch {} }
       else if (!nativeBridge() && r?.message) setMsg(r.message);
     } catch {}
   };
 
   if (!checked) return null;
-  if (granted && !justOn && (doneBefore || on || nativeBridge())) return null;
+  // Allow success / permission already granted: gate auto close, no Done tap.
+  if (granted) return null;
 
   const allow = async () => {
     setBusy(true); setMsg("");
     try {
       const r: any = await enableCustomerPush();
       if (r?.ok && !nativeBridge()) {
-        setOn(true); setJustOn(true); setGranted(true); setDenied(false); try { localStorage.setItem(DONE_KEY, "1"); } catch {}
+        setGranted(true); setDenied(false); try { localStorage.setItem(DONE_KEY, "1"); } catch {}
         setMsg("✅ Notifications on");
         void sendBrowserTestNotification();
         return;
@@ -88,16 +86,7 @@ export default function NotificationPermissionBanner() {
   let recentlyAsked = false;
   try { recentlyAsked = Date.now() - Number(localStorage.getItem(ASKED_KEY) || 0) < REASK_MS; } catch {}
 
-  const buttons = justOn ? (
-    <div className="flex flex-col gap-2 w-full">
-      <button type="button" onClick={() => void sendBrowserTestNotification()}
-        className="grad text-white font-black rounded-full px-6 min-h-12 w-full text-base">
-        Send test notification
-      </button>
-      <button type="button" onClick={() => { try { localStorage.setItem(DONE_KEY, "1"); } catch {} setJustOn(false); }}
-        className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-6 min-h-12 w-full">Done</button>
-    </div>
-  ) : (
+  const buttons = (
     <div className="flex flex-col gap-2 w-full">
       <button type="button" disabled={busy} onClick={allow}
         className="grad text-white font-black rounded-full px-6 min-h-12 w-full text-base">
@@ -123,7 +112,7 @@ export default function NotificationPermissionBanner() {
         <div className="flex-1 min-w-0">
           <p className="font-black flex items-center gap-2"><Bell size={18} className="text-purple-700" aria-hidden="true" />Live order alerts</p>
           <p className="text-sm text-slate-600">Never miss a delivery. Order and delivery updates will come as notifications.</p>
-          {(msg || denied) && <p role="status" className={`text-sm font-bold mt-1 ${justOn ? "text-green-700" : "text-red-700"}`}>{msg || NOTIF_DENIED_STEPS}</p>}
+          {(msg || denied) && <p role="status" className={`text-sm font-bold mt-1 text-red-700`}>{msg || NOTIF_DENIED_STEPS}</p>}
         </div>
         <div className="shrink-0 sm:w-56">{buttons}</div>
       </div>
@@ -170,7 +159,7 @@ export default function NotificationPermissionBanner() {
             <Check size={20} className="text-green-600 shrink-0" aria-label="Ready" />
           </div>
         </div>
-        {(msg || denied) && <p role="status" className={`text-sm font-bold rounded-2xl p-3 ${justOn ? "text-green-700 bg-green-50" : "text-red-700 bg-red-50"}`}>{msg || NOTIF_DENIED_STEPS}</p>}
+        {(msg || denied) && <p role="status" className={`text-sm font-bold rounded-2xl p-3 text-red-700 bg-red-50`}>{msg || NOTIF_DENIED_STEPS}</p>}
         {buttons}
         <p className="text-xs text-slate-400">If you tap Deny, this screen will stay. Allow notifications to continue.</p>
       </div>

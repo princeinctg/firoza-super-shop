@@ -49,6 +49,7 @@ export default function CustomerDetail() {
   const [msg, setMsg] = useState("");
   const [slip, setSlip] = useState<any>(null);
   const [toast, setToast] = useState("");
+  const [sheetBusy, setSheetBusy] = useState("");
   const [openSec, setOpenSec] = useState({ reg: true, addr: true, orders: true });
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showToast = (m: string) => {
@@ -124,10 +125,10 @@ export default function CustomerDetail() {
           {c.email && <a href={`mailto:${c.email}`} className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইল", "Email")}</a>}
           <CopyNumber phone={c.phone} />
           {!isOperator() && <>
-            <button onClick={() => { showToast(L("CSV ফাইল ডাউনলোড হচ্ছে...", "Exporting Info Sheet CSV...")); downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, "firoza-customer-info-sheet.csv").catch(e => showToast(e.message)); }}
-              className={`${btn} grad text-white shadow-sm`}><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
-            <button onClick={() => { showToast(L("PDF ফাইল তৈরি হচ্ছে...", "Generating Info Sheet PDF...")); printCustomerPdf(String(id), d).catch(e => showToast(e.message)); }}
-              className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`}><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট PDF", "Info Sheet PDF")}</button></>}
+            <button type="button" disabled={!!sheetBusy} onClick={() => { if (sheetBusy) return; setSheetBusy("csv"); showToast(L("CSV ফাইল ডাউনলোড হচ্ছে...", "Exporting Info Sheet CSV...")); downloadCustomerCsv(`/api/admin/customers/${encodeURIComponent(String(id))}/export.csv`, `firoza-customer-${c.serial ?? "sheet"}-info-sheet.csv`).catch(e => showToast(e.message)).finally(() => setTimeout(() => setSheetBusy(""), 2500)); }}
+              className={`${btn} grad text-white shadow-sm disabled:opacity-60`}><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট CSV", "Info Sheet CSV")}</button>
+            <button type="button" disabled={!!sheetBusy} onClick={() => { if (sheetBusy) return; setSheetBusy("pdf"); showToast(L("PDF ফাইল তৈরি হচ্ছে...", "Generating Info Sheet PDF...")); printCustomerPdf(String(id), d).catch(e => showToast(e.message)).finally(() => setTimeout(() => setSheetBusy(""), 2500)); }}
+              className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-60`}><FileText size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("তথ্য শিট PDF", "Info Sheet PDF")}</button></>}
         </div>
       </section></Reveal>
 

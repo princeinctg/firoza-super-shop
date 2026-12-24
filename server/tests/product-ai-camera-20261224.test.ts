@@ -42,15 +42,23 @@ describe("AI Camera product image", () => {
       const page = fs.readFileSync(path.join(__dirname, `../../${panel}/src/app/products/page.tsx`), "utf8");
       expect(page).toContain("AI Camera");
       expect(page).toContain("/api/admin/product-image/enhance");
-      expect(page).toContain('chooseAiPhoto("processed")');
-      expect(page).toContain('chooseAiPhoto("original")');
-      expect(page).toContain('chooseAiPhoto("retake")');
+      expect(page).toContain("useAllAiPhotos");
+      expect(page).toContain("Use all");
+      expect(page).toContain("mergeAiDetails");
+      expect(page).toContain("moveAiPhoto");
+      expect(page).toContain("Set cover");
+      expect(page).toContain("Remove / Retake");
+      expect(page).toContain('["Front","Back","Side","Other"]');
       expect(page).toContain("upscaleWhite(raw, 1600)");
       const lib = fs.readFileSync(path.join(__dirname, `../../${panel}/src/lib/image.ts`), "utf8");
       expect(lib).toContain("upscaleWhite");
     }
     const app = fs.readFileSync(path.join(__dirname, "../src/app.ts"), "utf8");
     expect(app).toContain('"/api/admin/product-image/enhance", ...A');
+    for (const panel of ["client", "guest"]) {
+      const page = fs.readFileSync(path.join(__dirname, `../../${panel}/src/app/product/[id]/page.tsx`), "utf8");
+      expect(page).toContain("auto-slide");
+    }
   });
 
   it("packet read: name+gm, brand, category, imported evidence, no invented price", async () => {
@@ -84,6 +92,7 @@ describe("AI Camera product image", () => {
       expect(page).toContain("uncertainFields");
       expect(page).toContain("window.confirm");
       expect(page).toContain("Suggested price (packet MRP)");
+      expect(page).toContain("front+back merged");
       expect(page).toContain('physicalStock: "10"');
       expect(page).not.toContain("discountPrice: String(d.suggestedPrice)");
     }

@@ -18,18 +18,18 @@ describe("notification sound + access gate persistence", () => {
       expect(push).toContain("vibrate: [400, 120, 400, 120, 600]");
       const banner = read(`${panel}/src/components/NotificationPermissionBanner.tsx`);
       expect(banner).toContain("playTestAlertSound");
-      expect(banner).toContain("Do Not Disturb");
+      expect(banner).toContain("silent/DND");
       const controls = read(`${panel}/src/components/AlertControls.tsx`);
       expect(controls).toContain("Loud test sound");
       expect(controls).toContain("setAlertSoundEnabled");
       expect(read(`${panel}/public/sw.js`)).toContain("silent: resolved");
     }
   });
-  it("gate remembered after Done in all panels, returns only if revoked", () => {
+  it("gate auto-closes on grant in all panels, returns only if revoked", () => {
     for (const panel of ["client", "guest", "admin", "operator"]) {
       const banner = read(`${panel}/src/components/NotificationPermissionBanner.tsx`);
       expect(banner).toContain("firoza-notif-access-done");
-      expect(banner).toContain("granted && !justOn && (doneBefore || on || nativeBridge())");
+      expect(banner).toContain("if (granted) return null;"); // 1 bar Allow = auto close
     }
   });
   it("native channels v2 high importance with sound", () => {

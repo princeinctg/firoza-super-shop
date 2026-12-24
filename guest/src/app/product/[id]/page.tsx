@@ -30,6 +30,8 @@ export default function ProductPage() {
   const [areas, setAreas] = useState<any[]>([]);
   const [qty, setQty] = useState(1);
   const [img, setImg] = useState(0);
+  const [galleryPaused, setGalleryPaused] = useState(false);
+  const galleryResume = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [q, setQ] = useState("");
   const [count, setCount] = useState(0);
   const [tab, setTab] = useState("overview");
@@ -39,7 +41,7 @@ export default function ProductPage() {
     const id = setTimeout(() => setAdded(false), 2200);
     return () => clearTimeout(id);
   }, [added]);
-  useEffect(() => { setImg(0); setQty(1); }, [id]);
+  useEffect(() => { setImg(0); setQty(1); setGalleryPaused(false); }, [id]);
   const [now, setNow] = useState(Date.now());
   const touchX = useRef<number | null>(null);
 
@@ -55,6 +57,18 @@ export default function ProductPage() {
     sync(); window.addEventListener("firoza-cart", sync);
     return () => window.removeEventListener("firoza-cart", sync);
   }, []);
+  // King: multi-pic product gallery auto-slide (front/Arabic side),
+  // pause on touch/hover/manual select, resume after a few seconds.
+  useEffect(() => {
+    const count = p?.images?.length || 0;
+    if (count < 2 || galleryPaused) return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const iv = setInterval(() => {
+      if (!document.hidden) setImg(i => (i + 1) % count);
+    }, 3000);
+    return () => clearInterval(iv);
+  }, [p?.images?.length, galleryPaused, id]);
+  useEffect(() => () => { if (galleryResume.current) clearTimeout(galleryResume.current); }, []);
   useEffect(() => {
     if (!campaign?.expiresAt) return;
     const iv = setInterval(() => setNow(Date.now()), 1000);
@@ -93,6 +107,11 @@ export default function ProductPage() {
   const out = p.availableStock === 0;
   const save = p.discountPrice && p.discountPrice < p.price ? p.price - p.discountPrice : 0;
   const images: string[] = p.images?.length ? p.images : [];
+  const pauseGallery = (resumeMs = 5000) => {
+    setGalleryPaused(true);
+    if (galleryResume.current) clearTimeout(galleryResume.current);
+    galleryResume.current = setTimeout(() => setGalleryPaused(false), resumeMs);
+  };
   const freeArea = areas.find((a: any) => Number(a.charge) === 0);
   const shareProps = {
     title: `${p.name} — Firoza Super Shop`,
@@ -147,15 +166,23 @@ export default function ProductPage() {
           {/* Large gallery */}
           <div className="min-w-0">
             <div className="relative w-full aspect-square max-h-[560px] bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50 grid place-items-center overflow-hidden"
-              onTouchStart={e => { touchX.current = e.touches[0].clientX; }}
+              onTouchStart={e => { touchX.current = e.touches[0].clientX; if (images.length > 1) { setGalleryPaused(true); if (galleryResume.current) clearTimeout(galleryResume.current); } }}
               onTouchEnd={e => {
-                if (touchX.current === null || images.length < 2) return;
-                const dx = e.changedTouches[0].clientX - touchX.current;
-                if (Math.abs(dx) > 40) setImg(i => (i + (dx < 0 ? 1 : -1) + images.length) % images.length);
+                if (touchX.current !== null && images.length > 1) {
+                  const dx = e.changedTouches[0].clientX - touchX.current;
+                  if (Math.abs(dx) > 40) setImg(i => (i + (dx < 0 ? 1 : -1) + images.length) % images.length);
+                }
                 touchX.current = null;
-              }}>
-              {images[img] ? <img key={images[img]} src={optimizedImage(images[img], 900)} onError={onImageError(images[img])} alt={p.name} loading={img === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={img === 0 ? "high" : "low"} className="absolute inset-0 w-full h-full object-contain bg-white" /> : <ShoppingBag size={96} strokeWidth={1.2} className="text-purple-300" aria-hidden="true" />}
-              <div className="absolute left-3 bottom-3 flex flex-wrap gap-1.5">
+                if (images.length > 1) pauseGallery();
+              }}
+              onMouseEnter={() => { if (images.length > 1) { setGalleryPaused(true); if (galleryResume.current) clearTimeout(galleryResume.current); } }}
+              onMouseLeave={() => { if (images.length > 1) pauseGallery(1500); }}>
+              {images.length ? (
+                <div className="absolute inset-0 flex transition-transform duration-500 ease-out" style={{ transform: `translateX(-${img * 100}%)` }}>
+                  {images.map((src, i) => <img key={src + i} src={optimizedImage(src, 900)} onError={onImageError(src)} alt={p.name} loading={i < 2 ? "eager" : "lazy"} decoding="async" fetchPriority={i === 0 ? "high" : "low"} draggable={false} className="h-full w-full shrink-0 object-contain bg-white" />)}
+                </div>
+              ) : <span className="text-purple-300"><ShoppingBag size={110} strokeWidth={1.2} aria-hidden="true" /></span>}
+              <div className={`absolute left-3 flex flex-wrap gap-1.5 ${images.length > 1 ? "bottom-12" : "bottom-3"}`}>
                 {freeArea && <span className="bg-green-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1"><Truck size={13} aria-hidden="true" />{L("ফ্রি ডেলিভারি", "FREE DELIVERY")} · {freeArea.name}</span>}
                 {p.isImported && <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg">{L("আমদানি করা", "IMPORTED")}</span>}
                 {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1"><TicketPercent size={13} aria-hidden="true" />{L("ভাউচার আছে", "VOUCHER")}</span>}
@@ -167,10 +194,13 @@ export default function ProductPage() {
                 <ShareButton floating {...shareProps} />
                 <WishlistButton p={p} />
               </span>
+              {images.length > 1 && <span className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/35 px-2 py-1.5">
+                {images.map((_, i) => <button key={i} type="button" aria-label={`${L("ছবি", "Photo")} ${i + 1}`} aria-current={i === img ? "true" : undefined} onClick={() => { setImg(i); pauseGallery(); }} className={`h-2 rounded-full transition-all ${i === img ? "w-5 bg-white" : "w-2 bg-white/55"}`} />)}
+              </span>}
               {images.length > 0 && <span className="absolute right-3 bottom-3 bg-black/60 text-white text-xs font-black px-2 py-1 rounded-md">{img + 1}/{images.length}</span>}
             </div>
             {images.length > 1 && <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">{images.map((src, i) => (
-              <button key={i} onClick={() => setImg(i)} aria-label={`${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={optimizedImage(src, 320)} onError={onImageError(src)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /></button>
+              <button key={i} onClick={() => { setImg(i); pauseGallery(); }} aria-label={`${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={optimizedImage(src, 320)} onError={onImageError(src)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /></button>
             ))}</div>}
           </div>
 
