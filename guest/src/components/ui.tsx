@@ -168,7 +168,7 @@ export function Header() {
         <Link href="/" className="shrink-0 flex items-center gap-2 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
           <img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
           <span><span className="text-[15px] min-[400px]:text-lg sm:text-3xl font-black grad-text">FIROZA</span>
-          <span className="block text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.3em] font-bold text-slate-500">SUPER SHOP</span></span>
+          <span className="block text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.3em] font-bold text-slate-500 truncate max-w-full">SUPER SHOP</span></span>
         </Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-2 text-sm shrink-0">
           <NotificationBell /><ThemeToggle />
@@ -176,7 +176,7 @@ export function Header() {
           <Link href="/track" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <Package size={20} aria-hidden="true" /><span className="hidden lg:inline text-xs mt-0.5">{t("trackOrder")}</span>
           </Link>
-          <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden lg:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5">{wishCount}</span>}</Link>
+          <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden lg:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5 truncate max-w-full">{wishCount}</span>}</Link>
           <Link href="/cart" aria-label={t("cart")} className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <ShoppingCart size={20} /><span className="hidden lg:inline text-xs">{t("cart")}</span>
             {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}

@@ -721,7 +721,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   if (path === "/login") return (
     <>
-      <div className="fixed top-3 right-3 z-50"><LangToggle /></div>
+      <div className="fixed top-[124px] right-3 z-50"><LangToggle /></div>
       {children}
     </>
   );
@@ -877,7 +877,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {/* Pending-order banner: sound rings only for orders never alarmed on
           this device; after a refresh old pending orders show silently. */}
       {(alarmRinging || pendingOrders.length > 0) && (
-        <div className="fixed z-[70] top-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
+        <div className="fixed z-[70] top-[124px] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
           <div className={`bg-red-600 text-white rounded-3xl shadow-2xl p-4 ${alarmRinging ? "animate-pulse" : ""}`}>
             <p className="flex items-center gap-2 font-black text-lg leading-snug"><AppIcon kind="bellRing" size={21} /> {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
@@ -920,7 +920,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
                 <ColorIcon kind={icon} size={30} className={active ? "scale-110" : "opacity-90"} />
                 {label}
-                {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge}</span>}
+                {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge > 99 ? "99+" : badge}</span>}
                 {active && <span className="absolute top-0 h-1 w-10 rounded-full grad" />}
               </Link>
             );
@@ -989,7 +989,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
           {/* fixed (not absolute): at 360px the header bell is not at the screen
               edge, and the sidebar copy would be clipped by the aside scroll area */}
-          <div className={`fixed z-[58] left-3 right-3 max-h-[calc(100dvh-9rem)] flex flex-col top-[4.25rem] sm:left-auto sm:right-4 sm:w-80 bg-white rounded-2xl shadow-xl border overflow-hidden ${align === "left" ? "lg:left-[15.5rem] lg:right-auto lg:top-4" : ""}`}>
+          <div className={`fixed z-[58] left-3 right-3 max-h-[calc(100dvh-9rem)] flex flex-col top-[7.5rem] sm:left-auto sm:right-4 sm:w-80 bg-white rounded-2xl shadow-xl border overflow-hidden ${align === "left" ? "lg:left-[15.5rem] lg:right-auto lg:top-4" : ""}`}>
             <div className="flex items-center gap-2 px-4 py-3 border-b">
               <b>{t("notif.title")}</b>
               {unread > 0 && <span className="bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{t("notif.new", { count: unread })}</span>}

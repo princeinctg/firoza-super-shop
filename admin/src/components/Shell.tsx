@@ -758,7 +758,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   if (path === "/login") return (
     <>
-      <div className="fixed top-3 right-3 z-50"><LangToggle /></div>
+      <div className="fixed top-[124px] right-3 z-50"><LangToggle /></div>
       {children}
     </>
   );
@@ -958,7 +958,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {/* Pending-order banner: sound rings only for orders never alarmed on
           this device; after a refresh old pending orders show silently. */}
       {(alarmRinging || pendingOrders.length > 0) && (
-        <div className="fixed z-[70] top-3 left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
+        <div className="fixed z-[70] top-[124px] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
           <div className={`bg-red-600 text-white rounded-3xl shadow-2xl p-4 ${alarmRinging ? "animate-pulse" : ""}`}>
             <p className="font-black text-lg leading-snug"><BellRing size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
@@ -1007,7 +1007,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                     className={`relative flex flex-col items-center justify-center gap-0.5 py-3 min-h-[64px] text-xs font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
                     <ColorIcon kind={icon} size={30} className={active ? "scale-110" : "opacity-90"} />
                     {label}
-                    {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge}</span>}
+                    {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge > 99 ? "99+" : badge}</span>}
                     {active && <span className="absolute top-0 h-1 w-10 rounded-full grad" />}
                   </Link>
                 );

@@ -92,7 +92,7 @@ export default function Marketing() {
       )}
 
       {/* Marketing consent banner — pixel stays off until "yes" */}
-      {!(pathname === "/login" || pathname === "/register") && cfg?.consentBanner !== false && choice === null && (
+      {!(["/login","/register","/cart","/checkout"].includes(pathname) || pathname.startsWith("/product/") || pathname.startsWith("/profile")) && cfg?.consentBanner !== false && choice === null && (
         <div className="fixed bottom-20 md:bottom-3 left-3 right-3 sm:left-auto sm:right-5 sm:max-w-sm z-[70] bg-white dark:bg-slate-900 border border-purple-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4">
           <p className="font-black text-sm inline-flex items-center gap-1.5">
             <Target size={16} className="text-purple-600" aria-hidden="true" />{bn ? "আপনার জন্য বিশেষ অফার!" : "A special offer for you!"}

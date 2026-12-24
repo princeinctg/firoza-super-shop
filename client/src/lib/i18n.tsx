@@ -203,8 +203,8 @@ const CATEGORY_BN: Record<string, string> = {"chocolate confectionery":"চক�
 };
 export function categoryLabel(v: any, lang: Lang) {
  const s = String(v ??"");
- if (lang ==="en") return s.replace(/-/g,"");
- const key = s.toLowerCase().replace(/[-_&/]+/g,"").replace(/\s+/g,"").trim();
+ if (lang ==="en") return s.replace(/[-_]+/g," ").replace(/\s+/g," ").trim().replace(/\b\w/g,c=>c.toUpperCase());
+ const key = s.toLowerCase().replace(/[-_&/]+/g," ").replace(/\s+/g," ").trim();
  return CATEGORY_BN[key] || s;
 }
 

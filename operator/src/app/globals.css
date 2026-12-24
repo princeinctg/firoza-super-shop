@@ -145,3 +145,13 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; accent-
 /* firoza-default-light: first visit light; dark only when user explicitly toggles/saves it */
 html { color-scheme: light; }
 html.dark { color-scheme: dark; }
+
+/* dark-chip-fix */
+.dark .bg-green-50,.dark .bg-emerald-50{background-color:#052e16!important}
+.dark .bg-red-50,.dark .bg-red-100{background-color:#450a0a!important}
+.dark .bg-amber-200{background-color:#451a03!important}
+.dark .border-amber-200,.dark .border-green-200{border-color:#475569!important}
+.dark .text-amber-700,.dark .text-amber-800,.dark .text-amber-900{color:#fcd34d!important}
+.dark .text-emerald-700,.dark .text-green-700{color:#4ade80!important}
+.dark .text-red-700{color:#fca5a5!important}
+.no-scrollbar{scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}

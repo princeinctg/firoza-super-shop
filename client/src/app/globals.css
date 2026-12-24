@@ -90,3 +90,6 @@ html.dark { color-scheme: dark; }
 .dark .bg-slate-100\/90 { background-color: rgba(30,41,59,.9) !important; }
 .dark .border-slate-200\/80, .dark .border-slate-200\/70, .dark .border-purple-100 { border-color: #352a5e !important; }
 .dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) { border-color: #352a5e !important; }
+
+.dark .bg-white\/80{background-color:rgba(30,41,59,.92)!important}
+.no-scrollbar{scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}

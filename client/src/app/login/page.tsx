@@ -130,7 +130,7 @@ export default function Login() {
                   const d = await api("/api/auth/2fa/face/verify", { method: "POST",
                     body: JSON.stringify({ twoFactorToken: challengeToken, ...proof }) });
                   setSession(d.token, d.user, d.refreshToken);
-                  router.push("/orders"); router.refresh();
+                  router.push((() => { const n = new URLSearchParams(location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") ? n : "/orders"; })()); router.refresh();
                 }} />
             </div>
           )}

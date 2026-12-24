@@ -40,7 +40,7 @@ export default function InstallApp() {
     return () => { window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); clearTimeout(t); };
   }, []);
 
-  if (!show || path === "/login" || path === "/register") return null;
+  if (!show || ["/login","/register","/cart","/checkout"].includes(path) || path.startsWith("/product/") || path.startsWith("/profile")) return null;
   const dismiss = () => {
     setShow(false);
     try { localStorage.setItem("firoza-install-dismissed", String(Date.now() + 7 * 24 * 3600_000)); } catch {}
