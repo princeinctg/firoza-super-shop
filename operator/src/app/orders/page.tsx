@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Reveal } from "@/components/Shell";
 import { api, taka, fmtDate, fmtDateTime } from "@/lib/api";
@@ -33,6 +33,24 @@ export default function AdminOrders() {
   const [paidMethods, setPaidMethods] = useState<any>({});
   
   const showMsg = (m: string, ok = false) => { setMsg(m); setMsgOk(ok); };
+  // Double-tap guard: one in-flight action per order (status / payment /
+  // call / cancel / assign). Sync ref blocks the second tap before React
+  // re-renders; busy state disables the controls + shows progress. The
+  // api() in-flight dedupe alone was not enough — after the first PATCH
+  // settled but before load() returned, the old button was tappable again.
+  const [busyOrders, setBusyOrders] = useState<Record<string, boolean>>({});
+  const busyRef = useRef<Set<string>>(new Set());
+  const runOrderAction = async (o: any, fn: () => Promise<any>) => {
+    const id = String(o._id);
+    if (busyRef.current.has(id)) return;
+    busyRef.current.add(id);
+    setBusyOrders(prev => ({ ...prev, [id]: true }));
+    try { await fn(); }
+    finally {
+      busyRef.current.delete(id);
+      setBusyOrders(prev => { const n = { ...prev }; delete n[id]; return n; });
+    }
+  };
   // One fetch (server returns latest 200); status + search filter locally
   // so counts and results always agree and search really matches
   // name/order number (phone stays masked — no search oracle).
@@ -61,7 +79,7 @@ export default function AdminOrders() {
   // Audit fix: real number is never in the orders list. Tap -> server
   // audits + alerts admin -> returns this one number -> dialer opens.
   // Offline tap queues the audit but cannot reveal a number it never got.
-  const callCustomer = async (o: any) => {
+  const callCustomer = (o: any) => runOrderAction(o, async () => {
     const auditId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     try {
       const d = await api(`/api/admin/orders/${o._id}/call`, { method: "POST",
@@ -77,17 +95,17 @@ export default function AdminOrders() {
       enqueueCallAudit(o._id);
       showMsg(L("ইন্টারনেট নেই — কল করা যাচ্ছে না, আবার চেষ্টা করুন", "No internet — cannot call right now, try again"));
     }
-  };
+  });
   const savePaid = (o: any) => {
     const v = Number(paidInputs[o._id] ?? o.paidAmount ?? 0);
     if (!Number.isFinite(v) || v < 0 || v > o.total) {
       showMsg(L(`পরিশোধিত টাকা ০ থেকে ${o.total} এর মধ্যে দিন`, `Paid amount must be between 0 and ${o.total}`));
       return;
     }
-    api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH",
+    void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH",
       body: JSON.stringify({ paymentStatus: v >= o.total ? "Paid" : "Due", paidAmount: v, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod }) })
       .then(() => { showMsg(L("পেমেন্ট সেভ হয়েছে", "Payment saved"), true); load(); })
-      .catch((e: any) => showMsg(e.message));
+      .catch((e: any) => showMsg(e.message)));
   };
 
   const field = "w-full min-w-0 rounded-full border border-purple-200 bg-white px-4 py-3 text-base font-bold outline-none transition focus:border-purple-500 focus:ring-4 focus:ring-purple-100 dark:border-purple-500/35 dark:bg-[#211b3d] dark:focus:ring-purple-500/20 sm:text-sm";
@@ -204,22 +222,23 @@ export default function AdminOrders() {
                   const nx = NEXT[o.status];
                   if (!nx) return null;
                   return (
-                    <button type="button" onClick={() => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nx[0] }) }).then(load).catch(err => setMsg(err.message))}
-                      className="grad flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-purple-500/25 transition active:scale-[.99]">
+                    <button type="button" disabled={!!busyOrders[o._id]} aria-busy={!!busyOrders[o._id]} onClick={() => void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nx[0] }) }).then(load).catch(err => setMsg(err.message)))}
+                      className="grad flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-black text-white shadow-lg shadow-purple-500/25 transition active:scale-[.99] disabled:opacity-50">
                       <AppIcon kind={nx[1]} size={17} /> {L(nx[2], nx[3])} <AppIcon kind="next" size={16} />
                     </button>
                   );
                 })()}
-                <button type="button" onClick={() => callCustomer(o)}
-                    className="flex w-full items-center justify-center gap-2 rounded-full bg-green-600 px-5 py-3 text-sm font-black text-white shadow transition active:scale-[.99]">
+                <button type="button" disabled={!!busyOrders[o._id]} onClick={() => callCustomer(o)}
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-green-600 px-5 py-3 text-sm font-black text-white shadow transition active:scale-[.99] disabled:opacity-50">
                     <AppIcon kind="phone" size={16} /> {L("কাস্টমারকে কল করুন", "Call customer")}
                   </button>
                 <div className="grid grid-cols-1 gap-3 min-[430px]:grid-cols-2">
                   <label className="block min-w-0">
                     <span className="mb-1.5 block text-sm font-bold text-slate-500">{t("orders.status")}</span>
-                    <select value={o.status} onChange={e => {
+                    <select value={o.status} disabled={!!busyOrders[o._id]} onChange={e => {
                         if (e.target.value === "Cancelled" && !window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned.`))) return;
-                        api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: e.target.value }) }).then(load).catch(err => showMsg(err.message));
+                        const nextStatus = e.target.value;
+                        void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nextStatus }) }).then(load).catch(err => showMsg(err.message)));
                       }}
                       className={field}>
                       {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
@@ -227,9 +246,9 @@ export default function AdminOrders() {
                   </label>
                   <label className="block min-w-0">
                     <span className="mb-1.5 block text-sm font-bold text-slate-500">{L("পেমেন্টের অবস্থা", "Payment Status")}</span>
-                    <select value={o.paymentStatus}
-                      onChange={e => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: e.target.value, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod }) })
-                        .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))}
+                    <select value={o.paymentStatus} disabled={!!busyOrders[o._id]}
+                      onChange={e => { const nextPay = e.target.value; void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: nextPay, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod }) })
+                        .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))); }}
                       className={`${field} ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
                       {!["Due", "Paid"].includes(o.paymentStatus) && <option value={o.paymentStatus}>{payLabel(o.paymentStatus)}</option>}
                       <option value="Due">{t("pay.Due")}</option>
@@ -258,7 +277,7 @@ export default function AdminOrders() {
                   <input type="number" min="0" max={o.total} placeholder={L("পরিশোধিত ৳", "Paid ৳")} aria-label={L("পরিশোধিত টাকা", "Paid amount")} value={paidInputs[o._id] ?? (o.paidAmount ?? "")}
                     onChange={e => setPaidInputs({ ...paidInputs, [o._id]: e.target.value })}
                     className="min-h-11 w-28 min-w-0 rounded-full border border-purple-200 bg-white px-4 py-2 text-base font-bold outline-none focus:border-purple-500 dark:border-purple-500/35 dark:bg-[#211b3d] sm:text-sm" />
-                  <button type="button" className="grad inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-black text-white shadow"
+                  <button type="button" disabled={!!busyOrders[o._id]} className="grad inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-black text-white shadow disabled:opacity-50"
                     onClick={() => savePaid(o)}>
                     <AppIcon kind="save" size={15} /> {L("সেভ", "Save")}
                   </button>
@@ -271,12 +290,12 @@ export default function AdminOrders() {
                     <AppIcon kind="receipt" size={16} /> {L("স্লিপ", "Slip")}
                   </button>
                   {!["Cancelled", "Delivered", "Returned", "Refunded"].includes(o.status) && (
-                    <button type="button" onClick={() => {
+                    <button type="button" disabled={!!busyOrders[o._id]} onClick={() => {
                       if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে, কাস্টমার ইমেইল পাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned and the customer will get an email.`))) return;
-                      api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled" }) })
+                      void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled" }) })
                         .then(() => { showMsg(L(`অর্ডার ${o.orderNumber} বাতিল হয়েছে — মজুদ ফেরত, ইমেইল পাঠানো হয়েছে`, `Order ${o.orderNumber} cancelled — stock returned, email sent`), true); load(); })
-                        .catch(err => showMsg(err.message));
-                    }} className="flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-red-700 to-rose-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-red-500/20 transition active:scale-[.99]">
+                        .catch(err => showMsg(err.message)));
+                    }} className="flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-red-700 to-rose-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-red-500/20 transition active:scale-[.99] disabled:opacity-50">
                       <AppIcon kind="xCircle" size={16} /> {L("অর্ডার বাতিল", "Cancel Order")}
                     </button>
                   )}

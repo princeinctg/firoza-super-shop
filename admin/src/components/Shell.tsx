@@ -109,22 +109,25 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any>(null);
   const [openDrop, setOpenDrop] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState(false);
   const searchSeq = useRef(0);
   const searchCache = useRef(new Map<string, any>());
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) { setRes(null); setOpenDrop(false); return; }
+    if (term.length < 2) { searchSeq.current++; setRes(null); setOpenDrop(false); setSearching(false); setSearchErr(false); return; }
     const key = term.toLowerCase();
     const cached = searchCache.current.get(key);
-    if (cached) { setRes(cached); setOpenDrop(true); return; }
+    if (cached) { searchSeq.current++; setRes(cached); setOpenDrop(true); setSearching(false); setSearchErr(false); return; }
     const seq = ++searchSeq.current;
+    setSearching(true); setSearchErr(false); setOpenDrop(true);
     const id = setTimeout(() => {
       api("/api/admin/search?q=" + encodeURIComponent(term))
         .then(d => {
           searchCache.current.set(key, d.data);
-          if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); }
+          if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); setSearching(false); }
         })
-        .catch(() => { if (searchSeq.current === seq) setRes(null); });
+        .catch(() => { if (searchSeq.current === seq) { setRes(null); setSearching(false); setSearchErr(true); } });
     }, 120);
     return () => clearTimeout(id);
   }, [q]);
@@ -136,11 +139,19 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
       <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => res && setOpenDrop(true)}
         onKeyDown={e => { if (e.key === "Escape") setOpenDrop(false); }} aria-label={bn ? "খুঁজুন" : "Search"}
         placeholder={bn ? "প্রোডাক্ট / অর্ডার / কাস্টমার খুঁজুন…" : "Search product / order / customer…"}
-        className="w-full border-2 border-purple-200 rounded-full pl-9 pr-3 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
+        className="w-full border-2 border-purple-200 rounded-full pl-9 pr-9 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
+      {searching && <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin rounded-full border-2 border-purple-200 border-t-purple-600" />}
+      {openDrop && (searching || searchErr) && !res && (
+        <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border w-full">
+          <p role="status" className="p-4 text-center text-sm text-slate-500">{searching
+            ? (bn ? "খুঁজছি…" : "Searching…")
+            : (bn ? "খোঁজা যায়নি — ইন্টারনেট দেখে আবার লিখুন" : "Search failed — check internet and type again")}</p>
+        </div>
+      )}
       {openDrop && res && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
-          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto w-full">
+          <div aria-busy={searching} className={`absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto w-full ${searching ? "opacity-60" : ""}`}>
             {res.products?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400"><Package size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {bn ? "প্রোডাক্ট — চাপলেই এডিট" : "PRODUCTS — tap to edit"}</p>}
             {res.products?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/products?edit=${x.id}&search=${encodeURIComponent(x.name)}`)}>
@@ -187,7 +198,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<any>(null);
   useEffect(() => {
     if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
-    api("/api/auth/me").then(d => { setMe(d.user); try { localStorage.setItem("firoza-admin-role", d.user.role); } catch {} }).catch(() => {});
+    api("/api/auth/me").then(d => { setMe(d.user); try { localStorage.setItem("firoza-admin-role", d.user.role); } catch {}
+      // /me carries the live Email-2FA/TOTP flags: sync the gate from it
+      // on every load/navigation so a stale cached "blocked" can never
+      // gate an admin who already has Email+TOTP ON (King screenshot).
+      if (d.user?.role === "admin" && typeof d.user?.security?.highSecurityMet === "boolean")
+        window.dispatchEvent(new CustomEvent("firoza-security-changed",
+          { detail: { hasHighSecurity: d.user.security.highSecurityMet } }));
+    }).catch(() => {});
   }, [path]);
   async function uploadMyPic(file: File) {
     if (!file.type.startsWith("image/") || file.size > 4 * 1024 * 1024) {
@@ -240,7 +258,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const pushToast = useCallback((t: ToastPayload) => {
     const id = ++toastSeq.current;
-    setToasts(prev => [...prev.slice(-4), { ...t, id }]);
+    // Stack polish: identical toast already showing = refresh it in place
+    // (no duplicate pile-up); cap the stack at 3 so it can never cover
+    // the phone screen. Persistent (ttl:0) order/security toasts stay.
+    setToasts(prev => {
+      const dup = prev.find(x => x.kind === t.kind && x.title === t.title
+        && (x.body || "") === (t.body || "") && (x.href || "") === (t.href || ""));
+      if (dup) return prev.map(x => x.id === dup.id ? { ...t, id } : x);
+      return [...prev.slice(-2), { ...t, id }];
+    });
     const ttl = t.ttl ?? (t.kind === "order" ? 20000 : 12000);
     if (ttl > 0) setTimeout(() => setToasts(prev => prev.filter(x => x.id !== id)), ttl);
   }, []);
@@ -293,13 +319,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // and sent to /security to enable one. Operator/manager are never gated.
   // FAIL OPEN: if the security check cannot load (network/cold server), the
   // panel stays usable — the owner must never be locked out by a fetch error.
-  // King refresh bug (2026-12-24): every refresh used to replace the page
-  // with a "Checking security…" card until /api/auth/security answered, so
-  // a slow server looked like a lockout. Now the page opens directly: the
-  // last verified result is cached on this device, the check re-runs in
-  // the background once per load (not on every navigation), and only a
-  // confirmed "no Email 2FA / TOTP" result blocks. Cache is UI-only —
-  // the server still enforces every security rule.
+  // King refresh bug (2026-12-24, screenshot: Email+TOTP both ON yet the
+  // gate showed on refresh): root cause was the cached "blocked" value
+  // being applied instantly on refresh, plus an 8s Promise.race that
+  // abandoned the security check on a cold/slow server — the retry raced
+  // out too, so the stale "blocked" stayed for the whole load even though
+  // both methods were ON, and /api/auth/me's live flags were ignored.
+  // Now: cached "blocked" NEVER gates by itself (it may predate enabling
+  // 2FA, or another device enabled it); only a FRESH confirmed
+  // "no Email 2FA / TOTP" answer this load blocks. The check uses api()'s
+  // own 25s timeout + GET retry (no short race), retries once, then fails
+  // open. /me (above) also syncs the gate from live server flags.
+  // Cache is UI-only — the server still enforces every security rule.
   const [securityGate, setSecurityGate] = useState<"unknown" | "ok" | "blocked">("unknown");
   const securityGateSeq = useRef(0);
   const securityCheckedFor = useRef("");
@@ -311,18 +342,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (role !== "admin") { setSecurityGate("ok"); return; }
     let cached = "";
     try { cached = localStorage.getItem("firoza-admin-high-security") || ""; } catch {}
-    if (cached === "ok" || cached === "blocked") setSecurityGate(cached);
+    // Only a cached OK opens instantly; cached "blocked" is treated as
+    // unverified (page opens, fresh check below decides) — never a gate.
+    if (cached === "ok") setSecurityGate("ok");
     const checkKey = role + ":" + (localStorage.getItem("firoza-admin-token") || "").slice(-12);
-    if (securityCheckedFor.current === checkKey) {
-      if (cached === "blocked" && !path.startsWith("/security")) router.replace("/security");
-      return;
-    }
+    if (securityCheckedFor.current === checkKey) return; // already verified this load
     securityCheckedFor.current = checkKey;
     const seq = ++securityGateSeq.current;
-    const withTimeout = (ms: number) => Promise.race([
-      api("/api/auth/security"),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("security-check-timeout")), ms)),
-    ]);
     const apply = (hasHighSecurity: boolean) => {
       if (securityGateSeq.current !== seq) return;
       try { localStorage.setItem("firoza-admin-high-security", hasHighSecurity ? "ok" : "blocked"); } catch {}
@@ -330,7 +356,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (!hasHighSecurity && !window.location.pathname.startsWith("/security")) router.replace("/security");
     };
     const run = (attempt: number): void => {
-      withTimeout(8000)
+      api("/api/auth/security")
         .then((d: any) => {
           const sec = d?.data ?? d ?? {};
           apply(!!(sec.email2faEnabled || sec.totpEnabled)); // face alone does not gate login
@@ -338,9 +364,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         .catch(() => {
           if (securityGateSeq.current !== seq) return;
           if (attempt < 1) { setTimeout(() => run(attempt + 1), 2000); return; }
-          // Fail open only when nothing was ever verified on this device;
-          // a cached blocked admin stays blocked, cached ok stays open.
-          if (cached !== "ok" && cached !== "blocked") setSecurityGate("ok");
+          // Fail OPEN when unverified: a network/cold-server failure must
+          // never gate an admin whose Email/TOTP may already be ON. A
+          // fresh confirmed "blocked" (apply above) still blocks.
+          setSecurityGate(prev => prev === "blocked" ? prev : "ok");
         });
     };
     run(0);
@@ -348,6 +375,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // Enabling/disabling in SecuritySettings updates the gate immediately.
   useEffect(() => {
     const onChanged = (e: Event) => {
+      // Operator/manager in the admin panel are never security-gated.
+      try { if (localStorage.getItem("firoza-admin-role") !== "admin") { setSecurityGate("ok"); return; } } catch {}
       const has = !!(e as CustomEvent).detail?.hasHighSecurity;
       securityGateSeq.current++; // a stale in-flight check must not undo this
       try { localStorage.setItem("firoza-admin-high-security", has ? "ok" : "blocked"); } catch {}
@@ -1054,14 +1083,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* in-app toasts */}
-      <div className="fixed z-[60] bottom-24 lg:bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none">
+      <div aria-live="polite" className="fixed z-[60] bottom-24 lg:bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none max-h-[55vh] overflow-y-auto overscroll-contain">
         {toasts.map(toast => (
           <div key={toast.id}
-            className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3.5 flex gap-3 items-start ${
+            className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3 flex gap-2.5 items-start ${
               toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
-              {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words">{toast.body}</p>}
+              {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words line-clamp-3">{toast.body}</p>}
               {toast.href && (
                 <Link href={toast.href} onClick={() => setToasts(prev => prev.filter(x => x.id !== toast.id))}
                   className="inline-block mt-1.5 text-sm font-black text-purple-700">{t("shell.view")} <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" className="ml-0.5 inline-block shrink-0 align-[-2px]" /></Link>

@@ -113,22 +113,25 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
   const [q, setQ] = useState("");
   const [res, setRes] = useState<any>(null);
   const [openDrop, setOpenDrop] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [searchErr, setSearchErr] = useState(false);
   const searchSeq = useRef(0);
   const searchCache = useRef(new Map<string, any>());
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) { setRes(null); setOpenDrop(false); return; }
+    if (term.length < 2) { searchSeq.current++; setRes(null); setOpenDrop(false); setSearching(false); setSearchErr(false); return; }
     const key = term.toLowerCase();
     const cached = searchCache.current.get(key);
-    if (cached) { setRes(cached); setOpenDrop(true); return; }
+    if (cached) { searchSeq.current++; setRes(cached); setOpenDrop(true); setSearching(false); setSearchErr(false); return; }
     const seq = ++searchSeq.current;
+    setSearching(true); setSearchErr(false); setOpenDrop(true);
     const id = setTimeout(() => {
       api("/api/admin/search?q=" + encodeURIComponent(term))
         .then(d => {
           searchCache.current.set(key, d.data);
-          if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); }
+          if (searchSeq.current === seq) { setRes(d.data); setOpenDrop(true); setSearching(false); }
         })
-        .catch(() => { if (searchSeq.current === seq) setRes(null); });
+        .catch(() => { if (searchSeq.current === seq) { setRes(null); setSearching(false); setSearchErr(true); } });
     }, 120);
     return () => clearTimeout(id);
   }, [q]);
@@ -140,11 +143,19 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
       <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => res && setOpenDrop(true)}
         onKeyDown={e => { if (e.key === "Escape") setOpenDrop(false); }} aria-label={bn ? "খুঁজুন" : "Search"}
         placeholder={bn ? "প্রোডাক্ট / অর্ডার / কাস্টমার খুঁজুন…" : "Search product / order / customer…"}
-        className="w-full border-2 border-purple-200 rounded-full pl-9 pr-3 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
+        className="w-full border-2 border-purple-200 rounded-full pl-9 pr-9 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
+      {searching && <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin rounded-full border-2 border-purple-200 border-t-purple-600" />}
+      {openDrop && (searching || searchErr) && !res && (
+        <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border w-full">
+          <p role="status" className="p-4 text-center text-sm text-slate-500">{searching
+            ? (bn ? "খুঁজছি…" : "Searching…")
+            : (bn ? "খোঁজা যায়নি — ইন্টারনেট দেখে আবার লিখুন" : "Search failed — check internet and type again")}</p>
+        </div>
+      )}
       {openDrop && res && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
-          <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto w-full">
+          <div aria-busy={searching} className={`absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto w-full ${searching ? "opacity-60" : ""}`}>
             {res.products?.length > 0 && <p className="flex items-center gap-1.5 px-3 pt-2.5 text-[11px] font-black text-slate-400"><AppIcon kind="package" size={13} /> {bn ? "প্রোডাক্ট — চাপলেই এডিট" : "PRODUCTS — tap to edit"}</p>}
             {res.products?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/products?edit=${x.id}&search=${encodeURIComponent(x.name)}`)}>
@@ -244,7 +255,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const pushToast = useCallback((t: ToastPayload) => {
     const id = ++toastSeq.current;
-    setToasts(prev => [...prev.slice(-4), { ...t, id }]);
+    // Stack polish: identical toast already showing = refresh it in place
+    // (no duplicate pile-up); cap the stack at 3 so it can never cover
+    // the phone screen. Persistent (ttl:0) order/security toasts stay.
+    setToasts(prev => {
+      const dup = prev.find(x => x.kind === t.kind && x.title === t.title
+        && (x.body || "") === (t.body || "") && (x.href || "") === (t.href || ""));
+      if (dup) return prev.map(x => x.id === dup.id ? { ...t, id } : x);
+      return [...prev.slice(-2), { ...t, id }];
+    });
     const ttl = t.ttl ?? (t.kind === "order" ? 20000 : 12000);
     if (ttl > 0) setTimeout(() => setToasts(prev => prev.filter(x => x.id !== id)), ttl);
   }, []);
@@ -935,14 +954,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </nav>
 
       {/* in-app toasts */}
-      <div className="fixed z-[60] bottom-24 lg:bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none">
+      <div aria-live="polite" className="fixed z-[60] bottom-24 lg:bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none max-h-[55vh] overflow-y-auto overscroll-contain">
         {toasts.map(toast => (
           <div key={toast.id}
-            className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3.5 flex gap-3 items-start ${
+            className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3 flex gap-2.5 items-start ${
               toast.kind === "order" ? "border-pink-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
-              {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words">{toast.body}</p>}
+              {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words line-clamp-3">{toast.body}</p>}
               {toast.href && (
                 <Link href={toast.href} onClick={() => setToasts(prev => prev.filter(x => x.id !== toast.id))}
                   className="mt-1.5 inline-flex items-center gap-1 text-sm font-black text-purple-700">{t("shell.view")} <AppIcon kind="next" size={14} /></Link>

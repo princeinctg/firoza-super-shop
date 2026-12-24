@@ -15,6 +15,7 @@ import { getVapid, sendAdminPush, alertAdminEverywhere, sendPushToUsers } from "
 import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 import { analyzeImage, rankProducts } from "./visual-search";
+import { enhanceProductImage, extractProductDetails } from "./product-image-ai";
 import { notifyStaff, orderSummary } from "./staff-notifications";
 import { SecurityEvent, PasswordResetRequest, LoginConfirmRequest, OperatorInvite, TwoFactorChallenge, FaceTemplate, FaceChallenge, FaceAttempt } from "./models";
 import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
@@ -5194,6 +5195,21 @@ export function createApp() {
   app.post("/api/admin/upload/image", ...A, rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {
     const r = await uploadImage(req.body?.dataUrl, req); res.status(r.status).json(r.body);
   });
+  // King 2026-12-24: product photo auto white-bg + high-scale via existing
+  // server Gemini key. Admin+Operator (A includes operator). Returns a
+  // processed preview dataUrl only; client chooses processed/original,
+  // then saves the chosen one to MongoDB via /upload/image above.
+  // Gemini fail/quota -> clear error, client falls back to original.
+  app.post("/api/admin/product-image/enhance", ...A, rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
+    // Image edit + packet-text read in parallel; details fail never blocks image.
+    const [r, ex] = await Promise.all([
+      enhanceProductImage(req.body?.dataUrl),
+      extractProductDetails(req.body?.dataUrl).catch(() => null),
+    ]);
+    const details = ex?.ok ? ex.details : null;
+    if (!r.ok) return res.status(r.status).json({ success: false, code: r.code, message: r.message, fallback: "original", details });
+    res.json({ success: true, dataUrl: r.dataUrl, model: r.model, provider: "gemini", details });
+  });
   // Customer profile picture: MongoDB-stored upload, saved on user.
   app.post("/api/auth/profile/picture", auth, rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
     const r = await uploadImage(req.body?.dataUrl, req);
@@ -5640,7 +5656,11 @@ export function createApp() {
       return { error: "Name 2-200 characters required" };
     if (b.name !== undefined) b.name = b.name.trim();
     if (!mongoose.isValidObjectId(merged.category)) return { error: "Valid category required" };
-    if (merged.brand && !mongoose.isValidObjectId(merged.brand)) return { error: "Invalid brand" };
+    // AI Camera may send a brand NAME not yet in DB; resolved to an
+    // ObjectId (find-or-create) in create/patch below.
+    if (merged.brand && !mongoose.isValidObjectId(merged.brand)
+      && (typeof merged.brand !== "string" || merged.brand.trim().length < 1 || merged.brand.trim().length > 80))
+      return { error: "Invalid brand" };
     if (b.brand === "") b.brand = undefined;
     if (typeof b.sku === "string" && !b.sku.trim()) b.sku = undefined;
     if (typeof b.barcode === "string" && !b.barcode.trim()) b.barcode = undefined;
@@ -5727,11 +5747,22 @@ export function createApp() {
       data: data.map((p: any) => adminProductView(req, p, { availableStock: availableStock(p) })),
       pagination: paginationMeta(page, limit, total) });
   });
+  const resolveBrandName = async (b: any) => {
+    if (b.brand && !mongoose.isValidObjectId(b.brand)) {
+      const name = String(b.brand).trim();
+      const slug = slugify(name) || "brand-" + crypto.randomBytes(3).toString("hex");
+      const brand: any = await Brand.findOneAndUpdate({ slug },
+        { $set: { isActive: true }, $setOnInsert: { name, slug } },
+        { upsert: true, new: true });
+      b.brand = brand._id;
+    }
+  };
   app.post("/api/admin/products", ...A, async (req, res) => {
     const { data: b, error } = cleanProduct(req.body || {}, {}, req.user.role === "operator");
     if (error || !b) return res.status(400).json({ success: false, message: error || "Invalid product" });
     if (!(await Category.exists({ _id: b.category })))
       return res.status(400).json({ success: false, message: "Category পাওয়া যায়নি — সঠিক category বাছুন / Category not found" });
+    await resolveBrandName(b);
     if (b.brand && !(await Brand.exists({ _id: b.brand })))
       return res.status(400).json({ success: false, message: "Brand পাওয়া যায়নি — সঠিক brand বাছুন / Brand not found" });
     b.slug = slugify(b.name) + "-" + crypto.randomBytes(3).toString("hex");
@@ -5758,6 +5789,7 @@ export function createApp() {
     if (error || !patch) return res.status(400).json({ success: false, message: error || "Invalid product" });
     if (patch.category && !(await Category.exists({ _id: patch.category })))
       return res.status(400).json({ success: false, message: "Category পাওয়া যায়নি / Category not found" });
+    await resolveBrandName(patch);
     if (patch.brand && !(await Brand.exists({ _id: patch.brand })))
       return res.status(400).json({ success: false, message: "Brand পাওয়া যায়নি / Brand not found" });
     if (patch.physicalStock !== undefined) patch.physicalStock = Math.max(Number(before.reservedStock || 0), patch.physicalStock);

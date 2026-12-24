@@ -39,15 +39,35 @@ export default function Home() {
   const [brands, setBrands] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
+    // Skeleton until ALL home sections settle — before, `loaded` followed
+    // only the flash fetch, so Top Rated / Best / Brands popped in late
+    // and shoved the page around on slow phones.
+    let pending = 5;
+    const tick = () => { if (--pending <= 0) setLoaded(true); };
     api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {});
-    api("/api/products?topRated=1&sort=rating&limit=10").then(d => setTopRated(d.data || [])).catch(() => setTopRated([]));
-    api("/api/products?flash=1&sort=rating&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([])).finally(() => setLoaded(true));
-    api("/api/products?best=1&sort=rating&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([]));
-    api("/api/products?imported=1&sort=rating&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([]));
-    api("/api/brands").then(d => setBrands(d.data || [])).catch(() => {});
+    api("/api/products?topRated=1&sort=rating&limit=10").then(d => setTopRated(d.data || [])).catch(() => setTopRated([])).finally(tick);
+    api("/api/products?flash=1&sort=rating&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([])).finally(tick);
+    api("/api/products?best=1&sort=rating&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([])).finally(tick);
+    api("/api/products?imported=1&sort=rating&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([])).finally(tick);
+    api("/api/brands").then(d => setBrands(d.data || [])).catch(() => {}).finally(tick);
   }, []);
 
-  const grid = (items: any[]) => (
+  const skeletonGrid = (
+    <div aria-hidden="true" data-home-skeleton className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">
+      {Array.from({ length: 10 }).map((_, i) => (
+        <div key={i} className="bg-white rounded-2xl border border-slate-200/75 shadow-sm overflow-hidden animate-pulse">
+          <div className="w-full aspect-[4/3] bg-purple-50" />
+          <div className="p-3 space-y-2">
+            <div className="h-3 w-1/3 rounded bg-slate-100" />
+            <div className="h-4 w-full rounded bg-slate-100" />
+            <div className="h-4 w-2/3 rounded bg-slate-100" />
+            <div className="h-9 w-full rounded-full bg-purple-50" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+  const grid = (items: any[]) => !loaded && items.length === 0 ? skeletonGrid : (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">
       {items.slice(0, 10).map((p, i) => <ProductCard key={p._id} p={p} delay={(i % 5) * 0.06} />)}
     </div>
@@ -85,7 +105,7 @@ export default function Home() {
         </div>
       </section>
 
-      {topRated.length > 0 && <section className="mt-10"><SectionTitle title={<span className="inline-flex items-center gap-2"><Star size={24} className="text-amber-500" fill="currentColor" aria-hidden="true" />{L("সেরা রেটিং পণ্য", "Top Rated Products")}</span>} sub={L("আসল ক্রেতা রিভিউ অনুযায়ী সবার আগে", "Real customer reviews first")} href="/shop?sort=rating" />{grid(topRated)}</section>}
+      {(!loaded || topRated.length > 0) && <section className="mt-10"><SectionTitle title={<span className="inline-flex items-center gap-2"><Star size={24} className="text-amber-500" fill="currentColor" aria-hidden="true" />{L("সেরা রেটিং পণ্য", "Top Rated Products")}</span>} sub={L("আসল ক্রেতা রিভিউ অনুযায়ী সবার আগে", "Real customer reviews first")} href="/shop?sort=rating" />{grid(topRated)}</section>}
 
       {(!loaded || flash.length > 0) && <section className="mt-10">
         <Reveal>
@@ -120,10 +140,13 @@ export default function Home() {
         </div>
       </Reveal>
 
-      {brands.length > 0 && (
+      {(!loaded || brands.length > 0) && (
         <section className="mt-12">
           <SectionTitle title={t("popularBrands")} href="/shop" />
           <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+            {!loaded && brands.length === 0 && Array.from({ length: 6 }).map((_, i) => (
+              <div key={"sk" + i} aria-hidden="true" className="bg-white rounded-2xl shadow-sm min-h-[92px] animate-pulse" />
+            ))}
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
                 <Link href={`/shop?brand=${b.slug}`} className="flex flex-col items-center justify-center gap-1.5 bg-white rounded-2xl shadow-sm py-4 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words min-h-[92px]">

@@ -15,9 +15,11 @@ describe("admin refresh security gate", () => {
     expect(shell).toContain('securityGate === "blocked" && !path.startsWith("/security")');
   });
 
-  it("caches the verified result and re-checks in background with timeout+retry", () => {
+  it("caches the verified result and re-checks in background with retry", () => {
     expect(shell).toContain("firoza-admin-high-security");
-    expect(shell).toContain("security-check-timeout");
+    // 2026-12-24 screenshot fix: no 8s race, stale cached "blocked" never gates
+    expect(shell).not.toContain("security-check-timeout");
+    expect(shell).not.toContain("setSecurityGate(cached)");
     expect(shell).toContain("attempt < 1");
     expect(api).toContain("highSecurityMet");
     expect(api).toContain('localStorage.removeItem("firoza-admin-high-security")');

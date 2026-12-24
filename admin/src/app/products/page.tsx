@@ -4,9 +4,9 @@ import { Pencil, X, Upload, ImagePlus, Star, Camera,
   CircleCheck, Flame, Globe, LucideIcon, Package, PackageMinus, PackagePlus, Plus, Power, Save, Trophy, Zap,
 } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api, taka, isOperator } from "@/lib/api";
+import { api, taka, isOperator, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
-import { optimizedImage, compressUpload } from "@/lib/image";
+import { optimizedImage, compressUpload, upscaleWhite } from "@/lib/image";
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -19,7 +19,7 @@ interface FormState {
 }
 const EMPTY: FormState = {
   name: "", category: "", brand: "", price: "", discountPrice: "", purchasePrice: "",
-  physicalStock: "20", lowStockThreshold: "5", packageSize: "", unit: "pcs",
+  physicalStock: "10", lowStockThreshold: "5", packageSize: "", unit: "pcs",
   sku: "", barcode: "", description: "", tags: "",
   isImported: false, isFlashSale: false, isBestSeller: false, isActive: true, images: [],
 };
@@ -51,6 +51,10 @@ export default function AdminProducts() {
   const [uploadError, setUploadError] = useState("");
   const [uploadOk, setUploadOk] = useState("");
   const [pendingPreviews, setPendingPreviews] = useState<{ name: string; url: string }[]>([]);
+  // King 2026-12-24 "AI Camera": photo -> auto white bg + high scale preview,
+  // staff chooses processed / original / retake before MongoDB save.
+  const [aiPhoto, setAiPhoto] = useState<{ name: string; original: string; processed: string; error: string; busy: boolean; details: any } | null>(null);
+  const photoQueue = useRef<File[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -210,44 +214,89 @@ export default function AdminProducts() {
     }
   }
 
+  async function uploadChosen(name: string, dataUrl: string) {
+    const d = await api("/api/admin/upload/image", { method: "POST", body: JSON.stringify({ dataUrl }) });
+    const url = d?.url || d?.data?.url || (typeof d?.data === "string" ? d.data : "") || d?.imageUrl;
+    if (!url) throw new Error(t("products.errNoImageUrl"));
+    setForm(f => ({ ...f, images: [...f.images, url] }));
+    setUploadOk(L(`\u2705 ${name} upload \u09b9\u09df\u09c7\u099b\u09c7 \u2014 \u098f\u0996\u09a8 Save/Update \u099a\u09be\u09aa\u09cb`, `\u2705 ${name} uploaded \u2014 now press Save/Update`));
+  }
+  async function processNextPhoto() {
+    const file = photoQueue.current.shift();
+    if (!file) { setAiPhoto(null); setUpload(null); return; }
+    setUpload({ done: 0, total: 1, name: file.name });
+    setUploadError(""); setUploadOk("");
+    try {
+      const original = await compressUpload(file, 1400, 900_000);
+      setAiPhoto({ name: file.name, original, processed: "", error: "", busy: true, details: null });
+      try {
+        const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(120_000).signal, body: JSON.stringify({ dataUrl: original }) }); // Gemini image+OCR can take >25s default
+        const raw = d?.dataUrl || d?.data?.dataUrl;
+        if (!raw) throw new Error(d?.message || "AI Camera failed");
+        const processed = await upscaleWhite(raw, 1600);
+        setAiPhoto({ name: file.name, original, processed, error: "", busy: false, details: d?.details || null });
+      } catch (err: any) {
+        // Gemini quota/fail: honest message, original still usable.
+        setAiPhoto({ name: file.name, original, processed: "", error: err?.message || "AI Camera failed", busy: false, details: err?.details || err?.data?.details || null });
+      }
+    } catch (err: any) {
+      setUploadError(t("products.errUpload", { name: file.name, error: err?.message || "could not read photo" }));
+      processNextPhoto();
+    }
+  }
   async function onFiles(files: File[] | FileList | null) {
     if (!files || files.length === 0) return;
-    const list = Array.from(files);
-    setUploadError("");
-    setUploadOk("");
-    setUpload({ done: 0, total: list.length, name: list[0].name });
-    let done = 0; let okCount = 0;
-    for (const file of list) {
-      setUpload({ done, total: list.length, name: file.name });
-      // Instant local preview so the chosen photo is visible immediately,
-      // even while it is still uploading (King: "upload korlam dekha jai na").
-      const previewUrl = URL.createObjectURL(file);
-      setPendingPreviews(prev => [...prev, { name: file.name, url: previewUrl }]);
-      try {
-        const dataUrl = await compressUpload(file, 900);
-        const d = await api("/api/admin/upload/image", {
-          method: "POST",
-          body: JSON.stringify({ dataUrl }),
-        });
-        const url = d?.url || d?.data?.url || (typeof d?.data === "string" ? d.data : "") || d?.imageUrl;
-        if (!url) throw new Error(t("products.errNoImageUrl"));
-        okCount++;
-        setForm(f => ({ ...f, images: [...f.images, url] }));
-        if (d?.provider === "base64")
-          setUploadError(L("ছবি save হয়েছে, কিন্তু server-এ যায়নি (slow হতে পারে) — পরে আবার upload করো", "Image saved but did not reach the server (may be slow) — upload again later"));
-      } catch (err: any) {
-        setUploadError(t("products.errUpload", { name: file.name, error: err?.message || "upload failed" }));
-      } finally {
-        setPendingPreviews(prev => prev.filter(x => x.url !== previewUrl));
-        URL.revokeObjectURL(previewUrl);
-      }
-      done++;
-      setUpload({ done, total: list.length, name: file.name });
-    }
-    if (okCount > 0)
-      setUploadOk(L(`✅ ${okCount}টা ছবি upload হয়েছে — এখন Save/Update চাপো`, `✅ ${okCount} image(s) uploaded — now press Save/Update`));
-    setTimeout(() => setUpload(null), 800);
+    photoQueue.current.push(...Array.from(files));
+    if (!aiPhoto) processNextPhoto();
     if (fileRef.current) fileRef.current.value = "";
+  }
+
+  // AI Camera read packet: fill form from editable extracted details.
+  // Manually typed fields are never overwritten without confirm.
+  function applyAiDetails() {
+    const d = aiPhoto?.details; if (!d) return;
+    const norm = (s: any) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const cat = cats.find((c: any) => [d.category, d.subcategory].some((want: any) => {
+      const w = norm(want); if (!w) return false;
+      const n = norm(c.name);
+      return n === w || n.startsWith(w + " ") || w.startsWith(n + " ") || norm(c.slug) === w.replace(/ /g, " ");
+    }));
+    const brandHit = brands.find((b: any) => String(b.name || "").toLowerCase() === String(d.brand || "").toLowerCase());
+    const want: Partial<FormState> = {};
+    if (d.name) want.name = d.name;
+    if (cat) want.category = idOf(cat);
+    if (d.brand) want.brand = brandHit ? idOf(brandHit) : d.brand;
+    if (d.packageSize) want.packageSize = d.packageSize;
+    if (d.unit) want.unit = d.unit;
+    if (d.description) want.description = d.description;
+    if (Array.isArray(d.tags) && d.tags.length) want.tags = d.tags.join(", ");
+    if (typeof d.isImported === "boolean") want.isImported = d.isImported;
+    if (d.suggestedPrice) want.price = String(d.suggestedPrice);
+    const conflicts = Object.entries(want).filter(([k, v]) => {
+      const cur: any = (form as any)[k];
+      const isDefault = k === "category" || cur === "" || cur === false || cur === "pcs";
+      return !isDefault && String(cur) !== String(v);
+    }).map(([k]) => k);
+    let patch = want;
+    if (conflicts.length && !window.confirm(
+      L(`Tumi likhso emon field ache: ${conflicts.join(", ")}. AI detail diye bodlabo? Cancel dile tomar likha thakbe.`,
+        `You already typed: ${conflicts.join(", ")}. Replace with AI details? Cancel keeps yours.`))) {
+      patch = { ...want }; conflicts.forEach(k => delete (patch as any)[k]);
+    }
+    setForm(f => ({ ...f, ...patch,
+      physicalStock: f.physicalStock && f.physicalStock !== "0" ? f.physicalStock : "10" }));
+    setUploadOk(L("✅ AI detail form-e boshe geche — check kore Save chapao",
+                  "✅ AI details filled — check, then press Save"));
+  }
+  async function chooseAiPhoto(kind: "processed" | "original" | "retake") {
+    if (!aiPhoto || aiPhoto.busy) return;
+    if (kind === "retake") { setAiPhoto(null); processNextPhoto(); return; }
+    const dataUrl = kind === "processed" ? aiPhoto.processed : aiPhoto.original;
+    if (!dataUrl) return;
+    setAiPhoto({ ...aiPhoto, busy: true });
+    try { await uploadChosen(aiPhoto.name, dataUrl); applyAiDetails(); }
+    catch (err: any) { setUploadError(t("products.errUpload", { name: aiPhoto.name, error: err?.message || "upload failed" })); }
+    setAiPhoto(null); processNextPhoto();
   }
 
   function addImageUrl() {
@@ -423,13 +472,13 @@ export default function AdminProducts() {
               <div>
                 <div className="grid grid-cols-2 gap-2">
                 <label className="flex items-center gap-2 grad text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
-                  <Upload size={18} /> {upload ? t("products.uploading") : t("products.uploadImage")}
+                  <Upload size={18} /> {upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf")}
                   <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
                     disabled={!!upload} onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </label>
                 {/* King: product photo straight from phone camera */}
                 <label className="flex items-center gap-2 bg-emerald-600 text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
-                  <Camera size={18} /> {upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Camera" : "ক্যামেরা")}
+                  <Camera size={18} /> {upload ? t("products.uploading") : "AI Camera"}
                   <input type="file" accept="image/*" capture="environment" className="hidden"
                     disabled={!!upload} onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </label>
@@ -454,6 +503,56 @@ export default function AdminProducts() {
                         <span className="absolute inset-x-1 bottom-1 bg-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full text-center">{t("products.uploading")}</span>
                       </div>
                     ))}
+                  </div>
+                )}
+                {aiPhoto && (
+                  <div className="mt-3 border-2 border-purple-200 rounded-2xl p-3 bg-purple-50/60">
+                    <p className="font-black text-sm mb-2">AI Camera — {aiPhoto.busy ? L("\u09b8\u09be\u09a6\u09be background + high scale \u09b9\u099a\u09cd\u099b\u09c7\u2026", "Making white background + high scale\u2026") : L("\u09a6\u09c7\u0996\u09c7 \u09aa\u099b\u09a8\u09cd\u09a6 \u0995\u09b0\u09cb", "Check and choose")}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <figure><img src={aiPhoto.original} alt="Original" className="w-full h-36 object-contain rounded-xl border bg-white" /><figcaption className="text-[11px] font-bold text-center mt-1">{L("\u0986\u0997\u09c7\u09b0 \u099b\u09ac\u09bf", "Before / Original")}</figcaption></figure>
+                      <figure>{aiPhoto.processed ? <img src={aiPhoto.processed} alt="AI white background" className="w-full h-36 object-contain rounded-xl border bg-white" /> : <div className="w-full h-36 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{aiPhoto.busy ? "AI Camera\u2026" : L("\u09b9\u09af\u09bc\u09a8\u09bf", "Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{L("\u09aa\u09b0\u09c7 \u2014 \u09b8\u09be\u09a6\u09be bg, high scale", "After \u2014 white bg, high scale")}</figcaption></figure>
+                    </div>
+                    {aiPhoto.details && !aiPhoto.busy && (
+                      <div className="mt-3 bg-white rounded-xl border p-3">
+                        <p className="font-black text-sm mb-2">{L("Packet pore detail", "Details read from packet")} — {L("edit kora jabe", "editable")}</p>
+                        <div className="grid gap-2">
+                          {([["name",L("Nam (gm/ml shoho)","Name (with gm/ml)")],["brand","Brand"],
+                             ["category","Category"],["subcategory","Subcategory"],["variant","Variant"],
+                             ["packageSize","Package size"],["description","Description"]] as [string,string][]).map(([k,lab]) => (
+                            <label key={k} className="block">
+                              <span className="text-[11px] font-bold text-slate-500">{lab}
+                                {aiPhoto.details.uncertainFields?.includes(k) && <span className="ml-1 text-amber-600">⚠ {L("sure na, check koro","uncertain, check")}</span>}
+                                {aiPhoto.details.confidence?.[k] != null && <span className="ml-1 text-slate-400">{Math.round(aiPhoto.details.confidence[k]*100)}%</span>}
+                              </span>
+                              <input value={aiPhoto.details[k] || ""}
+                                onChange={e => setAiPhoto(a => a ? { ...a, details: { ...a.details, [k]: e.target.value } } : a)}
+                                className={`border rounded-lg px-2.5 py-2 w-full text-sm ${aiPhoto.details.uncertainFields?.includes(k) ? "border-amber-400 bg-amber-50" : ""}`} />
+                            </label>))}
+                          <label className="block"><span className="text-[11px] font-bold text-slate-500">Tags / SEO</span>
+                            <input value={(aiPhoto.details.tags || []).join(", ")}
+                              onChange={e => setAiPhoto(a => a ? { ...a, details: { ...a.details, tags: e.target.value.split(",").map((x: string) => x.trim()).filter(Boolean) } } : a)}
+                              className="border rounded-lg px-2.5 py-2 w-full text-sm" /></label>
+                          <div className="flex flex-wrap gap-3 text-sm font-bold">
+                            <label className="flex items-center gap-1.5">
+                              <input type="checkbox" className="w-4 h-4 accent-purple-600"
+                                checked={aiPhoto.details.isImported === true}
+                                onChange={e => setAiPhoto(a => a ? { ...a, details: { ...a.details, isImported: e.target.checked } } : a)} />
+                              Imported {aiPhoto.details.originEvidence ? `(${aiPhoto.details.originEvidence})` : ""}
+                            </label>
+                            {aiPhoto.details.suggestedPrice
+                              ? <span className="text-purple-700">{L("Suggested price (packet MRP)","Suggested price (packet MRP)")}: ৳{aiPhoto.details.suggestedPrice} — {aiPhoto.details.priceEvidence}</span>
+                              : <span className="text-slate-400">{L("Price packet-e nai — nije likho","No price on packet — type it")}</span>}
+                            <span className="text-slate-400">Stock: 10</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                    {aiPhoto.error && <p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-2 font-bold">{aiPhoto.error} — {L("\u0986\u0997\u09c7\u09b0 \u099b\u09ac\u09bf\u099f\u09be\u0987 use \u0995\u09b0\u09a4\u09c7 \u09aa\u09be\u09b0\u09ac\u09c7", "you can use the original photo")}</p>}
+                    <div className="grid grid-cols-3 gap-2 mt-3">
+                      <button type="button" disabled={aiPhoto.busy || !aiPhoto.processed} onClick={() => chooseAiPhoto("processed")} className="grad text-white font-black rounded-xl px-2 py-2.5 text-sm disabled:opacity-40">{L("\u09b8\u09be\u09a6\u09be bg use \u0995\u09b0\u09cb", "Use white-bg")}</button>
+                      <button type="button" disabled={aiPhoto.busy} onClick={() => chooseAiPhoto("original")} className="bg-white border font-black rounded-xl px-2 py-2.5 text-sm disabled:opacity-40">{L("\u0986\u0997\u09c7\u09b0\u099f\u09be use \u0995\u09b0\u09cb", "Use original")}</button>
+                      <button type="button" disabled={aiPhoto.busy} onClick={() => chooseAiPhoto("retake")} className="bg-red-50 text-red-600 font-black rounded-xl px-2 py-2.5 text-sm disabled:opacity-40">{L("\u0986\u09ac\u09be\u09b0 \u09a4\u09cb\u09b2\u09cb", "Retake")}</button>
+                    </div>
                   </div>
                 )}
                 {uploadOk && <p className="text-sm text-emerald-700 bg-emerald-50 rounded-xl p-2.5 mt-2 font-bold">{uploadOk}</p>}

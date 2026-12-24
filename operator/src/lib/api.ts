@@ -247,7 +247,7 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
       throw new Error(pick("সেশন শেষ হয়ে গেছে — আবার লগইন করুন", "Session expired — please login again"));
     }
     const err: any = new Error(pickServerMessage(data.message || pick("অনুরোধ ব্যর্থ হয়েছে", "Request failed")));
-    err.data = data.data; err.status = r.status;
+    err.data = data.data; err.details = data.details; err.code = data.code; err.body = data; err.status = r.status;
     throw err;
   }
   return data;

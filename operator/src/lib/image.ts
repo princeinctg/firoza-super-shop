@@ -61,3 +61,28 @@ export async function compressUpload(file: File, maxDim = 900, maxChars = 420_00
     return canvas.toDataURL("image/jpeg", 0.6);
   } finally { URL.revokeObjectURL(url); }
 }
+
+/** King 2026-12-24: high-scale finish for the AI white-bg product pic —
+ *  1600x1600 pure-white canvas, product fills ~92%, slight sharpen/contrast,
+ *  WebP compressed for MongoDB. */
+export async function upscaleWhite(dataUrl: string, size = 1600): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = dataUrl;
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = size; canvas.height = size;
+  const cx = canvas.getContext("2d");
+  if (!cx) return dataUrl;
+  cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, size, size);
+  cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = "high";
+  try { (cx as any).filter = "contrast(1.04) saturate(1.04) brightness(1.01)"; } catch {}
+  const scale = Math.min((size * 0.92) / img.naturalWidth, (size * 0.92) / img.naturalHeight);
+  const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+  cx.drawImage(img, Math.round((size - w) / 2), Math.round((size - h) / 2), w, h);
+  for (const q of [0.92, 0.85, 0.76, 0.66]) {
+    const webp = canvas.toDataURL("image/webp", q);
+    const out = webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", q);
+    if (out.length <= 950_000 || q === 0.66) return out;
+  }
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
