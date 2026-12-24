@@ -1,4 +1,5 @@
 "use client";
+// Vercel auto-deploy trigger: Google sign-in login (a5900ed) must reach Vercel panels.
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, API, refreshStaffSessionDetailed, clearStaffSession, storeStaffSession, adminRole } from "@/lib/api";

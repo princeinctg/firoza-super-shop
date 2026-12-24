@@ -1,4 +1,5 @@
 "use client";
+// Vercel auto-deploy trigger: Google sign-in login (a5900ed) must reach Vercel panels.
 import { LockKeyhole } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
