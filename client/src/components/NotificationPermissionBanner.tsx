@@ -1,3 +1,4 @@
+// browser-notif-v2
 // access-gate-v2: mandatory notification access (King 2026-12-24)
 "use client";
 // King 2026-12-24: "App down korle access must deta hbe" — after
