@@ -26,6 +26,14 @@ export async function removePicturelessProducts() {
       Coupon.countDocuments({ products: p._id }),
     ]);
     if (orders || reviews || coupons) {
+      // Unlink coupons so no visible coupon points at a removed product.
+      const linkedCoupons: any[] = await Coupon.find({ products: p._id }).select("_id").lean();
+      await Coupon.updateMany({ products: p._id }, { $pull: { products: p._id } });
+      if (linkedCoupons.length) {
+        await Coupon.updateMany(
+          { _id: { $in: linkedCoupons.map((c) => c._id) }, products: { $size: 0 } },
+          { isVisible: false });
+      }
       if (fresh.isActive !== false) {
         await Product.findByIdAndUpdate(p._id, { isActive: false });
         hidden++;
