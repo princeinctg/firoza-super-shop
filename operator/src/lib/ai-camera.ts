@@ -235,3 +235,5 @@ export async function aiCameraClient(
 // deploy trigger v4 operator 2026-12-24T16:07+06
 
 // deploy trigger 2026-12-24T17:33+06 vercel flip AI retry
+
+// Trigger Vercel redeploy: AI Camera no-fake + CDN status (2026-12-24)
