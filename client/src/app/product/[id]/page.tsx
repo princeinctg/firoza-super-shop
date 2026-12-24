@@ -157,6 +157,7 @@ export default function ProductPage() {
               {images[img] ? <img key={images[img]} src={optimizedImage(images[img], 900)} onError={onImageError(images[img])} alt={p.name} loading={img === 0 ? "eager" : "lazy"} decoding="async" fetchPriority={img === 0 ? "high" : "low"} className="absolute inset-0 w-full h-full object-contain bg-white" /> : <span className="text-purple-300"><ShoppingBag size={110} strokeWidth={1.2} aria-hidden="true" /></span>}
               <div className="absolute left-3 bottom-3 flex flex-wrap gap-1.5">
                 {freeArea && <span className="bg-green-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><Truck size={14} aria-hidden="true" />{L("ফ্রি ডেলিভারি", "FREE DELIVERY")} · {freeArea.name}</span>}
+                {p.isImported && <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg">{L("আমদানি করা", "IMPORTED")}</span>}
                 {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><TicketPercent size={14} aria-hidden="true" />{L("ভাউচার আছে", "VOUCHER")}</span>}
               </div>
               {p.discountPercent > 0 && <span className="absolute top-3 left-3 grad text-white font-black px-3 py-1 rounded-full text-sm">-{p.discountPercent}% {L("ছাড়", "OFF")}</span>}

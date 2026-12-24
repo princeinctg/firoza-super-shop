@@ -355,6 +355,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
           </Link>
           {p.discountPercent > 0 && <span className="absolute top-2.5 left-2.5 grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">-{p.discountPercent}%</span>}
+          {p.isImported && <span className="absolute bottom-2.5 right-2.5 bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full shadow-sm">{lang === "en" ? "Imported" : "আমদানি করা"}</span>}
           {Number(p.rating) >= 4 && Number(p.reviewCount) > 0 && <span className="absolute bottom-2.5 left-2.5 bg-amber-400 text-amber-950 text-[11px] font-black px-2 py-0.5 rounded-full shadow-sm inline-flex items-center gap-1"><Star size={11} fill="currentColor" aria-hidden="true" />{lang === "en" ? "Top Rated" : "সেরা রেটিং"} {Number(p.rating).toFixed(1)}</span>}
           <span className="absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5">
             <ShareButton floating title={`${p.name} — Firoza Super Shop`} text={lang === "en" ? `${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (authentic products, cash on delivery)` : `${p.name} — ${taka(p.effectivePrice ?? p.price)} | Firoza Super Shop (আসল পণ্য, ক্যাশ অন ডেলিভারি)`} path={`/product/${p.slug || p._id}`} />
@@ -363,7 +364,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
         </div>
         <div className="p-3 flex flex-col gap-1 flex-1">
           <span className="text-[11px] uppercase tracking-wide text-purple-600 font-bold">{p.brand?.name || "Firoza"}</span>
-          <Link href={`/product/${p.slug || p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-2 hover:text-purple-700 break-words">{p.name}</Link>
+          <Link href={`/product/${p.slug || p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-3 hover:text-purple-700 break-words">{p.name}</Link>
           <span className="text-xs text-slate-500">{p.packageSize} {out ? "" : `• ${p.availableStock} ${t("inStock")}`}</span>
           <span className="flex items-center gap-1 text-xs text-amber-500"><Star size={13} fill="currentColor" /> {Number(p.rating || 0).toFixed(1)} <span className="text-slate-400">({p.reviewCount || 0})</span></span>
           <div className="mt-auto pt-1">
