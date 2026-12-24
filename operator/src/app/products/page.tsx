@@ -6,6 +6,7 @@ import { api, taka, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 import { optimizedImage, compressUpload, upscaleWhite } from "@/lib/image";
+import { aiCameraClient } from "@/lib/ai-camera";
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -54,7 +55,7 @@ export default function AdminProducts() {
   // each auto white-bg + high-scale, reorder/delete/set-cover, merged
   // packet details from ALL pics, then "Use all" saves to MongoDB.
   type AiPhoto = { id: string; name: string; side: string; original: string;
-    processed: string; error: string; busy: boolean; details: any;
+    processed: string; error: string; note?: string; busy: boolean; details: any;
     choice: "processed" | "original" };
   const [aiPhotos, setAiPhotos] = useState<AiPhoto[]>([]);
   const [aiDetails, setAiDetails] = useState<any>(null);
@@ -296,12 +297,25 @@ export default function AdminProducts() {
               refreshMergedDetails(next); return next;
             });
           } catch (err: any) {
-            setAiPhotos(ps => {
-              const next = ps.map(p => p.id === id
-                ? { ...p, original, processed: "", error: err?.message || "AI Camera failed", busy: false,
-                    details: err?.details || err?.data?.details || null, choice: "original" as const } : p);
-              refreshMergedDetails(next); return next;
-            });
+            // King 2026-12-24: server deploy blocked (404) holeo AI Camera
+            // WORK korbe — phone-e white-bg + live visual-search detail.
+            try {
+              const r = await aiCameraClient(original, (st) =>
+                setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)));
+              setAiPhotos(ps => {
+                const next = ps.map(p => p.id === id
+                  ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
+                      details: r.details || err?.details || null, choice: "processed" as const } : p);
+                refreshMergedDetails(next); return next;
+              });
+            } catch (err2: any) {
+              setAiPhotos(ps => {
+                const next = ps.map(p => p.id === id
+                  ? { ...p, original, processed: "", error: err2?.message || "AI Camera failed", busy: false,
+                      details: err?.details || err?.data?.details || null, choice: "original" as const } : p);
+                refreshMergedDetails(next); return next;
+              });
+            }
           }
         } catch (err: any) {
           setAiPhotos(ps => ps.map(p => p.id === id
@@ -645,6 +659,7 @@ export default function AdminProducts() {
                             <figure>{p.original ? <img src={p.original} alt="Original" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400">AI Camera…</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{L("Age — original","Before / Original")}</figcaption></figure>
                             <figure>{p.processed ? <img src={p.processed} alt="AI white background" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{p.busy ? L("White bg hocche…","Making white bg…") : L("Hoyni","Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{L("Pore — sada bg, high scale","After — white bg, high scale")}</figcaption></figure>
                           </div>
+                          {p.note && <p className="text-xs text-purple-800 bg-purple-50 rounded-xl p-2 mt-2 font-bold">{p.note}</p>}
                           {p.error && <p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-2 font-bold">{p.error} — {L("original use kora jabe","original can be used")}</p>}
                           <div className="grid grid-cols-2 gap-2 mt-2">
                             <button type="button" disabled={p.busy || !p.processed} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "processed" } : x))}
