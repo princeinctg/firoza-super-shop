@@ -169,6 +169,35 @@ async function imglyWhiteBg(dataUrl: string, onStatus?: (s: string) => void): Pr
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** King 2026-12-24 screenshot bug: canvas fallback labelled a room-bg
+ *  crop as "white-bg". NEVER again: verify border pixels are really
+ *  near-white before calling any result white-bg. */
+export async function verifyWhiteBg(dataUrl: string): Promise<number> {
+  const img = await loadImg(dataUrl);
+  const c = document.createElement("canvas");
+  c.width = 200; c.height = 200;
+  const cx = c.getContext("2d"); if (!cx) return 0;
+  cx.drawImage(img, 0, 0, 200, 200);
+  const { data } = cx.getImageData(0, 0, 200, 200);
+  let white = 0, total = 0;
+  const check = (x: number, y: number) => {
+    const i = (y * 200 + x) * 4; total++;
+    if (data[i] > 235 && data[i + 1] > 235 && data[i + 2] > 235) white++;
+  };
+  for (let x = 0; x < 200; x += 2) { check(x, 1); check(x, 198); }
+  for (let y = 0; y < 200; y += 2) { check(1, y); check(198, y); }
+  return total ? white / total : 0;
+}
+
+/** Start the ~40MB model download early (AI Camera tap) so it is
+ *  browser-cached before the photo is taken. Fire-and-forget. */
+let preloadStarted = false;
+export function preloadAiModel() {
+  if (preloadStarted) return; preloadStarted = true;
+  // @ts-ignore runtime CDN module
+  import(/* webpackIgnore: true */ "https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm").catch(() => { preloadStarted = false; });
+}
+
 export async function aiCameraClient(
   dataUrl: string, onStatus?: (s: string) => void,
 ): Promise<{ processed: string; details: any; note: string }> {
@@ -181,13 +210,18 @@ export async function aiCameraClient(
     return detailsFromAnalysis(j?.analysis);
   }).catch(() => null);
 
-  let processed = ""; let note = "";
-  try {
-    processed = await imglyWhiteBg(dataUrl, onStatus);
-    note = "✅ Phone AI diye white bg hoise — check kore Use all chapao";
-  } catch {
-    processed = await canvasWhiteBg(dataUrl);
-    note = "⚠ AI model load hoyni, quick white-bg hoise — pic check koro, valo na hole Original select koro";
+  let processed = ""; let note = ""; let failReason = "";
+  for (let attempt = 1; attempt <= 2 && !processed; attempt++) {
+    try {
+      if (attempt === 2) onStatus?.("AI model abar try hocche… valo net lagbe prothom bar");
+      const out = await imglyWhiteBg(dataUrl, onStatus);
+      const score = await verifyWhiteBg(out);
+      if (score >= 0.85) { processed = out; note = "✅ Phone AI diye white bg hoise — check kore Use all chapao"; }
+      else failReason = `white-bg verify fail (${Math.round(score * 100)}%)`;
+    } catch (e: any) { failReason = String(e?.message || e || "model load fail"); }
+  }
+  if (!processed) {
+    note = `❌ White bg hoyni — AI model load fail (${failReason.slice(0, 80)}). Original select koro, ba valo net/Wi-Fi te abar AI Camera try koro (prothom bar ~40MB model download hoy, pore cache theke fast).`;
   }
   const details = await detailsP;
   if (!details) note += " Detail auto asheni — nam/price nije likho.";

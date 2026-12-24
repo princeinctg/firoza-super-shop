@@ -7,7 +7,7 @@ import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import { optimizedImage, compressUpload, upscaleWhite } from "@/lib/image";
-import { aiCameraClient } from "@/lib/ai-camera"; // ai-camera-client-v2 packet likha read + white bg
+import { aiCameraClient, preloadAiModel } from "@/lib/ai-camera"; // ai-camera-client-v2 packet likha read + white bg
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -306,7 +306,7 @@ export default function AdminProducts() {
               setAiPhotos(ps => {
                 const next = ps.map(p => p.id === id
                   ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
-                      details: r.details || err?.details || null, choice: "processed" as const } : p);
+                      details: r.details || err?.details || null, choice: (r.processed ? "processed" : "original") as "processed" | "original" } : p);
                 refreshMergedDetails(next); return next;
               });
             } catch (err2: any) {
@@ -605,7 +605,7 @@ export default function AdminProducts() {
                 </label>
                 {/* King: product photo straight from phone camera */}
                 <label className="flex items-center gap-2 bg-emerald-600 text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
-                  <Camera size={18} /> {upload ? t("products.uploading") : "AI Camera"}
+                  <span onClick={() => preloadAiModel()} className="inline-flex items-center gap-2"><Camera size={18} /> {upload ? t("products.uploading") : "AI Camera"}</span>
                   <input type="file" accept="image/*" capture="environment" className="hidden"
                     onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </label>

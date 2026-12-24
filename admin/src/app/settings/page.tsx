@@ -8,6 +8,7 @@ import { api, API, timeoutSignal, handleUnauthorized, refreshStaffSessionDetaile
 import { useLang } from "@/lib/i18n";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import AlertControls from "@/components/AlertControls";
+import CdnStatus from "@/components/CdnStatus";
 import OperatorControl from "@/components/OperatorControl";
 import { optimizedImage } from "@/lib/image";
 
@@ -174,6 +175,7 @@ export default function AdminSettings() {
              "Upload the shop Bangla QR image. Customers choosing bKash / Bangla QR in checkout see this QR and pay by scanning. Orders stay Pending/Unpaid — verify the money arrived, then mark Paid from Orders. Never auto-Paid.")}
         </p>
       </Reveal>
+      <Reveal><CdnStatus /></Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg"><LockKeyhole size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অ্যাডমিন পাসওয়ার্ড বদলান", "Change Admin Password")}</h2>
