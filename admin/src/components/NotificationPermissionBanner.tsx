@@ -10,7 +10,7 @@
 // and re-asks after 3 days (no spam).
 import { useEffect, useRef, useState } from "react";
 import { Bell, Camera, Check, MapPin, Phone, Settings } from "lucide-react";
-import { enablePush, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, requestLocationPermission } from "@/lib/push";
+import { enablePush, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, requestLocationPermission, sendBrowserTestNotification, NOTIF_DENIED_STEPS } from "@/lib/push";
 
 const ASKED_KEY = "firoza-notif-permission-asked-at";
 const REASK_MS = 3 * 24 * 60 * 60 * 1000;
@@ -21,12 +21,16 @@ export default function NotificationPermissionBanner() {
   const [busy, setBusy] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [msg, setMsg] = useState("");
+  const [on, setOn] = useState(false); // subscription really saved, not just permission
+  const [justOn, setJustOn] = useState(false);
+  const [checked, setChecked] = useState(false);
   const ensured = useRef(false);
   const strict = true || isStandaloneApp();
 
   useEffect(() => {
     const sync = () => {
       const g = notificationGranted();
+      setChecked(true);
       setGranted(g);
       setDenied(notificationDenied());
       if (g && !ensured.current) { ensured.current = true; void ensureOnGrant(); }
@@ -39,23 +43,35 @@ export default function NotificationPermissionBanner() {
       document.removeEventListener("visibilitychange", sync); };
   }, []);
 
-  const ensureOnGrant = async () => { try { await enablePush(); } catch {} };
+  const ensureOnGrant = async () => {
+    try { const r: any = await enablePush();
+      if (r?.ok) setOn(true);
+      else if (!nativeBridge() && r?.message) setMsg(r.message);
+    } catch {}
+  };
 
-  if (granted) return null;
+  if (!checked) return null;
+  if (nativeBridge() ? granted : (on && !justOn)) return null;
 
   const allow = async () => {
     setBusy(true); setMsg("");
     try {
       const r: any = await enablePush();
+      if (r?.ok && !nativeBridge()) {
+        setOn(true); setJustOn(true); setGranted(true); setDenied(false);
+        setMsg("✅ Notifications on");
+        void sendBrowserTestNotification();
+        return;
+      }
       // Native permission dialog is async: poll in effect unlocks on grant.
-      if (notificationGranted()) { setGranted(true); return; }
+      if (nativeBridge() && notificationGranted()) { setGranted(true); return; }
       if (r?.denied || notificationDenied()) {
         setDenied(true);
-        setMsg("Notification access is off. Tap Open Settings, turn on Notifications, then come back.");
+        setMsg(r?.message || NOTIF_DENIED_STEPS);
       } else if (nativeBridge()) {
         setMsg("Please tap Allow in the phone permission box.");
       } else if (r && r.ok === false) {
-        setMsg("Notifications could not be turned on. Please allow notifications, then tap Allow again.");
+        setMsg(r.message || "Notifications could not be turned on. Please allow notifications, then tap Allow again.");
       }
     } catch {
       setMsg("Notifications could not be turned on. Please allow notifications, then tap Allow again.");
@@ -69,14 +85,23 @@ export default function NotificationPermissionBanner() {
   let recentlyAsked = false;
   try { recentlyAsked = Date.now() - Number(localStorage.getItem(ASKED_KEY) || 0) < REASK_MS; } catch {}
 
-  const buttons = (
+  const buttons = justOn ? (
+    <div className="flex flex-col gap-2 w-full">
+      <button type="button" onClick={() => void sendBrowserTestNotification()}
+        className="grad text-white font-black rounded-full px-6 min-h-12 w-full text-base">
+        Send test notification
+      </button>
+      <button type="button" onClick={() => setJustOn(false)}
+        className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-6 min-h-12 w-full">Done</button>
+    </div>
+  ) : (
     <div className="flex flex-col gap-2 w-full">
       <button type="button" disabled={busy} onClick={allow}
         className="grad text-white font-black rounded-full px-6 min-h-12 w-full text-base">
         {busy ? "Please wait…" : "Allow notifications"}
       </button>
       {(denied || nativeBridge()) && (
-        <button type="button" onClick={() => nativeBridge() ? openNativeNotificationSettings() : setMsg("Open your browser Settings → Site settings → Notifications → Allow for this site, then come back.")}
+        <button type="button" onClick={() => nativeBridge() ? openNativeNotificationSettings() : setMsg(NOTIF_DENIED_STEPS)}
           className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-6 min-h-12 w-full flex items-center justify-center gap-2">
           <Settings size={18} aria-hidden="true" /> Open Settings
         </button>
@@ -95,7 +120,7 @@ export default function NotificationPermissionBanner() {
         <div className="flex-1 min-w-0">
           <p className="font-black flex items-center gap-2"><Bell size={18} className="text-purple-700" aria-hidden="true" />Live order alerts</p>
           <p className="text-sm text-slate-600">New order alerts must come to this phone. Never miss an order.</p>
-          {msg && <p role="status" className="text-sm font-bold text-red-700 mt-1">{msg}</p>}
+          {(msg || denied) && <p role="status" className={`text-sm font-bold mt-1 ${justOn ? "text-green-700" : "text-red-700"}`}>{msg || NOTIF_DENIED_STEPS}</p>}
         </div>
         <div className="shrink-0 sm:w-56">{buttons}</div>
       </div>
@@ -142,7 +167,7 @@ export default function NotificationPermissionBanner() {
             <Check size={20} className="text-green-600 shrink-0" aria-label="Ready" />
           </div>
         </div>
-        {msg && <p role="status" className="text-sm font-bold text-red-700 bg-red-50 rounded-2xl p-3">{msg}</p>}
+        {(msg || denied) && <p role="status" className={`text-sm font-bold rounded-2xl p-3 ${justOn ? "text-green-700 bg-green-50" : "text-red-700 bg-red-50"}`}>{msg || NOTIF_DENIED_STEPS}</p>}
         {buttons}
         <p className="text-xs text-slate-400">If you tap Deny, this screen will stay. Allow notifications to continue.</p>
       </div>

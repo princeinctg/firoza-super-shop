@@ -42,14 +42,56 @@ export function setAppBadge(count: number) {
     if (count > 0) nav.setAppBadge?.(count); else nav.clearAppBadge?.();
   } catch {}
 }
-export async function enableGuestNotifications(): Promise<{ ok: boolean; denied?: boolean }> {
+
+// ---- King 2026-12-24: browser notification diagnosis -------------------
+// Why "Allow" seemed to do nothing in a browser: (1) permission was
+// already Denied, so the browser shows NO prompt again; (2) permission
+// was granted but the push subscription failed (e.g. not logged in on
+// this origin -> 401) and the banner vanished anyway; (3) in-app
+// browsers (Messenger/Facebook/Instagram WebView) have no Web Push.
+export type NotifReason = "denied" | "unsupported" | "inapp" | "login" | "server";
+export function isInAppBrowser(): boolean {
+  try { return /FBAN|FBAV|FB_IAB|Instagram|Messenger|MicroMessenger|Line\/|; wv\)/i.test(navigator.userAgent || ""); }
+  catch { return false; }
+}
+export const NOTIF_DENIED_STEPS =
+  "Notifications are blocked for this site. Chrome: tap ⋮ (top right) → Settings → Site settings → Notifications → tap this site → Allow. Edge: ⋯ → Settings → Site permissions → Notifications → Allow. Then come back and tap Allow notifications.";
+export const NOTIF_INAPP_MSG =
+  "This in-app browser cannot show notifications. Open this site in Chrome, or use the Firoza app.";
+export const NOTIF_LOGIN_MSG =
+  "Please log in first on this browser, then tap Allow notifications again.";
+export async function sendBrowserTestNotification(): Promise<boolean> {
+  try {
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return false;
+    const reg = await navigator.serviceWorker?.getRegistration("/");
+    if (reg) { await reg.showNotification("✅ Notifications on", { body: "Firoza Super Shop test notification", icon: "/pwa-icon/192", badge: "/pwa-icon/192", tag: "firoza-test" }); return true; }
+    new Notification("✅ Notifications on", { body: "Firoza Super Shop test notification" });
+    return true;
+  } catch { return false; }
+}
+function notifErrorReason(e: any): NotifReason {
+  const s = String(e?.message || e || "");
+  return /401|403|login/i.test(s) ? "login" : "server";
+}
+
+export async function enableGuestNotifications(): Promise<{ ok: boolean; denied?: boolean; reason?: NotifReason; message?: string }> {
   if (nativeBridge()) {
     requestNativePermission();
     return { ok: notificationGranted() };
   }
-  if (typeof Notification === "undefined") return { ok: false };
-  const perm = await Notification.requestPermission();
-  return { ok: perm === "granted", denied: perm === "denied" };
+  if (typeof Notification === "undefined" || !("serviceWorker" in navigator))
+    return { ok: false, reason: isInAppBrowser() ? "inapp" : "unsupported",
+      message: isInAppBrowser() ? NOTIF_INAPP_MSG : "This browser cannot show notifications. Please use Chrome, or the Firoza app." };
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== "granted")
+      return { ok: false, denied: perm === "denied", reason: "denied",
+        message: perm === "denied" ? NOTIF_DENIED_STEPS : "Please tap Allow in the browser permission box." };
+    await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).catch(() => null);
+    return { ok: true, message: "✅ Notifications on" };
+  } catch {
+    return { ok: false, reason: "server", message: "Notifications could not be turned on. Please tap Allow again." };
+  }
 }
 
 export function requestCameraPermission() { try { nativeBridge()?.requestCameraPermission?.(); } catch {} }
