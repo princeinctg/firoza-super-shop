@@ -20,7 +20,6 @@ describe("King: customer must give name, number, area, address", () => {
   it.each([
     ["name", { ...addr, fullName: "" }, /নাম|full name/i],
     ["phone", { ...addr, phone: "123" }, /মোবাইল|mobile/i],
-    ["area", { ...addr, area: "" }, /এলাকা|area/i],
     ["details", { ...addr, details: "x" }, /ঠিকানা|full address/i],
   ])("guest order without %s rejected, no order created", async (_k, address, re) => {
     const before = await Order.countDocuments();
@@ -53,7 +52,7 @@ describe("King: customer must give name, number, area, address", () => {
       expect(og).toMatch(/generateMetadata/); expect(og).toMatch(/openGraph/);
       expect(og).toMatch(/summary_large_image/); expect(og).toMatch(/ক্যাশ অন ডেলিভারি/);
       const checkout = readFileSync(`../${appDir}/src/app/checkout/page.tsx`, "utf8");
-      expect(checkout).toMatch(/<AreaChips value=\{form\.area\}/); // area chips (King), server still requires area
+      expect(checkout).not.toMatch(/<AreaChips/); // King 2026-12-24: no area buttons, charge auto from address
     }
   });
 });

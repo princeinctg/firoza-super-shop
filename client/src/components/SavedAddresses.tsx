@@ -146,7 +146,6 @@ export function AddressBookManager() {
   }
   async function save(e: any) {
     e.preventDefault();
-    if (!AREAS.includes(form.area)) { setMsg(L("এলাকা বেছে নিন — হালিশহর এল ব্লক / হালিশহর / অন্য এলাকা", "Choose an area — Halishahar L Block / Halishahar / Other Area")); return; }
     setBusy(true); setMsg("");
     try {
       const d = editingId
@@ -216,7 +215,6 @@ export function AddressBookManager() {
             <input required minLength={2} placeholder={L("পুরো নাম *", "Full name *")} value={form.fullName} onChange={set("fullName")} className={input} />
             <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={L("মোবাইল নম্বর *", "Mobile number *")} value={form.phone} onChange={set("phone")} className={input} />
             <input type="email" inputMode="email" placeholder={L("ইমেইল (ঐচ্ছিক)", "Email (optional)")} value={form.email} onChange={set("email")} className={input} />
-            <AreaChips value={form.area} onChange={v => setForm({ ...form, area: v })} />
             <input placeholder={L("ডেলিভারির নির্দেশনা (ঐচ্ছিক)", "Delivery note (optional)")} value={form.instructions} onChange={set("instructions")} className={input} />
           </div>
           <textarea required minLength={5} placeholder={L("বাসা, রাস্তা, ফ্ল্যাট — পুরো ঠিকানা *", "House, road, flat — full address *")} value={form.details} onChange={set("details")} className={input} rows={2} />

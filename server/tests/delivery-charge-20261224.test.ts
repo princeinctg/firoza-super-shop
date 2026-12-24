@@ -4,7 +4,7 @@ import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
 import { createApp } from "../src/app";
 import { seedAll } from "../src/seed-data";
-import { Product, Order } from "../src/models";
+import { Product, Order, User } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any, product: any;
 beforeAll(async () => {
@@ -50,5 +50,31 @@ describe("King: Halishahar banan choto/boro holeo charge auto", () => {
   });
   it("client cannot fake free delivery", async () => {
     expect(await chargeFor("Other Area", "House 1, Agrabad, Chattogram", { deliveryCharge: 0 })).toBe(60);
+    // stale saved area claiming L Block must not earn free either
+    expect(await chargeFor("Halishahar L Block", "House 1, Agrabad, Chattogram")).toBe(60);
+  });
+  it("no area sent at all: Halishahar, Chattogram = 40, zone snapshot stored", async () => {
+    n++;
+    const r = await request(app).post("/api/guest/orders").send({
+      updateConsent: true, paymentMethod: "COD",
+      address: { fullName: "Charge Test", phone: `01710000${String(100 + n)}`, details: "Halishahar, Chattogram" },
+      items: [{ productId: String(product._id), quantity: 1 }],
+    });
+    expect(r.status).toBe(201);
+    const o: any = await Order.findOne({ orderNumber: r.body.data.orderNumber }).lean();
+    expect(o.deliveryCharge).toBe(40); expect(o.address.area).toBe("Halishahar");
+  });
+  it("admin rule change reflects in charge", async () => {
+    const admin: any = await User.findOne({ role: "admin" });
+    const login = await request(app).post("/api/auth/login").send({ email: admin.email, password: process.env.SEED_ADMIN_PASSWORD || "Admin123" });
+    expect(login.body?.token).toBeTruthy();
+    const tok = login.body.token;
+    const set = await request(app).post("/api/admin/settings/delivery-areas").set("Authorization", `Bearer ${tok}`)
+      .send({ areas: [{ name: "Halishahar L Block", charge: 0 }, { name: "Halishahar", charge: 50 }, { name: "Other Area", charge: 70 }] });
+    expect(set.status).toBe(200);
+    expect(await chargeFor("", "House 1, Halishahar, Chattogram")).toBe(50);
+    expect(await chargeFor("", "House 1, Agrabad")).toBe(70);
+    await request(app).post("/api/admin/settings/delivery-areas").set("Authorization", `Bearer ${tok}`)
+      .send({ areas: [{ name: "Halishahar L Block", charge: 0 }, { name: "Halishahar", charge: 40 }, { name: "Other Area", charge: 60 }] });
   });
 });

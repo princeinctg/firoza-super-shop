@@ -7,7 +7,7 @@ import { BanglaQrPanel } from "@/components/BanglaQr";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { useLang, paymentLabel } from "@/lib/i18n";
 import { api, taka } from "@/lib/api";
-import { LabelChips, AreaChips, AREAS } from "@/components/SavedInfoPickers";
+import { LabelChips } from "@/components/SavedInfoPickers";
 import { PartyPopper, ReceiptText, ShoppingBag, Save, CircleCheck, MapPin, Plus, Truck, TicketPercent, Check, Banknote, Smartphone, Landmark, CreditCard, Zap, Pin } from "lucide-react";
 
 const PAYMENTS = [["COD", "Cash on Delivery"], ["bKash", "bKash"], ["BanglaQR", "Bangla QR"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["Bank", "Bank Payment"], ["Visa", "Visa Card"], ["Mastercard", "Mastercard"], ["OKWallet", "OK Wallet"]];
@@ -107,7 +107,7 @@ export default function Checkout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart.length]);
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
+  const addrText = `${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
   const isHal = /(halishahar|halisahar|halishar|হালিশহর)/.test(addrText);
   const isHalishaharL = isHal &&
     (/(^| )(l block|block l)( |$)/.test(addrText) || addrText.includes("lblock") || addrText.includes("এল ব্লক") || addrText.includes("এলব্লক") || addrText.includes("ব্লক এল"));
@@ -150,12 +150,11 @@ export default function Checkout() {
     placingRef.current = true;
     // Guest checkout: no account/password — just name + phone + address.
     if (!items().length) { placingRef.current = false; setMsg(L("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন।", "Your cart is empty — add a product first.")); return; }
-    if (!AREAS.includes(form.area)) { placingRef.current = false; setMsg(L("এলাকা বেছে নিন — হালিশহর এল ব্লক / হালিশহর / অন্য এলাকা", "Choose an area — Halishahar L Block / Halishahar / Other Area")); return; }
     if (!updateConsent) { placingRef.current = false; setMsg(L("অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the order updates and terms box to place your order.")); return; }
     setBusy(true); setMsg("");
     try {
       const payload = JSON.stringify({
-          address: { fullName: cleanForm.fullName, phone: cleanForm.phone, email: cleanForm.email || undefined, area: cleanForm.area, details: cleanForm.details, instructions: cleanForm.instructions },
+          address: { fullName: cleanForm.fullName, phone: cleanForm.phone, email: cleanForm.email || undefined, area: "", details: cleanForm.details, instructions: cleanForm.instructions },
           items: items(),
           paymentMethod: payment,
           couponCode: discount ? coupon : undefined, marketingConsent, updateConsent,
@@ -246,7 +245,6 @@ export default function Checkout() {
               <input type="email" inputMode="email" placeholder={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
             </div>
             <textarea required minLength={5} placeholder={t("addressDetails") + " *"} value={form.details} onChange={set("details")} className={input} rows={2} />
-            <AreaChips value={form.area} onChange={v => setForm({ ...form, area: v })} showCharge />
             {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3"><Truck size={16} className="inline -mt-0.5 mr-1.5" aria-hidden="true" />{L("হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳0)!", "Halishahar L Block — your delivery charge is completely free (৳0), for L Block only!")}</p>}
             <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             <div className="grid sm:grid-cols-2 gap-3 items-center">

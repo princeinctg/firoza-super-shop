@@ -3270,7 +3270,6 @@ export function createApp() {
     if (a.fullName.length < 2) return { error: "আপনার পুরো নাম দিন / Please enter your full name" };
     if (!a.phone) return { error: "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" };
     if (a.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email)) return { error: "সঠিক ইমেইল দিন / Please enter a valid email" };
-    if (a.area.length < 2) return { error: "আপনার এলাকা দিন / Please enter your area" };
     if (a.details.length < 5) return { error: "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)" };
     return { address: a };
   };
@@ -3887,8 +3886,6 @@ export function createApp() {
       return "আপনার পুরো নাম দিন / Please enter your full name";
     if (!normalizeBdPhone(addr.phone))
       return "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)";
-    if (String(addr.area || "").trim().length < 2)
-      return "আপনার এলাকা দিন / Please enter your area";
     if (String(addr.details || addr.address || "").trim().length < 5)
       return "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)";
     return "";
@@ -4136,26 +4133,40 @@ export function createApp() {
     const s: any = await Setting.findOne({ key: "deliveryAreas" });
     return Array.isArray(s?.deliveryAreas) && s.deliveryAreas.length ? s.deliveryAreas : DEFAULT_DELIVERY_AREAS;
   }
-  async function deliveryChargeFor(addr: any, netSubtotal: number) {
-    if (netSubtotal >= 1500) return 0;
+  async function deliveryZoneFor(addr: any, netSubtotal: number): Promise<{ charge: number; zone: string }> {
+    const areas0 = await deliveryAreas();
+    const zoneOf = async () => {
+      const text = [addr?.details, addr?.district].filter(Boolean).join(" ");
+      if (isHalishaharLBlock(text)) return areas0.find((x: any) => isHalishaharLBlock(x.name))?.name || "Halishahar L Block";
+      if (isHalishahar(text)) return areas0.find((x: any) => normText(x.name) === "halishahar")?.name || "Halishahar";
+      const t = normText(text);
+      const m = areas0.filter((x: any) => x.name && normText(x.name) !== "other area" && t.includes(normText(x.name))).sort((a: any, b: any) => b.name.length - a.name.length)[0];
+      return m?.name || areas0.find((x: any) => normText(x.name) === "other area")?.name || "Other Area";
+    };
+    if (netSubtotal >= 1500) return { charge: 0, zone: await zoneOf() };
     // Area + address details only (matches checkout preview): delivery
     // instructions mentioning "Halishahar L Block" must not earn free delivery.
-    const text = [addr?.area, addr?.details, addr?.district].filter(Boolean).join(" ");
-    const areas = await deliveryAreas();
+    // King 2026-12-24: customer sees no area options — zone auto-detected
+    // from the written address only; a stale/client-sent area never counts.
+    const text = [addr?.details, addr?.district].filter(Boolean).join(" ");
+    const areas = areas0;
     if (isHalishaharLBlock(text)) {
       const a = areas.find((x: any) => isHalishaharLBlock(x.name));
-      return Number(a?.charge ?? 0);
+      return { charge: Number(a?.charge ?? 0), zone: a?.name || "Halishahar L Block" };
     }
     if (isHalishahar(text)) {
       const a = areas.find((x: any) => normText(x.name) === "halishahar");
-      return Number(a?.charge ?? 40);
+      return { charge: Number(a?.charge ?? 40), zone: a?.name || "Halishahar" };
     }
     const t = normText(text);
     const match = areas.filter((x: any) => x.name && normText(x.name) !== "other area" && t.includes(normText(x.name)))
       .sort((a: any, b: any) => b.name.length - a.name.length)[0];
-    if (match) return Number(match.charge) || 0;
+    if (match) return { charge: Number(match.charge) || 0, zone: match.name };
     const other = areas.find((x: any) => normText(x.name) === "other area");
-    return Number(other?.charge ?? 60);
+    return { charge: Number(other?.charge ?? 60), zone: other?.name || "Other Area" };
+  }
+  async function deliveryChargeFor(addr: any, netSubtotal: number) {
+    return (await deliveryZoneFor(addr, netSubtotal)).charge;
   }
   app.get("/api/settings/delivery-areas", async (_req, res) => res.json({ success: true, data: await deliveryAreas() }));
   app.get("/api/admin/settings/delivery-areas", auth, adminOnly, async (_req, res) => res.json({ success: true, data: await deliveryAreas() }));
@@ -4260,7 +4271,9 @@ export function createApp() {
         throw fail(coupon.isSpecial ? "Coupon is no longer available" : ONCE_MSG);
       }
     }
-    const deliveryCharge = await deliveryChargeFor(opts.addr, subtotal - discount);
+    const dz = await deliveryZoneFor(opts.addr, subtotal - discount);
+    const deliveryCharge = dz.charge;
+    opts.addr = { ...opts.addr, area: dz.zone }; // detected zone snapshot
     // 64 bits of randomness: same-millisecond checkouts cannot collide on
     // the unique orderNumber (old suffix had only 900 values).
     const orderNumber = "FSS-" + Date.now().toString(36).toUpperCase() + "-" +
@@ -4435,7 +4448,7 @@ export function createApp() {
       phone: z.string({ required_error: "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)" }).trim().min(6, "সঠিক মোবাইল নম্বর দিন (01XXXXXXXXX) / Please enter a valid Bangladeshi mobile number (01XXXXXXXXX)").max(20),
       division: z.string().trim().max(60).optional(),
       district: z.string().trim().max(60).optional(), // local-area shop: no division/district/thana needed
-      area: z.string({ required_error: "আপনার এলাকা দিন / Please enter your area" }).trim().min(2, "আপনার এলাকা দিন / Please enter your area").max(80),
+      area: z.string().trim().max(80).optional().default(""), // auto-detected server-side from address
       details: z.string({ required_error: "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)" }).trim().min(5, "পুরো ঠিকানা দিন (বাসা, রোড, ফ্ল্যাট) / Please enter your full address (house, road, flat)").max(300),
       instructions: z.string().trim().max(200).optional(),
       email: z.string().trim().email("Please enter a valid email for your slip").max(120).optional().or(z.literal("")),

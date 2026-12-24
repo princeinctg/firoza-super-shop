@@ -9,7 +9,7 @@ import { paymentMethodLabel, useLang } from "@/lib/i18n";
 import { api, taka, token } from "@/lib/api";
 import { saveLastOrder } from "@/lib/session";
 import { PartyPopper, Receipt, Lock, Sparkles, CircleCheck, Save, TicketPercent, Check, Banknote, Smartphone, Landmark, CreditCard, Truck } from "lucide-react";
-import { SavedAddressPicker, LabelChips, AreaChips, AREAS, addressToForm, sortAddresses, type SavedAddress } from "@/components/SavedAddresses";
+import { SavedAddressPicker, LabelChips, addressToForm, sortAddresses, type SavedAddress } from "@/components/SavedAddresses";
 
 const PAYMENTS = [["COD", "Cash on Delivery"], ["bKash", "bKash"], ["BanglaQR", "Bangla QR"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["Bank", "Bank Payment"], ["Visa", "Visa Card"], ["Mastercard", "Mastercard"], ["OKWallet", "OK Wallet"]];
 export default function Checkout() {
@@ -130,7 +130,7 @@ export default function Checkout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart.length]);
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
+  const addrText = `${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
   // halishahar-spelling-v2: case/variant tolerant charge preview
   const isHal = /(halishahar|halisahar|halishar|হালিশহর)/.test(addrText);
   const isHalishaharL = isHal &&
@@ -171,12 +171,11 @@ export default function Checkout() {
     // Main site: buying requires signup/signin. Guest site stays login-free.
     if (!token()) { placingRef.current = false; location.href = "/login?next=/checkout"; return; }
     if (!realItems().length) { placingRef.current = false; setMsg(L("কার্টে কোনো পণ্য নেই — আগে পণ্য যোগ করুন।", "Your cart is empty — add a product first.")); return; }
-    if (!AREAS.includes(form.area)) { placingRef.current = false; setMsg(L("এলাকা বেছে নিন — হালিশহর এল ব্লক / হালিশহর / অন্য এলাকা", "Choose an area — Halishahar L Block / Halishahar / Other Area")); return; }
     if (!updateConsent) { placingRef.current = false; setMsg(L("অর্ডার করতে অর্ডার আপডেট ও শর্তের বক্সে টিক দিন।", "Please tick the order updates and terms box to place your order.")); return; }
     setBusy(true); setMsg("");
     try {
       const payloadObj = {
-        address: { ...cleanForm, label: addressLabel }, addressId: selectedAddressId || undefined,
+        address: { ...cleanForm, area: "", label: addressLabel }, addressId: selectedAddressId || undefined,
         saveAddress, addressLabel, addressIsDefault,
         items: realItems(), paymentMethod: payment, couponCode: discount ? coupon : undefined, marketingConsent, updateConsent };
       const payload = JSON.stringify(payloadObj);
@@ -258,7 +257,6 @@ export default function Checkout() {
                 </label>
               </div>
             </div>
-            <AreaChips value={form.area} onChange={v => setForm({ ...form, area: v })} showCharge />
             {isHalishaharL && <p className="bg-green-50 text-green-800 text-sm font-black rounded-2xl px-4 py-3 flex items-center gap-2"><Truck size={17} className="shrink-0" aria-hidden="true" />{L("হালিশহর এল ব্লক — শুধু এল ব্লকের জন্য আপনার ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳০)!", "Halishahar L Block — your delivery charge is completely free (৳0), for L Block only!")}</p>}
             <h2 className="font-black text-lg pt-2">{t("paymentMethod")}</h2>
             {[
