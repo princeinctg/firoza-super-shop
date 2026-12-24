@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     private ProgressBar bar;
     private long lastUpdateCheckAt = 0;
     private ValueCallback<Uri[]> fileCallback;
+    private Uri cameraPhotoUri;
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -138,11 +139,59 @@ public class MainActivity extends Activity {
                     FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
+                cameraPhotoUri = null;
                 try {
-                    startActivityForResult(params.createIntent(), FILE_CHOOSER);
+                    // King 2026-12-24 bug: review "Take photo" opened nothing.
+                    // FileChooserParams.createIntent() ignores capture= and
+                    // only builds a document picker, so the camera never
+                    // opened. Handle capture ourselves with the camera app
+                    // (no CAMERA permission needed for ACTION_IMAGE_CAPTURE).
+                    if (params.isCaptureEnabled()) {
+                        java.io.File dir = new java.io.File(getCacheDir(), "camera");
+                        if (!dir.exists()) dir.mkdirs();
+                        String name = "photo-" + System.currentTimeMillis() + ".jpg";
+                        java.io.File out = new java.io.File(dir, name);
+                        cameraPhotoUri = new Uri.Builder().scheme("content")
+                            .authority("com.firoza.supershop.fileprovider")
+                            .appendPath(name).build();
+                        Intent cam = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                        cam.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+                        cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        for (android.content.pm.ResolveInfo ri :
+                                getPackageManager().queryIntentActivities(cam, 0)) {
+                            grantUriPermission(ri.activityInfo.packageName, cameraPhotoUri,
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        }
+                        startActivityForResult(cam, FILE_CHOOSER);
+                    } else {
+                        // Gallery: plain image picker. Specific mime lists
+                        // (png/jpeg/webp) greyed out real photos on some
+                        // phones; image/* always opens the photo picker.
+                        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                        pick.setType("image/*");
+                        pick.addCategory(Intent.CATEGORY_OPENABLE);
+                        if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE)
+                            pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        startActivityForResult(
+                            Intent.createChooser(pick, "Choose photo"), FILE_CHOOSER);
+                    }
                 } catch (Exception e) {
-                    fileCallback = null;
-                    return false;
+                    // Camera app missing/blocked: fall back to gallery so
+                    // the tap never does nothing.
+                    try {
+                        cameraPhotoUri = null;
+                        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                        pick.setType("image/*");
+                        pick.addCategory(Intent.CATEGORY_OPENABLE);
+                        startActivityForResult(
+                            Intent.createChooser(pick, "Choose photo"), FILE_CHOOSER);
+                    } catch (Exception e2) {
+                        if (fileCallback != null) fileCallback.onReceiveValue(null);
+                        fileCallback = null;
+                        return false;
+                    }
                 }
                 return true;
             }
@@ -342,7 +391,10 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == FILE_CHOOSER && fileCallback != null) {
             Uri[] result = null;
-            if (resultCode == RESULT_OK && data != null) {
+            if (resultCode == RESULT_OK && cameraPhotoUri != null) {
+                // Camera wrote to EXTRA_OUTPUT; data is usually null.
+                result = new Uri[]{ cameraPhotoUri };
+            } else if (resultCode == RESULT_OK && data != null) {
                 if (data.getClipData() != null) {
                     int n = data.getClipData().getItemCount();
                     result = new Uri[n];
@@ -353,6 +405,7 @@ public class MainActivity extends Activity {
             }
             fileCallback.onReceiveValue(result);
             fileCallback = null;
+            cameraPhotoUri = null;
         }
     }
 

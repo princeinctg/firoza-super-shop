@@ -95,17 +95,16 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
     const picked = Array.from(files).slice(0, 3 - images.length);
     const urls: string[] = [];
     for (const f of picked) {
-      if (/^image\/(png|jpe?g|webp)$/.test(f.type)) urls.push(await fileToDataUrl(f));
+      if (f.type.startsWith("image/")) urls.push(await fileToDataUrl(f));
       else setMsg(L("শুধু JPG/PNG/WebP ছবি দিন", "Only JPG/PNG/WebP photos"));
     }
     setImages(prev => [...prev, ...urls].slice(0, 3));
   }
 
   function onTakePhoto() {
-    if (nativeBridge()) {
-      requestCameraPermission();
-      setTimeout(() => { try { if (permissionStatus().camera !== true) setCameraDenied(true); } catch {} }, 1200);
-    }
+    // Same fix as client: no simultaneous CAMERA permission request —
+    // it collided with the WebView file chooser and camera never opened.
+    setCameraDenied(false);
   }
   async function submit() {
     setBusy(true); setMsg("");
@@ -207,12 +206,12 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
               <>
                 <label onClick={onTakePhoto} className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm inline-flex items-center gap-2 min-h-11">
                   <Camera size={17} aria-hidden="true" />{L("ছবি তুলুন", "Take photo")}
-                  <input type="file" accept="image/png,image/jpeg,image/webp" capture="environment" className="hidden"
+                  <input type="file" accept="image/*" capture="environment" className="hidden"
                     onChange={e => { pickImages(e.target.files); e.target.value = ""; }} />
                 </label>
                 <label className="border-2 border-dashed border-purple-300 text-purple-700 font-bold rounded-xl px-4 py-3 cursor-pointer text-sm inline-flex items-center gap-2 min-h-11">
                   <ImagePlus size={17} aria-hidden="true" />{L("গ্যালারি থেকে দিন", "Add from gallery")}
-                  <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden"
+                  <input type="file" accept="image/*" multiple className="hidden"
                     onChange={e => { pickImages(e.target.files); e.target.value = ""; }} />
                 </label>
               </>
