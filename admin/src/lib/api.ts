@@ -107,6 +107,10 @@ export function storeStaffSession(data: any) {
     if (data?.token) localStorage.setItem("firoza-admin-token", data.token);
     if (data?.refreshToken) localStorage.setItem("firoza-admin-refresh-token", data.refreshToken);
     if (data?.user?.role) localStorage.setItem("firoza-admin-role", data.user.role);
+    // Cache the verified high-security result so a refresh opens the
+    // panel directly instead of a "Checking security…" gate (King).
+    if (data?.user?.role === "admin" && typeof data?.user?.security?.highSecurityMet === "boolean")
+      localStorage.setItem("firoza-admin-high-security", data.user.security.highSecurityMet ? "ok" : "blocked");
   } catch {}
 }
 export function clearStaffSession() {
@@ -114,6 +118,7 @@ export function clearStaffSession() {
     localStorage.removeItem("firoza-admin-token");
     localStorage.removeItem("firoza-admin-refresh-token");
     localStorage.removeItem("firoza-admin-role");
+    localStorage.removeItem("firoza-admin-high-security");
   } catch {}
 }
 export type RefreshOutcome = "ok" | "invalid" | "transient" | "none";

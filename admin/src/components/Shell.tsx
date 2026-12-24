@@ -293,32 +293,64 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // and sent to /security to enable one. Operator/manager are never gated.
   // FAIL OPEN: if the security check cannot load (network/cold server), the
   // panel stays usable — the owner must never be locked out by a fetch error.
-  const [securityGate, setSecurityGate] = useState<"unknown" | "checking" | "ok" | "blocked">("unknown");
+  // King refresh bug (2026-12-24): every refresh used to replace the page
+  // with a "Checking security…" card until /api/auth/security answered, so
+  // a slow server looked like a lockout. Now the page opens directly: the
+  // last verified result is cached on this device, the check re-runs in
+  // the background once per load (not on every navigation), and only a
+  // confirmed "no Email 2FA / TOTP" result blocks. Cache is UI-only —
+  // the server still enforces every security rule.
+  const [securityGate, setSecurityGate] = useState<"unknown" | "ok" | "blocked">("unknown");
   const securityGateSeq = useRef(0);
+  const securityCheckedFor = useRef("");
   useEffect(() => {
     if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
     let role = me?.role || "";
     try { role = role || localStorage.getItem("firoza-admin-role") || ""; } catch {}
+    if (!role) return; // session restore still running; me effect re-runs this
     if (role !== "admin") { setSecurityGate("ok"); return; }
+    let cached = "";
+    try { cached = localStorage.getItem("firoza-admin-high-security") || ""; } catch {}
+    if (cached === "ok" || cached === "blocked") setSecurityGate(cached);
+    const checkKey = role + ":" + (localStorage.getItem("firoza-admin-token") || "").slice(-12);
+    if (securityCheckedFor.current === checkKey) {
+      if (cached === "blocked" && !path.startsWith("/security")) router.replace("/security");
+      return;
+    }
+    securityCheckedFor.current = checkKey;
     const seq = ++securityGateSeq.current;
-    // First check (or still blocked): hold other pages until we know.
-    // Already-ok admins keep working while a re-check runs in background.
-    setSecurityGate(prev => (prev === "ok" ? "ok" : prev === "blocked" ? "blocked" : "checking"));
-    api("/api/auth/security")
-      .then(d => {
-        if (securityGateSeq.current !== seq) return;
-        const sec = d?.data ?? d ?? {};
-        const hasHighSecurity = !!(sec.email2faEnabled || sec.totpEnabled); // face alone does not gate login
-        setSecurityGate(hasHighSecurity ? "ok" : "blocked");
-        if (!hasHighSecurity && !path.startsWith("/security")) router.replace("/security");
-      })
-      .catch(() => { if (securityGateSeq.current === seq) setSecurityGate("ok"); }); // fail open
+    const withTimeout = (ms: number) => Promise.race([
+      api("/api/auth/security"),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("security-check-timeout")), ms)),
+    ]);
+    const apply = (hasHighSecurity: boolean) => {
+      if (securityGateSeq.current !== seq) return;
+      try { localStorage.setItem("firoza-admin-high-security", hasHighSecurity ? "ok" : "blocked"); } catch {}
+      setSecurityGate(hasHighSecurity ? "ok" : "blocked");
+      if (!hasHighSecurity && !window.location.pathname.startsWith("/security")) router.replace("/security");
+    };
+    const run = (attempt: number): void => {
+      withTimeout(8000)
+        .then((d: any) => {
+          const sec = d?.data ?? d ?? {};
+          apply(!!(sec.email2faEnabled || sec.totpEnabled)); // face alone does not gate login
+        })
+        .catch(() => {
+          if (securityGateSeq.current !== seq) return;
+          if (attempt < 1) { setTimeout(() => run(attempt + 1), 2000); return; }
+          // Fail open only when nothing was ever verified on this device;
+          // a cached blocked admin stays blocked, cached ok stays open.
+          if (cached !== "ok" && cached !== "blocked") setSecurityGate("ok");
+        });
+    };
+    run(0);
   }, [path, me?.role, router]);
   // Enabling/disabling in SecuritySettings updates the gate immediately.
   useEffect(() => {
     const onChanged = (e: Event) => {
       const has = !!(e as CustomEvent).detail?.hasHighSecurity;
       securityGateSeq.current++; // a stale in-flight check must not undo this
+      try { localStorage.setItem("firoza-admin-high-security", has ? "ok" : "blocked"); } catch {}
       setSecurityGate(has ? "ok" : "blocked");
       if (!has && !path.startsWith("/security") && path !== "/login") router.replace("/security");
     };
@@ -904,14 +936,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               )}
             </div>
           )}
-          {(securityGate === "blocked" || securityGate === "checking") && !path.startsWith("/security")
+          {securityGate === "blocked" && !path.startsWith("/security")
             ? (
               <div className="bg-white rounded-3xl shadow-sm p-6 sm:p-8 text-center">
                 <ShieldCheck size={40} strokeWidth={2} aria-hidden="true" className="mx-auto text-purple-700" />
                 <p className="font-black text-lg mt-3">
-                  {securityGate === "checking"
-                    ? L("নিরাপত্তা যাচাই হচ্ছে…", "Checking security…")
-                    : L("আগে উচ্চ নিরাপত্তা চালু করুন", "Enable high security first")}
+                  {L("আগে উচ্চ নিরাপত্তা চালু করুন", "Enable high security first")}
                 </p>
                 <p className="text-sm text-slate-500 mt-1">
                   {L("নিরাপত্তা পেজে গিয়ে ইমেইল টু-স্টেপ অথবা অথেনটিকেটর — এই দুটির একটি চালু করুন। শুধু Face চালু করলে অ্যাডমিন পেজ খুলবে না।",
