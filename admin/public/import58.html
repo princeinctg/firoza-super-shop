@@ -14,7 +14,7 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-IMPORT58-V1 temporary import page; remove after import; trigger redeploy 2026-12-24 19:40 +06 -->
+<!-- FIROZA-IMPORT58-V2 chunked p58c-01..45; temporary import page; remove after import -->
 <h1>Firoza Super Shop — Import 58 Products</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="bar"><div id="fill"></div></div>
@@ -64,16 +64,16 @@ async function publicProductNotifs(){
 }
 async function main(){
   if(!token()){finish(false,"Admin login token not found. Log in to Admin first, then reload this page.");return}
-  status("Loading payload parts…");
-  var payload={categories:[],products:[]};
-  for(var pi=1;pi<=8;pi++){
-    var pr=await fetch("./pending58-part"+pi+".json",{cache:"no-store"});
-    if(!pr.ok)throw new Error("Payload part "+pi+" HTTP "+pr.status);
-    var part=await pr.json();
-    payload.categories=payload.categories.concat(part.categories||[]);
-    payload.products=payload.products.concat(part.products||[]);
-    log("Payload part "+pi+"/8 loaded");
+  status("Loading payload chunks…");
+  var payloadText="";
+  for(var pi=1;pi<=45;pi++){
+    var name="p58c-"+(pi<10?"0":"")+pi+".txt";
+    var pr=await fetch("./"+name,{cache:"no-store"});
+    if(!pr.ok)throw new Error("Payload chunk "+name+" HTTP "+pr.status);
+    payloadText+=await pr.text();
+    if(pi%9===0||pi===45)log("Payload chunks "+pi+"/45 loaded");
   }
+  var payload=JSON.parse(payloadText);
   var products=payload.products||[], cats=payload.categories||[];
   status("Payload: "+products.length+" products, "+cats.length+" categories");
   // Categories: map slug->_id, create missing only
