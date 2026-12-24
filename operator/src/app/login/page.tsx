@@ -54,7 +54,7 @@ export default function AdminLogin() {
     if (busyRef.current) return;
     busyRef.current = true; setBusy(true); setMsg("");
     try {
-      const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password, panel: "operator" }) });
       if (d.user.role !== "operator") { setMsg(t("login.notAdmin")); return; }
       storeStaffSession(d);
       router.push("/");

@@ -78,7 +78,7 @@ export default function AdminLogin() {
     busyRef.current = true; setMsg(""); setOk(""); setBusy(true);
     try {
       if (mode === "login") {
-        const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password, panel: "admin" }) });
         if (d.requires2fa) {
           setChallengeToken(d.challengeToken); setTwofaMethods(d.methods || []); setTwofaCode("");
           setEmailDelivered(d.emailDelivered !== false); setFaceLoginChallenge(null);

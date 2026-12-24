@@ -202,6 +202,84 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     return true;
   } catch { return false; }
 }
+// King (2026-12-24): "Admin & operator unknown mail e dukte gele mail
+// ashbe" — an unknown/non-matching Gmail trying the Admin or Operator
+// panel (Google or password) alerts admin by email + bell. Anti-spam:
+// one alert per attempted email+panel per 15 minutes (in-memory claim +
+// DB dedupeKey bucket, so restarts/concurrent requests cannot flood).
+// Fire-and-forget: Brevo being down never delays the rejection response;
+// the bell row is created regardless and the email attempt is logged.
+export const UNKNOWN_STAFF_LOGIN_ALERT_WINDOW_MS = 15 * 60_000;
+const unknownStaffLoginAlertAt = new Map<string, number>();
+export function claimUnknownStaffLoginAlert(key: string, now = Date.now()): boolean {
+  for (const [k, at] of unknownStaffLoginAlertAt)
+    if (now - at >= UNKNOWN_STAFF_LOGIN_ALERT_WINDOW_MS) unknownStaffLoginAlertAt.delete(k);
+  if (now - (unknownStaffLoginAlertAt.get(key) || 0) < UNKNOWN_STAFF_LOGIN_ALERT_WINDOW_MS)
+    return false;
+  unknownStaffLoginAlertAt.set(key, now);
+  return true;
+}
+export async function alertUnknownStaffLogin(req: Request, input: {
+  panel: "admin" | "operator"; attemptedEmail: string;
+  method: "Google" | "password"; targeted?: any;
+}): Promise<{ alerted: boolean; deduped?: boolean }> {
+  try {
+    const panelLabel = input.panel === "admin" ? "Admin" : "Operator";
+    const attempted = String(input.attemptedEmail || "").trim().toLowerCase().slice(0, 120);
+    if (!attempted) return { alerted: false };
+    const ctx = requestContext(req);
+    const targeted = input.targeted;
+    const targetedText = targeted
+      ? `${targeted.name || ""} (${targeted.email || attempted}, role: ${targeted.role || "unknown"})`
+      : "no matching staff account";
+    // Audit every attempt, even deduped ones.
+    await ActivityLog.create({
+      actor: targeted?._id, actorName: "Unknown login attempt",
+      actorEmail: attempted, role: input.panel,
+      action: "unknown-staff-login-attempt",
+      detail: `${input.method} login to ${panelLabel} panel rejected; attempted ${attempted}; targeted ${targetedText}`.slice(0, 500),
+      ip: ctx.ip, userAgent: ctx.userAgent.slice(0, 200),
+    }).catch(() => {});
+    const bucket = Math.floor(Date.now() / UNKNOWN_STAFF_LOGIN_ALERT_WINDOW_MS);
+    const dedupeKey = `unknown-staff-login:${input.panel}:${attempted}:${bucket}`;
+    if (!claimUnknownStaffLoginAlert(`${input.panel}:${attempted}`))
+      return { alerted: false, deduped: true };
+    const title = `⚠️ অজানা Gmail দিয়ে ${panelLabel} লগইনের চেষ্টা / Unknown Gmail tried ${panelLabel} login`;
+    const lines = [
+      `অজানা Gmail দিয়ে ${panelLabel} প্যানেলে ঢোকার চেষ্টা হয়েছে, লগইন বন্ধ করা হয়েছে।`,
+      `An unknown Gmail tried to sign in to the ${panelLabel} panel and was rejected.`,
+      "",
+      `Attempted Gmail: ${attempted}`,
+      `Panel: ${panelLabel}`,
+      `Method: ${input.method}`,
+      `Targeted account: ${targetedText}`,
+      `Time: ${dhakaTime(ctx.at)}`,
+      `IP address: ${ctx.ip || "Unknown"}`,
+      `Device: ${ctx.device}`,
+      `Browser: ${ctx.browser}`,
+      `Approximate location: ${ctx.location}`,
+      "",
+      "If this was not you/your staff, check Admin → Security and change the admin/operator password.",
+      "Firoza Super Shop will never ask for your password or verification code.",
+    ];
+    const message = lines.slice(2, 10).join(" • ");
+    await notifyStaff({ title, message, type: "unknown-staff-login",
+      category: "security", link: input.panel === "admin" ? "/security" : "/operators",
+      roles: ["admin", "manager"], dedupeKey }).catch(() => {});
+    const recipients = [...new Set([
+      ...(await adminEmails().catch(() => [] as string[])),
+      "firozasuparshop@gmail.com",
+    ])];
+    const html = `<div style="font-family:Arial,sans-serif;padding:20px;max-width:560px;margin:auto">`
+      + `<h2 style="color:#dc2626">⚠️ Unknown Gmail tried ${panelLabel} login</h2>`
+      + lines.map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("") + `</div>`;
+    await Promise.allSettled(recipients.map(to => sendMail(to,
+      `⚠️ Unknown Gmail tried ${panelLabel} login — Firoza Super Shop`,
+      html, lines.join("\n"),
+      { type: "unknown-staff-login-alert", dedupeKey: `${dedupeKey}:${to}` })));
+    return { alerted: true };
+  } catch { return { alerted: false }; }
+}
 // Download/export routes: admin+manager only. An operator attempt is
 // blocked AND reported to admin (web + push + email).
 const blockOperatorDownload = (label: string) => (req: Request, res: Response, next: NextFunction) => {
@@ -1446,9 +1524,22 @@ export function createApp() {
     const { email, phone } = req.body || {};
     const password = typeof req.body?.password === "string" ? req.body.password.slice(0, 256) : "";
     if (!email && !phone) return res.status(401).json({ success: false, message: "Invalid credentials" });
-    const user: any = await User.findOne(email ? { email: String(email).trim().toLowerCase() } : { phone: normalizePhone(phone) });
+    const loginEmail = email ? String(email).trim().toLowerCase() : "";
+    // King (2026-12-24): staff panels tag their login so an unknown /
+    // non-matching email attempt alerts admin (email + bell). The reply
+    // stays generic "Invalid credentials" — existence is never revealed.
+    const panel = ["admin", "operator"].includes(String(req.body?.panel || ""))
+      ? String(req.body.panel) as "admin" | "operator" : null;
+    const panelRoles = panel === "admin" ? ["admin", "manager", "operator"]
+      : panel === "operator" ? ["operator"] : null;
+    const user: any = await User.findOne(email ? { email: loginEmail } : { phone: normalizePhone(phone) });
     const passwordOk = await verifyPassword(password, user?.passwordHash || DUMMY_HASH);
-    if (!user || !user.passwordHash || !passwordOk) {
+    const panelMismatch = !!panel && !!loginEmail
+      && (!user || !panelRoles!.includes(user.role));
+    if (!user || !user.passwordHash || !passwordOk || panelMismatch) {
+      if (panelMismatch)
+        void alertUnknownStaffLogin(req, { panel: panel!, attemptedEmail: loginEmail,
+          method: "password", targeted: user || undefined });
       if (user && user.role !== "customer") logActivity(req, "login-failed", user.email || "", user);
       if (user && isSecurityRole(user.role)) {
         const ctx = requestContext(req);
@@ -1726,6 +1817,10 @@ export function createApp() {
         if (!googleStaffMatch(panel, staff, email, profile.email_verified)
           || (staff.googleId && staff.googleId !== sub)) {
           logActivity(req, "google-staff-rejected", `${panel} panel, wrong Gmail`, staff || undefined);
+          // King (2026-12-24): unknown Gmail on Admin/Operator -> admin
+          // alert email + bell (deduped, fire-and-forget).
+          void alertUnknownStaffLogin(req, { panel: panel as "admin" | "operator",
+            attemptedEmail: email, method: "Google", targeted: staff || undefined });
           return googleErrorRedirect(res, origin, "google_wrong_account");
         }
         let changed = false;
