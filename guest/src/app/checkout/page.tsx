@@ -107,13 +107,15 @@ export default function Checkout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cart.length]);
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
-  const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ");
-  const isHalishaharL = (addrText.includes("halishahar") || addrText.includes("halisahar") || addrText.includes("হালিশহর")) &&
-    (/(^| )l block( |$)/.test(addrText) || addrText.includes("lblock") || addrText.includes("এল ব্লক") || addrText.includes("এলব্লক"));
+  const addrText = `${form.area} ${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
+  const isHal = /(halishahar|halisahar|halishar|হালিশহর)/.test(addrText);
+  const isHalishaharL = isHal &&
+    (/(^| )(l block|block l)( |$)/.test(addrText) || addrText.includes("lblock") || addrText.includes("এল ব্লক") || addrText.includes("এলব্লক") || addrText.includes("ব্লক এল"));
   const [areas, setAreas] = useState<any[]>([]);
   useEffect(() => { api("/api/settings/delivery-areas").then(d => setAreas(d.data || [])).catch(() => {}); }, []);
   const areaCharge = (() => {
     if (isHalishaharL) return Number(areas.find((a: any) => /l block/i.test(a.name))?.charge ?? 0);
+    if (isHal) return Number(areas.find((a: any) => a.name?.toLowerCase() === "halishahar")?.charge ?? 40);
     const t = addrText;
     const m = areas.filter((a: any) => a.name && a.name.toLowerCase() !== "other area" && t.includes(a.name.toLowerCase())).sort((a: any, b: any) => b.name.length - a.name.length)[0];
     if (m) return Number(m.charge) || 0;

@@ -4122,11 +4122,15 @@ export function createApp() {
     { name: "Other Area", charge: 60 },
   ];
   const normText = (v: any) => String(v || "").toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
+  // King 2026-12-24: spelling case/size must not matter — halishahar /
+  // HALISHAHAR / Halishahar, common misspellings, L Block / L-Block /
+  // Block L, Bangla হালিশহর এল ব্লক. Server computes charge; client
+  // cannot fake free delivery.
+  const isHalishahar = (text: string) => /(halishahar|halisahar|halishar|হালিশহর)/.test(normText(text));
   const isHalishaharLBlock = (text: string) => {
     const t = normText(text);
-    const hal = t.includes("halishahar") || t.includes("halisahar") || t.includes("হালিশহর");
-    const lblock = /(^| )l block( |$)/.test(t) || t.includes("lblock") || t.includes("এল ব্লক") || t.includes("এলব্লক");
-    return hal && lblock;
+    const lblock = /(^| )(l block|block l)( |$)/.test(t) || t.includes("lblock") || t.includes("এল ব্লক") || t.includes("এলব্লক") || t.includes("ব্লক এল");
+    return isHalishahar(t) && lblock;
   };
   async function deliveryAreas() {
     const s: any = await Setting.findOne({ key: "deliveryAreas" });
@@ -4141,6 +4145,10 @@ export function createApp() {
     if (isHalishaharLBlock(text)) {
       const a = areas.find((x: any) => isHalishaharLBlock(x.name));
       return Number(a?.charge ?? 0);
+    }
+    if (isHalishahar(text)) {
+      const a = areas.find((x: any) => normText(x.name) === "halishahar");
+      return Number(a?.charge ?? 40);
     }
     const t = normText(text);
     const match = areas.filter((x: any) => x.name && normText(x.name) !== "other area" && t.includes(normText(x.name)))
