@@ -85,3 +85,5 @@ export function onImageError(original: any) {
     }
   };
 }
+
+// deploy trigger 2026-12-24T17:33+06 vercel flip CDN+AI retry
