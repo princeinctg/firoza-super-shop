@@ -193,3 +193,5 @@ export async function aiCameraClient(
   if (!details) note += " Detail auto asheni — nam/price nije likho.";
   return { processed, details, note };
 }
+
+// deploy trigger 2026-12-24 ai-camera-client
