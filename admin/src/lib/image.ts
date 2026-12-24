@@ -5,6 +5,11 @@ const WIDTHS = [64, 96, 128, 160, 192, 256, 320, 384, 480, 640, 750, 828, 1080, 
 export function optimizedImage(src: any, width = 480): string {
   const s = typeof src === "string" ? src : "";
   if (!s || s.startsWith("data:") || s.startsWith("blob:") || /\.svg($|\?)/i.test(s)) return s;
+  // King fast app 2026-12-24: MongoDB pics are already compressed WebP
+  // on upload; routing them through /_next/image measured 8.3s vs 0.7s
+  // direct on Render. Serve /api/images/ directly (immutable cache +
+  // service-worker cache make repeat views instant).
+  if (s.includes("/api/images/")) return s;
   const w = WIDTHS.find((x) => x >= width) || 1200;
   if (/^https:\/\//i.test(s) || /^\/(?!\/)/.test(s))
     return `/_next/image?url=${encodeURIComponent(s)}&w=${w}&q=72`;

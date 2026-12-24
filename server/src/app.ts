@@ -1850,6 +1850,15 @@ export function createApp() {
     safeAllowlistedOrigin(v, GOOGLE_PANEL_ORIGINS[panel] || GOOGLE_RETURN_ORIGINS);
   const googleErrorRedirect = (res: Response, origin: string, code: string) =>
     res.redirect(`${origin}/login?error=${encodeURIComponent(code)}`);
+  // King 2026-12-24: app Google button kaj kore na. Google blocks OAuth
+  // inside Android WebView (disallowed_useragent), so the APK opens this
+  // flow in the system browser with ?app=<panel>; after callback we
+  // redirect to the app deep link, which loads the panel callback page
+  // (fragment tokens) inside the WebView. app must match panel exactly.
+  const googleApp = (v: any, panel: string) =>
+    String(v || "") === panel && ["customer", "admin", "operator"].includes(panel) ? panel : "";
+  const googleAppError = (res: Response, app: string, code: string) =>
+    res.redirect(`firoza-${app}://login?error=${encodeURIComponent(code)}`);
   const cookieValue = (req: Request, name: string) => {
     for (const part of String(req.headers.cookie || "").split(";")) {
       const i = part.indexOf("=");
@@ -1860,11 +1869,13 @@ export function createApp() {
 
   app.get("/api/auth/google", async (req, res) => {
     const panel = googlePanel(req.query.panel);
+    const app = googleApp(req.query.app, panel);
     const origin = safeReturnOrigin(req.query.return_to, panel);
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
-      return googleErrorRedirect(res, origin, "google_not_configured");
+      return app ? googleAppError(res, app, "google_not_configured")
+        : googleErrorRedirect(res, origin, "google_not_configured");
     const nonce = crypto.randomBytes(24).toString("base64url");
-    const state = await new SignJWT({ origin, panel, next: safeNextPath(req.query.next, panel), nonce,
+    const state = await new SignJWT({ origin, panel, app, next: safeNextPath(req.query.next, panel), nonce,
       tz: String(req.query.tz || "").slice(0, 60), lang: String(req.query.lang || "").slice(0, 30),
       screen: String(req.query.screen || "").slice(0, 20) })
       .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").sign(secret());
@@ -1882,7 +1893,12 @@ export function createApp() {
   });
 
   app.get("/api/auth/google/callback", async (req, res) => {
-    let origin = GOOGLE_RETURN_ORIGINS[0], next = "/orders", panel = "customer";
+    let origin = GOOGLE_RETURN_ORIGINS[0], next = "/orders", panel = "customer", appMode = "";
+    const errRedirect = (code: string) => appMode
+      ? googleAppError(res, appMode, code) : googleErrorRedirect(res, origin, code);
+    const okRedirect = (frag: URLSearchParams) => res.redirect(appMode
+      ? `firoza-${appMode}://auth/google/callback#${frag.toString()}`
+      : `${origin}/auth/google/callback#${frag.toString()}`);
     // Clear the one-time state cookie whatever happens.
     const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
     res.setHeader("Set-Cookie",
@@ -1890,18 +1906,19 @@ export function createApp() {
     try {
       const { payload }: any = await jwtVerify(String(req.query.state || ""), secret());
       panel = googlePanel(payload.panel);
+      appMode = googleApp(payload.app, panel);
       // Device info carried from the panel Google button (King: sob info).
       (req as any).body = { ...((req as any).body || {}),
         deviceInfo: { timezone: payload.tz || "", language: payload.lang || "", screen: payload.screen || "" } };
       origin = safeReturnOrigin(payload.origin, panel);
       next = safeNextPath(payload.next, panel);
       if (!payload.nonce || cookieValue(req, "firoza_oauth_state") !== payload.nonce)
-        return googleErrorRedirect(res, origin, "google_failed");
-    } catch { return googleErrorRedirect(res, origin, "google_failed"); }
+        return errRedirect("google_failed");
+    } catch { return errRedirect("google_failed"); }
     if (req.query.error || !req.query.code)
-      return googleErrorRedirect(res, origin, "google_cancelled");
+      return errRedirect("google_cancelled");
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET)
-      return googleErrorRedirect(res, origin, "google_not_configured");
+      return errRedirect("google_not_configured");
     try {
       const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
@@ -1930,7 +1947,7 @@ export function createApp() {
       const profile: any = await profileRes.json().catch(() => ({}));
       const email = String(profile.email || "").trim().toLowerCase();
       if (!profileRes.ok || !profile.sub || !email || profile.email_verified !== true)
-        return googleErrorRedirect(res, origin, "google_failed");
+        return errRedirect("google_failed");
 
       const sub = String(profile.sub);
       const picture = typeof profile.picture === "string" && /^https:\/\//.test(profile.picture)
@@ -1949,7 +1966,7 @@ export function createApp() {
           // alert email + bell (deduped, fire-and-forget).
           void alertUnknownStaffLogin(req, { panel: panel as "admin" | "operator",
             attemptedEmail: email, method: "Google", targeted: staff || undefined });
-          return googleErrorRedirect(res, origin, "google_wrong_account");
+          return errRedirect("google_wrong_account");
         }
         let changed = false;
         if (!staff.googleId) { staff.googleId = sub; changed = true; }
@@ -1964,7 +1981,7 @@ export function createApp() {
           dedupeKey: `google-staff-login:${staff._id}:${Math.floor(Date.now() / 60000)}` }).catch(() => {});
         const issued = await afterLogin(staff, req, `google-${panel}`);
         const frag = new URLSearchParams({ token: issued.token, refreshToken: issued.refreshToken, next });
-        return res.redirect(`${origin}/auth/google/callback#${frag.toString()}`);
+        return okRedirect(frag);
       }
       let user: any = await User.findOne({ googleId: sub })
         || await User.findOne({ email });
@@ -1972,12 +1989,12 @@ export function createApp() {
       // Google sign-in is for customers only — never staff/admin/operator,
       // and never take over a staff account that shares the email.
       if (user && user.role !== "customer")
-        return googleErrorRedirect(res, origin, "google_failed");
+        return errRedirect("google_failed");
       // Email match but a DIFFERENT Google account is already linked:
       // do not silently log this Google identity into that account.
       if (user?.googleId && user.googleId !== sub)
-        return googleErrorRedirect(res, origin, "google_failed");
-      if (user?.isBlocked) return googleErrorRedirect(res, origin, "google_blocked");
+        return errRedirect("google_failed");
+      if (user?.isBlocked) return errRedirect("google_blocked");
       if (!user) {
         try {
           const googleName = String(profile.name || email.split("@")[0]).slice(0, 80);
@@ -1994,7 +2011,7 @@ export function createApp() {
           if (e?.code !== 11000) throw e;
           user = await User.findOne({ googleId: sub }) || await User.findOne({ email });
           if (!user || user.role !== "customer" || user.isBlocked || (user.googleId && user.googleId !== sub))
-            return googleErrorRedirect(res, origin, "google_failed");
+            return errRedirect("google_failed");
         }
       }
       if (googleWasNew && user)
@@ -2022,17 +2039,17 @@ export function createApp() {
       // Google proves factor 1 only: enabled 2FA still gates the session.
       if (twoFactorMethods(user).length) {
         const ch: any = await createTwoFactorChallenge(user, req, "google");
-        if (ch.error) return googleErrorRedirect(res, origin, "google_failed");
+        if (ch.error) return errRedirect("google_failed");
         const frag = new URLSearchParams({ requires2fa: "1", challengeToken: ch.challengeToken,
           methods: ch.methods.join(","), next });
-        return res.redirect(`${origin}/auth/google/callback#${frag.toString()}`);
+        return okRedirect(frag);
       }
       const issued = await afterLogin(user, req, "google");
       const frag = new URLSearchParams({ token: issued.token, refreshToken: issued.refreshToken, next });
-      return res.redirect(`${origin}/auth/google/callback#${frag.toString()}`);
+      return okRedirect(frag);
     } catch (e: any) {
       console.error("Google sign-in failed:", e?.message || e);
-      return googleErrorRedirect(res, origin, "google_failed");
+      return errRedirect("google_failed");
     }
   });
 

@@ -21,6 +21,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
+import android.webkit.ValueCallback;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -31,9 +32,13 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 
 public class MainActivity extends Activity {
-    private static final String OPERATOR_URL = "https://firoza-super-shop-1j8x.vercel.app";
-    private static final String ALLOWED_HOST = "firoza-super-shop-1j8x.vercel.app";
+    private static final String OPERATOR_URL = "https://firoza-super-shop-operator.onrender.com";
+    private static final String ALLOWED_HOST = "firoza-super-shop-operator.onrender.com";
+    private static final String API_HOST = "firoza-super-shop-server.onrender.com";
+    private static final String APP_SCHEME = "firoza-operator";
+    private static final int FILE_CHOOSER = 1001;
     private WebView web;
+    private ValueCallback<Uri[]> fileCallback;
     private ProgressBar bar;
     private long lastUpdateCheckAt = 0;
     // Screenshot-attempt alert (King: "App theke ss nisi admin kache jai na").
@@ -98,6 +103,21 @@ public class MainActivity extends Activity {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
                     return true;
                 }
+
+                // King 2026-12-24: Google blocks OAuth in WebView and the
+                // API host was not allowlisted, so the Google button did
+                // nothing. Open Google login in the system browser; the
+                // server redirects back via operator deep link with session.
+                if (API_HOST.equals(u.getHost()) && u.getPath() != null
+                        && u.getPath().startsWith("/api/auth/google")
+                        && !u.getPath().contains("callback")) {
+                    Uri.Builder b = u.buildUpon();
+                    if (u.getQueryParameter("app") == null) b.appendQueryParameter("app", "operator");
+                    if (u.getQueryParameter("panel") == null) b.appendQueryParameter("panel", "operator");
+                    openInBrowser(b.build());
+                    return true;
+                }
+                if ("accounts.google.com".equals(u.getHost())) { openInBrowser(u); return true; }
                 return !ALLOWED_HOST.equals(u.getHost());
             }
         });
@@ -106,10 +126,33 @@ public class MainActivity extends Activity {
                 bar.setProgress(p);
                 bar.setVisibility(p >= 100 ? android.view.View.GONE : android.view.View.VISIBLE);
             }
-            @Override public void onPermissionRequest(PermissionRequest req) {
-                // Camera for product photo upload inside the operator panel.
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb,
+                    FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
                 suppressFocusAlertUntil = System.currentTimeMillis() + 60_000;
-                req.grant(req.getResources());
+                try {
+                    startActivityForResult(params.createIntent(), FILE_CHOOSER);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+            @Override public void onGeolocationPermissionsShowPrompt(String origin,
+                    GeolocationPermissions.Callback cb) {
+                cb.invoke(origin, false, false);
+            }
+            @Override public void onPermissionRequest(PermissionRequest req) {
+                // Camera only for upload/scan. Microphone/other resources denied.
+                suppressFocusAlertUntil = System.currentTimeMillis() + 60_000;
+                java.util.List<String> grant = new java.util.ArrayList<>();
+                for (String r : req.getResources())
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) &&
+                        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                        grant.add(r);
+                if (grant.isEmpty()) req.deny();
+                else req.grant(grant.toArray(new String[0]));
             }
         });
         String deep = deepLinkUrl(getIntent());
@@ -125,11 +168,11 @@ public class MainActivity extends Activity {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         String[][] channels = {
-            {"firoza_orders", "Orders / অর্ডার"}, {"firoza_delivery", "Delivery / ডেলিভারি"},
-            {"firoza_offers", "Offers / অফার"}, {"firoza_mega", "Mega Deals / ধামাকা"},
-            {"firoza_products", "New Products / নতুন পণ্য"},
-            {"firoza_admin", "Shop Alerts / দোকানের সতর্কতা"},
-            {"firoza_security", "Security / নিরাপত্তা"}};
+            {"firoza_orders", "Orders"}, {"firoza_delivery", "Delivery"},
+            {"firoza_offers", "Offers"}, {"firoza_mega", "Mega Deals"},
+            {"firoza_products", "New Products"},
+            {"firoza_admin", "Shop Alerts"},
+            {"firoza_security", "Security"}};
         for (String[] c : channels) {
             NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
@@ -175,19 +218,13 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.CAMERA}, 2002);
             });
         }
-        // Location only when the user taps a delivery-location action.
-        @JavascriptInterface public void requestLocationPermission() {
-            runOnUiThread(() -> {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
-                    requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION}, 2003);
-            });
-        }
+        // Staff apps do not request location permission.
+        @JavascriptInterface public void requestLocationPermission() {}
         @JavascriptInterface public String getPermissionStatus() {
             return "{\"notifications\":" + (Build.VERSION.SDK_INT < 33 ||
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
                 + ",\"camera\":" + (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-                + ",\"location\":" + (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                + ",\"location\":" + (false)
                 + ",\"photos\":\"ask-every-time\"}";
         }
         @JavascriptInterface public void openAppSettings() {
@@ -209,7 +246,35 @@ public class MainActivity extends Activity {
             });
         }
     }
+
+    private void openInBrowser(Uri u) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, u);
+            i.setPackage("com.android.chrome");
+            startActivity(i);
+        } catch (Exception e) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+        }
+    }
+    // Deep link back from browser Google login:
+    // firoza-operator://auth/google/callback#token=... or
+    // firoza-operator://login?error=... -> load same path on panel site.
+    private String appDeepLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri d = intent.getData();
+        if (!APP_SCHEME.equals(d.getScheme())) return null;
+        String path = d.getPath() == null ? "" : d.getPath();
+        String hostPart = d.getHost() == null ? "" : d.getHost();
+        String full = "/" + hostPart + path;
+        if (!full.startsWith("/auth/google/callback") && !full.startsWith("/login")) return null;
+        StringBuilder url = new StringBuilder(OPERATOR_URL).append(full);
+        if (d.getQuery() != null) url.append("?").append(d.getQuery());
+        if (d.getFragment() != null) url.append("#").append(d.getFragment());
+        return url.toString();
+    }
     private String deepLinkUrl(Intent intent) {
+        String appLink = appDeepLink(intent);
+        if (appLink != null) return appLink;
         if (intent == null) return null;
         String url = intent.getStringExtra("url");
         if (url == null || url.isEmpty()) return null;
@@ -225,6 +290,14 @@ public class MainActivity extends Activity {
         setIntent(intent);
         String url = deepLinkUrl(intent);
         if (url != null && web != null) web.loadUrl(url);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == FILE_CHOOSER && fileCallback != null) {
+            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            fileCallback = null;
+        }
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {

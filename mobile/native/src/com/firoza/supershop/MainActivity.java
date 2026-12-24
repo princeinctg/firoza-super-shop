@@ -37,6 +37,8 @@ public class MainActivity extends Activity {
     // Point back to Vercel once its production bundle contains rounded-t-3xl.
     private static final String START_URL = "https://firoza-super-shop.onrender.com";
     private static final String ALLOWED_HOST = "firoza-super-shop.onrender.com";
+    private static final String API_HOST = "firoza-super-shop-server.onrender.com";
+    private static final String APP_SCHEME = "firoza-customer";
     private static final int FILE_CHOOSER = 1001;
     private WebView web;
     private ProgressBar bar;
@@ -87,6 +89,21 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 // Stay inside the app for our panel and Google sign-in pages.
+
+                // King 2026-12-24: Google blocks OAuth in WebView and the
+                // API host was not allowlisted, so the Google button did
+                // nothing. Open Google login in the system browser; the
+                // server redirects back via customer deep link with session.
+                if (API_HOST.equals(host) && u.getPath() != null
+                        && u.getPath().startsWith("/api/auth/google")
+                        && !u.getPath().contains("callback")) {
+                    Uri.Builder b = u.buildUpon();
+                    if (u.getQueryParameter("app") == null) b.appendQueryParameter("app", "customer");
+                    if (u.getQueryParameter("panel") == null) b.appendQueryParameter("panel", "customer");
+                    openInBrowser(b.build());
+                    return true;
+                }
+                if ("accounts.google.com".equals(host)) { openInBrowser(u); return true; }
                 return !(ALLOWED_HOST.equals(host) || "accounts.google.com".equals(host));
             }
         });
@@ -141,11 +158,11 @@ public class MainActivity extends Activity {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         String[][] channels = {
-            {"firoza_orders", "Orders / অর্ডার"}, {"firoza_delivery", "Delivery / ডেলিভারি"},
-            {"firoza_offers", "Offers / অফার"}, {"firoza_mega", "Mega Deals / ধামাকা"},
-            {"firoza_products", "New Products / নতুন পণ্য"},
-            {"firoza_admin", "Shop Alerts / দোকানের সতর্কতা"},
-            {"firoza_security", "Security / নিরাপত্তা"}};
+            {"firoza_orders", "Orders"}, {"firoza_delivery", "Delivery"},
+            {"firoza_offers", "Offers"}, {"firoza_mega", "Mega Deals"},
+            {"firoza_products", "New Products"},
+            {"firoza_admin", "Shop Alerts"},
+            {"firoza_security", "Security"}};
         for (String[] c : channels) {
             NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
@@ -225,7 +242,35 @@ public class MainActivity extends Activity {
             });
         }
     }
+
+    private void openInBrowser(Uri u) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, u);
+            i.setPackage("com.android.chrome");
+            startActivity(i);
+        } catch (Exception e) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+        }
+    }
+    // Deep link back from browser Google login:
+    // firoza-customer://auth/google/callback#token=... or
+    // firoza-customer://login?error=... -> load same path on panel site.
+    private String appDeepLink(Intent intent) {
+        if (intent == null || intent.getData() == null) return null;
+        Uri d = intent.getData();
+        if (!APP_SCHEME.equals(d.getScheme())) return null;
+        String path = d.getPath() == null ? "" : d.getPath();
+        String hostPart = d.getHost() == null ? "" : d.getHost();
+        String full = "/" + hostPart + path;
+        if (!full.startsWith("/auth/google/callback") && !full.startsWith("/login")) return null;
+        StringBuilder url = new StringBuilder(START_URL).append(full);
+        if (d.getQuery() != null) url.append("?").append(d.getQuery());
+        if (d.getFragment() != null) url.append("#").append(d.getFragment());
+        return url.toString();
+    }
     private String deepLinkUrl(Intent intent) {
+        String appLink = appDeepLink(intent);
+        if (appLink != null) return appLink;
         if (intent == null) return null;
         String url = intent.getStringExtra("url");
         if (url == null || url.isEmpty()) return null;
