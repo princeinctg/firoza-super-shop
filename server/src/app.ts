@@ -364,31 +364,37 @@ ${extra?.html || ""}
 </table>
 <div style="font-size:12px;color:#a5b4fc;margin-top:14px">Firoza Super Shop • এই মেইলটি স্বয়ংক্রিয়ভাবে পাঠানো হয়েছে</div>
 </td></tr></table></body></html>`;
-  try {
-    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST", signal: AbortSignal.timeout(10_000),
-      headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        sender: { name: "Firoza Super Shop", email: senderEmail },
-        replyTo: { name: "Firoza Super Shop", email: senderEmail },
-        to: [{ email }],
-        subject,
-        htmlContent: html,
-        textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.${extra?.text ? `\n\n${extra.text}` : ""}`,
-        tags: ["otp", "firoza"],
-      }),
-    });
-    if (!r.ok) {
+  // King 2026-12-24: same retry + console-log rule as sendMail — a
+  // transient Brevo failure retries, and the final provider error is
+  // visible in Render logs (status/body only, never the code or key).
+  let lastError = "OTP email send error";
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST", signal: AbortSignal.timeout(10_000),
+        headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          sender: { name: "Firoza Super Shop", email: senderEmail },
+          replyTo: { name: "Firoza Super Shop", email: senderEmail },
+          to: [{ email }],
+          subject,
+          htmlContent: html,
+          textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.${extra?.text ? `\n\n${extra.text}` : ""}`,
+          tags: ["otp", "firoza"],
+        }),
+      });
+      if (r.ok) { await logOtp("sent"); return true; }
       const body = await r.text().catch(() => "");
-      await logOtp("failed", `Brevo ${r.status}: ${body.slice(0, 200)}`);
-      return false;
+      lastError = `Brevo ${r.status}: ${body.slice(0, 200)}`;
+      if (r.status !== 429 && r.status < 500) break;
+    } catch (e: any) {
+      lastError = e?.message || "OTP email send error";
     }
-    await logOtp("sent");
-    return true;
-  } catch (e: any) {
-    await logOtp("failed", e?.message || "OTP email send error");
-    return false;
+    if (attempt < 3) await new Promise(res => setTimeout(res, attempt * 1500));
   }
+  console.error(`otp email send failed purpose=${purpose} to=${email} error=${lastError}`);
+  await logOtp("failed", lastError);
+  return false;
 }
 
 async function issueOtp(target: string, channel: "email" | "sms", purpose: "verify" | "reset" = "verify",
