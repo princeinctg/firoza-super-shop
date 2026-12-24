@@ -371,7 +371,7 @@ ${extra?.html || ""}
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST", signal: AbortSignal.timeout(10_000),
+        method: "POST", signal: AbortSignal.timeout(25_000),
         headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" },
         body: JSON.stringify({
           sender: { name: "Firoza Super Shop", email: senderEmail },
