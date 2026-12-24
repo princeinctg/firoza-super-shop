@@ -59,7 +59,7 @@ export function segmentBackground(data: Uint8ClampedArray, w: number, h: number)
     return Math.abs(data[a] - data[b]) + Math.abs(data[a + 1] - data[b + 1]) + Math.abs(data[a + 2] - data[b + 2]);
   };
   // Centre prior: product is held in the middle — never eat the core.
-  const cx0 = w * 0.30, cx1 = w * 0.70, cy0 = h * 0.22, cy1 = h * 0.78;
+  const cx0 = w * 0.24, cx1 = w * 0.76, cy0 = h * 0.10, cy1 = h * 0.90;
   while (queue.length) {
     const i = queue.pop()!;
     const x = i % w, y = (i / w) | 0;
@@ -71,8 +71,26 @@ export function segmentBackground(data: Uint8ClampedArray, w: number, h: number)
       if (dist(i, j) < 42) push(j);
     }
   }
+  // Keep only the largest kept component (the product) — removes
+  // shelf/hand speckles the flood-fill could not reach.
+  const seen = new Uint8Array(w * h);
+  let best: number[] = [];
+  for (let s0 = 0; s0 < w * h; s0++) {
+    if (bg[s0] || seen[s0]) continue;
+    const comp: number[] = []; const q = [s0]; seen[s0] = 1;
+    while (q.length) {
+      const i = q.pop()!; comp.push(i);
+      const x = i % w, y = (i / w) | 0;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]] as const) {
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        if (!bg[j] && !seen[j]) { seen[j] = 1; q.push(j); }
+      }
+    }
+    if (comp.length > best.length) best = comp;
+  }
   const mask = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) mask[i] = bg[i] ? 0 : 255;
+  for (const i of best) mask[i] = 255;
   return mask;
 }
 
