@@ -7,7 +7,7 @@ import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import { optimizedImage, compressUpload, upscaleWhite } from "@/lib/image";
-import { aiCameraClient } from "@/lib/ai-camera";
+import { aiCameraClient } from "@/lib/ai-camera"; // ai-camera-client-v2 packet likha read + white bg
 
 interface FormState {
   name: string; category: string; brand: string;

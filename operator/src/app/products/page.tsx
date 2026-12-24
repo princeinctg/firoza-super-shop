@@ -6,7 +6,7 @@ import { api, taka, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 import { optimizedImage, compressUpload, upscaleWhite } from "@/lib/image";
-import { aiCameraClient } from "@/lib/ai-camera";
+import { aiCameraClient } from "@/lib/ai-camera"; // ai-camera-client-v2 packet likha read + white bg
 
 interface FormState {
   name: string; category: string; brand: string;
