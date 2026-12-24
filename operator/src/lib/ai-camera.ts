@@ -195,3 +195,5 @@ export async function aiCameraClient(
 }
 
 // deploy trigger 2026-12-24 ai-camera-client
+
+// deploy trigger v3 2026-12-24T16:01+06 vercel flip check
