@@ -37,6 +37,7 @@ describe("Order code tracking (King 2026-12-24)", () => {
     const r = await request(app).post("/api/orders/track").send({ orderNumber: "fss-trackreg1", phone: "+8801711111111" });
     expect(r.status).toBe(200);
     expect(r.body.data.status).toBe("Packed");
+    expect(r.body.data.orderName).toBe("Track Tester");
     expect(r.body.data.paymentStatus).toBe("Due");
     expect(r.body.data.deliveryCharge).toBe(40);
     const steps = r.body.data.timeline;

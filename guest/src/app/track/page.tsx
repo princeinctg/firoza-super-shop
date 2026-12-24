@@ -83,9 +83,10 @@ export default function TrackOrder() {
               <b className="break-all">{order.orderNumber}</b>
               <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>
               <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[order.status] || "bg-slate-100"}`}>{statusLabel(order.status, lang)}</span>
-              {order.createdAt && <span className="text-xs text-slate-500">{fmtDateTime(order.createdAt)}</span>}
+              {order.createdAt && <span className="text-xs font-bold text-slate-600">{L("অর্ডারের সময়", "Order time")}: {fmtDateTime(order.createdAt)}</span>}
               <b className="ml-auto text-purple-700">{taka(order.total)}</b>
             </div>
+            {order.orderName && <p className="text-sm mt-2"><b>{L("অর্ডারের নাম", "Order name")}:</b> {order.orderName}</p>}
             <TrackTimeline order={order} />
             <div className="mt-3 space-y-2">
               {(order.items || []).map((x: any, i: number) => {

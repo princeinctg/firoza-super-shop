@@ -4541,6 +4541,7 @@ export function createApp() {
     row.status = String(row.status || "Pending");
     row.timeline = trackTimeline(o);
     row.isGuest = !o.user;
+    row.orderName = o.address?.fullName || o.guestName || "";
     row.maskedPhone = phone ? `${phone.slice(0, 3)}****${phone.slice(-3)}` : "";
     delete row.guestPhone; delete row.guestName; delete row.user;
     if (row.address) row.address = {

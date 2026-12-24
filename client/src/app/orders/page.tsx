@@ -21,9 +21,10 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
           <Link href={`/track?order=${o.orderNumber}`} className="text-purple-700 underline decoration-dotted">{o.orderNumber}</Link>
           {o.isGuest && <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>}
           <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{statusLabel(o.status, lang)}</span>
-          <span className="text-xs text-slate-500">{fmtDateTime(o.createdAt)}</span>
+          <span className="text-xs font-bold text-slate-600">{L("অর্ডারের সময়", "Order time")}: {fmtDateTime(o.createdAt)}</span>
           <b className="ml-auto text-purple-700">{taka(o.total)}</b>
         </div>
+        {(o.address?.fullName || o.guestName || o.orderName) && <p className="text-sm mt-2"><b>{L("অর্ডারের নাম", "Order name")}:</b> {o.orderName || o.address?.fullName || o.guestName}</p>}
         <div className="mt-3 space-y-2">
           {(o.items || []).map((x: any, itemIndex: number) => {
             const productHref = `/product/${x.productSlug || x.productId || x.product}`;

@@ -130,7 +130,9 @@ export default function AdminOrders() {
 
       <div className="space-y-4">
         {orders.map((o, i) => {
-          const customerName = o.user?.name || o.guestName || o.address?.fullName || L("কাস্টমার", "Customer");
+          const orderName = o.address?.fullName || o.guestName || "";
+          const accountName = o.user?.name || "";
+          const customerName = orderName || accountName || L("কাস্টমার", "Customer");
           const phone = o.user?.phone || o.guestPhone || o.address?.phone;
           const email = o.user?.email || o.guestEmail || o.address?.email;
           const address = [o.address?.details || o.address?.address, o.address?.house, o.address?.road, o.address?.flat, o.address?.area, o.address?.upazila, o.address?.district, o.address?.division, o.address?.postalCode].filter(Boolean).join(", ");
@@ -144,14 +146,16 @@ export default function AdminOrders() {
                 <b className="min-w-0 break-all text-lg font-black">{o.orderNumber}</b>
                 {o.isGuest && <span className="rounded-full bg-green-100 px-2 py-1 text-xs font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">{t("orders.guest")}</span>}
                 <span className="ml-auto rounded-full bg-purple-50 px-3 py-1.5 text-xs font-bold text-slate-500 dark:bg-purple-500/15 dark:text-purple-100">
-                  <CalendarDays size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {fmtDateTime(o.createdAt)}
+                  <CalendarDays size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অর্ডারের সময়", "Order time")}: {fmtDateTime(o.createdAt)}
                 </span>
               </div>
 
               <div className="mt-4 grid gap-3 border-b border-purple-100 pb-4 dark:border-purple-500/20 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
                 <div className="min-w-0 space-y-2">
                   <Link href={`/customers/${encodeURIComponent(o.customerKey || o.user?._id || o.orderNumber)}`}
-                    className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">{customerName}</Link>
+                    className="block break-words font-black text-purple-700 hover:underline dark:text-purple-200">{L("অর্ডারের নাম", "Order name")}: {customerName}</Link>
+                    {accountName && orderName && accountName !== orderName && <p className="text-xs font-semibold text-slate-500">{L("অ্যাকাউন্ট", "Account")}: {accountName}</p>}
+                    {!orderName && accountName && <p className="text-xs font-semibold text-slate-500">{L("অ্যাকাউন্টের নাম (অর্ডারের নাম নেই)", "Account name (no order name)")}</p>}
                     <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                       <span aria-hidden="true"><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                       <span className="min-w-0 break-all font-semibold">{email || L("ইমেইল দেওয়া নেই", "No email given")}</span>
