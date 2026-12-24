@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { createApp, migrateCloudinaryImagesToMongo } from "./app";
 import { startStatementScheduler } from "./email";
 import { startReminderScheduler } from "./reminder-scheduler";
+import { startGuestExpiryScheduler } from "./guest-expiry";
 import { ensureIndexes } from "./models";
 const port = Number(process.env.PORT) || 4000;
 // Fail fast rather than silently running on a localhost DB / dev JWT
@@ -20,6 +21,8 @@ mongoose.connect(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/firoza-su
     startStatementScheduler();
     // Reminder push with screen off / site closed (server-side firing).
     startReminderScheduler();
+    // Unpaid guest orders auto-expire after 6h, stock released.
+    startGuestExpiryScheduler();
     // King: Cloudinary bad — move old pic URLs into MongoDB (idempotent).
     ensureIndexes().catch(() => null);
     migrateCloudinaryImagesToMongo().catch(e => console.error("Mongo pic migration failed", e.message));

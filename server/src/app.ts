@@ -4555,18 +4555,24 @@ export function createApp() {
     // King privacy: guest history = guest orders only. A registered
     // customer's orders (same phone) never appear here; they need login.
     if (!proof || proof.user || proofPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
-    const orders = await Order.find({ user: null, $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] }).sort({ createdAt: -1 }).limit(100);
-    res.json({ success: true, data: await orderHistoryData(orders) });
+    const { page, limit } = parsePagination(req.body || {}, 100, 200);
+    const filter = { user: null, $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] };
+    const total = await Order.countDocuments(filter);
+    const orders = await Order.find(filter).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit);
+    res.json({ success: true, data: await orderHistoryData(orders), pagination: paginationMeta(page, limit, total) });
   });
 
   app.get("/api/orders/history", auth, async (req, res) => {
-    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).limit(100);
+    const { page, limit } = parsePagination(req.query, 100, 200);
+    const total = await Order.countDocuments({ user: req.user._id });
+    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit);
     // Backfill the deduped review request for Paid orders that became
     // eligible before this rule/notification existed (idempotent).
     await Promise.allSettled(orders
       .filter((o: any) => reviewEligibleOrder(o))
       .map((o: any) => notifyReviewRequests(o)));
-    res.json({ success: true, data: await orderHistoryData(orders, req.user._id) });
+    res.json({ success: true, data: await orderHistoryData(orders, req.user._id),
+      pagination: paginationMeta(page, limit, total) });
   });
   app.get("/api/orders", auth, async (req, res) => {
     // Back-compat: no page/limit = the full history existing clients
@@ -5201,18 +5207,27 @@ export function createApp() {
     if (backupPassword.length < 10)
       return res.status(400).json({ success: false,
         message: "Backup password must be at least 10 characters — you must remember it, it cannot be recovered / ব্যাকআপ পাসওয়ার্ড কমপক্ষে ১০ অক্ষর — মনে রাখতে হবে, ফেরত পাওয়া যাবে না" });
-    const [users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings] =
+    const [users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings, storedImages] =
       await Promise.all([
         User.find().select("-passwordHash -googleId -security").lean(),
         Category.find().lean(), Brand.find().lean(), Product.find().lean(),
         Order.find().lean(), Coupon.find().lean(), Supplier.find().lean(),
         InventoryTx.find().lean(), Review.find().lean(), ReturnRequest.find().lean(),
         Setting.find().select("-vapidPrivateKey").lean(),
+        StoredImage.find().lean(),
       ]);
-    const data = { users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings };
+    // Audit 2026-12-24: backup must carry the MongoDB pictures too,
+    // base64 inside the encrypted file, with a manifest for restore.
+    const images = (storedImages as any[]).map((im: any) => ({
+      _id: String(im._id), contentType: im.contentType, size: im.size,
+      sha256: im.sha256, createdAt: im.createdAt,
+      dataBase64: Buffer.isBuffer(im.data) ? im.data.toString("base64")
+        : Buffer.from(im.data?.buffer || im.data || []).toString("base64"),
+    }));
+    const data = { users, categories, brands, products, orders, coupons, suppliers, inventory, reviews, returns, settings, images };
     const counts = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, (v as any[]).length]));
     const stamp = fmtDateOnly(new Date()); // DD-MM-YY Dhaka (King)
-    const plain = JSON.stringify({ version: 1, shop: "Firoza Super Shop",
+    const plain = JSON.stringify({ version: 2, shop: "Firoza Super Shop",
       generatedAt: new Date().toISOString(), counts, data });
     const envelope = { ...encryptBackup(plain, backupPassword),
       shop: "Firoza Super Shop", generatedAt: new Date().toISOString(), counts,
@@ -5246,6 +5261,88 @@ export function createApp() {
       auditLines.join("\n"), { type: "backup-audit" })));
     res.setHeader("Content-Disposition", `attachment; filename="firoza-backup-${stamp}.encrypted.json"`);
     res.json({ success: true, backup: envelope });
+  });
+
+  // ---------- FAKE TEST DATA CLEANUP (King authorized 2026-12-24) ----------
+  // Exact fake/test orders King listed; Md Adnan (real) is never touched.
+  // Super-admin + current password + typed confirm. Stock/coupon/ledger
+  // side effects reversed; counts reported before/after.
+  const FAKE_ORDER_NUMBERS = ["FSS-MXXL8KB8507", "FSS-MXXBVQZW638", "FSS-MXX9GG93311",
+    "FSS-MXX6PFDM512", "FSS-MXX6LX8P869", "FSS-MXX43G17524", "FSS-MXX1ZACB674",
+    "FSS-MXWUZY44707", "FSS-MXWS7VGF755", "FSS-MXWSKU23991"];
+  const FAKE_CUSTOMER_NAMES = ["Chiki", "Jsjd", "Demo Customer", "Muntasir",
+    "Kdmdmm", "Md jddjdj", "Jssnns", "Jdjd", "Verified Shop"];
+  app.post("/api/admin/cleanup/fake-test-data", auth, superAdmin, async (req, res) => {
+    if (String(req.body?.confirm || "") !== "DELETE FAKE")
+      return res.status(400).json({ success: false, message: "Type DELETE FAKE to confirm" });
+    if (!(await verifyPassword(String(req.body?.currentPassword || ""), req.user.passwordHash || "")))
+      return res.status(400).json({ success: false, message: "Current admin password required / বর্তমান অ্যাডমিন পাসওয়ার্ড লাগবে" });
+    const orders: any[] = await Order.find({ orderNumber: { $in: FAKE_ORDER_NUMBERS } });
+    const adnanBefore = await User.countDocuments({ name: /adnan/i, role: "customer" });
+    let stockReleased = 0, couponsReleased = 0;
+    for (const o of orders) {
+      if (o.stockReserved) {
+        const rel = await Order.updateOne({ _id: o._id, stockReserved: true }, { $set: { stockReserved: false } });
+        if (rel.modifiedCount) for (const i of o.items || []) {
+          if (!i.product) continue;
+          await Product.findByIdAndUpdate(i.product, { $inc: { reservedStock: -i.quantity } });
+          stockReleased += i.quantity;
+        }
+      }
+      if (o.couponCode && !o.couponReleased) {
+        await Coupon.updateOne({ code: o.couponCode, usedCount: { $gt: 0 } },
+          { $inc: { usedCount: -1 }, $pull: { usedBy: o.user, usedByPhones: o.guestPhone } }).catch(() => {});
+        couponsReleased++;
+      }
+      await Review.deleteMany({ order: o._id }).catch(() => {});
+      await ReturnRequest.deleteMany({ order: o._id }).catch(() => {});
+      await Notification.deleteMany({ order: o._id }).catch(() => {});
+    }
+    const deletedOrders = (await Order.deleteMany({ orderNumber: { $in: FAKE_ORDER_NUMBERS } })).deletedCount;
+    // Fake customer accounts only when no orders remain for them.
+    let deletedCustomers = 0;
+    const candidates: any[] = await User.find({ role: "customer",
+      $or: [{ name: { $in: FAKE_CUSTOMER_NAMES } }, { email: "reserved-probe@example.com" }] });
+    for (const u of candidates) {
+      if (/adnan/i.test(u.name || "")) continue;
+      if (await Order.countDocuments({ user: u._id })) continue;
+      await u.deleteOne(); deletedCustomers++;
+    }
+    const adnanAfter = await User.countDocuments({ name: /adnan/i, role: "customer" });
+    logActivity(req, "fake-cleanup",
+      `orders=${deletedOrders} customers=${deletedCustomers} stockReleased=${stockReleased}`);
+    res.json({ success: true, data: { foundOrders: orders.length, deletedOrders,
+      deletedCustomers, stockReleased, couponsReleased,
+      mdAdnanKept: adnanAfter >= adnanBefore && adnanBefore > 0, adnanCount: adnanAfter } });
+  });
+
+  // ---------- IMAGE GC (orphan MongoDB pictures) ----------
+  app.post("/api/admin/images/gc", auth, superAdmin, async (req, res) => {
+    const dryRun = req.body?.dryRun !== false;
+    const ageDays = Math.max(7, Math.min(365, Number(req.body?.ageDays) || 30));
+    const cutoff = new Date(Date.now() - ageDays * 86400_000);
+    const [products, users, brands, categories, settings, reviews, returns] = await Promise.all([
+      Product.find().select("images").lean(), User.find().select("avatar").lean(),
+      Brand.find().select("logo").lean(), Category.find().select("image").lean(),
+      Setting.find().lean(), Review.find().select("images").lean(),
+      ReturnRequest.find().select("images").lean(),
+    ]);
+    const referenced = new Set<string>();
+    const scan = (v: any) => {
+      const text = JSON.stringify(v || "");
+      for (const m of text.matchAll(/\/api\/images\/([a-f0-9]{24})/g)) referenced.add(m[1]);
+    };
+    [products, users, brands, categories, settings, reviews, returns].forEach(scan);
+    const orphans: any[] = (await StoredImage.find({ createdAt: { $lte: cutoff } })
+      .select("_id size createdAt").lean())
+      .filter((im: any) => !referenced.has(String(im._id)));
+    const bytes = orphans.reduce((a, im) => a + Number(im.size || 0), 0);
+    let deleted = 0;
+    if (!dryRun && orphans.length)
+      deleted = (await StoredImage.deleteMany({ _id: { $in: orphans.map(o => o._id) } })).deletedCount;
+    logActivity(req, "image-gc", `dryRun=${dryRun} orphans=${orphans.length} deleted=${deleted}`);
+    res.json({ success: true, data: { dryRun, ageDays, referenced: referenced.size,
+      orphans: orphans.length, orphanBytes: bytes, deleted } });
   });
 
   // ---------- ADMIN REMINDERS ----------
@@ -6537,15 +6634,18 @@ export function createApp() {
         image: w.images?.[0] || "",
       })) };
       const phone = normalizeBdPhone(u.phone);
-      const all: any[] = await Order.find({}).sort({ createdAt: -1 }).limit(2000);
-      orders = all.filter(o => String(o.user || "") === key || (phone && !o.user && orderPhoneOf(o) === phone));
+      orders = await Order.find({ $or: [{ user: u._id },
+        ...(phone ? [{ user: null, $or: [{ guestPhone: phone }, { "address.phone": phone }, { "address.phone": "+88" + phone }] }] : [])] })
+        .sort({ createdAt: -1, _id: -1 });
       returns = await ReturnRequest.find({ user: u._id }).populate("order product", "orderNumber name").sort({ createdAt: -1 });
     } else if (key.startsWith("guest-")) {
       const legacyPhone = normalizeBdPhone(key.slice(6));
-      const all: any[] = await Order.find({ user: null }).sort({ createdAt: -1 }).limit(2000);
       if (legacyPhone) {
-        orders = all.filter(o => orderPhoneOf(o) === legacyPhone);
+        orders = await Order.find({ user: null, $or: [{ guestPhone: legacyPhone },
+          { "address.phone": legacyPhone }, { "address.phone": "+88" + legacyPhone }] })
+          .sort({ createdAt: -1, _id: -1 });
       } else {
+        const all: any[] = await Order.find({ user: null }).sort({ createdAt: -1 }).limit(2000);
         // Opaque key: find the identity it was minted for, then all its orders.
         const match = all.find(o => guestCustomerKey(orderPhoneOf(o), o.address?.email, o.orderNumber) === key);
         if (match) {
@@ -6782,8 +6882,25 @@ export function createApp() {
     if (req.body?.status !== undefined) {
       if (!["Requested", "Approved", "Rejected", "Inspected", "Refunded", "Replaced"].includes(req.body.status))
         return res.status(400).json({ success: false, message: "Invalid return status" });
+      // Audit 2026-12-24: no jumping straight to Refunded/Replaced and
+      // no reopening a finished return (double-stock / double-refund).
+      const FLOW: Record<string, string[]> = {
+        Requested: ["Requested", "Approved", "Rejected"],
+        Approved: ["Approved", "Inspected", "Rejected"],
+        Inspected: ["Inspected", "Refunded", "Replaced", "Rejected"],
+        Rejected: ["Rejected"], Refunded: ["Refunded"], Replaced: ["Replaced"],
+      };
+      if (!(FLOW[r.status] || []).includes(req.body.status))
+        return res.status(409).json({ success: false, code: "RETURN_FLOW",
+          message: `Return cannot go from ${r.status} to ${req.body.status} / রিটার্ন ${r.status} থেকে ${req.body.status} করা যাবে না` });
       set.status = req.body.status;
     }
+    // Once stock was counted (resalable/damaged) condition is locked:
+    // flipping it would count the same item in both stocks.
+    if (req.body?.condition !== undefined && (r.restocked || r.damagedCounted)
+        && req.body.condition !== r.condition)
+      return res.status(409).json({ success: false, code: "RETURN_COUNTED",
+        message: "Stock already counted for this return — condition cannot change / এই রিটার্নের স্টক গোনা হয়ে গেছে" });
     if (req.body?.condition !== undefined) {
       if (!["unknown", "resalable", "damaged"].includes(req.body.condition))
         return res.status(400).json({ success: false, message: "Invalid condition" });
@@ -6791,9 +6908,18 @@ export function createApp() {
     }
     if (req.body?.refundAmount !== undefined) {
       const v = Number(req.body.refundAmount);
-      const ord: any = await Order.findById(r.order).select("total").lean();
-      if (!Number.isFinite(v) || v < 0 || (ord && v > Number(ord.total || 0)))
-        return res.status(400).json({ success: false, message: "Refund amount must be between 0 and order total" });
+      const ord: any = await Order.findById(r.order).select("total paidAmount").lean();
+      // Cumulative cap: all returns on this order together cannot
+      // refund more than the customer actually paid (or order total).
+      const others: any[] = await ReturnRequest.find(
+        { order: r.order, _id: { $ne: r._id }, status: { $in: ["Refunded", "Replaced", "Inspected"] } })
+        .select("refundAmount").lean();
+      const already = others.reduce((a, x) => a + Number(x.refundAmount || 0), 0);
+      const cap = Math.min(Number(ord?.total || 0),
+        Number(ord?.paidAmount || 0) > 0 ? Number(ord.paidAmount) : Number(ord?.total || 0));
+      if (!Number.isFinite(v) || v < 0 || already + v > cap)
+        return res.status(400).json({ success: false,
+          message: `Refund total cannot exceed ৳${cap} for this order / এই অর্ডারে মোট refund ৳${cap} এর বেশি হবে না` });
       set.refundAmount = v;
     }
     const updated: any = await ReturnRequest.findByIdAndUpdate(r._id, { $set: set }, { new: true, runValidators: true });
@@ -6827,6 +6953,23 @@ export function createApp() {
       if (claim.modifiedCount) {
         r.damagedCounted = true;
         await Product.findByIdAndUpdate(r.product, { $inc: { damagedStock: r.quantity } });
+      }
+    }
+    if (["Refunded", "Replaced"].includes(r.status)) {
+      const open = await ReturnRequest.countDocuments(
+        { order: r.order, status: { $nin: ["Rejected", "Refunded", "Replaced"] } });
+      if (!open) {
+        const ord: any = await Order.findById(r.order).select("total paidAmount").lean();
+        const refundedTotal = (await ReturnRequest.find(
+          { order: r.order, status: "Refunded" }).select("refundAmount").lean())
+          .reduce((a: number, x: any) => a + Number(x.refundAmount || 0), 0);
+        const fullyRefunded = r.status === "Refunded" && ord
+          && refundedTotal >= Math.min(Number(ord.total || 0), Number(ord.paidAmount || ord.total || 0));
+        await Order.updateOne({ _id: r.order, status: { $in: ["ReturnRequested", "Delivered", "Returned"] } },
+          { $set: { status: fullyRefunded ? "Refunded" : "Returned",
+              ...(fullyRefunded ? { paymentStatus: "Refunded", paidAmount: 0, dueAmount: 0 } : {}) },
+            $push: { statusHistory: { status: fullyRefunded ? "Refunded" : "Returned",
+              note: `Return ${r.status.toLowerCase()}` } } }).catch(() => {});
       }
     }
     logActivity(req, "return-update", `${r._id}: ${r.status}/${r.condition}`);

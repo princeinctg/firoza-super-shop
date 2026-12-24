@@ -5,6 +5,7 @@
 // VAPID keys are generated once and stored in the Setting doc (no env needed).
 import { Setting, PushSubscription, User } from "./models";
 import { sendWhatsApp } from "./whatsapp-agent";
+import { maskPayloadForOperator } from "./pii";
 import { sendFcmToRoles, fcmConfigured } from "./fcm";
 import { createRequire } from "module";
 const webpush: any = createRequire(__filename)("web-push");
@@ -45,7 +46,7 @@ export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: bo
     // never receive admin/operator alerts. Category opt-outs are honoured.
     const roles = opts.adminOnly ? ["admin", "manager"] : ["admin", "manager", "operator"];
     const staff: any[] = await User.find({ role: { $in: roles }, isBlocked: { $ne: true } })
-      .select("_id notificationPreferences").lean();
+      .select("_id role notificationPreferences").lean();
     const allowed = new Map(staff.map(a => [String(a._id), a]));
     const category = payload.category || "orders";
     let subs: any[] = (await PushSubscription.find({ user: { $in: [...allowed.keys()] } }))
@@ -56,7 +57,7 @@ export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: bo
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: s.keys },
-          JSON.stringify({ ...payload, url: payload.url || "/orders" }),
+          JSON.stringify({ ...(allowed.get(String(s.user))?.role === "operator" ? maskPayloadForOperator(payload) : payload), url: payload.url || "/orders" }),
           { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },
         );
         sent++;
@@ -84,12 +85,14 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload) {
     const category = payload.category || "orders";
     const subs: any[] = (await PushSubscription.find({ user: { $in: [...ids] } }))
       .filter(sub => categoryAllowed(sub, category));
+    const roleOf = new Map((await User.find({ _id: { $in: [...ids] } }).select("_id role").lean())
+      .map((u: any) => [String(u._id), u.role]));
     let sent = 0, failed = 0;
     await Promise.allSettled(subs.map(async (sub) => {
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: sub.keys },
-          JSON.stringify({ ...payload, url: payload.url || "/orders" }),
+          JSON.stringify({ ...(roleOf.get(String(sub.user)) === "operator" ? maskPayloadForOperator(payload) : payload), url: payload.url || "/orders" }),
           { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },
         );
         sent++;

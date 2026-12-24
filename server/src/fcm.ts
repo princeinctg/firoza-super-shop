@@ -5,6 +5,7 @@
 // not-configured and sends nothing; it never fakes delivery.
 import { SignJWT, importPKCS8 } from "jose";
 import { DeviceToken, User } from "./models";
+import { maskPayloadForOperator } from "./pii";
 
 export interface NativePushPayload {
   title: string; body: string; url?: string; tag?: string;
@@ -132,7 +133,16 @@ export async function sendFcmToUsers(userIds: string[], payload: NativePushPaylo
   const ids = [...new Set(userIds.filter(Boolean))];
   if (!ids.length) return { configured: fcmConfigured(), sent: 0, failed: 0, devices: 0 };
   const devices: any[] = await DeviceToken.find({ user: { $in: ids }, enabled: true });
-  return sendToDevices(devices, payload);
+  const roleOf = new Map((await User.find({ _id: { $in: ids } }).select("_id role").lean())
+    .map((u: any) => [String(u._id), u.role]));
+  const opDevices = devices.filter(d => roleOf.get(String(d.user)) === "operator");
+  const otherDevices = devices.filter(d => roleOf.get(String(d.user)) !== "operator");
+  const [a, b] = await Promise.all([
+    sendToDevices(otherDevices, payload),
+    sendToDevices(opDevices, maskPayloadForOperator(payload)),
+  ]);
+  return { configured: a.configured || b.configured, sent: a.sent + b.sent,
+    failed: a.failed + b.failed, devices: a.devices + b.devices };
 }
 
 export async function sendFcmToRoles(roles: string[], payload: NativePushPayload) {

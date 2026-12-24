@@ -148,6 +148,21 @@ export default function AdminSettings() {
     setBackupBusy(false);
   }
 
+  const [cleanPass, setCleanPass] = useState("");
+  const [cleanMsg, setCleanMsg] = useState("");
+  const [cleanBusy, setCleanBusy] = useState(false);
+  async function fakeCleanup() {
+    if (!confirm(L("10টি fake test order ও fake customer মুছে যাবে। Md Adnan (real) থাকবে। নিশ্চিত?",
+      "10 fake test orders and fake customers will be deleted. Md Adnan (real) stays. Sure?"))) return;
+    setCleanBusy(true); setCleanMsg("");
+    try {
+      const d = await api("/api/admin/cleanup/fake-test-data", { method: "POST",
+        body: JSON.stringify({ confirm: "DELETE FAKE", currentPassword: cleanPass }) });
+      setCleanPass("");
+      setCleanMsg(`✅ Orders deleted: ${d.data.deletedOrders} • Customers deleted: ${d.data.deletedCustomers} • Stock released: ${d.data.stockReleased} • Md Adnan kept: ${d.data.mdAdnanKept ? "✅" : "check"}`);
+    } catch (e: any) { setCleanMsg(e.message); }
+    setCleanBusy(false);
+  }
   const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
   const shown = preview || qr?.imageUrl || "";
   return (
@@ -193,6 +208,18 @@ export default function AdminSettings() {
         <button type="button" disabled={backupBusy || !backupCurPass || backupPass.length < 10 || backupPass !== backupPass2} onClick={() => downloadBackup()}
           className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
           {backupBusy ? L("তৈরি হচ্ছে…", "Preparing…") : <><Download size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("এনক্রিপ্টেড ব্যাকআপ ডাউনলোড", "Download encrypted backup")}</>}
+        </button>
+      </div></Reveal>}
+      {adminRole() === "admin" && <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
+        <h2 className="font-black text-lg"><Trash2 size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("Fake test data পরিষ্কার", "Fake test data cleanup")}</h2>
+        <p className="text-sm text-slate-500">{L("King-এর বলা 10টি fake test order ও fake customer মুছবে, stock/হিসাব ঠিক হবে। Md Adnan (real customer) থাকবে।",
+          "Deletes King's listed 10 fake test orders and fake customers, stock/accounts corrected. Md Adnan (real customer) stays.")}</p>
+        <input type="password" autoComplete="current-password" value={cleanPass} onChange={e => setCleanPass(e.target.value)} className={input}
+          placeholder={L("বর্তমান অ্যাডমিন পাসওয়ার্ড", "Current admin password")} />
+        {cleanMsg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3">{cleanMsg}</p>}
+        <button type="button" disabled={cleanBusy || !cleanPass} onClick={fakeCleanup}
+          className="bg-red-600 text-white font-black px-6 py-3 rounded-full disabled:opacity-40">
+          {cleanBusy ? L("মুছছে…", "Deleting…") : L("Fake data মুছুন", "Delete fake data")}
         </button>
       </div></Reveal>}
       {adminRole() === "admin" && <Reveal><OperatorControl /></Reveal>}

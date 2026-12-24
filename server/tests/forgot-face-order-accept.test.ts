@@ -14,9 +14,18 @@ import { buildFcmMessage } from "../src/fcm";
 // accepts -> the other's notification/alarm off (race-safe claim).
 let mongo: MongoMemoryServer, app: any;
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
-const login = async (email: string, password: string) =>
-  (await request(app).post("/api/auth/login").send({ email, password })).body.token;
 const DESC = Array.from({ length: 128 }, () => 0.01);
+// Face is now a login 2FA method (King 2026-12-24): after enrolling,
+// password login returns requires2fa and the face proof completes it.
+const login = async (email: string, password: string) => {
+  const r = await request(app).post("/api/auth/login").send({ email, password });
+  if (!r.body.requires2fa) return r.body.token;
+  const ch = (await request(app).post("/api/auth/2fa/face/challenge")
+    .send({ twoFactorToken: r.body.challengeToken })).body.data;
+  const v = await request(app).post("/api/auth/2fa/face/verify")
+    .send({ twoFactorToken: r.body.challengeToken, ...proof(ch) });
+  return v.body.token;
+};
 const WRONG = Array.from({ length: 128 }, () => 0.9);
 const proof = (challenge: any, descriptor = DESC) => ({
   descriptor, challengeToken: challenge.challengeToken,
@@ -266,7 +275,7 @@ describe("operator new-device login alert + password control", () => {
     const forgot = await request(app).post("/api/auth/forgot-password")
       .send({ email: "device-op@firoza.shop" });
     expect(forgot.body.devOtp).toBeUndefined();
-    expect(forgot.body.requiresFace).toBe(true); // generic step, no leak
+    expect(forgot.body.requiresFace).toBeUndefined(); // face OFF: no face step (King 2026-12-24)
     const reset = await request(app).post("/api/auth/reset-password")
       .send({ email: "device-op@firoza.shop", code: "123456", newPassword: "Hacked123" });
     expect(reset.status).toBe(400);
