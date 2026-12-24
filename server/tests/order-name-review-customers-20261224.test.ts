@@ -92,8 +92,50 @@ describe("King: review + customers show order-time name", () => {
     }
     for (const p of ["admin", "operator"]) {
       expect(readFileSync(`../${p}/src/app/customers/page.tsx`, "utf8")).toContain("c.orderNames");
-      expect(readFileSync(`../${p}/src/app/customers/[id]/page.tsx`, "utf8")).toContain("This account ordered as");
+      expect(readFileSync(`../${p}/src/app/customers/[id]/page.tsx`, "utf8")).toContain("Delivery name");
       expect(readFileSync(`../${p}/src/app/orders/page.tsx`, "utf8")).toContain("Order name");
     }
+  });
+});
+
+describe("King: review name switch account/delivery", () => {
+  it("choose account name: public shows only account, staff sees mapping; edit switches back", async () => {
+    const o: any = await makeOrder("Delivery Switch Name", "ON-SW1");
+    const elig = await request(app).get(`/api/products/${product._id}/reviews/eligibility`).set(auth(token));
+    const item = elig.body.eligible.find((e: any) => e.orderNumber === "ON-SW1");
+    expect(item.accountName).toBe("Account Name");
+    expect(item.deliveryName).toBe("Delivery Switch Name");
+    const r = await request(app).post(`/api/products/${product._id}/reviews`).set(auth(token))
+      .send({ rating: 5, comment: "switch", orderId: String(o._id), orderItemId: String(o.items[0]._id), displayNameChoice: "account" });
+    expect(r.status).toBe(201);
+    expect(r.body.data.displayName).toBe("Account Name");
+    expect(r.body.data.displayNameChoice).toBe("account");
+    const pub = await request(app).get(`/api/products/${product._id}/reviews`);
+    const row = pub.body.data.find((x: any) => String(x._id) === String(r.body.data._id));
+    expect(row.displayName).toBe("Account Name");
+    expect(row.accountName).toBeUndefined();
+    expect(row.deliveryName).toBeUndefined();
+    expect(row.orderName).toBeUndefined();
+    expect(row.user.name).toBe("Account Name");
+    // staff mapping
+    const staff = await request(app).get("/api/staff/reviews").set(auth(adminToken));
+    const srow = staff.body.data.find((x: any) => String(x._id) === String(r.body.data._id));
+    expect(srow.accountName).toBe("Account Name");
+    expect(srow.deliveryName).toBe("Delivery Switch Name");
+    expect(srow.displayNameChoice).toBe("account");
+    // edit switch to delivery
+    const edit = await request(app).patch(`/api/reviews/${r.body.data._id}`).set(auth(token))
+      .send({ displayNameChoice: "delivery" });
+    expect(edit.body.data.displayName).toBe("Delivery Switch Name");
+    const pub2 = await request(app).get(`/api/products/${product._id}/reviews`);
+    const row2 = pub2.body.data.find((x: any) => String(x._id) === String(r.body.data._id));
+    expect(row2.displayName).toBe("Delivery Switch Name");
+    expect(row2.user.name).toBe("Delivery Switch Name");
+    // frontend toggle wired
+    const comp = readFileSync("../client/src/components/ProductReviews.tsx", "utf8");
+    expect(comp).toContain("Which name will show on your review?");
+    expect(comp).toContain("displayNameChoice: nameChoice");
+    for (const p of ["admin", "operator"])
+      expect(readFileSync(`../${p}/src/app/reviews/page.tsx`, "utf8")).toContain("Delivery name");
   });
 });

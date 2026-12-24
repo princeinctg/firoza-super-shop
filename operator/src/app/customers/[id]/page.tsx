@@ -90,7 +90,7 @@ export default function CustomerDetail() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl sm:text-2xl font-black leading-tight break-words">{c.name}</h1>
               <p className="w-full text-sm font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
-              {!!c.orderNames?.length && <p className="w-full text-sm font-black text-purple-700 break-words">{L("এই অ্যাকাউন্ট এই নামে অর্ডার দিয়েছে", "This account ordered as")}: {c.orderNames.map((x: any) => `${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join(" • ")}</p>}
+              {!!c.orderNames?.length && <p className="w-full text-sm font-black text-purple-700 break-words">{L("অ্যাকাউন্ট", "Account")}: {c.accountName || c.name} → {L("ডেলিভারি নাম", "Delivery name")}: {c.orderNames.map((x: any) => `${x.name} (${x.count} ${L("অর্ডার", "order")}${x.lastOrderAt ? `, ${fmtDate(x.lastOrderAt)}` : ""})`).join(" • ")}</p>}
               {c.isGuest
                 ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" />{L("অতিথি", "Guest")}</span>
                 : <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><span className="w-1.5 h-1.5 rounded-full bg-green-500" />{L("নিবন্ধিত", "Registered")}</span>}

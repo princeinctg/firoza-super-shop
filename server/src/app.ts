@@ -3520,7 +3520,7 @@ export function createApp() {
   // The frontend only mirrors this — it can never grant eligibility.
   // King 2026-12-24: review display name = order-time checkout name.
   const orderCheckoutName = (o: any) => String(o?.address?.fullName || o?.guestName || "").trim();
-  async function decorateReviewNames(rowsIn: any[]) {
+  async function decorateReviewNames(rowsIn: any[], staff = false) {
     const rows = (rowsIn || []).map((r: any) => (r?.toObject ? r.toObject() : { ...r }));
     const need = rows.filter((r: any) => !r.displayName && r.order);
     if (need.length) {
@@ -3531,14 +3531,22 @@ export function createApp() {
       for (const r of need) {
         const name = byId.get(String(r.order?._id || r.order)) || "";
         if (name) { r.displayName = name; r.orderName = name;
-          heal.push({ updateOne: { filter: { _id: r._id }, update: { $set: { displayName: name, orderName: name } } } }); }
+          heal.push({ updateOne: { filter: { _id: r._id }, update: { $set: { orderName: name, ...(r.displayNameChoice === "account" ? {} : { displayName: name }) } } } }); }
       }
       if (heal.length) await Review.bulkWrite(heal).catch(() => {}); // backfill, no data loss
     }
     for (const r of rows) {
-      r.accountName = r.user?.name || "";
-      r.displayName = r.displayName || r.orderName || r.accountName || "";
+      r.accountName = r.user?.name || r.accountName || "";
+      r.deliveryName = r.orderName || "";
+      r.displayNameChoice = r.displayNameChoice === "account" ? "account" : "delivery";
+      r.displayName = r.displayNameChoice === "account"
+        ? (r.accountName || r.displayName || r.deliveryName || "")
+        : (r.deliveryName || r.displayName || r.accountName || "");
       if (r.order && typeof r.order === "object") delete r.order.address;
+      if (!staff) { // public: chosen name only, never both names
+        delete r.accountName; delete r.orderName; delete r.deliveryName;
+        if (r.user && typeof r.user === "object") r.user = { _id: r.user._id, name: r.displayName, avatar: r.user.avatar };
+      }
     }
     return rows;
   }
@@ -3626,8 +3634,9 @@ export function createApp() {
     const eligible: any[] = [];
     for (const o of orders) for (const it of o.items || [])
       if (String(it.product) === String(p._id) && !reviewed.has(`${o._id}:${it._id}`))
-        eligible.push({ orderId: String(o._id), orderNumber: o.orderNumber, orderItemId: String(it._id), purchasedAt: o.createdAt });
-    res.json({ success: true, eligible, myReviews: await decorateReviewNames(mine) });
+        eligible.push({ orderId: String(o._id), orderNumber: o.orderNumber, orderItemId: String(it._id), purchasedAt: o.createdAt,
+          accountName: req.user.name || "", deliveryName: orderCheckoutName(o) });
+    res.json({ success: true, eligible, myReviews: await decorateReviewNames(mine, true) });
   });
 
   app.post("/api/products/:id/reviews", auth, async (req, res) => {
@@ -3655,9 +3664,12 @@ export function createApp() {
     try {
       const review = await Review.create({ product: p._id, user: req.user._id, order: order._id,
         orderItemId: String(orderItemId), rating, comment, images, verifiedPurchase: true,
-        displayName: orderCheckoutName(order) || req.user.name || "", orderName: orderCheckoutName(order) });
+        displayNameChoice: req.body?.displayNameChoice === "account" ? "account" : "delivery",
+        displayName: req.body?.displayNameChoice === "account" ? (req.user.name || orderCheckoutName(order))
+          : (orderCheckoutName(order) || req.user.name || ""),
+        orderName: orderCheckoutName(order) });
       const reviewSummary = await recomputeProductRating(p._id);
-      const data = (await decorateReviewNames([await Review.findById(review._id).populate("user", "name avatar")]))[0];
+      const data = (await decorateReviewNames([await Review.findById(review._id).populate("user", "name avatar")], true))[0];
       // King: new customer review -> admin + operator bell/push/email.
       try {
         const title = `⭐ নতুন কাস্টমার রিভিউ / New customer review (${rating}★)`;
@@ -3694,10 +3706,17 @@ export function createApp() {
       if (!images) return res.status(400).json({ success: false, message: "ছবি ঠিক নেই (সর্বোচ্চ ৩টি) / Invalid images (max 3)" });
       review.images = images;
     }
+    if (req.body?.displayNameChoice !== undefined) {
+      const choice = req.body.displayNameChoice === "account" ? "account" : "delivery";
+      const ord: any = review.order ? await Order.findById(review.order).select("address.fullName guestName").lean() : null;
+      const delivery = orderCheckoutName(ord) || review.orderName || "";
+      review.displayNameChoice = choice; review.orderName = delivery;
+      review.displayName = choice === "account" ? (req.user.name || delivery) : (delivery || req.user.name || "");
+    }
     review.editedAt = new Date();
     await review.save();
     const reviewSummary = await recomputeProductRating(review.product);
-    res.json({ success: true, data: (await decorateReviewNames([await Review.findById(review._id).populate("user", "name avatar")]))[0], reviewSummary });
+    res.json({ success: true, data: (await decorateReviewNames([await Review.findById(review._id).populate("user", "name avatar")], true))[0], reviewSummary });
   });
 
   app.delete("/api/reviews/:id", auth, async (req, res) => {
@@ -3747,7 +3766,7 @@ export function createApp() {
       .populate("user", "name email phone")
       .populate("product", "name slug images rating reviewCount")
       .populate("order", "orderNumber status paymentStatus createdAt")
-      .sort({ createdAt: -1 }).limit(200));
+      .sort({ createdAt: -1 }).limit(200), true);
     const summarize = (rows: any[]) => {
       const distribution: any = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
       for (const r of rows) if (distribution[r.rating] !== undefined) distribution[r.rating]++;
@@ -3810,7 +3829,7 @@ export function createApp() {
       .populate("user", isOp ? "name" : "name email phone")
       .populate("product", "name slug images rating reviewCount")
       .populate("order", "orderNumber status paymentStatus createdAt")
-      .sort({ createdAt: -1 }).limit(200).lean());
+      .sort({ createdAt: -1 }).limit(200).lean(), true);
     if (isOp) for (const r of data as any[]) { delete r.reports; if (r.user) { delete r.user.email; delete r.user.phone; } }
     res.json({ success: true, data });
   });

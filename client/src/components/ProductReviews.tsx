@@ -56,6 +56,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [cameraDenied, setCameraDenied] = useState(false);
+  const [nameChoice, setNameChoice] = useState<"delivery" | "account">("delivery");
 
   async function load(nextSort = sort) {
     try {
@@ -114,14 +115,14 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
     setBusy(true); setMsg("");
     try {
       if (editing) {
-        await api(`/api/reviews/${editing._id}`, { method: "PATCH", body: JSON.stringify({ rating, comment, images }) });
+        await api(`/api/reviews/${editing._id}`, { method: "PATCH", body: JSON.stringify({ rating, comment, images, displayNameChoice: nameChoice }) });
         setMsg(L("রিভিউ আপডেট হয়েছে", "Review updated"));
       } else {
         const [orderId, orderItemId] = orderKey.split(":");
-        await api(`/api/products/${productId}/reviews`, { method: "POST", body: JSON.stringify({ rating, comment, images, orderId, orderItemId }) });
+        await api(`/api/products/${productId}/reviews`, { method: "POST", body: JSON.stringify({ rating, comment, images, orderId, orderItemId, displayNameChoice: nameChoice }) });
         setMsg(L("ধন্যবাদ! রিভিউ প্রকাশ হয়েছে", "Thank you! Review published"));
       }
-      setEditing(null); setComment(""); setImages([]); setRating(5);
+      setEditing(null); setComment(""); setImages([]); setRating(5); setNameChoice("delivery");
       await load(); await loadEligibility();
     } catch (e: any) { setMsg(e?.message || L("হয়নি, আবার চেষ্টা করুন", "Failed, try again")); }
     setBusy(false);
@@ -139,7 +140,9 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
     catch (e: any) { setMsg(e?.message || ""); }
   }
   function startEdit(r: any) {
-    setEditing(r); setRating(r.rating); setComment(r.comment || ""); setImages(r.images || []);
+    const mine = myReviews.find((x: any) => String(x._id) === String(r._id));
+    setEditing(mine || r); setRating(r.rating); setComment(r.comment || ""); setImages(r.images || []);
+    setNameChoice((mine?.displayNameChoice || r.displayNameChoice) === "account" ? "account" : "delivery");
     document.getElementById("review-form")?.scrollIntoView({ behavior: "smooth" });
   }
 
@@ -194,6 +197,28 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
             ))}
             <span className="ml-2 font-bold text-purple-700">{(lang === "en" ? STAR_LABELS_EN : STAR_LABELS_BN)[rating]}</span>
           </div>
+          {(() => {
+            const sel = eligible.find(e => `${e.orderId}:${e.orderItemId}` === orderKey) || eligible[0];
+            const accountName = editing?.accountName || sel?.accountName || me?.name || "";
+            const deliveryName = editing?.deliveryName || editing?.orderName || sel?.deliveryName || accountName;
+            const preview = nameChoice === "account" ? accountName : deliveryName;
+            return (
+              <div className="mt-3 rounded-2xl bg-purple-50 border border-purple-100 p-3">
+                <p className="text-sm font-black">{L("রিভিউতে কোন নাম দেখাবে?", "Which name will show on your review?")}</p>
+                <div className="mt-2 grid grid-cols-2 gap-2" role="radiogroup" aria-label={L("রিভিউর নাম", "Review name")}>
+                  {([["delivery", L("ডেলিভারির নাম", "Delivery name"), deliveryName],
+                     ["account", L("অ্যাকাউন্টের নাম", "Account name"), accountName]] as const).map(([v, label, nm]) => (
+                    <button key={v} type="button" role="radio" aria-checked={nameChoice === v} onClick={() => setNameChoice(v)}
+                      className={`rounded-xl border-2 px-3 py-2.5 text-left min-h-11 ${nameChoice === v ? "border-purple-600 bg-white" : "border-purple-100 bg-white/60"}`}>
+                      <span className="block text-xs font-black text-purple-700">{nameChoice === v ? "● " : "○ "}{label}</span>
+                      <span className="block font-black break-words">{nm || "—"}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-sm text-slate-600">{L("দেখাবে", "Will show")}: <b className="text-slate-900">{preview}</b> ✓ {L("যাচাইকৃত ক্রেতা", "Verified Purchase")}</p>
+              </div>
+            );
+          })()}
           <textarea value={comment} onChange={e => setComment(e.target.value)} rows={3} maxLength={1000}
             placeholder={L("পণ্যটি কেমন লাগলো লিখুন…", "How was the product?")}
             className="mt-3 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 outline-none focus:border-purple-400" />
