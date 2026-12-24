@@ -5,7 +5,7 @@ const WIDTHS = [64, 96, 128, 160, 192, 256, 320, 384, 480, 640, 750, 828, 1080, 
 export function optimizedImage(src: any, width = 480): string {
   const s = typeof src === "string" ? src : "";
   if (!s || s.startsWith("data:") || s.startsWith("blob:") || /\.svg($|\?)/i.test(s)) return s;
-  // King CDN 2026-12-24: MongoDB pics served direct from Render free
+  // King CDN 2026-12-24 (v2 trigger): MongoDB pics served direct from Render free
   // origin measured ~1.0-1.3s each (cf-cache DYNAMIC). Route them
   // through the owner Vercel project's image optimizer instead: first
   // hit MISS, then Vercel edge HIT (measured 0.74s from a far VM,
