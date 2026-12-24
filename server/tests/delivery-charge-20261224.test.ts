@@ -74,6 +74,20 @@ describe("King: Halishahar banan choto/boro holeo charge auto", () => {
     expect(set.status).toBe(200);
     expect(await chargeFor("", "House 1, Halishahar, Chattogram")).toBe(50);
     expect(await chargeFor("", "House 1, Agrabad")).toBe(70);
+    // District rules: admin adds Dhaka/Khulna/Chattogram; priority
+    // Halishahar L Block (free) > Halishahar (40) > Chattogram.
+    const set2 = await request(app).post("/api/admin/settings/delivery-areas").set("Authorization", `Bearer ${tok}`)
+      .send({ areas: [
+        { name: "Halishahar L Block", charge: 0 }, { name: "Halishahar", charge: 40 },
+        { name: "Chattogram", charge: 70 }, { name: "Dhaka", charge: 120 },
+        { name: "Khulna", charge: 100 }, { name: "Other Area", charge: 60 }] });
+    expect(set2.status).toBe(200);
+    expect(await chargeFor("", "House 1, Dhanmondi, Dhaka")).toBe(120);
+    expect(await chargeFor("", "house 1, sonadanga, KHULNA")).toBe(100);
+    expect(await chargeFor("", "House 1, Agrabad, Chattogram")).toBe(70);
+    expect(await chargeFor("", "House 1, Halishahar, Chattogram")).toBe(40);
+    expect(await chargeFor("", "House 1, Halishahar L Block, Chattogram")).toBe(0);
+    expect(await chargeFor("", "House 1, Barishal")).toBe(60);
     await request(app).post("/api/admin/settings/delivery-areas").set("Authorization", `Bearer ${tok}`)
       .send({ areas: [{ name: "Halishahar L Block", charge: 0 }, { name: "Halishahar", charge: 40 }, { name: "Other Area", charge: 60 }] });
   });

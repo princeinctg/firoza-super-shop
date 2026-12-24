@@ -131,7 +131,7 @@ export default function Checkout() {
   }, [cart.length]);
   const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
   const addrText = `${form.details}`.toLowerCase().replace(/[-_.,/]/g, " ").replace(/\s+/g, " ").trim();
-  // halishahar-spelling-v2: case/variant tolerant charge preview
+  // halishahar-spelling-v3: no area buttons, charge auto from address
   const isHal = /(halishahar|halisahar|halishar|হালিশহর)/.test(addrText);
   const isHalishaharL = isHal &&
     (/(^| )(l block|block l)( |$)/.test(addrText) || addrText.includes("lblock") || addrText.includes("এল ব্লক") || addrText.includes("এলব্লক") || addrText.includes("ব্লক এল"));

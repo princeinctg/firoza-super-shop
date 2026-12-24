@@ -288,7 +288,7 @@ export default function AdminSettings() {
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg"><Bike size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("এলাকা অনুযায়ী ডেলিভারি চার্জ", "Delivery Charge by Area")}</h2>
-          <p className="text-sm text-slate-500">{L("কাস্টমার ঠিকানায় এলাকার নাম লিখলেই সেই চার্জ বসবে। Halishahar L Block = ৳0 (ফ্রি)।", "Charge applies when the customer writes the area in the address. Halishahar L Block = ৳0 (free).")}</p>
+          <p className="text-sm text-slate-500">{L("ঠিকানা লিখলেই চার্জ অটো বসবে — কাস্টমার এলাকার বাটন দেখবে না। Dhaka, Khulna, Chattogram-এর মতো যেকোনো জেলা/এলাকা যোগ করুন। সবচেয়ে নির্দিষ্টটা আগে: Halishahar L Block ফ্রি > Halishahar ৳40 > Chattogram। মিল না থাকলে Other Area।", "Charge applies automatically from the written address — customer sees no area buttons. Add any district/area, e.g. Dhaka, Khulna, Chattogram. Most specific match wins: Halishahar L Block free > Halishahar ৳40 > Chattogram. No match = Other Area.")}</p>
           {areas.map((a, i) => (
             <div key={i} className="flex gap-2 items-center">
               <input value={a.name} onChange={e => setAreas(areas.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} className="border rounded-xl px-3 py-2 flex-1 min-w-0 font-bold" />
