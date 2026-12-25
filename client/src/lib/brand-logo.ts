@@ -61,7 +61,6 @@ const KNOWN: Record<string, string> = {
   "neocare": "/brands/neocare.svg?v=4",
   "nestl": "/brands/nestle.svg?v=4",
   "nivea": "/brands/nivea.svg?v=4",
-  "nur": "/brands/nur.svg?v=4",
   "nutrilife": "/brands/nutrilife.svg?v=4",
   "olympic": "/brands/olympic.svg?v=4",
   "paragon-dairy": "/brands/paragon-dairy.svg?v=6",
@@ -78,7 +77,6 @@ const KNOWN: Record<string, string> = {
   "unilever": "/brands/unilever.svg?v=4",
 
   "wild-stone": "/brands/wild-stone.svg?v=4",
-  "yummy": "/brands/yummy.svg?v=4",
   "l-oreal": "/brands/loreal.svg?v=4", loreal: "/brands/loreal.svg?v=4", nestle: "/brands/nestle.svg?v=4",
 };
 const PALETTES: [string, string][] = [

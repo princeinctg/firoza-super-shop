@@ -2742,7 +2742,7 @@ export const ITEMS_7: any[] = [
   },
 {
     name: "Yummy Layer Cake Vanilla",
-    packageSize: "", price: 10, stock: 20, brandName: "Yummy", categorySlug: "bakery-cake", isImported: false,
+    packageSize: "", price: 10, stock: 20, brandName: "Akij", categorySlug: "bakery-cake", isImported: false,
     description: "Yummy Layer Cake Vanilla — soft vanilla layer cake, deshi product. / ইয়ামি লেয়ার কেক ভ্যানিলা — নরম ভ্যানিলা লেয়ার কেক, দেশি পণ্য।",
     tags: ["yummy", "layer cake", "vanilla layer cake", "vanilla cake", "cake", "bakery", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "ইয়ামি", "লেয়ার কেক", "ভ্যানিলা কেক"],
     imageBase64:
