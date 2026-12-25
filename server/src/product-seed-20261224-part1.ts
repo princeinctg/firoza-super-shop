@@ -1069,7 +1069,7 @@ export const ITEMS_1: any[] = [
   },
 {
     name: "Mentos Rainbow Toffee with Fruit Content 28.6gm",
-    packageSize: "28.6gm", price: 40, stock: 10, brandName: "Mentos",
+    packageSize: "28.6gm", price: 40, stock: 10, brandName: "Perfetti Van Melle",
     description: "Mentos Rainbow Toffee with Fruit Content 28.6gm — fruity rainbow candy roll. / মেন্টোস রেইনবো টফি ফলের স্বাদ ২৮.৬ গ্রাম।",
     tags: ["mentos", "rainbow toffee", "fruit toffee", "candy", "toffee", "28.6gm", "imported", "import", "bideshi", "আমদানি করা", "বিদেশি", "bangladesh", "online grocery", "halishahar", "firoza super shop", "মেন্টোস", "টফি", "ক্যান্ডি", "রেইনবো টফি", "ফলের টফি"],
     imageBase64:

@@ -1044,7 +1044,7 @@ export const ITEMS_2: any[] = [
   },
 {
     name: "Center Fresh Xtra Peppermint Chewing Gum",
-    packageSize: "1 Pack", price: 70, stock: 10, brandName: "Center Fresh",
+    packageSize: "1 Pack", price: 70, stock: 10, brandName: "Perfetti Van Melle",
     description: "Center Fresh Xtra Peppermint chewing gum — imported. / সেন্টার ফ্রেশ এক্সট্রা পেপারমিন্ট চুইংগাম — আমদানি করা।",
     tags: ["center fresh", "xtra", "peppermint", "chewing gum", "gum", "imported", "import", "bideshi", "আমদানি করা", "বিদেশি", "bangladesh", "online grocery", "halishahar", "firoza super shop", "চুইংগাম", "পেপারমিন্ট"],
     imageBase64:
