@@ -221,6 +221,15 @@ export async function aiCameraClient(
     } catch (e: any) { failReason = String(e?.message || e || "model load fail"); }
   }
   if (!processed) {
+    // Last real fallback: on-phone canvas segmentation, accepted ONLY
+    // if border pixels verify near-white — never a fake "white bg".
+    try {
+      const out = await canvasWhiteBg(dataUrl);
+      const score = await verifyWhiteBg(out);
+      if (score >= 0.85) { processed = out; note = "✅ Phone-e white bg hoise — check kore Use all chapao"; }
+    } catch { /* keep honest failure note below */ }
+  }
+  if (!processed) {
     note = `❌ White bg hoyni — AI model load fail (${failReason.slice(0, 80)}). Original select koro, ba valo net/Wi-Fi te abar AI Camera try koro (prothom bar ~40MB model download hoy, pore cache theke fast).`;
   }
   const details = await detailsP;

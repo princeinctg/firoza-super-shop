@@ -1,4 +1,5 @@
 "use client";
+import { useRef, useState } from "react";
 import { taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang, statusLabel, paymentLabel } from "@/lib/i18n";
 import { CircleCheck, Printer, ArrowLeft } from "lucide-react";
@@ -9,6 +10,18 @@ import { CircleCheck, Printer, ArrowLeft } from "lucide-react";
 export function SlipModal({ order, onClose }: { order: any; onClose: () => void }) {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  // One tap = one slip download (same lock as admin): double/triple
+  // taps cannot queue duplicate print/PDF sheets.
+  const [downloading, setDownloading] = useState(false);
+  const lastDownloadAt = useRef(0);
+  const downloadSlip = () => {
+    const now = Date.now();
+    if (downloading || now - lastDownloadAt.current < 2500) return;
+    lastDownloadAt.current = now;
+    setDownloading(true);
+    window.print();
+    setTimeout(() => setDownloading(false), 2500);
+  };
   if (!order) return null;
   const paid = order.paidAmount ?? (order.paymentStatus === "Paid" ? order.total : 0);
   const due = order.dueAmount ?? Math.max(0, order.total - paid);
@@ -92,7 +105,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
           </div>
           {/* Actions */}
           <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
-            <button onClick={() => window.print()} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98]"
+            <button type="button" disabled={downloading} onClick={downloadSlip} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98]"
               style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}><span className="inline-flex items-center justify-center gap-1.5"><Printer size={16} aria-hidden="true" />{L("প্রিন্ট / PDF ডাউনলোড", "Print / Download PDF")}</span></button>
             <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98]"><span className="inline-flex items-center justify-center gap-1.5"><ArrowLeft size={16} aria-hidden="true" />{L("ফিরে যান", "Go Back")}</span></button>
           </div>

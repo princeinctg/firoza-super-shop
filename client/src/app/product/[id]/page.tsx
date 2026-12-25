@@ -275,9 +275,9 @@ export default function ProductPage() {
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <p className="text-sm font-black text-slate-600">{L("পরিমাণ", "Quantity")}</p>
               <div className="flex items-center border-2 border-purple-100 rounded-full overflow-hidden">
-                <button className="px-4 py-2.5 text-lg font-black" aria-label={t("decrease")} onClick={() => setQty(Math.max(1, qty - 1))}><Minus size={17} className="mx-auto" aria-hidden="true" /></button>
+                <button type="button" className="grid min-h-11 min-w-11 place-items-center px-4 py-2.5 text-lg font-black" aria-label={t("decrease")} onClick={() => setQty(Math.max(1, qty - 1))}><Minus size={17} className="mx-auto" aria-hidden="true" /></button>
                 <span className="w-10 text-center font-black">{qty}</span>
-                <button className="px-4 py-2.5 text-lg font-black" aria-label={t("increase")} onClick={() => setQty(Math.min(out ? 1 : p.availableStock || 99, qty + 1))}><Plus size={17} className="mx-auto" aria-hidden="true" /></button>
+                <button type="button" className="grid min-h-11 min-w-11 place-items-center px-4 py-2.5 text-lg font-black" aria-label={t("increase")} onClick={() => setQty(Math.min(out ? 1 : p.availableStock || 99, qty + 1))}><Plus size={17} className="mx-auto" aria-hidden="true" /></button>
               </div>
               <WishlistButton p={p} big />
             </div>

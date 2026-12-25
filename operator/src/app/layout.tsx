@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Firoza Super Shop — Operator", man
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#059669" };
 // Runs before first paint so a explicitly saved dark theme never flashes light; first visit is always light, ignoring system dark mode, and the
 // document language matches the saved choice (default খাঁটি বাংলা).
-const bootScript = `(function(){try{var d=localStorage.getItem('firoza-theme')==='dark';document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';var l=localStorage.getItem('firoza-lang');document.documentElement.lang=(l==='bn')?'bn':'en';}catch(e){document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}})();`;
+const bootScript = `(function(){try{var d=localStorage.getItem('firoza-theme')==='dark';document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';var l=localStorage.getItem('firoza-lang');document.documentElement.lang=(l==='bn')?'bn':'en';}catch(e){document.documentElement.classList.remove('dark');document.documentElement.style.colorScheme='light';}document.addEventListener('error',function(e){var t=e.target;if(!t||t.tagName!=='IMG'||t.dataset.cdnFallback)return;var s=t.src||'';var i=s.indexOf('/_next/image?');if(i<0)return;try{var u=new URL(s).searchParams.get('url');if(u&&u!==s){t.dataset.cdnFallback='1';t.src=u;}}catch(x){}},true);})();`;
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>

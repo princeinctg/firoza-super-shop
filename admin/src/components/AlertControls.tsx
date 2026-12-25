@@ -72,7 +72,7 @@ export default function AlertControls() {
           {prefOn ? L("🔊 শব্দ চালু", "🔊 Sound on") : L("🔇 শব্দ বন্ধ", "🔇 Sound off")}
         </button>
         <label className="flex items-center gap-2 text-sm font-bold">{L("ভলিউম", "Volume")}
-          <input type="range" min={10} max={100} step={10} value={volume} aria-label="Alert volume"
+          <input type="range" min={10} max={100} step={10} value={volume} aria-label={L("অ্যালার্টের ভলিউম", "Alert volume")}
             onChange={e => { const v = Number(e.target.value); setVolume(v); setAlertVolume(v / 100); }} className="w-28 accent-purple-600" />
           {volume}%
         </label>

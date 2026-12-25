@@ -95,3 +95,81 @@ Seed ready in `server/src/product-seed-20261224.ts`, NOT live until next success
 Total pending: **58 products**.
 
 Next deploy: seed runs on server start and creates only missing products (existing products are skipped untouched — admin edits/stock never reverted). Verify customer+guest after deploy, then clear this list.
+
+---
+
+## Tonight 2026-12-24 night — white-bg pics edited, awaiting King price/gm (36 products)
+
+King sent these product pics on 2026-12-24 night (Deshi mode). All edited white-bg/full-scale, shown to King, images in `~/workspace/imagine_media/`. **No price given yet for any of these — do not invent price, gm/ml, or pcs.** Not in seed, not live. Add to seed/import only after King gives price (and the marked gm/ml/pcs), in the tomorrow one-batch deploy discipline (1 push, 1 deploy/project). Stock not set yet.
+
+| # | Product | Price | Edited image (`imagine_media/`) | Status |
+|---|---------|-------|--------------------------------|--------|
+| 1 | Mithai Caramel Popcorn 60gm | ❓ King price baki | `media-generation-edit-this-product-photo-remove-0-af0f6ab5-47cb-4b66-96ff-a774496c17ee.webp` | ❌ pic ready, not live |
+| 2 | Pran Kulfi Milk Drink 200ml | ❓ | `media-generation-edit-product-photo-remove-hand-0-5ec362d1-7b3f-4dfc-9fb6-6d2b47100ce2.webp` | ❌ pic ready, not live |
+| 3 | Memory Narikel Naru 200gm | ❓ | `media-generation-edit-product-photo-remove-hand-0-eda9bd64-480a-4a6d-82b8-59142370c206.webp` | ❌ pic ready, not live |
+| 4 | Marks Cookies & Cream Milk Shake 200ml | ❓ | `media-generation-edit-product-photo-remove-hand-0-a5819334-77c1-4a98-8b80-6907226f3255.webp` | ❌ pic ready, not live |
+| 5 | Aarong Dairy Chocolate Milk Drink UHT 200ml | ❓ | `media-generation-edit-product-photo-remove-hand-0-2da64b82-e9e1-4a33-b9f4-4d973730c06b.webp` | ❌ pic ready, not live |
+| 6 | Paragon Dairy Chocolate Milk Drink UHT 200ml | ❓ | `media-generation-edit-product-photo-remove-hand-0-3596c2b3-0a1d-4e13-9571-00351d2fa346.webp` | ❌ pic ready, not live |
+| 7 | Paragon Dairy Mango Milk Drink UHT 200ml | ❓ | `media-generation-edit-product-photo-remove-hand-0-49f6647f-337e-45b6-b2e2-90945c3181e6.webp` | ❌ pic ready, not live |
+| 8 | Shezan Classic Mango Fruit Drinks | ❓ price + ml baki (ml not visible, not invented) | `media-generation-edit-product-photo-remove-hand-0-2fc3eb59-77a5-4563-9c60-4785e5461775.webp` | ❌ pic ready, not live |
+| 9 | Faymas Metallic HB Pencil (6 colours in pic) | ❓ 1 tar price naki 6 tar set price — King confirm baki | `media-generation-edit-product-photo-remove-glas-0-c2c5d665-44de-4bbb-8c29-f42729b46d82.webp` | ❌ pic ready, not live |
+| 10 | Ruchi Peanut Bar (Roasted Peanut with Honey) 15gm | ❓ | `media-generation-edit-remove-hand-background-ru-0-8ba9cc15-2569-4d95-a5c5-889bacd18ce6.webp` | ❌ pic ready, not live |
+| 11 | Hi5 Fondalo Milk Chocolate Bar | ❓ price + gm baki | `media-generation-edit-remove-hand-background-hi-0-55f17ee2-1ce7-4340-ac39-f6e7b6dbb2bc.webp` | ❌ pic ready, not live |
+| 12 | SmartCare Water Boost Hydrating Cleansing Wipes 15pcs | ❓ | `media-generation-edit-remove-hand-background-sm-0-fb90582e-5b13-4911-9962-48e60c4ad6a4.webp` | ❌ pic ready, not live |
+| 13 | Nur Roasted Nut | ❓ price + gm baki (gm not visible, not invented) | `media-generation-edit-remove-hand-background-gl-0-8b49fd05-9296-4a6b-9b72-3ef7fb0f49f9.webp` | ❌ pic ready, not live |
+| 14 | Life Care Honey 250gm | ❓ | `media-generation-edit-remove-hand-background-li-0-59a83d02-f295-48a0-8ab4-ab0fd00e1225.webp` | ❌ pic ready, not live |
+| 15 | Isabgul Bhusi / Psyllium Husk (green label jar) | ❓ price + gm baki | `media-generation-edit-remove-hand-background-ps-0-241ade6e-c624-4494-95a0-7585d382cd02.webp` | ❌ pic ready, not live |
+| 16 | Life Isabgul Bhusi (Psyllium Husk) | ❓ price + gm baki | `media-generation-edit-remove-hand-background-gl-0-8b2abb2b-4254-4e31-b333-2af1eb3c4bed.webp` | ❌ pic ready, not live |
+| 17 | Nandini Bhaja Kalo Jira / Jostimodhu / Amloki | ❓ price + gm baki | `media-generation-edit-remove-hand-background-na-0-63968f4f-3c55-4e5d-ba7a-debaa3270c43.webp` | ❌ pic ready, not live (King pic 2 bar pathaise, 1 product) |
+| 18 | Dabur Honey 50gm | ❓ | `media-generation-edit-remove-hand-background-da-0-c777652d-0dc5-4654-8293-a94896cfcf68.webp` | ❌ pic ready, not live |
+| 19 | Like Black Seed Oil 100ml | ❓ | `media-generation-edit-remove-hand-background-gl-0-10cb6bbe-e977-4a8f-ae1d-19c884a0003a.webp` | ❌ pic ready, not live |
+| 20 | Garlic Pickle 200gm | ❓ | `media-generation-edit-remove-hand-background-ga-0-69ccbf3b-1ef8-411c-ac51-eaa83cd0d0b3.webp` | ❌ pic ready, not live |
+| 21 | Mango Pickle 400gm | ❓ | `media-generation-edit-remove-hand-background-ma-0-bd1a7b88-29ab-4850-a5b2-f2df800f9125.webp` | ❌ pic ready, not live |
+| 22 | Fenugreek Powder | ❓ price + gm baki | `media-generation-edit-remove-hand-background-gl-0-6f8c8e7f-1bfb-4549-abaf-8b6412778f9a.webp` | ❌ pic ready, not live |
+| 23 | Chia Seed | ❓ price + gm baki | `media-generation-edit-remove-hand-background-ch-0-f3da6f82-730f-4e6d-b1ca-aceddd051bf4.webp` | ❌ pic ready, not live |
+| 24 | Moringa Powder | ❓ price + gm baki | `media-generation-edit-remove-hand-background-mo-0-60143f37-b262-439e-9ea3-7d48ef529b96.webp` | ❌ pic ready, not live |
+| 25 | Haque Romancio White Chocolate Biscuit | ❓ price + gm baki | `media-generation-edit-remove-hand-background-ha-0-93524b4b-b50f-4b28-913b-ce0594019dbb.webp` | ❌ pic ready, not live |
+| 26 | Bisk Club Europa Milk Flavoured Cream Wafer Biscuits 100gm | ❓ | `media-generation-edit-remove-hand-background-bi-0-899bc8f5-db13-46f0-9b1d-9d9c7adabbf4.webp` | ❌ pic ready, not live |
+| 27 | Cosco Transparent Glycerin Soap | ❓ price + gm baki | `media-generation-edit-remove-hand-background-co-0-cb5ac2d2-152b-4731-a5d6-88b33643672f.webp` | ❌ pic ready, not live |
+| 28 | Dettol Original Soap 75gm | ❓ | `media-generation-edit-remove-hand-background-de-0-fbbd1c87-db37-4b3b-9e50-f7e484d24b6c.webp` | ❌ pic ready, not live |
+| 29 | Dettol Aloe Vera Shower Bar 125gm | ❓ | `media-generation-edit-remove-hand-background-de-0-ae6a34e4-66c3-4158-9151-c67208f9da95.webp` | ❌ pic ready, not live |
+| 30 | Dettol Neem Shower Bar 125gm | ❓ | `media-generation-edit-remove-hand-background-de-0-37db0275-89fa-47ba-bf25-b358172e50e8.webp` | ❌ pic ready, not live |
+| 31 | Meril Milk Soap Bar (Milk & Beli) 100gm | ❓ | `media-generation-edit-remove-hand-background-me-0-690bf4ea-8329-460c-b3bd-f5d13ca2037c.webp` | ❌ pic ready, not live |
+| 32 | Lifebuoy Total 10 Soap 150gm | ❓ | `media-generation-edit-remove-hand-background-li-0-06d847e5-5e4d-4c91-b422-1359e802d3e8.webp` | ❌ pic ready, not live |
+| 33 | Lifebuoy Lemon Fresh Soap 150gm | ❓ | `media-generation-edit-remove-hand-background-li-0-585136f6-604e-40e5-ab5d-fae6f32ce7d5.webp` | ❌ pic ready, not live |
+| 34 | Lifebuoy Mild Care Soap 150gm | ❓ | `media-generation-edit-remove-hand-background-gl-0-ca0f863d-92b2-4d5a-a27f-a2c822753431.webp` | ❌ pic ready, not live |
+| 35 | NeoCare Wet Wipes (Incepta, baby friendly) | ❓ price + pcs baki (pcs not visible, not invented) | `media-generation-edit-remove-hand-background-ne-0-560f65b9-52a8-4e47-b82c-57e5ee422ef2.webp` | ❌ pic ready, not live |
+
+| 36 | Sensodyne Fresh Mint Toothpaste 150gm | ❓ | `media-generation-edit-only-foreground-sensodyne-0-c8b58219-192d-4ced-8119-c3dc031c67db.webp` | ❌ pic ready, not live |
+
+Tonight total: **36 products** pic-ready awaiting price. Combined with the 58 seed-ready above: **94 pending, 36 live** (live count unchanged until import/deploy verifies).
+
+### Tonight add-on (Sensodyne er por) — pic ready 12, pic baki 5
+
+- Mediplus DS Toothpaste | Oral Care | ❓ price baki | `media-generation-edit-mediplus-ds-toothpaste-bo-0-50aeadf0-0033-4c61-bac5-4ad74af6bef6.webp` | ❌ pic ready, not live
+- Colgate Total Toothpaste 80gm | Oral Care | ❓ price baki | `media-generation-edit-colgate-total-80g-box-onl-0-dc013d68-2655-4ed8-9939-9ad052941193.webp` | ❌ pic ready, not live
+- Dabur Meswak Toothpaste 190gm | Oral Care | ❓ price baki | `media-generation-edit-dabur-meswak-190g-box-onl-0-f1517332-fcfd-4d14-9a0f-a191c8470ab8.webp` | ❌ pic ready, not live
+- Signal Cavity Fighter Toothpaste | Oral Care | ❓ price baki | `media-generation-edit-signal-cavity-fighter-box-0-d8e1ad09-3568-475e-a067-f3e0aecea848.webp` | ❌ pic ready, not live
+- Kool Original After Shave Lotion 50ml | Personal Care | ❓ price baki | `media-generation-edit-kool-original-after-shave-0-127e597e-03a6-4fcb-9152-7f84668bee06.webp` | ❌ pic ready, not live
+- WhitePlus Fresh Fast Whitening Mouthwash 200ml | Oral Care | ❓ price baki | `media-generation-edit-whiteplus-fresh-fast-mout-0-0d1be7d6-a6ad-4289-b270-b901ae499d77.webp` | ❌ pic ready, not live
+- Floris Cherry Luxury Hand Wash 500ml | Personal Care | ❓ price baki | `media-generation-edit-floris-cherry-luxury-hand-0-d6d0381a-503d-41a2-a27d-023b3df5155c.webp` | ❌ pic ready, not live
+- Millat Prickly Heat Powder | Personal Care | ❓ price baki | `media-generation-edit-millat-prickly-heat-powde-0-5807d74b-3ba4-46e2-a8fe-ed7f13d7bc53.webp` | ❌ pic ready, not live
+- Gatsby WG Water Gloss Super Hair Gel | Hair Care | ❓ price baki | `media-generation-edit-gatsby-wg-water-gloss-sup-0-974d3e59-007b-4b80-b1f9-17a89368d9e1.webp` | ❌ pic ready, not live
+- Gatsby WG Water Gloss Soft Hair Gel | Hair Care | ❓ price baki | `media-generation-edit-gatsby-wg-water-gloss-sof-0-869b92a9-902b-46a4-a3c2-e956075b7482.webp` | ❌ pic ready, not live
+- Brylcreem Anti-Dandruff Styling Cream | Hair Care | ❓ price baki | `media-generation-edit-brylcreem-anti-dandruff-s-0-395917d8-2213-4a77-a70b-6fe719917572.webp` | ❌ pic ready, not live
+- Vatika Hair Fall Control Styling Hair Cream | Hair Care | ❓ price baki | `media-generation-edit-vatika-hair-fall-control-0-46f8d313-86b5-41c5-92b4-9cdec52f739b.webp` | ❌ pic ready, not live
+- Memory Badam Tofi 200gm | Snacks | ❓ price baki | ❌ pic baki, not live
+- Memory Tiller Naru 200gm | Snacks | ❓ price baki | ❌ pic baki, not live
+- Memory Tila Tofi 200gm | Snacks | ❓ price baki | ❌ pic baki, not live
+- Glow & Lovely Re-New Bright Cream 25gm | Skin Care | ❓ price baki | ❌ pic baki, not live
+- Glow & Lovely Re-New Bright Cream 47gm | Skin Care | ❓ price baki | ❌ pic baki, not live
+
+Tonight total updated: **53 products** (48 pic-ready + 5 pic baki). Combined with 58 seed-ready: **111 pending, 36 live**.
+
+### MRP CSV update — 2026-12-24 22:43 (King uploaded `firoza-tonight-bangladesh-mrp-ready_1_t83d.csv`)
+
+- ✅ CSV 53 row, sob row e MRP + sale price ache (missing price **0**), sale ≤ MRP sob.
+- ✅ **48 pic+price ready** — import payload ready: `tonight48-import-payload.json` (48 product, 11 category, 48 image, 42 discount, 6 price=MRP no discount, stock 10, deshi). Ager ready14 payload er superset — import sudhu tonight48, name duplicate skip.
+- ❌ Pic baki **5** (price ready, payload e nai): Memory Badam Tofi 200gm ৳200→180, Memory Tiller Naru 200gm ৳200→180, Memory Tila Tofi 200gm ৳200→180, Glow & Lovely 25gm ৳110→105, Glow & Lovely 47gm ৳165→156.
+- ❌ Live add hoi nai — Vercel deploy limit + Admin notification dialog block. Live ekhono **36**, pending total **111** (58 seed-ready + 53 tonight).
+- Kal batch: import58 (94 verify) er por tonight48 import page/chunk diye inactive→activate, customer+guest total **142** verify (36+58+48), tarpor 5 pic-ready hole alada add.

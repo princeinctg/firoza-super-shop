@@ -89,9 +89,10 @@ async function main(){
     catMap[c.slug]=created.data._id;counts.categoriesCreated++;log("Category created: "+c.slug);
   }
   // Existing products (admin list includes inactive)
-  var existing=await api("/api/admin/products?limit=200");
-  var byName={};(existing.data||[]).forEach(function(p){byName[String(p.name).trim().toLowerCase()]=p});
-  log("Existing admin products: "+(existing.data||[]).length);
+  async function allPages(path){var out=[];for(var pg=1;pg<=20;pg++){var sep=path.indexOf("?")>=0?"&":"?";var r=await api(path+sep+"limit=60&page="+pg);var rows=r.data||[];out=out.concat(rows);if(!(r.pagination&&r.pagination.hasMore)&&rows.length<60)break}return out}
+var existingRows=await allPages("/api/admin/products");
+  var byName={};existingRows.forEach(function(p){byName[String(p.name).trim().toLowerCase()]=p});
+  log("Existing admin products: "+existingRows.length);
   var toActivate=[]; // {id,name}
   var done=0;
   async function importOne(p,isPilot){
@@ -142,23 +143,23 @@ async function main(){
   }
   if(counts.failed){finish(false,counts.failed+" product(s) failed; nothing activated. Fix and reload — existing will be skipped.");return}
   // Verify all payload products exist inactive/active in admin list
-  var verify=await api("/api/admin/products?limit=200");
-  var vNames={};(verify.data||[]).forEach(function(p){vNames[String(p.name).trim().toLowerCase()]=p});
+  var verifyRows=await allPages("/api/admin/products");
+  var vNames={};verifyRows.forEach(function(p){vNames[String(p.name).trim().toLowerCase()]=p});
   var missing=products.filter(function(p){return !vNames[String(p.name).trim().toLowerCase()]});
   if(missing.length){finish(false,"Verify failed, missing "+missing.length+": "+missing.map(function(p){return p.name}).join(", "));return}
-  log("Verify OK: all "+products.length+" present, admin total "+(verify.data||[]).length);
+  log("Verify OK: all "+products.length+" present, admin total "+verifyRows.length);
   // Activate only {isActive:true} — no price change, so no offer notification
   for(var a=0;a<toActivate.length;a++){
     status("Activating "+(a+1)+"/"+toActivate.length+": "+toActivate[a].name);
     await api("/api/admin/products/"+toActivate[a].id,{method:"PATCH",body:JSON.stringify({isActive:true})});
     counts.activated++;
   }
-  var finalCheck=await api("/api/products?limit=200");
-  var liveNames={};(finalCheck.data||[]).forEach(function(p){liveNames[String(p.name).trim().toLowerCase()]=true});
+  var finalRows=await allPages("/api/products");
+  var liveNames={};finalRows.forEach(function(p){liveNames[String(p.name).trim().toLowerCase()]=true});
   var notLive=products.filter(function(p){return !liveNames[String(p.name).trim().toLowerCase()]});
   if(notLive.length){finish(false,"Activated but "+notLive.length+" not in public list: "+notLive.map(function(p){return p.name}).join(", "));return}
   progress(products.length,products.length);
-  finish(true,"All "+products.length+" products imported and live. Public total: "+(finalCheck.data||[]).length);
+  finish(true,"All "+products.length+" products imported and live. Public total: "+finalRows.length);
 }
 main().catch(function(e){finish(false,e.message||String(e))});
 })();

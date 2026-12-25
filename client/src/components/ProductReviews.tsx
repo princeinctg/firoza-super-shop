@@ -205,7 +205,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
           )}
           <div className="mt-3 flex items-center gap-1">
             {[1, 2, 3, 4, 5].map(s => (
-              <button key={s} type="button" onClick={() => setRating(s)} aria-label={`${s} star`}
+              <button key={s} type="button" onClick={() => setRating(s)} aria-label={L(`${s} স্টার`, `${s} star`)}
                 className={`leading-none transition active:scale-90 ${s <= rating ? "text-amber-400" : "text-slate-300"}`}><Star size={36} fill="currentColor" aria-hidden="true" /></button>
             ))}
             <span className="ml-2 font-bold text-purple-700">{(lang === "en" ? STAR_LABELS_EN : STAR_LABELS_BN)[rating]}</span>

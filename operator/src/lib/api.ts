@@ -17,6 +17,9 @@ function resolveApiBase(): string {
   return isLocalHost ? "http://localhost:4000" : PROD_API;
 }
 export const API = resolveApiBase();
+// King 2026-12-25: AI Camera may run on a second (owner) Render service.
+// Only the enhance call uses NEXT_PUBLIC_AI_API_URL; blank = main API.
+export const AI_API = (process.env.NEXT_PUBLIC_AI_API_URL || "").trim().replace(/\/+$/, "") || (API.includes("localhost") ? API : "https://firoza-ai.onrender.com");
 // AbortSignal.timeout is missing on older Android WebViews; without this
 // fallback every API call throws there and the app looks dead.
 export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => void } {
@@ -211,7 +214,7 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     // would kill the report before it reaches the server.
     const timer = opts.signal || opts.keepalive ? null : timeoutSignal(25_000);
     try {
-      return await fetch(API + path, { cache: "no-store", ...opts,
+      return await fetch((path === "/api/admin/product-image/enhance" ? AI_API : API) + path, { cache: "no-store", ...opts,
         ...(opts.signal ? { signal: opts.signal } : timer ? { signal: timer.signal } : {}),
         headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
     } finally { timer?.done(); }

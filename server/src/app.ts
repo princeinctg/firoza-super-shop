@@ -4336,7 +4336,10 @@ export function createApp() {
     }
     const dz = await deliveryZoneFor(opts.addr, subtotal - discount);
     const deliveryCharge = dz.charge;
-    opts.addr = { ...opts.addr, area: dz.zone }; // detected zone snapshot
+    // Detected zone snapshot in its own field: customer-written area
+    // (e.g. Mirpur) must survive for admin/operator/customers pages;
+    // charge is computed from details only, never from this area text.
+    opts.addr = { ...opts.addr, area: opts.addr?.area || dz.zone, deliveryZone: dz.zone };
     // 64 bits of randomness: same-millisecond checkouts cannot collide on
     // the unique orderNumber (old suffix had only 900 values).
     const orderNumber = "FSS-" + Date.now().toString(36).toUpperCase() + "-" +
@@ -6285,9 +6288,12 @@ export function createApp() {
     let paid = status === "Paid" ? total : Number(req.body?.paidAmount ?? o.paidAmount ?? 0);
     if (!Number.isFinite(paid) || paid < 0 || paid > total) return res.status(400).json({ success: false, message: "Paid amount must be between 0 and order total" });
     if (["Unpaid", "Pending", "Failed", "Refunded"].includes(status)) paid = 0;
+    // Full amount collected = Paid, never "Due ৳0" (slip/review/ledger
+    // all key off paymentStatus). Partial stays Due as selected.
+    const effStatus = (status === "Due" && total > 0 && paid >= total) ? "Paid" : status;
     const paidMethod = PAYMENT_METHODS.includes(req.body?.paidMethod) ? req.body.paidMethod
       : (o.paidMethod || o.paymentMethod || "COD");
-    const set: any = { paymentStatus: status, paidAmount: paid, dueAmount: total - paid,
+    const set: any = { paymentStatus: effStatus, paidAmount: paid, dueAmount: total - paid,
       ...(paid > 0 ? { paidMethod } : {}) };
     if (typeof req.body?.transactionId === "string" && req.body.transactionId)
       set.transactionId = req.body.transactionId.slice(0, 120);
@@ -6295,7 +6301,7 @@ export function createApp() {
     // due/paid/payment change, not a re-submit of identical values.
     const prevPayment = { status: o.paymentStatus, paid: Number(o.paidAmount || 0),
       due: Number(o.dueAmount ?? (total - Number(o.paidAmount || 0))), transactionId: o.transactionId || "" };
-    const paymentChanged = prevPayment.status !== status || prevPayment.paid !== paid
+    const paymentChanged = prevPayment.status !== effStatus || prevPayment.paid !== paid
       || (paid > 0 && (o.paidMethod || o.paymentMethod) !== paidMethod)
       || prevPayment.due !== total - paid
       || (!!set.transactionId && set.transactionId !== prevPayment.transactionId);
@@ -6303,42 +6309,42 @@ export function createApp() {
     // cannot silently overwrite each other's history entry.
     const claimed: any = await Order.findOneAndUpdate(
       { _id: o._id, __v: o.__v,
-        ...(["Paid", "Due", "Pending"].includes(status)
+        ...(["Paid", "Due", "Pending"].includes(effStatus)
           ? { status: { $nin: ["Cancelled", "Refunded"] } } : {}) },
       { $set: set, $inc: { __v: 1 },
-        $push: { paymentHistory: { status, paidAmount: paid, dueAmount: total - paid, method: paid > 0 ? paidMethod : undefined,
+        $push: { paymentHistory: { status: effStatus, paidAmount: paid, dueAmount: total - paid, method: paid > 0 ? paidMethod : undefined,
           note: typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined } } },
       { new: true });
     if (!claimed)
       return res.status(409).json({ success: false, message: "পেমেন্ট এরই মধ্যে বদলে গেছে — আবার দেখুন / Payment changed meanwhile — please refresh" });
     Object.assign(o, claimed.toObject());
-    logActivity(req, "order-payment", `${o.orderNumber}: ${status} paid=${paid} due=${total - paid}`);
-    if (["Paid", "Failed", "Refunded"].includes(status))
-      await notifyStaff({ title: status === "Paid" ? "💰 পেমেন্ট পাওয়া গেছে / Payment received"
-          : status === "Failed" ? "❌ পেমেন্ট ব্যর্থ / Payment failed" : "💸 পেমেন্ট ফেরত / Payment refunded",
-        message: `${orderSummary(o).text} • ${status} • Paid ৳${paid}, Due ৳${total - paid} • ${req.user.name || req.user.role}`,
-        type: `payment-${status.toLowerCase()}`, category: "payments",
+    logActivity(req, "order-payment", `${o.orderNumber}: ${effStatus} paid=${paid} due=${total - paid}`);
+    if (["Paid", "Failed", "Refunded"].includes(effStatus))
+      await notifyStaff({ title: effStatus === "Paid" ? "💰 পেমেন্ট পাওয়া গেছে / Payment received"
+          : effStatus === "Failed" ? "❌ পেমেন্ট ব্যর্থ / Payment failed" : "💸 পেমেন্ট ফেরত / Payment refunded",
+        message: `${orderSummary(o).text} • ${effStatus} • Paid ৳${paid}, Due ৳${total - paid} • ${req.user.name || req.user.role}`,
+        type: `payment-${effStatus.toLowerCase()}`, category: "payments",
         link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
         roles: req.user.role === "operator" ? ["admin", "manager"] : ["admin", "manager", "operator"],
-        actor: req.user, order: o, dedupeKey: `staff-payment:${o._id}:${status}:${paid}` });
-    await notifyOperatorActivity(req, "order-payment", `${o.orderNumber}: ${status} paid=${paid}`,
+        actor: req.user, order: o, dedupeKey: `staff-payment:${o._id}:${effStatus}:${paid}` });
+    await notifyOperatorActivity(req, "order-payment", `${o.orderNumber}: ${effStatus} paid=${paid}`,
       `/orders?search=${encodeURIComponent(o.orderNumber)}`);
     if (o.user) await Notification.updateOne(
-      { dedupeKey: `payment:${o._id}:${status}:${paid}` },
+      { dedupeKey: `payment:${o._id}:${effStatus}:${paid}` },
       { $setOnInsert: { user: o.user, audience: "customer",
-        title: status === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : status === "Refunded" ? "💸 টাকা ফেরত / Refunded" : status === "Due" ? "বাকি আছে / Due" : "Payment update",
-        message: `${o.orderNumber}: ${status} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`,
+        title: effStatus === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : effStatus === "Refunded" ? "💸 টাকা ফেরত / Refunded"  : effStatus === "Due" ? "বাকি আছে / Due" : "Payment update",
+        message: `${o.orderNumber}: ${effStatus} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`,
         type: "payment", category: "orders", link: "/orders", publishAt: new Date(),
-        dedupeKey: `payment:${o._id}:${status}:${paid}` } }, { upsert: true });
+        dedupeKey: `payment:${o._id}:${effStatus}:${paid}` } }, { upsert: true });
     // Paid now (any non-cancelled/refunded status) unlocks reviews.
-    if (status === "Paid") await notifyReviewRequests(o);
+    if (effStatus === "Paid") await notifyReviewRequests(o);
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
     // Operator copy only when payment actually changed (Due/Paid/any status);
     // paymentHistory length makes each real transition a distinct event,
     // while EmailLog dedupe stops a repeated delivery of the same one.
-    await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${status}`, req.user),
+    await Promise.allSettled([emailCustomerSlip(o, "payment"), emailAdminOrder(o, `payment ${effStatus}`, req.user),
       ...(paymentChanged ? [emailOperatorOrder(o, { kind: "payment" as const,
-        eventKey: `payment:${o._id}:${(o.paymentHistory || []).length}:${status}:${paid}:${total - paid}`,
+        eventKey: `payment:${o._id}:${(o.paymentHistory || []).length}:${effStatus}:${paid}:${total - paid}`,
         actor: req.user, previousPaymentStatus: prevPayment.status,
         previousPaidAmount: prevPayment.paid, previousDueAmount: prevPayment.due })] : [])]);
     res.json({ success: true, data: forOperator(req, publicOrder(o)), slip: forOperator(req, slipData(o)) });

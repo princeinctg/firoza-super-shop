@@ -1044,10 +1044,10 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                     </span>
                     <span className="flex flex-col items-center gap-1 shrink-0">
                       {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-red-500 mt-1.5" />}
-                      <button type="button" aria-label={n.isRead ? "Mark unread" : "Mark read"}
+                      <button type="button" aria-label={n.isRead ? (lang === "en" ? "Mark unread" : "অপঠিত করুন") : (lang === "en" ? "Mark read" : "পঠিত করুন")}
                         onClick={(e) => { e.stopPropagation(); onMarkRead(n.id, !n.isRead); }}
                         className="grid place-items-center px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold"><AppIcon kind={n.isRead ? "undo" : "check"} size={12} /></button>
-                      <button type="button" aria-label="Delete notification"
+                      <button type="button" aria-label={lang === "en" ? "Delete notification" : "বিজ্ঞপ্তি মুছুন"}
                         onClick={(e) => { e.stopPropagation(); onDelete(n.id); }}
                         className="grid place-items-center px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold"><AppIcon kind="x" size={12} /></button>
                     </span>

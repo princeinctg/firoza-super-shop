@@ -5,7 +5,7 @@
 // Convenience-grade, not bank-grade — email/TOTP alternative stays.
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { ScanFace, Eye, ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { ScanFace, Eye, ArrowLeft, ArrowRight, Check, Volume2, VolumeX } from "lucide-react";
 
 declare global { interface Window { faceapi?: any } }
 const SCRIPT = "https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.js";
@@ -63,7 +63,36 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   const [step, setStep] = useState("");
   const [busy, setBusy] = useState(false);
   const [lowLight, setLowLight] = useState(false);
-  const stop = () => { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setOpen(false); };
+  // Voice instructions (King): speak each step once, text stays on screen.
+  const [muted, setMuted] = useState(() => { try { return localStorage.getItem("firoza-face-voice-muted") === "1"; } catch { return false; } });
+  const mutedRef = useRef(muted); mutedRef.current = muted;
+  const spokenRef = useRef("");
+  const speakStep = (stepKey: string) => {
+    if (mutedRef.current || spokenRef.current === stepKey) return; // once per step, no repeat loop
+    const text = stepKey === "blink" ? L("চোখের পলক ফেলুন", "Blink your eyes")
+      : stepKey === "left" ? L("মাথা বামে ঘোরান", "Turn your head left")
+      : stepKey === "right" ? L("মাথা ডানে ঘোরান", "Turn your head right")
+      : stepKey === "up" ? L("মাথা উপরে তুলুন", "Lift your head up")
+      : stepKey === "done" ? L("সোজা তাকান", "Look straight") : "";
+    if (!text || !("speechSynthesis" in window)) return;
+    spokenRef.current = stepKey;
+    try {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = lang === "en" ? "en-US" : "bn-BD";
+      const v = window.speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith(lang === "en" ? "en" : "bn"));
+      if (v) u.voice = v;
+      u.rate = 1;
+      window.speechSynthesis.speak(u);
+    } catch {}
+  };
+  const toggleMute = () => setMuted(m => {
+    const next = !m;
+    try { localStorage.setItem("firoza-face-voice-muted", next ? "1" : "0"); } catch {}
+    if (next) { try { window.speechSynthesis?.cancel(); } catch {} }
+    return next;
+  });
+  const stop = () => { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setOpen(false); try { window.speechSynthesis?.cancel(); } catch {} };
   useEffect(() => () => stop(), []);
   // Preload library + models in idle time so tapping Verify is fast.
   useEffect(() => {
@@ -74,7 +103,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
 
   async function start() {
     if (busy) return;
-    setBusy(true); setOpen(true); setLowLight(false);
+    setBusy(true); setOpen(true); setLowLight(false); spokenRef.current = "";
     setTimeout(() => videoRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     setStatus(L("ক্যামেরা চালু হচ্ছে…", "Starting camera…"));
     try {
@@ -120,7 +149,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       let blink = false, headTurn = false, frames = 0, earLow = false, quality = 0, faceRatio = 0;
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
-      setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes"));
+      setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes")); speakStep("blink");
       const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.25 });
       let lastStep = "";
       while (Date.now() < deadline && !(blink && headTurn && frames >= 5)) {
@@ -144,6 +173,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
             setStatus(nextStep === "blink" ? L("চোখের পলক ফেলুন", "Blink your eyes")
               : nextStep === "done" ? L("সোজা তাকান", "Look straight")
               : challenge.turnDirection === "left" ? L("মাথা বামে ঘোরান", "Turn head left") : L("মাথা ডানে ঘোরান", "Turn head right"));
+            speakStep(nextStep);
           }
         }
         if (!det) await new Promise(r => setTimeout(r, 10));
@@ -204,6 +234,10 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           {lowLight && <div className="pointer-events-none absolute inset-0 rounded-[2rem] border-[14px] border-white shadow-[0_0_90px_45px_rgba(255,255,255,0.95)]" aria-hidden="true" />}
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(ellipse 62% 46% at 50% 44%, transparent 62%, rgba(0,0,0,.72) 63%)" }} />
           <div className={`pointer-events-none absolute left-1/2 top-[44%] h-[62%] w-[72%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-4 border-dashed ${step === "done" ? "border-green-400" : "border-white"}`} />
+          <button type="button" onClick={toggleMute} aria-label={muted ? L("ভয়েস চালু করুন", "Turn voice on") : L("ভয়েস বন্ধ করুন", "Mute voice")}
+            className="absolute right-3 top-3 z-10 rounded-full bg-black/70 p-2.5 text-white">
+            {muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
+          </button>
           <div className="absolute inset-x-3 bottom-3 rounded-2xl bg-black/70 px-3 py-2 text-center text-white">
             <p className="text-lg font-black flex items-center justify-center gap-2">{step === "blink" ? <Eye size={20} aria-hidden="true" /> : step === "left" ? <ArrowLeft size={20} aria-hidden="true" /> : step === "right" ? <ArrowRight size={20} aria-hidden="true" /> : step === "done" ? <Check size={20} aria-hidden="true" /> : null}{status}</p>
             <p className="text-xs font-bold text-white/80">{lowLight ? L("আলো কম — স্ক্রিনের আলো মুখের কাছে রাখুন", "Low light — keep the screen light near your face") : L("পলক • বাম • ডান • উপর • নিচ", "Blink • Left • Right • Up • Down")}</p>

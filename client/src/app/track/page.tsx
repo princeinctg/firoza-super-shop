@@ -11,8 +11,10 @@ import { useLang, statusLabel, paymentMethodLabel } from "@/lib/i18n";
 import { Package, Search, ShoppingBag, Phone, ArrowRight, MapPin } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
 
-const WA = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
-const CALL = (process.env.NEXT_PUBLIC_CALL_NUMBER || "").replace(/[^\d+]/g, "");
+// Fallback shop number: Vercel env may be empty (King 2026-12-24 track page
+// WhatsApp/call button missing on Vercel, present on Render).
+const WA = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "8801580453161").replace(/[^\d]/g, "");
+const CALL = (process.env.NEXT_PUBLIC_CALL_NUMBER || "+8801580453161").replace(/[^\d+]/g, "");
 
 export default function TrackOrder() {
   const { lang, t } = useLang();
@@ -28,11 +30,27 @@ export default function TrackOrder() {
     setBusy(true); setMsg(""); setOrder(null);
     try {
       // Logged-in owner: code alone works. Otherwise code + mobile.
+      // Login is per-site: logged in on Render/app does not log in Vercel,
+      // so code-alone there returned a bare "Login required" (King).
+      const loggedIn = (() => { try { return !!localStorage.getItem("firoza-token"); } catch { return false; } })();
+      if (!phone && !loggedIn) {
+        setMsg(L("অর্ডারের মোবাইল নম্বরটাও দিন — এই সাইটে লগইন করা নেই।", "Please also enter the mobile number used in the order — you are not logged in on this site."));
+        setBusy(false);
+        return;
+      }
       let d: any = null;
       if (!phone) d = await api(`/api/orders/track/${encodeURIComponent(orderNumber)}`);
       else d = await api("/api/orders/track", { method: "POST", body: JSON.stringify({ orderNumber, phone }) });
       setOrder(d.data);
-    } catch (e: any) { setMsg(e.message); }
+    } catch (e: any) {
+      setMsg(/login required/i.test(e.message || "")
+        ? L("অর্ডারের মোবাইল নম্বরটাও দিন, অথবা এই সাইটে লগইন করুন।", "Please also enter the mobile number used in the order, or log in on this site.")
+        : /order not found/i.test(e.message || "")
+        ? L("অর্ডার পাওয়া যায়নি — অর্ডার কোড আর মোবাইল নম্বর ঠিক আছে কিনা দেখুন।", "Order not found. Check the order code and mobile number.")
+        : /enter your order/i.test(e.message || "")
+        ? L("অর্ডার কোড আর মোবাইল নম্বর দিন।", "Enter your order code and mobile number.")
+        : e.message);
+    }
     setBusy(false);
   }
 

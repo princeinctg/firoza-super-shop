@@ -49,12 +49,12 @@ export async function seedAll() {
   for (let i = 0; i < CATEGORIES.length; i++) {
     cats.push(await Category.findOneAndUpdate(
       { slug: slugify(CATEGORIES[i]) },
-      { name: CATEGORIES[i], slug: slugify(CATEGORIES[i]), icon: ICONS[i], sortOrder: i, isActive: true },
+      { $setOnInsert: { name: CATEGORIES[i], slug: slugify(CATEGORIES[i]), icon: ICONS[i], sortOrder: i, isActive: true } },
       { upsert: true, new: true }));
   }
   const brandMap: Record<string, any> = {};
   for (const b of BRANDS)
-    brandMap[b] = await Brand.findOneAndUpdate({ slug: slugify(b) }, { name: b, slug: slugify(b), isActive: true }, { upsert: true, new: true });
+    brandMap[b] = await Brand.findOneAndUpdate({ slug: slugify(b) }, { $setOnInsert: { name: b, slug: slugify(b), isActive: true } }, { upsert: true, new: true });
 
   for (const [name, ci, brand, price, discountPrice, stock, pkg, imported, flash, best] of PRODUCTS) {
     await Product.findOneAndUpdate(

@@ -577,10 +577,10 @@ export default function AdminProducts() {
                       <X size={13} />
                     </button>
                     <div className="flex gap-1 mt-1">
-                      <button type="button" aria-label="Move image left" disabled={i === 0}
+                      <button type="button" aria-label={L("ছবি বামে সরান", "Move image left")} disabled={i === 0}
                         onClick={() => setForm(f => { const next=[...f.images]; [next[i-1],next[i]]=[next[i],next[i-1]]; return {...f,images:next}; })}
                         className="flex-1 bg-slate-100 rounded-full py-1 text-[11px] font-black disabled:opacity-30">←</button>
-                      <button type="button" aria-label="Move image right" disabled={i === form.images.length - 1}
+                      <button type="button" aria-label={L("ছবি ডানে সরান", "Move image right")} disabled={i === form.images.length - 1}
                         onClick={() => setForm(f => { const next=[...f.images]; [next[i+1],next[i]]=[next[i],next[i+1]]; return {...f,images:next}; })}
                         className="flex-1 bg-slate-100 rounded-full py-1 text-[11px] font-black disabled:opacity-30">→</button>
                     </div>
@@ -641,7 +641,7 @@ export default function AdminProducts() {
                         <div key={p.id} className="bg-white rounded-2xl border p-2.5">
                           <div className="flex flex-wrap items-center gap-1.5 mb-2">
                             <b className="text-sm">#{idx + 1}</b>
-                            <select value={p.side} aria-label="Photo side"
+                            <select value={p.side} aria-label={L("ছবির দিক", "Photo side")}
                               onChange={e => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, side: e.target.value } : x))}
                               className="border rounded-full px-2 py-1 text-xs font-bold">
                               {["Front","Back","Side","Other"].map(s => <option key={s}>{s}</option>)}
@@ -650,8 +650,8 @@ export default function AdminProducts() {
                               ? <span className="bg-purple-600 text-white text-[11px] font-black px-2 py-1 rounded-full">★ Cover</span>
                               : <button type="button" onClick={() => setAiCoverId(p.id)} className="bg-purple-50 text-purple-700 text-[11px] font-black px-2 py-1 rounded-full">{L("Cover koro","Set cover")}</button>}
                             <span className="ml-auto flex gap-1">
-                              <button type="button" aria-label="Move left" disabled={idx === 0} onClick={() => moveAiPhoto(p.id, -1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">←</button>
-                              <button type="button" aria-label="Move right" disabled={idx === aiPhotos.length - 1} onClick={() => moveAiPhoto(p.id, 1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">→</button>
+                              <button type="button" aria-label={L("বামে সরান", "Move left")} disabled={idx === 0} onClick={() => moveAiPhoto(p.id, -1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">←</button>
+                              <button type="button" aria-label={L("ডানে সরান", "Move right")} disabled={idx === aiPhotos.length - 1} onClick={() => moveAiPhoto(p.id, 1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">→</button>
                               <button type="button" onClick={() => removeAiPhoto(p.id)} className="bg-red-50 text-red-600 rounded-full px-2 py-1 text-xs font-black">{L("Bad / Retake","Remove / Retake")}</button>
                             </span>
                           </div>

@@ -116,7 +116,7 @@ export default function Orders() {
       setTracked(d.data);
       api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone, orderNumber }) })
         .then(h => { if (!token()) { setSummary(h.data.summary); setOrders(dedupe(h.data.orders)); } }).catch(() => {});
-    } catch (e: any) { setTrackMsg(e.message); }
+    } catch (e: any) { setTrackMsg(L("অর্ডার পাওয়া যায়নি। অর্ডার কোড ও মোবাইল নম্বর ঠিক আছে কিনা দেখুন।", "Order not found. Check the order code and mobile number.")); }
     setBusy(false);
   }
   useEffect(() => {

@@ -425,14 +425,14 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             {p.discountPrice && p.discountPrice < p.price && <span className="text-sm text-slate-400 line-through">{taka(p.price)}</span>}
           </div>
           {/* King shop template: compact qty stepper + Add row, zero overflow */}
-          <div className="flex items-center gap-1.5 mt-2 min-w-0">
-            <div className="h-8 w-[68px] shrink-0 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-between px-0.5">
-              <button className="grid h-6 w-6 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={12} /></button>
-              <span className="text-xs font-bold tabular-nums">{qty}</span>
-              <button className="grid h-6 w-6 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={12} /></button>
+          <div className="flex flex-wrap items-center gap-1.5 mt-2 min-w-0">
+            <div className="h-11 w-[112px] shrink-0 rounded-full border border-slate-200 bg-slate-50 flex items-center justify-between">
+              <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.max(1, qty - 1))} aria-label={t("decrease")}><Minus size={16} aria-hidden="true" /></button>
+              <span className="min-w-6 text-center text-sm font-bold tabular-nums">{qty}</span>
+              <button type="button" className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-white" onClick={() => setQty(Math.min(typeof p.availableStock === "number" ? p.availableStock : 999, qty + 1))} aria-label={t("increase")}><Plus size={16} aria-hidden="true" /></button>
             </div>
             <button disabled={out} onClick={() => { addToLocalCart(p, qty); setAdded(true); }}
-              className="flex-1 min-w-0 h-8 whitespace-nowrap grad text-white rounded-full px-2 text-xs font-bold shadow-sm transition active:scale-95 disabled:opacity-40 inline-flex items-center justify-center gap-1">
+              className="flex-1 min-w-[76px] h-11 whitespace-nowrap grad text-white rounded-full px-2 text-xs font-bold shadow-sm transition active:scale-95 disabled:opacity-40 inline-flex items-center justify-center gap-1">
               <ShoppingCart size={14} className="shrink-0" />{added ? t("added") : (lang === "en" ? "Add" : "যোগ করুন")}
             </button>
           </div>

@@ -57,13 +57,11 @@ export async function seedKingCadburySilk20261224() {
       // baby/beverage product under Chocolate if the slug is missing.
       const category: any = await Category.findOneAndUpdate(
         { slug },
-        { $set: { isActive: true },
-          $setOnInsert: { name: CATEGORY_NAMES[slug] || slug, slug, isActive: true } },
+        { $setOnInsert: { name: CATEGORY_NAMES[slug] || slug, slug, isActive: true } },
         { upsert: true, new: true });
       const brand: any = item.brandName ? await Brand.findOneAndUpdate(
         { slug: slugify(item.brandName) },
-        { $set: { isActive: true },
-          $setOnInsert: { name: item.brandName, slug: slugify(item.brandName) } },
+        { $setOnInsert: { name: item.brandName, slug: slugify(item.brandName), isActive: true } },
         { upsert: true, new: true }) : null;
       const image = await storeImage(Buffer.from(item.imageBase64, "base64"));
       const images = [image];

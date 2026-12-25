@@ -40,7 +40,13 @@ export default function TrackOrder() {
       });
       setOrder(d.data);
       api("/api/guest/orders/history", { method: "POST", body: JSON.stringify({ phone, orderNumber }) }).then(h => setHistory(h.data)).catch(() => {});
-    } catch (e: any) { setMsg(e.message); }
+    } catch (e: any) {
+      setMsg(/order not found/i.test(e.message || "")
+        ? L("অর্ডার পাওয়া যায়নি — অর্ডার কোড আর মোবাইল নম্বর ঠিক আছে কিনা দেখুন।", "Order not found. Check the order code and mobile number.")
+        : /enter your order/i.test(e.message || "")
+        ? L("অর্ডার কোড আর মোবাইল নম্বর দিন।", "Enter your order code and mobile number.")
+        : e.message);
+    }
     setBusy(false);
   }
   useEffect(() => {
