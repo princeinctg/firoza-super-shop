@@ -1,4 +1,5 @@
 import "./globals.css";
+import { LEGACY_POLYFILL } from "@/lib/legacy-polyfill";
 import AutoScrollClicked from "@/components/AutoScrollClicked";
 import type { Metadata, Viewport } from "next";
 import Shell from "@/components/Shell";
@@ -13,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <head><link rel="preconnect" href="https://firoza-super-shop-server.onrender.com" crossOrigin="anonymous" /><link rel="preconnect" href="https://firoza-super-shop-wv57.vercel.app" crossOrigin="anonymous" />
-        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+        <script dangerouslySetInnerHTML={{ __html: LEGACY_POLYFILL }} /><script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>
     </html>
