@@ -7782,7 +7782,7 @@ export const ITEMS_5: any[] = [
   },
 {
     name: "Mr Noodles Instant Noodles Ramen Cheese 85gm",
-    packageSize: "85gm", price: 50, stock: 10, brandName: "Mr Noodles", categorySlug: "noodles-ramen", isImported: false,
+    packageSize: "85gm", price: 50, stock: 10, brandName: "Pran", categorySlug: "noodles-ramen", isImported: false,
     description: "Mr Noodles Instant Noodles Ramen Cheese 85gm — cheese flavour ramen instant noodles, deshi product. / মিস্টার নুডলস ইনস্ট্যান্ট নুডলস রামেন চিজ ৮৫ গ্রাম — চিজ ফ্লেভার রামেন ইনস্ট্যান্ট নুডলস, দেশি পণ্য।",
     tags: ["mr noodles", "instant noodles", "ramen", "cheese ramen", "cheese noodles", "noodles", "85gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "নুডলস", "রামেন", "চিজ", "দেশি"],
     imageBase64:
@@ -9422,7 +9422,7 @@ export const ITEMS_5: any[] = [
   },
 {
     name: "Mr Noodles Instant Noodles Ramen Carbonara 85gm",
-    packageSize: "85gm", price: 50, stock: 10, brandName: "Mr Noodles", categorySlug: "noodles-ramen", isImported: false,
+    packageSize: "85gm", price: 50, stock: 10, brandName: "Pran", categorySlug: "noodles-ramen", isImported: false,
     description: "Mr Noodles Instant Noodles Ramen Carbonara 85gm — carbonara flavour ramen instant noodles, deshi product. / মিস্টার নুডলস ইনস্ট্যান্ট নুডলস রামেন কার্বোনারা ৮৫ গ্রাম — কার্বোনারা ফ্লেভার রামেন ইনস্ট্যান্ট নুডলস, দেশি পণ্য।",
     tags: ["mr noodles", "instant noodles", "ramen", "carbonara ramen", "carbonara noodles", "noodles", "85gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "নুডলস", "রামেন", "কার্বোনারা", "দেশি"],
     imageBase64:

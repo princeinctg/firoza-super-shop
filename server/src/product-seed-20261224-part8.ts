@@ -2,7 +2,7 @@
 export const ITEMS_8: any[] = [
 {
     name: "Ruchi Jhal Chanachur 150gm",
-    packageSize: "150gm", price: 50, stock: 20, brandName: "Ruchi", categorySlug: "snacks", isImported: false,
+    packageSize: "150gm", price: 50, stock: 20, brandName: "Square", categorySlug: "snacks", isImported: false,
     description: "Ruchi Jhal Chanachur 150gm — spicy crispy chanachur snack, deshi product. / রুচি চানাচুর ঝাল ১৫০ গ্রাম — মচমচে সুস্বাদু, দেশি পণ্য।",
     tags: ["ruchi", "jhal chanachur", "chanachur", "spicy snack", "snacks", "150gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রুচি", "চানাচুর", "ঝাল চানাচুর", "স্ন্যাকস"],
     imageBase64:
@@ -1237,7 +1237,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Ruchi Bar-B-Q Chanachur 300gm",
-    packageSize: "300gm", price: 100, stock: 20, brandName: "Ruchi", categorySlug: "snacks", isImported: false,
+    packageSize: "300gm", price: 100, stock: 20, brandName: "Square", categorySlug: "snacks", isImported: false,
     description: "Ruchi Bar-B-Q Chanachur 300gm — barbecue flavour crispy chanachur snack, deshi product. / রুচি চানাচুর বার-বি-কিউ ৩০০ গ্রাম — অতুলনীয় স্বাদ, দেশি পণ্য।",
     tags: ["ruchi", "bar-b-q chanachur", "bbq chanachur", "chanachur", "snacks", "300gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রুচি", "চানাচুর", "বার-বি-কিউ চানাচুর", "স্ন্যাকস"],
     imageBase64:
@@ -2917,7 +2917,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Chuijhal Meat Masala 38gm",
-    packageSize: "38gm", price: 120, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "38gm", price: 120, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Chuijhal Meat Masala 38gm — ready mix seasoning for chuijhal meat curry, deshi product. / রাঁধুনী রেডিমিক্স চুইঝাল মাংসের মশলা ৩৮ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "chuijhal", "chuijhal meat masala", "meat masala", "masala", "spices", "seasoning mix", "38gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "চুইঝাল", "মাংসের মশলা", "মশলা"],
     imageBase64:
@@ -4646,7 +4646,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Mejbani Beef Masala 68gm",
-    packageSize: "68gm", price: 100, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "68gm", price: 100, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Mejbani Beef Masala 68gm — ready mix seasoning for mejbani beef curry, deshi product. / রাঁধুনী রেডিমিক্স মেজবানি গরুর মাংসের মশলা ৬৮ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "mejbani", "mejbani beef masala", "beef masala", "meat masala", "masala", "spices", "seasoning mix", "68gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "মেজবানি", "গরুর মাংসের মশলা", "মশলা"],
     imageBase64:
@@ -6274,7 +6274,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Korma Masala 30gm",
-    packageSize: "30gm", price: 50, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "30gm", price: 50, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Korma Masala 30gm — ready mix seasoning for korma curry, deshi product. / রাঁধুনী রেডিমিক্স কোরমা মশলা ৩০ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "korma", "korma masala", "masala", "spices", "seasoning mix", "30gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "কোরমা", "কোরমা মশলা", "মশলা"],
     imageBase64:
@@ -8056,7 +8056,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Chicken Masala 100gm",
-    packageSize: "100gm", price: 95, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "100gm", price: 95, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Chicken Masala 100gm — ready mix seasoning for chicken curry, deshi product. / রাঁধুনী রেডিমিক্স মুরগির মাংসের মশলা ১০০ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "chicken masala", "chicken curry masala", "masala", "spices", "seasoning mix", "100gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "মুরগির মাংসের মশলা", "মশলা"],
     imageBase64:
@@ -9499,7 +9499,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Duck Masala 30gm",
-    packageSize: "30gm", price: 60, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "30gm", price: 60, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Duck Masala 30gm — ready mix seasoning for duck curry, deshi product. / রাঁধুনী রেডিমিক্স হাঁসের মাংসের মশলা ৩০ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "duck masala", "duck curry masala", "masala", "spices", "seasoning mix", "30gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "হাঁসের মাংসের মশলা", "মশলা"],
     imageBase64:
@@ -11938,7 +11938,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Kabab Masala 50gm",
-    packageSize: "50gm", price: 100, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "50gm", price: 100, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Kabab Masala 50gm — ready mix seasoning for kabab, deshi product. / রাঁধুনী রেডিমিক্স কাবাব মশলা ৫০ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "kabab masala", "kebab masala", "kabab", "masala", "spices", "seasoning mix", "50gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "কাবাব মশলা", "মশলা"],
     imageBase64:
@@ -13363,7 +13363,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Roast Masala 35gm",
-    packageSize: "35gm", price: 65, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "35gm", price: 65, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Roast Masala 35gm — ready mix seasoning for roast curry, deshi product. / রাঁধুনী রেডিমিক্স রোস্ট মশলা ৩৫ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "roast masala", "roast", "masala", "spices", "seasoning mix", "35gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "রোস্ট মশলা", "মশলা"],
     imageBase64:
@@ -15369,7 +15369,7 @@ export const ITEMS_8: any[] = [
   },
 {
     name: "Radhuni Ready Mix Chatpati Masala 50gm",
-    packageSize: "50gm", price: 50, stock: 20, brandName: "Radhuni", categorySlug: "spices", isImported: false,
+    packageSize: "50gm", price: 50, stock: 20, brandName: "Square", categorySlug: "spices", isImported: false,
     description: "Radhuni Ready Mix Chatpati Masala 50gm — ready mix seasoning for chatpati, deshi product. / রাঁধুনী রেডিমিক্স চটপটি মশলা ৫০ গ্রাম — দেশি পণ্য।",
     tags: ["radhuni", "ready mix", "chatpati masala", "chatpati", "masala", "spices", "seasoning mix", "50gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রাঁধুনী", "চটপটি মশলা", "মশলা"],
     imageBase64:

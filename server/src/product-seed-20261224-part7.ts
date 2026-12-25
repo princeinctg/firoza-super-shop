@@ -9614,7 +9614,7 @@ export const ITEMS_7: any[] = [
   },
 {
     name: "Ruchi Jhal Chanachur 300gm",
-    packageSize: "300gm", price: 100, stock: 20, brandName: "Ruchi", categorySlug: "snacks", isImported: false,
+    packageSize: "300gm", price: 100, stock: 20, brandName: "Square", categorySlug: "snacks", isImported: false,
     description: "Ruchi Jhal Chanachur 300gm — spicy crispy chanachur snack, deshi product. / রুচি চানাচুর ঝাল ৩০০ গ্রাম — মচমচে সুস্বাদু, দেশি পণ্য।",
     tags: ["ruchi", "jhal chanachur", "chanachur", "spicy snack", "snacks", "300gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "রুচি", "চানাচুর", "ঝাল চানাচুর", "স্ন্যাকস"],
     imageBase64:
