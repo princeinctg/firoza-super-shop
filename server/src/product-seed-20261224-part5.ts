@@ -11898,7 +11898,7 @@ export const ITEMS_5: any[] = [
   },
 {
     name: "Bakeman's Black & White Vanilla Cream Biscuit",
-    packageSize: "", price: 20, stock: 20, brandName: "Bakeman's", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "", price: 20, stock: 20, brandName: "Akij", categorySlug: "biscuits-cookies", isImported: false,
     description: "Bakeman's Black & White vanilla cream biscuit — deshi product. / বেকম্যানস ব্ল্যাক অ্যান্ড হোয়াইট ভ্যানিলা ক্রিম বিস্কুট — দেশি পণ্য।",
     tags: ["bakeman's", "bakemans", "black & white", "black and white", "vanilla cream biscuit", "cream biscuit", "biscuits", "cookies", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "বিস্কুট", "ক্রিম বিস্কুট", "ভ্যানিলা ক্রিম বিস্কুট", "দেশি বিস্কুট"],
     imageBase64:

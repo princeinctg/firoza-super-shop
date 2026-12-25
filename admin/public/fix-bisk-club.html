@@ -12,8 +12,8 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-FIX-SUB-BRANDS-V2 temporary migration page; remove after DONE -->
-<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand</h1>
+<!-- FIROZA-FIX-SUB-BRANDS-V3 temporary migration page; remove after DONE -->
+<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5→Akij</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="result">RUNNING</div>
 <pre id="log"></pre>
@@ -52,7 +52,11 @@ async function main(){
   var jobs=[
     {from:"bisk-club",to:"pran"},
     {from:"whiteplus",to:"square"},
-    {from:"like",to:null}
+    {from:"like",to:null},
+    {from:"signal",to:"unilever"},
+    {from:"vatika",to:"dabur"},
+    {from:"bakeman-s",to:"akij",createName:"Akij"},
+    {from:"hi5",to:"akij",createName:"Akij"}
   ];
   var brands=((await api("/api/admin/brands")).data)||[];
   function find(slug){return brands.find(function(b){return b.slug===slug})}
@@ -67,6 +71,9 @@ async function main(){
   var summary=[],anyFail=false;
   for(var j=0;j<jobs.length;j++){
     var job=jobs[j],src=find(job.from),dst=job.to?find(job.to):null;
+    if(job.to&&!dst&&job.createName){
+      try{var cr=await api("/api/admin/brands",{method:"POST",body:JSON.stringify({name:job.createName,slug:job.to,isActive:true})});dst=cr.data||cr;brands.push(dst);log("created parent brand "+job.to)}catch(e){log("create parent fail: "+e.message)}
+    }
     if(job.to&&!dst){summary.push(job.from+": parent "+job.to+" not found ❌");anyFail=true;continue}
     if(!src){summary.push(job.from+": already gone ✅");continue}
     var moved=0,failed=0;
