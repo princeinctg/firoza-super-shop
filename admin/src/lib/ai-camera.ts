@@ -10,6 +10,13 @@
 //  4. Pass -> white borders trimmed, product full-scale on a
 //     1600x1600 pure-white canvas (HD commercial finish).
 import { API, wakeAiServer } from "./api";
+
+// King 2026-12-25 night: white-bg AUTO OFF ("Off korte bollam").
+// AI Camera ekhon sudhu product detail pore + original pic use kore.
+// White-bg code (aiCameraServer / Nano Banana / corner verify) commit-e
+// rekhe deya hoise future use er jonno — abar chalu korte sudhu
+// ei flag true korlei hobe, code delete kora hoi nai.
+export const AI_WHITE_BG_AUTO = false;
 import { upscaleWhite } from "./image";
 
 const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase()).trim();
@@ -133,9 +140,28 @@ export async function trimWhiteAndScale(dataUrl: string): Promise<string> {
 /** Wake the free AI Render service early (AI Camera tap) so the
  *  enhance call does not eat the cold-start. Fire-and-forget. */
 export function preloadAiModel() {
+  if (!AI_WHITE_BG_AUTO) return; // white bg off: AI Render jagano lagbe na
   // Loop-ping until the sleeping free Render returns real health
   // JSON (deduped in wakeAiServer) — one ping was not enough.
   void wakeAiServer();
+}
+
+/** Detail-only AI Camera (white bg OFF): packet text read kore detail
+ *  fill kore, pic original tai thake. Enhance/Nano Banana call hoi na,
+ *  tai sleeping AI Render er jonno wait o lage na. */
+export async function aiCameraDetailOnly(
+  original: string, onStatus?: (s: string) => void,
+  onDetails?: (d: any) => void,
+): Promise<{ processed: string; details: any; note: string; score: number }> {
+  onStatus?.("Product detail portese… white bg OFF, original pic use hobe");
+  const details = await readProductDetails(original).catch(() => null);
+  if (details) onDetails?.(details);
+  return {
+    processed: "", details, score: 0,
+    note: details
+      ? "✅ Detail ready — original pic use hobe (white bg OFF)"
+      : "⚠ Detail paowa jai nai — original pic use hobe, detail nije likho (white bg OFF)",
+  };
 }
 
 export type EnhanceFn = (dataUrl: string, strict: boolean) =>

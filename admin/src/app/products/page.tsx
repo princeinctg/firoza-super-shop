@@ -7,7 +7,7 @@ import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import { optimizedImage, compressUpload } from "@/lib/image";
-import { aiCameraServer, preloadAiModel } from "@/lib/ai-camera"; // Nano Banana server-only, corner-verified white bg
+import { aiCameraServer, aiCameraDetailOnly, AI_WHITE_BG_AUTO, preloadAiModel } from "@/lib/ai-camera"; // white bg auto OFF (King): detail read + original pic; white-bg code commit-e future use er jonno
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -291,15 +291,17 @@ export default function AdminProducts() {
           // fallback (it faked white bg on a room-bg crop). Raw server
           // pic corner-verified before padding; fail = honest ❌ +
           // Original selected, never a fake "white bg" label.
-          const r = await aiCameraServer(original, async (dataUrl, strict) => {
-            const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(300_000).signal, body: JSON.stringify({ dataUrl, strict }) });
-            return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
-          }, (st) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)),
-          // Detail age ashle sathe sathe boshao — white bg tokhono cholte pare.
-          (d) => setAiPhotos(ps => {
+          const detailCb = (d: any) => setAiPhotos(ps => {
             const next = ps.map(p => p.id === id && !p.details ? { ...p, details: d } : p);
             refreshMergedDetails(next); return next;
-          }));
+          });
+          const statusCb = (st: string) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p));
+          const r = !AI_WHITE_BG_AUTO
+            ? await aiCameraDetailOnly(original, statusCb, detailCb)
+            : await aiCameraServer(original, async (dataUrl, strict) => {
+            const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(300_000).signal, body: JSON.stringify({ dataUrl, strict }) });
+            return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
+          }, statusCb, detailCb);
           setAiPhotos(ps => {
             const next = ps.map(p => p.id === id
               ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
@@ -320,7 +322,7 @@ export default function AdminProducts() {
       id: `ai-${Date.now()}-${++aiSeq.current}`, name: file.name,
       side: sides[aiPhotos.length + i] || "Other",
       original: "", processed: "", error: "", busy: true, details: null,
-      choice: "processed" as const,
+      choice: "original" as const,
     }));
     if (files.length > 8) setUploadError(L("Ekbare sorbochcho 8ta pic", "Maximum 8 photos at a time"));
     setUploadError(""); setUploadOk("");
@@ -623,7 +625,7 @@ export default function AdminProducts() {
                 {aiPhotos.length > 0 && (
                   <div className="mt-3 border-2 border-purple-200 rounded-2xl p-3 bg-purple-50/60">
                     <p className="font-black text-sm mb-1">AI Camera — {aiPhotos.length} {L("ta pic", "photos")}</p>
-                    <p className="text-xs text-slate-500 mb-2">{L("Front/back/side — prottekta white bg + high scale. Order sajao, cover select koro, tarpor Use all.", "Front/back/side — each white bg + high scale. Reorder, set cover, then Use all.")}</p>
+                    <p className="text-xs text-slate-500 mb-2">{AI_WHITE_BG_AUTO ? L("Front/back/side — prottekta white bg + high scale. Order sajao, cover select koro, tarpor Use all.", "Front/back/side — each white bg + high scale. Reorder, set cover, then Use all.") : L("Front/back/side — product detail porbe, original pic use hobe (white bg OFF). Order sajao, cover select koro, tarpor Use all.", "Front/back/side — reads product details, original photo is used (white bg OFF). Reorder, set cover, then Use all.")}</p>
                     <div className="grid gap-3">
                       {aiPhotos.map((p, idx) => (
                         <div key={p.id} className="bg-white rounded-2xl border p-2.5">
@@ -643,15 +645,15 @@ export default function AdminProducts() {
                               <button type="button" onClick={() => removeAiPhoto(p.id)} className="bg-red-50 text-red-600 rounded-full px-2 py-1 text-xs font-black">{L("Bad / Retake","Remove / Retake")}</button>
                             </span>
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
+                          <div className={`grid gap-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
                             <figure>{p.original ? <img src={p.original} alt="Original" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400">AI Camera…</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{L("Age — original","Before / Original")}</figcaption></figure>
-                            <figure>{p.processed ? <img src={p.processed} alt="AI white background" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{p.busy ? L("White bg hocche…","Making white bg…") : L("Hoyni","Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{p.processed ? L("Pore — sada bg, high scale","After — white bg, high scale") : L("Pore — hoyni","After — not done")}</figcaption></figure>
+                            {AI_WHITE_BG_AUTO && <figure>{p.processed ? <img src={p.processed} alt="AI white background" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{p.busy ? L("White bg hocche…","Making white bg…") : L("Hoyni","Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{p.processed ? L("Pore — sada bg, high scale","After — white bg, high scale") : L("Pore — hoyni","After — not done")}</figcaption></figure>}
                           </div>
                           {p.note && <p className="text-xs text-purple-800 bg-purple-50 rounded-xl p-2 mt-2 font-bold">{p.note}</p>}
                           {p.error && <p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-2 font-bold">{p.error} — {L("original use kora jabe","original can be used")}</p>}
-                          <div className="grid grid-cols-2 gap-2 mt-2">
-                            <button type="button" disabled={p.busy || !p.processed} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "processed" } : x))}
-                              className={`font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "processed" ? "grad text-white" : "bg-white border"}`}>{p.choice === "processed" ? "✓ " : ""}{L("Sada bg","White-bg")}</button>
+                          <div className={`grid gap-2 mt-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
+                            {AI_WHITE_BG_AUTO && <button type="button" disabled={p.busy || !p.processed} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "processed" } : x))}
+                              className={`font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "processed" ? "grad text-white" : "bg-white border"}`}>{p.choice === "processed" ? "✓ " : ""}{L("Sada bg","White-bg")}</button>}
                             <button type="button" disabled={p.busy || !p.original} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "original" } : x))}
                               className={`font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "original" ? "grad text-white" : "bg-white border"}`}>{p.choice === "original" ? "✓ " : ""}{L("Original","Original")}</button>
                           </div>
@@ -660,10 +662,10 @@ export default function AdminProducts() {
                     </div>
                     {aiDetails && (
                       <div className="mt-3 bg-white rounded-xl border p-3">
-                        <p className="font-black text-sm mb-2">{L("Sob pic theke detail (front+back merge)","Details from all photos (front+back merged)")} — {L("edit kora jabe","editable")}{aiPhotos.some(p => p.busy) ? L(" · white bg ekhono hocche, detail ready ✅"," · white bg still working, details ready ✅") : ""}</p>
+                        <p className="font-black text-sm mb-2">{L("Sob pic theke detail (front+back merge)","Details from all photos (front+back merged)")} — {L("edit kora jabe","editable")}{aiPhotos.some(p => p.busy) && AI_WHITE_BG_AUTO ? L(" · white bg ekhono hocche, detail ready ✅"," · white bg still working, details ready ✅") : ""}</p>
                         <button type="button" onClick={() => applyAiDetails()}
                           className="grad text-white font-black rounded-xl px-4 py-2.5 text-sm w-full mb-2">
-                          {L("Detail ekhoni form-e boshao (white bg wait na kore)","Fill form with details now (don't wait for white bg)")}
+                          {AI_WHITE_BG_AUTO ? L("Detail ekhoni form-e boshao (white bg wait na kore)","Fill form with details now (don't wait for white bg)") : L("Detail form-e boshao","Fill form with details")}
                         </button>
                         <div className="grid gap-2">
                           {([["name",L("Nam (gm/ml shoho)","Name (with gm/ml)")],["brand","Brand"],
