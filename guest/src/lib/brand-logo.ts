@@ -5,6 +5,7 @@
 const KNOWN: Record<string, string> = {
   "aci": "/brands/aci.svg?v=4",
   "akij": "/brands/akij.svg?v=6",
+  "abul-khair-group": "/brands/abul-khair-group.svg?v=11",
   "aarong-dairy": "/brands/aarong-dairy.svg?v=5",
   "amul": "/brands/amul.svg?v=4",
 
@@ -37,16 +38,15 @@ const KNOWN: Record<string, string> = {
   "kinder": "/brands/kinder.svg?v=4",
   "kishwan": "/brands/kishwan.svg?v=4",
   "kitkat": "/brands/kitkat.svg?v=4",
-  "kodomo": "/brands/kodomo.svg?v=4",
+  "kodomo": "/brands/kodomo.svg?v=11",
   "koh-kae": "/brands/koh-kae.svg?v=6",
   "l-or-al": "/brands/loreal.svg?v=4",
   "life": "/brands/life.svg?v=4",
   "lifebuoy": "/brands/lifebuoy.svg?v=4",
 
   "lindt": "/brands/lindt.svg?v=4",
-  "marks": "/brands/marks.svg?v=4",
   "maybelline": "/brands/maybelline.svg?v=4",
-  "mediplus": "/brands/mediplus.svg?v=4",
+  "mediplus": "/brands/mediplus.svg?v=11",
   "mentos": "/brands/mentos.svg?v=4",
   "mortein": "/brands/mortein.svg?v=4",
   "neocare": "/brands/neocare.svg?v=7",

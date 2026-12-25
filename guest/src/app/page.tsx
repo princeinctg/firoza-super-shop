@@ -52,7 +52,7 @@ export default function Home() {
     api("/api/products?best=1&sort=rating&limit=10").then(d => setBest(d.data || [])).catch(() => setBest([])).finally(tick);
     api("/api/products?imported=1&sort=rating&limit=10").then(d => setImported(d.data || [])).catch(() => setImported([])).finally(tick);
     api("/api/products?sort=rating&limit=50").then(d => setAll(d.data || [])).catch(() => setAll([])).finally(tick);
-    api("/api/brands").then(d => setBrands((d.data || []).filter((b: any) => !["bisk-club","whiteplus","like","signal","vatika","bakeman-s","hi5","yummy","nur","life-care","kool","radhuni","ruchi","mr-noodles","mithai","memory","millat","mitat","nandini","mama","meril"].includes(b.slug)))).catch(() => {}).finally(tick);
+    api("/api/brands").then(d => setBrands((d.data || []).filter((b: any) => !["bisk-club","whiteplus","like","signal","vatika","bakeman-s","hi5","yummy","nur","life-care","kool","radhuni","ruchi","mr-noodles","mithai","memory","millat","mitat","nandini","mama","meril","marks"].includes(b.slug)))).catch(() => {}).finally(tick);
   }, []);
 
   const skeletonGrid = (
