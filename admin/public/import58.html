@@ -14,7 +14,7 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-IMPORT58-V2 chunked p58c-01..45; temporary import page; remove after import -->
+<!-- FIROZA-IMPORT58-V3 chunked p58c-01..45; temporary import page; remove after import -->
 <h1>Firoza Super Shop — Import 58 Products</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="bar"><div id="fill"></div></div>
@@ -26,7 +26,7 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 "use strict";
 var API="https://firoza-super-shop-server.onrender.com";
 var startedAt=new Date(Date.now()-60000).toISOString();
-var counts={categoriesCreated:0,categoriesSkipped:0,created:0,skippedExisting:0,activated:0,alreadyActive:0,imagesUploaded:0,failed:0};
+var counts={categoriesCreated:0,categoriesSkipped:0,brandsCreated:0,brandsSkipped:0,created:0,skippedExisting:0,activated:0,alreadyActive:0,imagesUploaded:0,failed:0};
 var failures=[];
 function el(id){return document.getElementById(id)}
 function log(m){el("log").textContent+=m+"\n";el("log").scrollTop=el("log").scrollHeight;el("counts").textContent=JSON.stringify(counts)}
@@ -53,7 +53,7 @@ async function api(path,opts,retried){
   return d;
 }
 function finish(ok,msg){
-  var out={ok:ok,marker:"FIROZA-IMPORT58-V1",message:msg,counts:counts,failures:failures};
+  var out={ok:ok,marker:"FIROZA-IMPORT58-V3",message:msg,counts:counts,failures:failures};
   el("result").textContent=(ok?"DONE ✅ ":"STOPPED ❌ ")+msg+"\n"+JSON.stringify(out,null,2);
   el("status").textContent=msg;
   document.title=(ok?"DONE ":"STOPPED ")+"Firoza Import 58";
@@ -88,6 +88,46 @@ async function main(){
     var created=await api("/api/admin/categories",{method:"POST",body:JSON.stringify({name:c.name,slug:c.slug,isActive:true})});
     catMap[c.slug]=created.data._id;counts.categoriesCreated++;log("Category created: "+c.slug);
   }
+
+  // Brands: live server requires brand ObjectId, NOT a name string
+  // (name string -> HTTP 400 "Invalid brand", pilot created 0).
+  // Resolve every payload brand first: reuse existing (match by
+  // normalized name, so Nestle == Nestl\u00e9, or by slug), create
+  // missing via POST /api/admin/brands, then send only the _id.
+  function normBrand(s){return String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"")}
+  function slugBrand(s){return String(s||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
+  var brandMap={};
+  function rememberBrand(b){if(!b||!b._id)return;if(b.slug)brandMap["slug:"+b.slug]=b._id;if(b.name)brandMap["name:"+normBrand(b.name)]=b._id}
+  var brandData=await api("/api/admin/brands");
+  (brandData.data||[]).forEach(rememberBrand);
+  var pubBrands=await api("/api/brands");
+  (pubBrands.data||[]).forEach(rememberBrand);
+  async function resolveBrand(name){
+    var clean=String(name||"").trim();if(!clean)return undefined;
+    var slug=slugBrand(clean);
+    var id=brandMap["name:"+normBrand(clean)]||(slug?brandMap["slug:"+slug]:undefined);
+    if(id){counts.brandsSkipped++;log("Brand exists: "+clean);return id}
+    try{
+      var createdBrand=await api("/api/admin/brands",{method:"POST",body:JSON.stringify({name:clean,slug:slug||undefined,isActive:true})});
+      if(!createdBrand.data||!createdBrand.data._id)throw new Error("Brand create no id for "+clean);
+      rememberBrand(createdBrand.data);counts.brandsCreated++;log("Brand created: "+clean);
+      return createdBrand.data._id;
+    }catch(e){
+      var again=await api("/api/admin/brands");(again.data||[]).forEach(rememberBrand);
+      id=brandMap["name:"+normBrand(clean)]||(slug?brandMap["slug:"+slug]:undefined);
+      if(id){counts.brandsSkipped++;log("Brand exists after retry: "+clean);return id}
+      throw e;
+    }
+  }
+  var brandIdByKey={};
+  for(var bi=0;bi<products.length;bi++){
+    var bname=String(products[bi].brand||"").trim();
+    if(!bname){products[bi]._brandId=undefined;continue}
+    var bkey=normBrand(bname);
+    if(!(bkey in brandIdByKey))brandIdByKey[bkey]=await resolveBrand(bname);
+    products[bi]._brandId=brandIdByKey[bkey];
+  }
+  log("Brands ready: created "+counts.brandsCreated+", reused "+counts.brandsSkipped);
   // Existing products (admin list includes inactive)
   async function allPages(path){var out=[];for(var pg=1;pg<=20;pg++){var sep=path.indexOf("?")>=0?"&":"?";var r=await api(path+sep+"limit=60&page="+pg);var rows=r.data||[];out=out.concat(rows);if(!(r.pagination&&r.pagination.hasMore)&&rows.length<60)break}return out}
 var existingRows=await allPages("/api/admin/products");
@@ -114,7 +154,8 @@ var existingRows=await allPages("/api/admin/products");
       log("Image "+counts.imagesUploaded+" uploaded: "+p.name);
       await sleep(2100); // upload rate limit 30/min
     }
-    var body={name:p.name,description:p.description,category:catMap[p.categorySlug],brand:p.brand,unit:p.unit||"pcs",price:p.price,physicalStock:p.physicalStock,tags:p.tags||[],isImported:p.isImported===true,isActive:false,images:urls};
+    var body={name:p.name,description:p.description,category:catMap[p.categorySlug],unit:p.unit||"pcs",price:p.price,physicalStock:p.physicalStock,tags:p.tags||[],isImported:p.isImported===true,isActive:false,images:urls};
+    if(p._brandId)body.brand=p._brandId; // ObjectId only; empty brand omitted
     if(p.packageSize)body.packageSize=p.packageSize;
     if(p.discountPrice&&p.discountPrice<p.price)body.discountPrice=p.discountPrice;
     var res=await api("/api/admin/products",{method:"POST",body:JSON.stringify(body)});
