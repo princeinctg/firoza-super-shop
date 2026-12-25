@@ -294,11 +294,16 @@ export default function AdminProducts() {
           const r = await aiCameraServer(original, async (dataUrl, strict) => {
             const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(300_000).signal, body: JSON.stringify({ dataUrl, strict }) });
             return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
-          }, (st) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)));
+          }, (st) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)),
+          // Detail age ashle sathe sathe boshao — white bg tokhono cholte pare.
+          (d) => setAiPhotos(ps => {
+            const next = ps.map(p => p.id === id && !p.details ? { ...p, details: d } : p);
+            refreshMergedDetails(next); return next;
+          }));
           setAiPhotos(ps => {
             const next = ps.map(p => p.id === id
               ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
-                  details: r.details || null, choice: (r.processed ? "processed" : "original") as "processed" | "original" } : p);
+                  details: r.details || p.details || null, choice: (r.processed ? "processed" : "original") as "processed" | "original" } : p);
             refreshMergedDetails(next); return next;
           });
         } catch (err: any) {
@@ -653,9 +658,13 @@ export default function AdminProducts() {
                         </div>
                       ))}
                     </div>
-                    {aiDetails && !aiPhotos.some(p => p.busy) && (
+                    {aiDetails && (
                       <div className="mt-3 bg-white rounded-xl border p-3">
-                        <p className="font-black text-sm mb-2">{L("Sob pic theke detail (front+back merge)","Details from all photos (front+back merged)")} — {L("edit kora jabe","editable")}</p>
+                        <p className="font-black text-sm mb-2">{L("Sob pic theke detail (front+back merge)","Details from all photos (front+back merged)")} — {L("edit kora jabe","editable")}{aiPhotos.some(p => p.busy) ? L(" · white bg ekhono hocche, detail ready ✅"," · white bg still working, details ready ✅") : ""}</p>
+                        <button type="button" onClick={() => applyAiDetails()}
+                          className="grad text-white font-black rounded-xl px-4 py-2.5 text-sm w-full mb-2">
+                          {L("Detail ekhoni form-e boshao (white bg wait na kore)","Fill form with details now (don't wait for white bg)")}
+                        </button>
                         <div className="grid gap-2">
                           {([["name",L("Nam (gm/ml shoho)","Name (with gm/ml)")],["brand","Brand"],
                              ["category","Category"],["subcategory","Subcategory"],["variant","Variant"],

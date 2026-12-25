@@ -146,10 +146,20 @@ export type EnhanceFn = (dataUrl: string, strict: boolean) =>
  *  honest failure. Details fall back to visual-search only. */
 export async function aiCameraServer(
   original: string, enhance: EnhanceFn, onStatus?: (s: string) => void,
+  onDetails?: (d: any) => void,
 ): Promise<{ processed: string; details: any; note: string; score: number }> {
-  onStatus?.("AI server jagche… ektu wait koro");
+  // King 2026-12-25 night: white bg >1min lagleo product detail age
+  // pore fill hobe. Detail read (main server visual-search, awake)
+  // enhance/wake er SATHE parallel chole — enhance slow/fail holeo
+  // onDetails diye detail panel/form agei boshe jai. Enhance er
+  // richer detail pore ashle seta final hobe.
+  const fastDetails = readProductDetails(original).then((d) => {
+    if (d) onDetails?.(d);
+    return d;
+  }).catch(() => null);
+  onStatus?.("Product detail portese + AI server jagche…");
   await wakeAiServer();
-  onStatus?.("Nano Banana server-e white bg hocche… ektu wait koro");
+  onStatus?.("Nano Banana server-e white bg hocche… detail alada portese");
   let details: any = null;
   let lastScore = 0;
   let lastError = "";
@@ -163,7 +173,7 @@ export async function aiCameraServer(
       lastScore = v.score;
       if (whiteBgPasses(v)) {
         const processed = await trimWhiteAndScale(r.dataUrl);
-        if (!details) details = await detailsFallback(original);
+        if (!details) details = await fastDetails;
         return {
           processed, details, score: v.score,
           note: `✅ Nano Banana white bg hoise (corner ${Math.round(v.score * 100)}% sada) — check kore Use all chapao`,
@@ -177,20 +187,25 @@ export async function aiCameraServer(
       if (e?.status === 429 || e?.status === 401 || e?.status === 403) break;
     }
   }
-  if (!details) details = await detailsFallback(original);
+  if (!details) details = await fastDetails;
   return {
     processed: "", details, score: lastScore,
     note: `❌ White bg hoyni — ${lastError.slice(0, 120)}. Original select koro, ba abar AI Camera try koro. Fake white bg deya hobe na.`,
   };
 }
 
-async function detailsFallback(dataUrl: string) {
+/** Fast detail-only read: main server visual-search (Gemini vision),
+ *  independent of the sleeping AI Render + Nano Banana image gen.
+ *  Bounded so a hung read never blocks the white-bg result. */
+export async function readProductDetails(dataUrl: string) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 60_000);
   try {
     const r = await fetch(`${API}/api/products/visual-search`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: dataUrl }),
+      body: JSON.stringify({ image: dataUrl }), signal: ctrl.signal,
     });
     const j = await r.json().catch(() => null);
     return detailsFromAnalysis(j?.analysis);
-  } catch { return null; }
+  } catch { return null; } finally { clearTimeout(timer); }
 }
