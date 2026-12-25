@@ -12,8 +12,8 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-FIX-SUB-BRANDS-V4 temporary migration page; remove after DONE -->
-<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand</h1>
+<!-- FIROZA-FIX-SUB-BRANDS-V5 temporary migration page; remove after DONE -->
+<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand, Life Care→no brand, Kool→Square</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="result">RUNNING</div>
 <pre id="log"></pre>
@@ -58,7 +58,9 @@ async function main(){
     {from:"bakeman-s",to:"akij",createName:"Akij"},
     {from:"hi5",to:"akij",createName:"Akij"},
     {from:"yummy",to:"akij",createName:"Akij"},
-    {from:"nur",to:null}
+    {from:"nur",to:null},
+    {from:"life-care",to:null},
+    {from:"kool",to:"square"}
   ];
   var brands=((await api("/api/admin/brands")).data)||[];
   function find(slug){return brands.find(function(b){return b.slug===slug})}
