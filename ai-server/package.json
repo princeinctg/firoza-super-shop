@@ -1,0 +1,1 @@
+{"description":"Firoza AI Camera only - Gemini white-bg + packet read. No DB/orders.","engines":{"node":">=20"},"name":"firoza-ai-camera","private":true,"scripts":{"start":"node index.mjs","test":"node --test"},"type":"module","version":"1.0.0"}
