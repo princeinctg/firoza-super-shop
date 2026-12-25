@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Firoza Fix Bisk Club Brand</title>
+<title>Firoza Fix Sub-Brands</title>
 <style>
 body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 #log{white-space:pre-wrap;background:#111;color:#d1fae5;padding:14px;border-radius:10px;max-height:55vh;overflow:auto;font-size:13px}
@@ -12,8 +12,8 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-FIX-BISK-CLUB-V1 temporary migration page; remove after DONE -->
-<h1>Firoza Super Shop — Bisk Club brand remove, product Pran e move</h1>
+<!-- FIROZA-FIX-SUB-BRANDS-V2 temporary migration page; remove after DONE -->
+<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="result">RUNNING</div>
 <pre id="log"></pre>
@@ -45,48 +45,55 @@ async function api(path,opts,retried){
 function finish(ok,msg){
   el("result").textContent=(ok?"DONE ✅ ":"STOPPED ❌ ")+msg;
   el("status").textContent=msg;
-  document.title=(ok?"DONE ":"STOPPED ")+"Firoza Fix Bisk Club";
+  document.title=(ok?"DONE ":"STOPPED ")+"Firoza Fix Sub-Brands";
 }
 async function main(){
   if(!token()){finish(false,"Admin login token not found. Log in to Admin first, then reload this page.");return}
+  var jobs=[
+    {from:"bisk-club",to:"pran"},
+    {from:"whiteplus",to:"square"},
+    {from:"like",to:null}
+  ];
   var brands=((await api("/api/admin/brands")).data)||[];
-  var bisk=brands.find(function(b){return b.slug==="bisk-club"});
-  var pran=brands.find(function(b){return b.slug==="pran"});
-  if(!pran){finish(false,"Pran brand not found");return}
-  log("Pran brand: "+pran._id);
-  if(!bisk){finish(true,"Bisk Club brand already gone. Nothing to do.");return}
-  log("Bisk Club brand: "+bisk._id+" active="+bisk.isActive);
-  // all products (admin list, paginated)
-  var moved=0,failed=0,page=1,totalPages=1;
+  function find(slug){return brands.find(function(b){return b.slug===slug})}
+  // collect all products once
+  var products=[],page=1,totalPages=1;
   while(page<=totalPages){
     var d=await api("/api/admin/products?page="+page+"&limit=200");
     totalPages=(d.pagination&&d.pagination.totalPages)||1;
-    var list=d.data||[];
-    for(var i=0;i<list.length;i++){
-      var p=list[i];
-      var bid=p.brand&&typeof p.brand==="object"?p.brand._id:p.brand;
-      if(String(bid)===String(bisk._id)){
+    products=products.concat(d.data||[]);page++;
+  }
+  log("products total="+products.length);
+  var summary=[],anyFail=false;
+  for(var j=0;j<jobs.length;j++){
+    var job=jobs[j],src=find(job.from),dst=job.to?find(job.to):null;
+    if(job.to&&!dst){summary.push(job.from+": parent "+job.to+" not found ❌");anyFail=true;continue}
+    if(!src){summary.push(job.from+": already gone ✅");continue}
+    var moved=0,failed=0;
+    for(var i=0;i<products.length;i++){
+      var prod=products[i];
+      var bid=prod.brand&&typeof prod.brand==="object"?prod.brand._id:prod.brand;
+      if(String(bid)===String(src._id)){
         try{
-          await api("/api/admin/products/"+p._id,{method:"PATCH",body:JSON.stringify({brand:pran._id})});
-          moved++;log("moved to Pran: "+p.name);
-        }catch(e){failed++;log("FAIL "+p.name+": "+e.message)}
+          await api("/api/admin/products/"+prod._id,{method:"PATCH",body:JSON.stringify({brand:dst?dst._id:null})});
+          moved++;log("moved "+job.from+" -> "+(job.to||"no brand")+": "+prod.name);
+        }catch(e){failed++;log("FAIL "+prod.name+": "+e.message)}
       }
     }
-    page++;
-  }
-  log("moved="+moved+" failed="+failed);
-  if(failed>0){finish(false,moved+" product Pran e gese, "+failed+" fail. Page reload kore abar try koro.");return}
-  // delete brand: 1st DELETE deactivates, 2nd permanently deletes (blocked if products remain)
-  var r1=await api("/api/admin/brands/"+bisk._id,{method:"DELETE"});
-  log("delete step1: "+(r1.message||"ok"));
-  var still=((await api("/api/admin/brands")).data||[]).find(function(b){return b.slug==="bisk-club"});
-  if(still){
-    var r2=await api("/api/admin/brands/"+bisk._id,{method:"DELETE"});
-    log("delete step2: "+(r2.message||"ok"));
+    log(job.from+" moved="+moved+" failed="+failed);
+    if(failed>0){summary.push(job.from+": "+moved+" moved, "+failed+" fail ❌ reload");anyFail=true;continue}
+    var r1=await api("/api/admin/brands/"+src._id,{method:"DELETE"});
+    log(job.from+" delete step1: "+(r1.message||"ok"));
+    var still=((await api("/api/admin/brands")).data||[]).find(function(b){return b.slug===job.from});
+    if(still){
+      var r2=await api("/api/admin/brands/"+src._id,{method:"DELETE"});
+      log(job.from+" delete step2: "+(r2.message||"ok"));
+    }
+    summary.push(job.from+": "+moved+" product -> "+(job.to||"no brand")+", brand removed ✅");
   }
   var after=((await api("/api/brands")).data||[]);
-  var gone=!after.find(function(b){return b.slug==="bisk-club"});
-  finish(gone,moved+" product Pran brand e move hoise, Bisk Club brand list theke "+(gone?"remove hoise ✅":"ekhono ache ❌"));
+  var left=jobs.filter(function(job){return after.find(function(b){return b.slug===job.from})}).map(function(job){return job.from});
+  finish(!anyFail&&left.length===0,summary.join(" | ")+(left.length?" | still in list: "+left.join(",")+" ❌":" | sub-brand list theke remove hoise ✅"));
 }
 main().catch(function(e){finish(false,e.message)});
 })();

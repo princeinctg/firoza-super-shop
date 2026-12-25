@@ -7,7 +7,7 @@ const KNOWN: Record<string, string> = {
   "aarong-dairy": "/brands/aarong-dairy.svg?v=5",
   "amul": "/brands/amul.svg?v=4",
   "bakeman-s": "/brands/bakeman-s.svg?v=4",
-  "bisk-club": "/brands/bisk-club.svg?v=4",
+
   "bombay-sweets": "/brands/bombay-sweets.svg?v=4",
   "bounty": "/brands/bounty.svg?v=4",
   "brylcreem": "/brands/brylcreem.svg?v=4",
@@ -45,7 +45,7 @@ const KNOWN: Record<string, string> = {
   "life": "/brands/life.svg?v=4",
   "life-care": "/brands/life-care.svg?v=4",
   "lifebuoy": "/brands/lifebuoy.svg?v=4",
-  "like": "/brands/like.svg?v=4",
+
   "lindt": "/brands/lindt.svg?v=4",
   "mama": "/brands/mama.svg?v=4",
   "marks": "/brands/marks.svg?v=4",
@@ -79,7 +79,7 @@ const KNOWN: Record<string, string> = {
   "the-belgian": "/brands/the-belgian.svg?v=4",
   "unilever": "/brands/unilever.svg?v=4",
   "vatika": "/brands/vatika.svg?v=4",
-  "whiteplus": "/brands/whiteplus.svg?v=4",
+
   "wild-stone": "/brands/wild-stone.svg?v=4",
   "yummy": "/brands/yummy.svg?v=4",
   "l-oreal": "/brands/loreal.svg?v=4", loreal: "/brands/loreal.svg?v=4", nestle: "/brands/nestle.svg?v=4",
