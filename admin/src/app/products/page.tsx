@@ -6,8 +6,8 @@ import { Pencil, X, Upload, ImagePlus, Star, Camera,
 import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
-import { optimizedImage, compressUpload, upscaleWhite } from "@/lib/image";
-import { aiCameraClient, preloadAiModel } from "@/lib/ai-camera"; // ai-camera-client-v2 packet likha read + white bg
+import { optimizedImage, compressUpload } from "@/lib/image";
+import { aiCameraServer, preloadAiModel } from "@/lib/ai-camera"; // Nano Banana server-only, corner-verified white bg
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -287,37 +287,20 @@ export default function AdminProducts() {
         try {
           const original = await compressUpload(file, 1400, 900_000);
           setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, original } : p));
-          try {
-            const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(120_000).signal, body: JSON.stringify({ dataUrl: original }) });
-            const raw = d?.dataUrl || d?.data?.dataUrl;
-            if (!raw) throw new Error(d?.message || "AI Camera failed");
-            const processed = await upscaleWhite(raw, 1600);
-            setAiPhotos(ps => {
-              const next = ps.map(p => p.id === id
-                ? { ...p, original, processed, error: "", busy: false, details: d?.details || null, choice: "processed" as const } : p);
-              refreshMergedDetails(next); return next;
-            });
-          } catch (err: any) {
-            // King 2026-12-24: server deploy blocked (404) holeo AI Camera
-            // WORK korbe — phone-e white-bg + live visual-search detail.
-            try {
-              const r = await aiCameraClient(original, (st) =>
-                setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)));
-              setAiPhotos(ps => {
-                const next = ps.map(p => p.id === id
-                  ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
-                      details: r.details || err?.details || null, choice: (r.processed ? "processed" : "original") as "processed" | "original" } : p);
-                refreshMergedDetails(next); return next;
-              });
-            } catch (err2: any) {
-              setAiPhotos(ps => {
-                const next = ps.map(p => p.id === id
-                  ? { ...p, original, processed: "", error: err2?.message || "AI Camera failed", busy: false,
-                      details: err?.details || err?.data?.details || null, choice: "original" as const } : p);
-                refreshMergedDetails(next); return next;
-              });
-            }
-          }
+          // King 2026-12-25: Nano Banana SERVER only. No phone canvas
+          // fallback (it faked white bg on a room-bg crop). Raw server
+          // pic corner-verified before padding; fail = honest ❌ +
+          // Original selected, never a fake "white bg" label.
+          const r = await aiCameraServer(original, async (dataUrl, strict) => {
+            const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(150_000).signal, body: JSON.stringify({ dataUrl, strict }) });
+            return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
+          }, (st) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)));
+          setAiPhotos(ps => {
+            const next = ps.map(p => p.id === id
+              ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
+                  details: r.details || null, choice: (r.processed ? "processed" : "original") as "processed" | "original" } : p);
+            refreshMergedDetails(next); return next;
+          });
         } catch (err: any) {
           setAiPhotos(ps => ps.map(p => p.id === id
             ? { ...p, busy: false, error: err?.message || "could not read photo" } : p));
@@ -657,7 +640,7 @@ export default function AdminProducts() {
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             <figure>{p.original ? <img src={p.original} alt="Original" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400">AI Camera…</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{L("Age — original","Before / Original")}</figcaption></figure>
-                            <figure>{p.processed ? <img src={p.processed} alt="AI white background" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{p.busy ? L("White bg hocche…","Making white bg…") : L("Hoyni","Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{L("Pore — sada bg, high scale","After — white bg, high scale")}</figcaption></figure>
+                            <figure>{p.processed ? <img src={p.processed} alt="AI white background" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{p.busy ? L("White bg hocche…","Making white bg…") : L("Hoyni","Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{p.processed ? L("Pore — sada bg, high scale","After — white bg, high scale") : L("Pore — hoyni","After — not done")}</figcaption></figure>
                           </div>
                           {p.note && <p className="text-xs text-purple-800 bg-purple-50 rounded-xl p-2 mt-2 font-bold">{p.note}</p>}
                           {p.error && <p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-2 font-bold">{p.error} — {L("original use kora jabe","original can be used")}</p>}

@@ -11,9 +11,12 @@ import { pathToFileURL } from "node:url";
 
 const PROMPT = `Edit this product photo for an e-commerce shop.
 Remove the hand, table, shop and every background object completely.
-Place the single product upright, centered, full-scale (fills most of the frame) on a PURE WHITE background.
+Place the single product upright, centered, full-scale (product height about 92% of the frame, small even margin) on a PURE WHITE #FFFFFF background.
+All four corners and every edge of the output must be pure white #FFFFFF — no room, no door, no shadow gradient, no grey vignette.
 Keep the product packaging, brand name, all label text, logo, colours and shape EXACTLY as in the original photo. Do not invent, change or translate any text.
-Enhance sharpness and lighting so it looks like a clean commercial product photo. Output only the edited image.`;
+Enhance sharpness and lighting so it looks like a clean HD commercial product photo. Output only the edited image.`;
+const STRICT_PROMPT = PROMPT + `
+STRICT RETRY: the previous edit still showed background. Erase EVERYTHING that is not the product itself. The background must be flat pure white #FFFFFF in every corner and along every edge, like a studio packshot. If any hand, room, door, table or shadow remains, the image is wrong.`;
 
 const EXTRACT_PROMPT = `Read this product packet photo carefully (OCR + vision). Return ONLY JSON, no markdown:
 {"name":"full product name including variant/flavour and weight/volume e.g. Brand Product Variant 57gm","brand":"","category":"exactly one of: Chocolate & Confectionery, Biscuits & Cookies, Imported Snacks, Chips & Crisps, Beverages, Instant & Ready Food, Grocery Essentials, Breakfast Products, Dairy Products, Cosmetics & Beauty, Skin Care, Hair Care, Perfumes & Fragrances, Personal Care, Hygiene Products, Baby Care, Health & Wellness, Home & Cleaning, Kitchen Products, Home Appliances, Stationery & Office, Gifts & Lifestyle, Imported Products","subcategory":"","variant":"flavour/variant or empty","packageSize":"e.g. 57gm or 250ml or empty","unit":"pcs","description":"short honest detail from packet text only","tags":["seo","tags"],"isImported":true/false/null,"originEvidence":"exact packet words proving origin, or empty","suggestedPrice":number or null,"priceEvidence":"exact printed MRP text or empty","confidence":{"name":0-1,"brand":0-1,"category":0-1,"packageSize":0-1,"isImported":0-1,"suggestedPrice":0-1}}
@@ -26,7 +29,7 @@ const parseImage = (dataUrl) => {
   return { mime: m[1] === "jpg" ? "image/jpeg" : `image/${m[1]}`, base64: m[2].replace(/\s/g, "") };
 };
 
-export async function enhanceProductImage(dataUrl, fetchFn = fetch) {
+export async function enhanceProductImage(dataUrl, fetchFn = fetch, strict = false) {
   const img = parseImage(dataUrl);
   if (!img) return { ok: false, status: 400, code: "BAD_IMAGE", message: "dataUrl must be a base64 png/jpg/webp image" };
   if (img.base64.length > 6_000_000) return { ok: false, status: 413, code: "TOO_LARGE", message: "Image too large" };
@@ -43,7 +46,7 @@ export async function enhanceProductImage(dataUrl, fetchFn = fetch) {
         method: "POST", signal: ctrl.signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: PROMPT }, { inlineData: { mimeType: img.mime, data: img.base64 } }] }],
+          contents: [{ parts: [{ text: strict ? STRICT_PROMPT : PROMPT }, { inlineData: { mimeType: img.mime, data: img.base64 } }] }],
           generationConfig: { responseModalities: ["TEXT", "IMAGE"] },
         }),
       });
@@ -174,6 +177,13 @@ export function createServer({ fetchFn = fetch } = {}) {
     };
     const url = new URL(req.url || "/", "http://localhost");
     if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+    if (req.method === "GET" && url.pathname === "/") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...cors });
+      return res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Firoza AI Camera</title><body style="font-family:system-ui;text-align:center;padding:48px 20px;background:#fff">
+<h1>🤖 Firoza AI Camera</h1><p>Server live ✅ Nano Banana white-bg service.</p>
+<p>Admin / Operator panel theke AI Camera use koro.</p></body>`);
+    }
     if (req.method === "GET" && (url.pathname === "/api/health" || url.pathname === "/health"))
       return send(200, { ok: true, service: "firoza-ai-camera",
         geminiConfigured: !!process.env.GEMINI_API_KEY,
@@ -196,7 +206,7 @@ export function createServer({ fetchFn = fetch } = {}) {
     let body; try { body = JSON.parse(raw || "{}"); }
     catch { return send(400, { success: false, message: "Bad JSON" }); }
     const [r, ex] = await Promise.all([
-      enhanceProductImage(body?.dataUrl, fetchFn),
+      enhanceProductImage(body?.dataUrl, fetchFn, body?.strict === true),
       extractProductDetails(body?.dataUrl, fetchFn).catch(() => null),
     ]);
     const details = ex?.ok ? ex.details : null;
