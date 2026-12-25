@@ -1,7 +1,12 @@
 /** @type {import('next').NextConfig} */
 // King: automatic PWA update — HTML/SW/manifest never stuck in cache;
 // hashed /_next/static assets stay immutable (Next default).
+import { POLYFILL_BANNER } from "./polyfill-banner.mjs";
 export default {
+  webpack(config, { isServer, webpack }) {
+    if (!isServer) config.plugins.push(new webpack.BannerPlugin({ banner: POLYFILL_BANNER, raw: true, entryOnly: false, test: /\.js$/ }));
+    return config;
+  },
   images: { remotePatterns: [{ protocol: "https", hostname: "**" }], formats: ["image/avif", "image/webp"], minimumCacheTTL: 2592000, deviceSizes: [360, 480, 640, 750, 828, 1080, 1200], imageSizes: [64, 96, 128, 160, 192, 256, 320, 384, 480] },
   compress: true,
   // Guest panel: no login/signup ever. Config redirects always send a real

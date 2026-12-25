@@ -1683,7 +1683,7 @@ export const ITEMS_6: any[] = [
   },
 {
     name: "Funtastic O'Re Cream Chocolate Cream Biscuit",
-    packageSize: "", price: 10, stock: 20, brandName: "Funtastic", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "", price: 10, stock: 20, brandName: "Akij", categorySlug: "biscuits-cookies", isImported: false,
     description: "Funtastic O'Re Cream chocolate cream biscuit — deshi product. / ফানটাস্টিক ও'রে ক্রিম চকলেট ক্রিম বিস্কুট — দেশি পণ্য।",
     tags: ["funtastic", "o're cream", "ore cream", "chocolate cream biscuit", "cream biscuit", "chocolate biscuit", "biscuits", "cookies", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "চকলেট ক্রিম বিস্কুট", "ক্রিম বিস্কুট", "বিস্কুট", "দেশি"],
     imageBase64:
@@ -5217,7 +5217,7 @@ export const ITEMS_6: any[] = [
   },
 {
     name: "Happy Bite Strawberry Cream Biscuit 36gm",
-    packageSize: "36gm", price: 10, stock: 20, brandName: "Happy Bite", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "36gm", price: 10, stock: 20, brandName: "IFAD", categorySlug: "biscuits-cookies", isImported: false,
     description: "Happy Bite Strawberry Cream strawberry biscuit 36gm — deshi product. / হ্যাপি বাইট স্ট্রবেরি ক্রিম বিস্কুট ৩৬ গ্রাম — দেশি পণ্য।",
     tags: ["happy bite", "strawberry cream", "strawberry biscuit", "cream biscuit", "biscuits", "cookies", "36gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "হ্যাপি বাইট", "স্ট্রবেরি ক্রিম", "স্ট্রবেরি বিস্কুট", "বিস্কুট", "দেশি"],
     imageBase64:
@@ -6847,7 +6847,7 @@ export const ITEMS_6: any[] = [
   },
 {
     name: "Happy Bite Orange Cream Biscuit 36gm",
-    packageSize: "36gm", price: 10, stock: 20, brandName: "Happy Bite", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "36gm", price: 10, stock: 20, brandName: "IFAD", categorySlug: "biscuits-cookies", isImported: false,
     description: "Happy Bite Orange Cream orange biscuit 36gm — deshi product. / হ্যাপি বাইট অরেঞ্জ ক্রিম বিস্কুট ৩৬ গ্রাম — দেশি পণ্য।",
     tags: ["happy bite", "orange cream", "orange biscuit", "cream biscuit", "biscuits", "cookies", "36gm", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "হ্যাপি বাইট", "অরেঞ্জ ক্রিম", "অরেঞ্জ বিস্কুট", "বিস্কুট", "দেশি"],
     imageBase64:

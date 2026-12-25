@@ -30,6 +30,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
                 ? "Notun update esheche — page abar load hocche… / A new update arrived — reloading…"
                 : "Kichu ekta problem hoise — abar try korun / Something went wrong — please try again"}
             </p>
+            {msg ? <p data-error-detail="1" style={{ fontSize: 11, color: "#94a3b8", margin: "0 0 12px", wordBreak: "break-word" }}>{msg.slice(0, 180)}</p> : null}
             <button onClick={() => (isChunk ? window.location.reload() : reset())}
               style={{ background: "linear-gradient(135deg,#7c3aed,#db2777)", color: "#fff", fontWeight: 900, width: "100%", padding: "12px 0", borderRadius: 999, border: 0, fontSize: 16 }}>
               Abar try korun / Try again
