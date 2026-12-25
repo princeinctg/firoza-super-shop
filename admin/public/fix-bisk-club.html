@@ -12,8 +12,8 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-FIX-SUB-BRANDS-V6 temporary migration page; remove after DONE -->
-<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand, Life Care→no brand, Kool+Radhuni+Ruchi→Square, Mr Noodles+Mithai→Pran</h1>
+<!-- FIROZA-FIX-SUB-BRANDS-V7 temporary migration page; remove after DONE -->
+<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand, Life Care→no brand, Kool+Radhuni+Ruchi→Square, Mr Noodles+Mithai+Mama→Pran, Memory+Millat/Mitat+Nandini→no brand, Meril→Square</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="result">RUNNING</div>
 <pre id="log"></pre>
@@ -64,7 +64,13 @@ async function main(){
     {from:"radhuni",to:"square"},
     {from:"ruchi",to:"square"},
     {from:"mr-noodles",to:"pran"},
-    {from:"mithai",to:"pran"}
+    {from:"mithai",to:"pran"},
+    {from:"memory",to:null},
+    {from:"millat",to:null},
+    {from:"mitat",to:null},
+    {from:"nandini",to:null},
+    {from:"mama",to:"pran"},
+    {from:"meril",to:"square"}
   ];
   var brands=((await api("/api/admin/brands")).data)||[];
   function find(slug){return brands.find(function(b){return b.slug===slug})}

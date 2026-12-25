@@ -2,7 +2,7 @@
 export const ITEMS_6: any[] = [
 {
     name: "Mama Creamy Crunch Chocolate Flavoured Wafer Biscuit",
-    packageSize: "", price: 35, stock: 20, brandName: "Mama", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "", price: 35, stock: 20, brandName: "Pran", categorySlug: "biscuits-cookies", isImported: false,
     description: "Mama Creamy Crunch chocolate flavoured wafer biscuit — deshi product. / মামা ক্রিমি ক্রাঞ্চ চকলেট ফ্লেভার ওয়েফার বিস্কুট — দেশি পণ্য।",
     tags: ["mama", "creamy crunch", "chocolate wafer biscuit", "wafer biscuit", "chocolate biscuit", "biscuits", "cookies", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "ওয়েফার বিস্কুট", "চকলেট বিস্কুট", "বিস্কুট", "দেশি"],
     imageBase64:
