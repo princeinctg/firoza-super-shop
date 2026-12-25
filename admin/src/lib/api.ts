@@ -20,6 +20,32 @@ export const API = resolveApiBase();
 // King 2026-12-25: AI Camera may run on a second (owner) Render service.
 // Only the enhance call uses NEXT_PUBLIC_AI_API_URL; blank = main API.
 export const AI_API = (process.env.NEXT_PUBLIC_AI_API_URL || "").trim().replace(/\/+$/, "") || (API.includes("localhost") ? API : "https://firoza-ai.onrender.com");
+// King 2026-12-25 phone: free AI Render sleeps; a single health ping
+// then an immediate POST hit the waking service and fetch threw
+// "Cannot reach the server". Wake properly: ping /api/health until
+// it returns real JSON {ok:true} (Render's wake page is HTML), up to
+// ~90s, deduped across callers, remembered for 60s once awake.
+let aiWakeInFlight: Promise<boolean> | null = null;
+let aiAwakeAt = 0;
+export function wakeAiServer(maxMs = 90_000): Promise<boolean> {
+  if (Date.now() - aiAwakeAt < 60_000) return Promise.resolve(true);
+  if (aiWakeInFlight) return aiWakeInFlight;
+  aiWakeInFlight = (async () => {
+    const deadline = Date.now() + maxMs;
+    while (Date.now() < deadline) {
+      const timer = timeoutSignal(15_000);
+      try {
+        const r = await fetch(AI_API + "/api/health", { cache: "no-store", signal: timer.signal });
+        const d = await r.json().catch(() => null);
+        if (r.ok && d?.ok === true) { aiAwakeAt = Date.now(); return true; }
+      } catch { /* still waking / transient: ping again */ }
+      finally { timer.done(); }
+      await new Promise(res => setTimeout(res, 3_000));
+    }
+    return false;
+  })().finally(() => { aiWakeInFlight = null; });
+  return aiWakeInFlight;
+}
 // AbortSignal.timeout is missing on older Android WebViews; without this
 // fallback every API call throws there and the app looks dead.
 export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => void } {
@@ -225,10 +251,17 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     throw new Error(pick("সার্ভারে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখে আবার চেষ্টা করুন (সার্ভার জাগতে একটু সময় লাগতে পারে)",
       "Cannot reach the server — check your internet and try again (the server may need a moment to wake up)"));
   };
+  const isEnhance = path === "/api/admin/product-image/enhance";
+  if (isEnhance) await wakeAiServer();
   try {
     r = await doFetch();
   } catch {
-    if (!opts.method || opts.method === "GET") {
+    if (isEnhance) {
+      // Woke then dropped (cold-start reset): re-wake and retry once.
+      aiAwakeAt = 0;
+      await wakeAiServer();
+      try { r = await doFetch(); } catch { return fail(); }
+    } else if (!opts.method || opts.method === "GET") {
       await new Promise(res => setTimeout(res, 1500));
       try { r = await doFetch(); } catch { return fail(); }
     } else return fail();

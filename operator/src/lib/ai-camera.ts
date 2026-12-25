@@ -9,7 +9,7 @@
 //     processed stays empty, Original is selected. No fake label.
 //  4. Pass -> white borders trimmed, product full-scale on a
 //     1600x1600 pure-white canvas (HD commercial finish).
-import { API, AI_API } from "./api";
+import { API, wakeAiServer } from "./api";
 import { upscaleWhite } from "./image";
 
 const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase()).trim();
@@ -132,11 +132,10 @@ export async function trimWhiteAndScale(dataUrl: string): Promise<string> {
 
 /** Wake the free AI Render service early (AI Camera tap) so the
  *  enhance call does not eat the cold-start. Fire-and-forget. */
-let wakeStarted = 0;
 export function preloadAiModel() {
-  if (Date.now() - wakeStarted < 60_000) return;
-  wakeStarted = Date.now();
-  fetch(`${AI_API}/api/health`, { cache: "no-store" }).catch(() => {});
+  // Loop-ping until the sleeping free Render returns real health
+  // JSON (deduped in wakeAiServer) — one ping was not enough.
+  void wakeAiServer();
 }
 
 export type EnhanceFn = (dataUrl: string, strict: boolean) =>
@@ -148,6 +147,8 @@ export type EnhanceFn = (dataUrl: string, strict: boolean) =>
 export async function aiCameraServer(
   original: string, enhance: EnhanceFn, onStatus?: (s: string) => void,
 ): Promise<{ processed: string; details: any; note: string; score: number }> {
+  onStatus?.("AI server jagche… ektu wait koro");
+  await wakeAiServer();
   onStatus?.("Nano Banana server-e white bg hocche… ektu wait koro");
   let details: any = null;
   let lastScore = 0;

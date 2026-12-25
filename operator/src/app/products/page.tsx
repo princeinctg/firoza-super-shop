@@ -291,7 +291,7 @@ export default function AdminProducts() {
           // pic corner-verified before padding; fail = honest ❌ +
           // Original selected, never a fake "white bg" label.
           const r = await aiCameraServer(original, async (dataUrl, strict) => {
-            const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(150_000).signal, body: JSON.stringify({ dataUrl, strict }) });
+            const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(300_000).signal, body: JSON.stringify({ dataUrl, strict }) });
             return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
           }, (st) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)));
           setAiPhotos(ps => {
