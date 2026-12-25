@@ -35,12 +35,10 @@ const KNOWN: Record<string, string> = {
   "haque": "/brands/haque.svg?v=10",
   "johnson-s": "/brands/johnson-s.svg?v=9",
   "kinder": "/brands/kinder.svg?v=4",
-  "kishwan": "/brands/kishwan.svg?v=4",
-  "kitkat": "/brands/kitkat.svg?v=4",
+  "kishwan": "/brands/kishwan.svg?v=13",
   "kodomo": "/brands/kodomo.svg?v=11",
   "koh-kae": "/brands/koh-kae.svg?v=6",
   "l-or-al": "/brands/loreal.svg?v=4",
-  "life": "/brands/life.svg?v=4",
   "lifebuoy": "/brands/lifebuoy.svg?v=4",
 
   "lindt": "/brands/lindt.svg?v=4",

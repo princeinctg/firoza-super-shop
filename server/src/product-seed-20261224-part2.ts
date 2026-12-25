@@ -1293,7 +1293,7 @@ export const ITEMS_2: any[] = [
   },
 {
     name: "Nestle KitKat Delights Rich Coated Wafer 50gm",
-    packageSize: "50gm", price: 350, stock: 10, brandName: "KitKat",
+    packageSize: "50gm", price: 350, stock: 10, brandName: "Nestle",
     description: "Nestle KitKat Delights Rich Coated Wafer 50gm — imported. / নেসলে কিটক্যাট ডিলাইটস রিচ কোটেড ওয়েফার ৫০ গ্রাম — আমদানি করা।",
     tags: ["nestle", "kitkat", "kit kat", "delights", "rich coated wafer", "wafer", "chocolate", "50gm", "imported", "import", "bideshi", "আমদানি করা", "বিদেশি", "bangladesh", "online grocery", "halishahar", "firoza super shop", "কিটক্যাট", "চকলেট", "ওয়েফার"],
     imageBase64:
@@ -2540,7 +2540,7 @@ export const ITEMS_2: any[] = [
   },
 {
     name: "Nestle KitKat Coated Wafer Chocolate 38.5gm",
-    packageSize: "38.5gm", price: 80, stock: 10, brandName: "KitKat",
+    packageSize: "38.5gm", price: 80, stock: 10, brandName: "Nestle",
     description: "Nestle KitKat Coated Wafer Chocolate 38.5gm — imported. / নেসলে কিটক্যাট কোটেড ওয়েফার চকলেট ৩৮.৫ গ্রাম — আমদানি করা।",
     tags: ["nestle", "kitkat", "kit kat", "coated wafer", "wafer", "chocolate", "38.5gm", "imported", "import", "bideshi", "আমদানি করা", "বিদেশি", "bangladesh", "online grocery", "halishahar", "firoza super shop", "কিটক্যাট", "চকলেট", "ওয়েফার"],
     imageBase64:

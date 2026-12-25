@@ -12,8 +12,8 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-FIX-SUB-BRANDS-V9 temporary migration page; remove after DONE -->
-<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand, Life Care→no brand, Kool+Radhuni+Ruchi→Square, Mr Noodles+Mithai+Mama→Pran, Memory+Millat/Mitat+Nandini→no brand, Meril→Square, Marks→Abul Khair Group, Center Fresh+Mentos→Perfetti Van Melle</h1>
+<!-- FIROZA-FIX-SUB-BRANDS-V10 temporary migration page; remove after DONE -->
+<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand, Life Care→no brand, Kool+Radhuni+Ruchi→Square, Mr Noodles+Mithai+Mama→Pran, Memory+Millat/Mitat+Nandini→no brand, Meril→Square, Marks→Abul Khair Group, Center Fresh+Mentos→Perfetti Van Melle, KitKat→Nestlé, Life→no brand</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="result">RUNNING</div>
 <pre id="log"></pre>
@@ -73,7 +73,9 @@ async function main(){
     {from:"meril",to:"square"},
     {from:"marks",to:"abul-khair-group",createName:"Abul Khair Group"},
     {from:"center-fresh",to:"perfetti-van-melle",createName:"Perfetti Van Melle"},
-    {from:"mentos",to:"perfetti-van-melle",createName:"Perfetti Van Melle"}
+    {from:"mentos",to:"perfetti-van-melle",createName:"Perfetti Van Melle"},
+    {from:"kitkat",to:"nestl"},
+    {from:"life",to:null}
   ];
   var brands=((await api("/api/admin/brands")).data)||[];
   function find(slug){return brands.find(function(b){return b.slug===slug})}
