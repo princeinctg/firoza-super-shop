@@ -2512,7 +2512,7 @@ export const ITEMS_6: any[] = [
   },
 {
     name: "Bisk Club Fit Masala Biscuit",
-    packageSize: "", price: 20, stock: 20, brandName: "Bisk Club", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "", price: 20, stock: 20, brandName: "Pran", categorySlug: "biscuits-cookies", isImported: false,
     description: "Bisk Club Fit masala biscuit — deshi product. / বিস্ক ক্লাব ফিট মাসালা বিস্কুট — দেশি পণ্য।",
     tags: ["bisk club", "fit", "fit masala biscuit", "masala biscuit", "biscuits", "cookies", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "বিস্ক ক্লাব", "ফিট", "মাসালা বিস্কুট", "বিস্কুট", "দেশি"],
     imageBase64:
@@ -3442,7 +3442,7 @@ export const ITEMS_6: any[] = [
   },
 {
     name: "Bisk Club Fit Milk Biscuit",
-    packageSize: "", price: 20, stock: 20, brandName: "Bisk Club", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "", price: 20, stock: 20, brandName: "Pran", categorySlug: "biscuits-cookies", isImported: false,
     description: "Bisk Club Fit milk biscuit — deshi product. / বিস্ক ক্লাব ফিট মিল্ক বিস্কুট — দেশি পণ্য।",
     tags: ["bisk club", "fit", "fit milk biscuit", "milk biscuit", "biscuits", "cookies", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "বিস্ক ক্লাব", "ফিট", "মিল্ক বিস্কুট", "বিস্কুট", "দেশি"],
     imageBase64:

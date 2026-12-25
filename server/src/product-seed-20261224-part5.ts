@@ -12833,7 +12833,7 @@ export const ITEMS_5: any[] = [
   },
 {
     name: "Bisk Club Futi Fun Chocolate Biscuit",
-    packageSize: "", price: 10, stock: 20, brandName: "Bisk Club", categorySlug: "biscuits-cookies", isImported: false,
+    packageSize: "", price: 10, stock: 20, brandName: "Pran", categorySlug: "biscuits-cookies", isImported: false,
     description: "Bisk Club Futi Fun chocolate biscuit — deshi product. / বিস্ক ক্লাব ফুটি ফান চকলেট বিস্কুট — দেশি পণ্য।",
     tags: ["bisk club", "futi fun", "chocolate biscuit", "biscuits", "cookies", "deshi", "local", "bangladesh", "online grocery", "halishahar", "firoza super shop", "বিস্ক ক্লাব", "ফুটি ফান", "চকলেট বিস্কুট", "বিস্কুট", "দেশি"],
     imageBase64:

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Firoza Fix Bisk Club Brand</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
+#log{white-space:pre-wrap;background:#111;color:#d1fae5;padding:14px;border-radius:10px;max-height:55vh;overflow:auto;font-size:13px}
+#result{white-space:pre-wrap;background:#fef9c3;padding:14px;border-radius:10px;font-weight:600}
+</style>
+</head>
+<body>
+<!-- FIROZA-FIX-BISK-CLUB-V1 temporary migration page; remove after DONE -->
+<h1>Firoza Super Shop — Bisk Club brand remove, product Pran e move</h1>
+<p id="status">Starting… Do not close this page.</p>
+<div id="result">RUNNING</div>
+<pre id="log"></pre>
+<script>
+(function(){
+"use strict";
+var API="https://firoza-super-shop-server.onrender.com";
+function el(id){return document.getElementById(id)}
+function log(m){el("log").textContent+=m+"\n";el("log").scrollTop=el("log").scrollHeight}
+function token(){try{return localStorage.getItem("firoza-admin-token")||""}catch(e){return ""}}
+async function refresh(){
+  var rt="";try{rt=localStorage.getItem("firoza-admin-refresh-token")||""}catch(e){}
+  if(!rt)return false;
+  var r=await fetch(API+"/api/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken:rt})});
+  var d=await r.json().catch(function(){return null});
+  if(r.ok&&d&&d.token){try{localStorage.setItem("firoza-admin-token",d.token);if(d.refreshToken)localStorage.setItem("firoza-admin-refresh-token",d.refreshToken)}catch(e){}return true}
+  return false;
+}
+async function api(path,opts,retried){
+  opts=opts||{};
+  var headers=Object.assign({"Content-Type":"application/json"},opts.headers||{});
+  var t=token();if(t)headers.Authorization="Bearer "+t;
+  var r=await fetch(API+path,Object.assign({},opts,{headers:headers,cache:"no-store"}));
+  if(r.status===401&&!retried&&await refresh())return api(path,opts,true);
+  var d=await r.json().catch(function(){return null});
+  if(!r.ok)throw new Error(path+" HTTP "+r.status+" "+((d&&d.message)||""));
+  return d;
+}
+function finish(ok,msg){
+  el("result").textContent=(ok?"DONE ✅ ":"STOPPED ❌ ")+msg;
+  el("status").textContent=msg;
+  document.title=(ok?"DONE ":"STOPPED ")+"Firoza Fix Bisk Club";
+}
+async function main(){
+  if(!token()){finish(false,"Admin login token not found. Log in to Admin first, then reload this page.");return}
+  var brands=((await api("/api/admin/brands")).data)||[];
+  var bisk=brands.find(function(b){return b.slug==="bisk-club"});
+  var pran=brands.find(function(b){return b.slug==="pran"});
+  if(!pran){finish(false,"Pran brand not found");return}
+  log("Pran brand: "+pran._id);
+  if(!bisk){finish(true,"Bisk Club brand already gone. Nothing to do.");return}
+  log("Bisk Club brand: "+bisk._id+" active="+bisk.isActive);
+  // all products (admin list, paginated)
+  var moved=0,failed=0,page=1,totalPages=1;
+  while(page<=totalPages){
+    var d=await api("/api/admin/products?page="+page+"&limit=200");
+    totalPages=(d.pagination&&d.pagination.totalPages)||1;
+    var list=d.data||[];
+    for(var i=0;i<list.length;i++){
+      var p=list[i];
+      var bid=p.brand&&typeof p.brand==="object"?p.brand._id:p.brand;
+      if(String(bid)===String(bisk._id)){
+        try{
+          await api("/api/admin/products/"+p._id,{method:"PATCH",body:JSON.stringify({brand:pran._id})});
+          moved++;log("moved to Pran: "+p.name);
+        }catch(e){failed++;log("FAIL "+p.name+": "+e.message)}
+      }
+    }
+    page++;
+  }
+  log("moved="+moved+" failed="+failed);
+  if(failed>0){finish(false,moved+" product Pran e gese, "+failed+" fail. Page reload kore abar try koro.");return}
+  // delete brand: 1st DELETE deactivates, 2nd permanently deletes (blocked if products remain)
+  var r1=await api("/api/admin/brands/"+bisk._id,{method:"DELETE"});
+  log("delete step1: "+(r1.message||"ok"));
+  var still=((await api("/api/admin/brands")).data||[]).find(function(b){return b.slug==="bisk-club"});
+  if(still){
+    var r2=await api("/api/admin/brands/"+bisk._id,{method:"DELETE"});
+    log("delete step2: "+(r2.message||"ok"));
+  }
+  var after=((await api("/api/brands")).data||[]);
+  var gone=!after.find(function(b){return b.slug==="bisk-club"});
+  finish(gone,moved+" product Pran brand e move hoise, Bisk Club brand list theke "+(gone?"remove hoise ✅":"ekhono ache ❌"));
+}
+main().catch(function(e){finish(false,e.message)});
+})();
+</script>
+</body>
+</html>
