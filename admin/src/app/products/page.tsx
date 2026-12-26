@@ -412,10 +412,16 @@ export default function AdminProducts() {
           // fallback (it faked white bg on a room-bg crop). Raw server
           // pic corner-verified before padding; fail = honest ❌ +
           // Original selected, never a fake "white bg" label.
-          const detailCb = (d: any) => setAiPhotos(ps => {
-            const next = ps.map(p => p.id === id && !p.details ? { ...p, details: d } : p);
-            refreshMergedDetails(next); return next;
-          });
+          const detailCb = (d: any) => {
+            // King: "Image upload disi product details ashe nai" —
+            // detail panel-e thaklei hobe na, form-e auto boshebe
+            // (blank field only, typed data bodlabe na).
+            if (d) applyPastedDetails(d);
+            setAiPhotos(ps => {
+              const next = ps.map(p => p.id === id && !p.details ? { ...p, details: d } : p);
+              refreshMergedDetails(next); return next;
+            });
+          };
           const statusCb = (st: string) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p));
           const r = !AI_WHITE_BG_AUTO
             ? await aiCameraDetailOnly(original, statusCb, detailCb)
@@ -423,6 +429,17 @@ export default function AdminProducts() {
             const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(300_000).signal, body: JSON.stringify({ dataUrl, strict }) });
             return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
           }, statusCb, detailCb);
+          if (r.details) {
+            const filled = applyPastedDetails(r.details);
+            setUploadOk(filled.length
+              ? L(`✅ Detail form-e boshe geche (${filled.join(", ")}) — price check kore Use all / Save chapao`,
+                  `✅ Details filled (${filled.join(", ")}) — check price, then Use all / Save`)
+              : L("✅ Detail paisi, form-e age thekei likha ache — bodlai nai. Use all / Save chapao",
+                  "✅ Details read, form was already filled — nothing overwritten. Use all / Save"));
+          } else {
+            setUploadOk(L("⚠ Pic ashse kintu detail pora jay nai — nam/price nije likho, tarpor Use all / Save",
+                          "⚠ Photo added but details could not be read — type name/price, then Use all / Save"));
+          }
           setAiPhotos(ps => {
             const next = ps.map(p => p.id === id
               ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
@@ -436,30 +453,17 @@ export default function AdminProducts() {
       }
     } finally { aiProcessing.current = false; setUpload(null); }
   }
-  // King 2026-12-26: "Operator Upload / Gallery chole na" — gallery
-  // pics went into the AI Camera queue, so no pic appeared in the form
-  // and Upload looked dead. Gallery now uploads directly to the form;
-  // only AI Camera reads packet details.
+  // King 2026-12-26: "Operator Upload / Gallery chole na" fixed by
+  // direct form upload; then King: "Image upload disi product
+  // details ashe nai" — gallery upload read NO detail, only AI
+  // Camera/paste did. Gallery now uses the SAME upload + AI detail
+  // auto-fill path as paste (queue, merge, blank-fields only).
   async function onGalleryFiles(files: File[] | FileList | null) {
     const all = Array.from(files || []);
-    const list = all.slice(0, 8);
-    if (!list.length || galleryBusy.current) return;
-    galleryBusy.current = true;
+    if (!all.length) return;
     if (all.length > 8) setUploadError(L("Ekbare sorbochcho 8ta pic", "Maximum 8 photos at a time"));
-    setUploadError(""); setUploadOk("");
-    for (let i = 0; i < list.length; i++) {
-      const file = list[i];
-      setUpload({ done: i, total: list.length, name: file.name });
-      try {
-        const dataUrl = await compressUpload(file, 1400, 900_000);
-        await uploadChosen(file.name, dataUrl, true);
-      } catch (err: any) {
-        setUploadError(err?.message || L("Pic upload hoyni — abar try koro", "Photo upload failed — try again"));
-      }
-    }
-    setUpload(null); galleryBusy.current = false;
     if (fileRef.current) fileRef.current.value = "";
-    void drainPasteQueue();
+    await processPastedFiles(all.slice(0, 8));
   }
 
   // King 2026-12-26: "website theke pic copy kore Admin & Operator e
@@ -555,7 +559,7 @@ export default function AdminProducts() {
     if (!list.length) return;
     galleryBusy.current = true;
     setUploadError("");
-    setUploadOk(L("⏳ Paste kora pic upload + detail portese…", "⏳ Uploading pasted photo + reading details…"));
+    setUploadOk(L("⏳ Pic upload + detail portese…", "⏳ Uploading photo + reading details…"));
     const detailsList: any[] = [];
     let added = 0;
     try {
