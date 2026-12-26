@@ -9,8 +9,8 @@ export default function BootSplash({ label }: { label: string }) {
   const [gone, setGone] = useState(false);
   const [fade, setFade] = useState(false);
   useEffect(() => {
-    const a = setTimeout(() => setFade(true), 250);
-    const b = setTimeout(() => setGone(true), 600);
+    const a = setTimeout(() => setFade(true), 150);
+    const b = setTimeout(() => setGone(true), 450);
     return () => { clearTimeout(a); clearTimeout(b); };
   }, []);
   if (gone) return null;

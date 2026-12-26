@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
         web = new WebView(this);
+        web.setBackgroundColor(Color.WHITE);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -167,6 +168,7 @@ public class MainActivity extends Activity {
             @Override public void onProgressChanged(WebView v, int p) {
                 bar.setProgress(p);
                 bar.setVisibility(p >= 100 ? android.view.View.GONE : android.view.View.VISIBLE);
+                if (p >= 90 && firozaSplash != null) firozaSplash.setVisibility(android.view.View.GONE);
             }
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb,
                     FileChooserParams params) {

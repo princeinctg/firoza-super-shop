@@ -1,7 +1,7 @@
 // King: fully automatic PWA update (v4). Versioned caches, old cache
 // cleanup, network-first HTML (never stale), hashed assets cache-first,
 // offline fallback. Push handlers below are preserved per panel.
-const PWA_VERSION = "firoza-client-pwa-v8";
+const PWA_VERSION = "firoza-client-pwa-v9";
 const PAGE_CACHE = PWA_VERSION + "-pages";
 const ASSET_CACHE = PWA_VERSION + "-assets";
 self.addEventListener("message", (e) => { if (e.data && e.data.type === "SKIP_WAITING") self.skipWaiting(); });
@@ -46,6 +46,21 @@ self.addEventListener("fetch", (e) => {
   if (url.pathname === "/sw.js" || url.pathname === "/manifest.webmanifest") return;
   if (req.mode === "navigate") {
     e.respondWith((async () => {
+      // King 2026-12-26 fast app open: home shell from device cache
+      // instantly (stale-while-revalidate); fresh shell fetched behind
+      // it for next open. Prices/stock come from API, never this HTML.
+      // Only "/" — checkout/account pages stay network-first.
+      if (url.pathname === "/" && !url.search) {
+        const c = await caches.open(PAGE_CACHE);
+        const hit = await c.match(req);
+        const net = fetch(req, { cache: "no-store" }).then((res) => {
+          if (res && res.ok && !res.redirected) c.put(req, res.clone()).catch(() => {});
+          return res;
+        }).catch(() => null);
+        if (hit) { e.waitUntil(net); return hit; }
+        const res = await net;
+        if (res) return res;
+      }
       try {
         const preload = e.preloadResponse ? await e.preloadResponse : null;
         const res = preload || await fetch(req, { cache: "no-store" });

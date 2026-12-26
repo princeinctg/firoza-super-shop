@@ -3,6 +3,8 @@
 // hashed /_next/static assets stay immutable (Next default).
 import { POLYFILL_BANNER } from "./polyfill-banner.mjs";
 export default {
+  // King 2026-12-26 fast load: only imported Lucide icons in bundle.
+  experimental: { optimizePackageImports: ["lucide-react"] },
   webpack(config, { isServer, webpack }) {
     if (!isServer) config.plugins.push(new webpack.BannerPlugin({ banner: POLYFILL_BANNER, raw: true, entryOnly: false, test: /\.js$/ }));
     return config;
