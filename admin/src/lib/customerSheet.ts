@@ -11,9 +11,9 @@ const sheetJobs = new Map<string, Promise<void>>();
 const sheetDoneAt = new Map<string, number>();
 const SHEET_COOLDOWN_MS = 2500;
 export function onceSheet(key: string, job: () => Promise<void>): Promise<void> {
-  const running = sheetJobs.get(key);
+  const running = sheetJobs?.get(key);
   if (running) return running;
-  if (Date.now() - (sheetDoneAt.get(key) || 0) < SHEET_COOLDOWN_MS) return Promise.resolve();
+  if (Date.now() - (sheetDoneAt?.get(key) || 0) < SHEET_COOLDOWN_MS) return Promise.resolve();
   const p = job().finally(() => {
     sheetJobs.delete(key);
     sheetDoneAt.set(key, Date.now());

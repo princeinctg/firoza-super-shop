@@ -41,7 +41,7 @@ describe("overnight audit fixes", () => {
     expect(logged.body.message).toMatch(/once in life/);
   });
 
-  it("paid order cannot be cancelled by customer or guest", async () => {
+  it("paid order cancels within 24h with refund Pending (King 2026-12-26)", async () => {
     const p: any = await Product.findOne().lean();
     const cust: any = await mongoose.connection.collection("users").findOne({ email: "audit-cust@example.com" });
     const paid: any = await Order.create({
@@ -49,10 +49,10 @@ describe("overnight audit fixes", () => {
       subtotal: 100, total: 140, deliveryCharge: 40, paymentMethod: "COD", paymentStatus: "Paid", paidAmount: 140, dueAmount: 0,
       address: addr("01799999999"), status: "Confirmed",
     });
-    const r = await request(app).post(`/api/orders/${paid._id}/cancel`).set("Authorization", `Bearer ${custToken}`).send({});
-    expect(r.status).toBe(400);
-    expect(r.body.message).toMatch(/refund/);
-    expect((await Order.findById(paid._id) as any).status).toBe("Confirmed");
+    const r = await request(app).post(`/api/orders/${paid._id}/cancel`).set("Authorization", `Bearer ${custToken}`).send({ reason: "changed mind" });
+    expect(r.status).toBe(200);
+    expect(r.body.data.cancellation.refundStatus).toBe("Pending");
+    expect((await Order.findById(paid._id) as any).status).toBe("Cancelled");
 
     const guestPaid: any = await Order.create({
       orderNumber: "FSS-AUDITGUESTPAID", isGuest: true, guestName: "G", guestPhone: "01788888888",
@@ -61,9 +61,10 @@ describe("overnight audit fixes", () => {
       address: addr("01788888888"), status: "Pending",
     });
     const g = await request(app).post("/api/guest/orders/cancel")
-      .send({ orderNumber: "FSS-AUDITGUESTPAID", phone: "01788888888" });
-    expect(g.status).toBe(400);
-    expect((await Order.findById(guestPaid._id) as any).status).toBe("Pending");
+      .send({ orderNumber: "FSS-AUDITGUESTPAID", phone: "01788888888", reason: "changed mind" });
+    expect(g.status).toBe(200);
+    expect(g.body.data.cancellation.refundStatus).toBe("Pending");
+    expect((await Order.findById(guestPaid._id) as any).status).toBe("Cancelled");
   });
 
   it("product with fake category/brand id is rejected; Bangla-only brand name gets a slug", async () => {

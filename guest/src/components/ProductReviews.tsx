@@ -74,7 +74,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
       setEligible(d.eligible || []); setMyReviews(d.myReviews || []);
       // My Orders / notification deep link preselects that exact item.
       const q = new URLSearchParams(window.location.search);
-      const wanted = `${q.get("reviewOrder") || ""}:${q.get("reviewItem") || ""}`;
+      const wanted = `${q?.get("reviewOrder") || ""}:${q?.get("reviewItem") || ""}`;
       const picked = (d.eligible || []).find((e: any) => `${e.orderId}:${e.orderItemId}` === wanted) || d.eligible?.[0];
       if (picked) setOrderKey(`${picked.orderId}:${picked.orderItemId}`);
     } catch {}

@@ -64,7 +64,7 @@ describe("Firoza Super Shop API", () => {
   });
   it("cancel releases reserved stock", async () => {
     const before: any = await Product.findById(productId);
-    const c = await request(app).post(`/api/orders/${orderId}/cancel`).set("Authorization", `Bearer ${customerToken}`);
+    const c = await request(app).post(`/api/orders/${orderId}/cancel`).set("Authorization", `Bearer ${customerToken}`).send({ reason: "test" });
     expect(c.status).toBe(200); expect(c.body.data.status).toBe("Cancelled");
     const after: any = await Product.findById(productId);
     expect(after.reservedStock).toBe(before.reservedStock - 2);

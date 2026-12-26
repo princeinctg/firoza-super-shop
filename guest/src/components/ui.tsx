@@ -128,7 +128,7 @@ export function Header() {
     const term = q.trim();
     if (term.length < 2) { setSuggest([]); setSuggestOpen(false); return; }
     const key = term.toLowerCase();
-    const cached = suggestCache.current.get(key);
+    const cached = suggestCache.current?.get(key);
     if (cached) { setSuggest(cached); setSuggestOpen(true); return; }
     const seq = ++suggestSeq.current;
     const id = setTimeout(() => {

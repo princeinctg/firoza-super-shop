@@ -390,6 +390,19 @@ const legacyHashCode = (c: string) => crypto.createHash("sha256").update(c).dige
 // King (2026-12-22): OTP validity is 1 minute (not 5). The expiry text in
 // the email and on the website must always match this constant.
 export const OTP_EXPIRY_MS = 60_000;
+// King 2026-12-26: customer cancellation window = 24h from creation
+// (server clock). Staff (admin/operator) may cancel anytime before
+// delivery. Prepaid cancellations open a refund request, never an
+// instant fake Refunded.
+export const CANCEL_WINDOW_MS = 24 * 60 * 60_000;
+export const CUSTOMER_CANCELLABLE = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery"];
+export const cancelDeadline = (o: any) => new Date(new Date(o.createdAt).getTime() + CANCEL_WINDOW_MS);
+export const customerCanCancel = (o: any, now = Date.now()) =>
+  CUSTOMER_CANCELLABLE.includes(o.status) && now <= cancelDeadline(o).getTime();
+export const cancellationRefund = (o: any) => {
+  const paid = o.paymentStatus === "Paid" ? Number(o.total || 0) : Number(o.paidAmount || 0);
+  return paid > 0 ? { refundStatus: "Pending", refundAmount: paid } : { refundStatus: "None", refundAmount: 0 };
+};
 
 async function sendEmailOtp(email: string, code: string, purpose: "verify" | "reset" = "verify",
   extra?: { html: string; text: string }): Promise<boolean> {
@@ -825,7 +838,8 @@ export function createApp() {
       Confirmed: ["✅ অর্ডার নিশ্চিত হয়েছে", "Order confirmed"],
       Processing: ["📦 অর্ডার প্রস্তুত হচ্ছে", "Order processing started"],
       Packed: ["📦 অর্ডার প্যাক করা হয়েছে", "Order packed"],
-      Shipped: ["🚚 অর্ডার পাঠানো হয়েছে — ডেলিভারির পথে", "Order shipped / out for delivery"],
+      Shipped: ["🚚 অর্ডার পাঠানো হয়েছে", "Order shipped"],
+      OutForDelivery: ["🛵 ডেলিভারির পথে", "Out for delivery"],
       Delivered: ["🎉 অর্ডার ডেলিভারি সম্পন্ন", "Order delivered successfully"],
       Cancelled: ["❌ অর্ডার বাতিল হয়েছে", "Order cancelled"],
       Refunded: ["💸 টাকা ফেরত দেওয়া হয়েছে", "Order refunded"],
@@ -833,7 +847,7 @@ export function createApp() {
       Returned: ["↩️ পণ্য ফেরত পেয়েছি", "Return received"],
     };
     const [bn, en] = labels[status] || ["অর্ডারের খবর", "Order update"];
-    const category = ["Shipped", "Delivered"].includes(status) ? "delivery" : "orders";
+    const category = ["Shipped", "OutForDelivery", "Delivered"].includes(status) ? "delivery" : "orders";
     try {
       const already = await Notification.exists({ dedupeKey: `order:${o._id}:${status}` });
       await Notification.updateOne(
@@ -3980,6 +3994,9 @@ export function createApp() {
     obj.items = (obj.items || []).map((i: any) => { const { purchasePrice, ...rest } = i; return rest; });
     Object.assign(obj, paymentAmounts(obj));
     obj.orderName = obj.address?.fullName || obj.guestName || "";
+    obj.cancelDeadline = cancelDeadline(obj).toISOString();
+    obj.serverTime = new Date().toISOString();
+    obj.canCustomerCancel = customerCanCancel(obj);
     return obj;
   };
   const slipData = (o: any) => {
@@ -4657,17 +4674,20 @@ export function createApp() {
     const o: any = await Order.findOne({ orderNumber });
     const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
     if (!o || o.user || orderPhone !== phone) return res.status(404).json({ success: false, message: "Order not found. Check the order number and mobile number." });
-    if (!["Pending", "Confirmed"].includes(o.status))
+    if (!CUSTOMER_CANCELLABLE.includes(o.status))
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
-    if (o.paymentStatus === "Paid" || Number(o.paidAmount || 0) > 0)
-      return res.status(400).json({ success: false, message: "এই অর্ডারের টাকা দেওয়া হয়েছে — refund-এর জন্য দোকানে কল/WhatsApp করো, নিজে বাতিল করা যাবে না / This order is paid — call/WhatsApp the shop for a refund; it cannot be cancelled here" });
-    // Atomic transition: a racing admin Deliver/Cancel cannot both win.
+    if (!customerCanCancel(o))
+      return res.status(400).json({ success: false, code: "CANCEL_WINDOW_EXPIRED", message: "২৪ ঘণ্টা পার হয়ে গেছে — এখন বাতিলের জন্য দোকানে কল/WhatsApp করুন / 24-hour cancellation window has expired — please call/WhatsApp the shop" });
+    const guestReason = String(req.body?.reason || "").trim().slice(0, 300);
+    if (!guestReason) return res.status(400).json({ success: false, message: "বাতিলের কারণ দিন / Please give a cancellation reason" });
     const prevGuestStatus = o.status;
-    const guestReason = String(req.body?.reason || "").slice(0, 300);
+    const guestRefund = cancellationRefund(o);
+    const guestCancel = { byRole: "customer", byName: o.guestName || o.address?.fullName || "Guest", reason: guestReason, previousStatus: prevGuestStatus, at: new Date(), ...guestRefund, refundRequestedAt: guestRefund.refundStatus === "Pending" ? new Date() : undefined };
     const claimed: any = await Order.findOneAndUpdate(
-      { _id: o._id, status: { $in: ["Pending", "Confirmed"] } },
-      { $set: { status: "Cancelled", cancellation: { byRole: "customer", byName: o.guestName || o.address?.fullName || "Guest", reason: guestReason, previousStatus: prevGuestStatus, at: new Date() } },
-        $push: { statusHistory: { status: "Cancelled", note: guestReason || "Cancelled by customer (guest)" } } },
+      { _id: o._id, status: prevGuestStatus, createdAt: { $gte: new Date(Date.now() - CANCEL_WINDOW_MS) } },
+      { $set: { status: "Cancelled", cancellation: guestCancel },
+        $push: { statusHistory: { status: "Cancelled", note: guestReason },
+          cancellationHistory: { previousStatus: prevGuestStatus, newStatus: "Cancelled", reason: guestReason, byRole: "customer", byName: guestCancel.byName, ...guestRefund } } },
       { new: true });
     if (!claimed)
       return res.status(400).json({ success: false, message: "এই অর্ডার এখন বাতিল করা যাবে না / Order cannot be cancelled now" });
@@ -4762,15 +4782,19 @@ export function createApp() {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Order not found" });
     const o: any = await Order.findOne({ _id: req.params.id, user: req.user._id });
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    if (!["Pending", "Confirmed"].includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
-    if (o.paymentStatus === "Paid" || Number(o.paidAmount || 0) > 0)
-      return res.status(400).json({ success: false, message: "এই অর্ডারের টাকা দেওয়া হয়েছে — refund-এর জন্য দোকানে কল/WhatsApp করো, নিজে বাতিল করা যাবে না / This order is paid — call/WhatsApp the shop for a refund; it cannot be cancelled here" });
+    if (!CUSTOMER_CANCELLABLE.includes(o.status)) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
+    if (!customerCanCancel(o))
+      return res.status(400).json({ success: false, code: "CANCEL_WINDOW_EXPIRED", message: "২৪ ঘণ্টা পার হয়ে গেছে — এখন বাতিলের জন্য দোকানে কল/WhatsApp করুন / 24-hour cancellation window has expired — please call/WhatsApp the shop" });
+    const custReason = String(req.body?.reason || "").trim().slice(0, 300);
+    if (!custReason) return res.status(400).json({ success: false, message: "বাতিলের কারণ দিন / Please give a cancellation reason" });
     const prevCustStatus = o.status;
-    const custReason = String(req.body?.reason || "").slice(0, 300);
+    const custRefund = cancellationRefund(o);
+    const custCancel = { byRole: "customer", byUser: req.user._id, byName: req.user.name, reason: custReason, previousStatus: prevCustStatus, at: new Date(), ...custRefund, refundRequestedAt: custRefund.refundStatus === "Pending" ? new Date() : undefined };
     const claimed: any = await Order.findOneAndUpdate(
-      { _id: o._id, user: req.user._id, status: { $in: ["Pending", "Confirmed"] } },
-      { $set: { status: "Cancelled", cancellation: { byRole: "customer", byUser: req.user._id, byName: req.user.name, reason: custReason, previousStatus: prevCustStatus, at: new Date() } },
-        $push: { statusHistory: { status: "Cancelled", note: custReason || undefined } } }, { new: true });
+      { _id: o._id, user: req.user._id, status: prevCustStatus, createdAt: { $gte: new Date(Date.now() - CANCEL_WINDOW_MS) } },
+      { $set: { status: "Cancelled", cancellation: custCancel },
+        $push: { statusHistory: { status: "Cancelled", note: custReason },
+          cancellationHistory: { previousStatus: prevCustStatus, newStatus: "Cancelled", reason: custReason, byRole: "customer", byUser: req.user._id, byName: req.user.name, ...custRefund } } }, { new: true });
     if (!claimed) return res.status(400).json({ success: false, message: "Order cannot be cancelled now" });
     Object.assign(o, claimed.toObject());
     await releaseOrderStock(o); await releaseCoupon(o);
@@ -5826,7 +5850,9 @@ export function createApp() {
   app.post("/api/admin/products/:id/stock", ...A, async (req, res) => {
     const { type } = req.body || {};
     const rawQty = Number(req.body?.quantity);
-    const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined;
+    const note = typeof (req.body?.reason ?? req.body?.note) === "string" ? String(req.body?.reason ?? req.body?.note).trim().slice(0, 300) : undefined;
+    if (status === "Cancelled" && !note)
+      return res.status(400).json({ success: false, message: "বাতিলের কারণ দিন / Cancellation reason is required" });
     if (!Number.isInteger(rawQty) || rawQty === 0 || Math.abs(rawQty) > 1_000_000)
       return res.status(400).json({ success: false, message: "Quantity must be a non-zero whole number" });
     const qty = Math.abs(rawQty);
@@ -6157,11 +6183,13 @@ export function createApp() {
   });
   app.patch("/api/admin/orders/:id/status", ...A, async (req, res) => {
     const { status } = req.body || {};
-    const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 300) : undefined;
+    const note = typeof (req.body?.reason ?? req.body?.note) === "string" ? String(req.body?.reason ?? req.body?.note).trim().slice(0, 300) : undefined;
     if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ success: false, message: "Invalid status" });
+    if (status === "Cancelled" && !note)
+      return res.status(400).json({ success: false, message: "বাতিলের কারণ দিন / Cancellation reason is required" });
     const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
-    const CHAIN = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered"];
+    const CHAIN = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery", "Delivered"];
     const ci = CHAIN.indexOf(o.status), ni = CHAIN.indexOf(status);
     const allowed = status === o.status
       || (ci >= 0 && ni > ci) // forward along fulfilment chain (admin may skip steps)
@@ -6187,9 +6215,13 @@ export function createApp() {
     const set: any = { status };
     if (isAccept) { set.acceptedBy = req.user._id; set.acceptedByName = req.user.name || "";
       set.acceptedByRole = req.user.role; set.acceptedAt = new Date(); }
+    const staffRefund = status === "Cancelled" ? cancellationRefund(o) : null;
     if (status === "Cancelled") set.cancellation = { byRole: req.user.role, byUser: req.user._id,
-      byName: req.user.name, reason: note || "", previousStatus: prevStatus, at: new Date() };
-    const push: any = { statusHistory: { status, note } };
+      byName: req.user.name, reason: note || "", previousStatus: prevStatus, at: new Date(), ...staffRefund,
+      refundRequestedAt: staffRefund?.refundStatus === "Pending" ? new Date() : undefined };
+    const push: any = { statusHistory: { status, note },
+      ...(status === "Cancelled" ? { cancellationHistory: { previousStatus: prevStatus, newStatus: "Cancelled",
+        reason: note || "", byRole: req.user.role, byUser: req.user._id, byName: req.user.name, ...staffRefund } } : {}) };
     if (status === "Refunded") set.paymentStatus = "Refunded";
     if (status === "Delivered" && o.paymentMethod === "COD"
       && !["Due", "Refunded", "Failed"].includes(o.paymentStatus)) {
@@ -6269,6 +6301,68 @@ export function createApp() {
             eventKey: `status:${o._id}:${prevStatus}->${status}:${(o.statusHistory || []).length}`,
             actor: req.user, previousStatus: prevStatus }),
     ]);
+    res.json({ success: true, data: forOperator(req, o) });
+  });
+  // King 2026-12-26: cancellation history (admin reviews operator
+  // cancellations too) + refund workflow. Refunded only after staff
+  // confirm the real money went back; duplicate refund impossible.
+  app.get("/api/admin/orders/cancellations", ...A, async (req, res) => {
+    const { page, limit } = parsePagination(req.query, 100, 200);
+    const filter = { status: "Cancelled" };
+    const total = await Order.countDocuments(filter);
+    const rows = await Order.find(filter).sort({ "cancellation.at": -1, createdAt: -1 })
+      .skip((page - 1) * limit).limit(limit).lean();
+    res.json({ success: true, data: forOperator(req, rows.map((r: any) => ({ ...r,
+      cancelDeadline: cancelDeadline(r).toISOString() }))),
+      pagination: paginationMeta(page, limit, total) });
+  });
+  app.patch("/api/admin/orders/:id/refund", ...A, async (req, res) => {
+    const next = String(req.body?.refundStatus || "");
+    const reference = String(req.body?.refundReference || "").trim().slice(0, 160);
+    if (!["Processing", "Refunded", "Failed"].includes(next))
+      return res.status(400).json({ success: false, message: "Invalid refund status" });
+    const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
+    if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    const cur = o.cancellation?.refundStatus || "None";
+    if (o.status !== "Cancelled" || cur === "None")
+      return res.status(400).json({ success: false, message: "এই অর্ডারে refund নেই / No refund is due for this order" });
+    if (cur === "Refunded")
+      return res.status(409).json({ success: false, message: "Refund ইতিমধ্যে সম্পন্ন / Refund already completed" });
+    const allowed: Record<string, string[]> = { Pending: ["Processing", "Refunded", "Failed"],
+      Processing: ["Refunded", "Failed"], Failed: ["Processing", "Refunded"] };
+    if (!(allowed[cur] || []).includes(next))
+      return res.status(400).json({ success: false, message: `Refund ${cur} -> ${next} করা যাবে না / Invalid refund change` });
+    if (next === "Refunded" && !reference && !o.cancellation?.refundReference)
+      return res.status(400).json({ success: false, message: "Refund reference দিন (bKash/bank TrxID) / Give the refund reference" });
+    const set: any = { "cancellation.refundStatus": next, "cancellation.refundUpdatedAt": new Date(),
+      "cancellation.refundBy": req.user._id, "cancellation.refundByName": req.user.name,
+      "cancellation.refundByRole": req.user.role,
+      ...(reference ? { "cancellation.refundReference": reference } : {}),
+      ...(next === "Refunded" ? { paymentStatus: "Refunded", paidAmount: 0, dueAmount: 0 } : {}) };
+    const claimed: any = await Order.findOneAndUpdate(
+      { _id: o._id, status: "Cancelled", "cancellation.refundStatus": cur, __v: o.__v },
+      { $set: set, $inc: { __v: 1 },
+        $push: { cancellationHistory: { previousStatus: "Cancelled", newStatus: "Cancelled",
+          reason: `Refund ${cur} -> ${next}`, byRole: req.user.role, byUser: req.user._id,
+          byName: req.user.name, refundStatus: next,
+          refundAmount: o.cancellation?.refundAmount || 0,
+          refundReference: reference || o.cancellation?.refundReference || "" },
+          ...(next === "Refunded" ? { paymentHistory: { status: "Refunded", paidAmount: 0, dueAmount: 0,
+            method: o.paidMethod || o.paymentMethod, note: `Refund confirmed ${reference}` } } : {}) } },
+      { new: true });
+    if (!claimed) return res.status(409).json({ success: false, message: "Refund অবস্থা বদলে গেছে — refresh করুন / Refund state changed — please refresh" });
+    Object.assign(o, claimed.toObject());
+    logActivity(req, "order-refund", `${o.orderNumber}: refund ${cur} -> ${next}`);
+    const bn = next === "Refunded" ? "💸 Refund সম্পন্ন" : next === "Failed" ? "⚠️ Refund ব্যর্থ" : "💸 Refund চলছে";
+    if (o.user) await Notification.create({ user: o.user, audience: "customer", category: "orders",
+      type: "order-refund", title: `${bn} / Refund ${next}`,
+      message: `অর্ডার ${o.orderNumber} • Refund ৳${o.cancellation?.refundAmount || 0} • ${next} / Order ${o.orderNumber} refund ${next}`,
+      link: "/orders", dedupeKey: `refund:${o._id}:${next}:${Date.now()}` }).catch(() => {});
+    await notifyStaff({ title: `${bn} / Refund ${next}`,
+      message: `${o.orderNumber} • ৳${o.cancellation?.refundAmount || 0} • ${cur} -> ${next} (${req.user.name || req.user.role})`,
+      type: "order-refund", category: "orders", link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
+      roles: req.user.role === "operator" ? ["admin", "manager"] : ["operator"], actor: req.user, order: o,
+      dedupeKey: `refund-staff:${o._id}:${next}:${Date.now()}` });
     res.json({ success: true, data: forOperator(req, o) });
   });
   app.patch("/api/admin/orders/:id/payment", auth, operatorAllowed, async (req, res) => {

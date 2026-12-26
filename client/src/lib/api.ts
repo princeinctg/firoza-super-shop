@@ -203,10 +203,10 @@ export function api(path: string, opts: RequestInit = {}): Promise<any> {
   if (method === "GET" || (opts.body != null && typeof opts.body !== "string"))
     return apiOnce(path, opts);
   const key = method + " " + path + " " + (opts.body || "");
-  const existing = inFlight.get(key);
+  const existing = inFlight?.get(key);
   if (existing) return existing;
   const p = apiOnce(path, opts).finally(() => {
-    if (inFlight.get(key) === p) inFlight.delete(key);
+    if (inFlight?.get(key) === p) inFlight.delete(key);
   });
   inFlight.set(key, p);
   return p;

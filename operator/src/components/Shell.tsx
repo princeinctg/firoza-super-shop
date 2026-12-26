@@ -121,7 +121,7 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
     const term = q.trim();
     if (term.length < 2) { searchSeq.current++; setRes(null); setOpenDrop(false); setSearching(false); setSearchErr(false); return; }
     const key = term.toLowerCase();
-    const cached = searchCache.current.get(key);
+    const cached = searchCache.current?.get(key);
     if (cached) { searchSeq.current++; setRes(cached); setOpenDrop(true); setSearching(false); setSearchErr(false); return; }
     const seq = ++searchSeq.current;
     setSearching(true); setSearchErr(false); setOpenDrop(true);
@@ -709,10 +709,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // page load, so refresh must not ring it. It rings after its interval.
     let seededNew = false;
     for (const r of reminders) if (!firedAt.current.has(r.id)) { firedAt.current.set(r.id, now); seededNew = true; }
-    if (seededNew && reminders.every(r => firedAt.current.get(r.id) === now)) return;
+    if (seededNew && reminders.every(r => firedAt.current?.get(r.id) === now)) return;
     for (const r of reminders) {
       if (!r.isActive) continue;
-      const localFired = firedAt.current.get(r.id) || 0;
+      const localFired = firedAt.current?.get(r.id) || 0;
       const due = Math.max(dueAt(r), localFired ? localFired + intervalMs(r) : 0);
       if (now < due) continue;
       firedAt.current.set(r.id, now);
@@ -738,16 +738,19 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return () => { clearInterval(t); window.removeEventListener("firoza-reminders-changed", onChanged); };
   }, [path, checkReminders]);
 
+  // Hooks must run on EVERY render incl. /login — this badge effect was
+  // below the /login early return, so signing in changed the hook count
+  // and React crashed with error #310 (King screenshot 2026-12-26).
+  const unread = notifs.filter(n => !n.isRead).length;
+  useEffect(() => { try { const nav: any = navigator;
+    if (unread > 0) nav.setAppBadge?.(unread); else nav.clearAppBadge?.(); } catch {} }, [unread]);
+
   if (path === "/login") return (
     <>
       <div className="fixed top-[124px] right-3 z-50"><LangToggle /></div>
       {children}
     </>
   );
-
-  const unread = notifs.filter(n => !n.isRead).length;
-  useEffect(() => { try { const nav: any = navigator;
-    if (unread > 0) nav.setAppBadge?.(unread); else nav.clearAppBadge?.(); } catch {} }, [unread]);
 
   const acceptPendingOrders = async () => {
     setAccepting(true);

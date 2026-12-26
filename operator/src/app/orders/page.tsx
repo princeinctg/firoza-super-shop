@@ -10,10 +10,10 @@ import { enqueueCallAudit } from "@/lib/callQueue";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 import ColorIcon from "@/components/ColorIcon";
 import { optimizedImage } from "@/lib/image";
-const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
+const STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"];
 const STATUS_ICON: Record<string, AppIconKind> = {
   Pending: "bellRing", Confirmed: "checkCircle", Processing: "package", Packed: "gift",
-  Shipped: "truck", Delivered: "party", Cancelled: "xCircle",
+  Shipped: "truck", OutForDelivery: "home", Delivered: "party", Cancelled: "xCircle",
   ReturnRequested: "undo", Returned: "undo", Refunded: "refund",
 };
 export default function AdminOrders() {
@@ -217,7 +217,8 @@ export default function AdminOrders() {
                     Confirmed: ["Processing", "package", "প্যাকিং শুরু করুন", "Start packing"],
                     Processing: ["Packed", "packageCheck", "প্যাক হয়ে গেছে", "Packed"],
                     Packed: ["Shipped", "truck", "পাঠিয়ে দিয়েছি", "Shipped"],
-                    Shipped: ["Delivered", "party", "ডেলিভারি হয়েছে", "Delivered"],
+                    Shipped: ["OutForDelivery", "truck", "ডেলিভারির পথে", "Out for Delivery"],
+                    OutForDelivery: ["Delivered", "party", "ডেলিভারি হয়েছে", "Delivered"],
                   };
                   const nx = NEXT[o.status];
                   if (!nx) return null;
@@ -284,6 +285,26 @@ export default function AdminOrders() {
                   <span className="text-sm font-black">{t("pay.Paid")} {taka(paid)} <span className="ml-2 text-red-600 dark:text-red-300">{t("pay.Due")} {taka(due)}</span></span>
                 </div>
 
+                {o.status === "Cancelled" && o.cancellation && (
+                  <div className="rounded-2xl bg-red-50 p-3 text-sm dark:bg-red-500/10">
+                    <p className="font-black text-red-700 dark:text-red-300">{L("বাতিলের তথ্য", "Cancellation")}: {o.cancellation.byName || o.cancellation.byRole} ({o.cancellation.byRole}) • {o.cancellation.previousStatus} → Cancelled</p>
+                    <p>{L("কারণ", "Reason")}: {o.cancellation.reason || "—"}</p>
+                    {o.cancellation.refundStatus && o.cancellation.refundStatus !== "None" && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <b>Refund {taka(o.cancellation.refundAmount || 0)} • {o.cancellation.refundStatus}{o.cancellation.refundReference ? ` • ${o.cancellation.refundReference}` : ""}</b>
+                        {o.cancellation.refundStatus !== "Refunded" && ["Processing", "Refunded", "Failed"].map(rs => (
+                          <button key={rs} type="button" disabled={!!busyOrders[o._id]} className="rounded-full bg-purple-700 px-3 py-1.5 text-xs font-black text-white disabled:opacity-50"
+                            onClick={() => {
+                              const ref = rs === "Refunded" ? window.prompt(L("Refund reference দিন (TrxID)", "Refund reference (TrxID)"))?.trim() : "";
+                              if (rs === "Refunded" && !ref) return;
+                              void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/refund`, { method: "PATCH", body: JSON.stringify({ refundStatus: rs, refundReference: ref }) })
+                                .then(() => { showMsg(`Refund ${rs} ✅`, true); load(); }).catch(err => showMsg(err.message)));
+                            }}>{rs}</button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-2">
                   <button type="button" onClick={() => setSlip(o)}
                     className="flex items-center justify-center gap-2 rounded-full border-2 border-purple-300 bg-white px-4 py-3 text-sm font-black text-purple-700 transition active:scale-[.99] dark:border-purple-400/50 dark:bg-[#211b3d] dark:text-purple-100">
@@ -291,8 +312,10 @@ export default function AdminOrders() {
                   </button>
                   {!["Cancelled", "Delivered", "Returned", "Refunded"].includes(o.status) && (
                     <button type="button" disabled={!!busyOrders[o._id]} onClick={() => {
-                      if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে, কাস্টমার ইমেইল পাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned and the customer will get an email.`))) return;
-                      void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled" }) })
+                      const reason = window.prompt(L(`অর্ডার ${o.orderNumber} বাতিলের কারণ লিখুন (অবশ্যই)`, `Cancellation reason for ${o.orderNumber} (required)`))?.trim();
+                      if (!reason) { showMsg(L("বাতিলের কারণ দিন", "Cancellation reason is required")); return; }
+                      if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? কারণ: ${reason}`, `Cancel order ${o.orderNumber}? Reason: ${reason}`))) return;
+                      void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: "Cancelled", reason }) })
                         .then(() => { showMsg(L(`অর্ডার ${o.orderNumber} বাতিল হয়েছে — মজুদ ফেরত, ইমেইল পাঠানো হয়েছে`, `Order ${o.orderNumber} cancelled — stock returned, email sent`), true); load(); })
                         .catch(err => showMsg(err.message)));
                     }} className="flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-red-700 to-rose-500 px-4 py-3 text-sm font-black text-white shadow-lg shadow-red-500/20 transition active:scale-[.99] disabled:opacity-50">

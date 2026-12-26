@@ -123,14 +123,23 @@ export default function TrackOrder() {
               <p className="flex justify-between text-lg"><span>{t("total")}</span><b className="text-purple-700">{taka(order.total)}</b></p>
             </div>
             <p className="text-sm mt-2"><b className={order.paymentStatus === "Paid" ? "text-green-700" : "text-red-600"}>{paymentLabel(order.paidMethod || order.paymentMethod, lang)} • {statusLabel(order.paymentStatus, lang)} • {L("পরিশোধিত", "Paid")} {taka(order.paidAmount ?? 0)} • {L("বাকি", "Due")} {taka(order.dueAmount ?? order.total)}</b>{order.address?.district ? ` • ${order.address.district}` : ""}{order.address?.area ? `, ${order.address.area}` : ""}</p>
+            {order.cancelDeadline && ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery"].includes(order.status) && (
+              <p className="text-xs font-bold text-amber-700 mt-2">⏳ {L("বাতিল করা যাবে", "Cancel before")} {fmtDateTime(order.cancelDeadline)} {L("পর্যন্ত (২৪ ঘণ্টা)", "(24-hour window)")}</p>
+            )}
+            {order.status === "Cancelled" && order.cancellation && (
+              <p className="text-sm mt-2 bg-red-50 rounded-xl p-3"><b>{L("বাতিল হয়েছে", "Cancelled")}</b> • {L("কারণ", "Reason")}: {order.cancellation.reason || "—"}
+                {order.cancellation.refundStatus && order.cancellation.refundStatus !== "None" && <> • Refund {taka(order.cancellation.refundAmount || 0)}: <b>{order.cancellation.refundStatus}</b></>}</p>
+            )}
             <div className="flex flex-wrap gap-2 mt-3">
               <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><ReceiptText size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
-              {order.isGuest && ["Pending", "Confirmed"].includes(order.status) && (
+              {order.isGuest && ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery"].includes(order.status) && (
                 <button disabled={busy} onClick={async () => {
+                  const reason = window.prompt(L("বাতিলের কারণ লিখুন (অবশ্যই)", "Cancellation reason (required)"))?.trim();
+                  if (!reason) return;
                   if (!window.confirm(L(`অর্ডার ${order.orderNumber} বাতিল করবেন?`, `Cancel order ${order.orderNumber}?`))) return;
                   setBusy(true);
                   try {
-                    const d = await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: order.orderNumber, phone: form.phone || order.guestPhone || order.address?.phone }) });
+                    const d = await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: order.orderNumber, phone: form.phone || order.guestPhone || order.address?.phone, reason }) });
                     setOrder(d.data); setMsg(L(`অর্ডার ${order.orderNumber} বাতিল হয়েছে`, `Order ${order.orderNumber} cancelled`));
                   } catch (e: any) { setMsg(e.message); }
                   setBusy(false);

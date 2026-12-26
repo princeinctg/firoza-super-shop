@@ -34,7 +34,7 @@ export default function AdminLogin() {
         if (outcome === "ok") {
           const role = adminRole();
           if (["admin", "manager", "operator"].includes(role)) {
-            router.replace(role === "operator" ? "/operator" : "/"); return;
+            window.location.replace(role === "operator" ? "/operator" : "/"); return;
           }
           clearStaffSession(); // customer/legacy role: not a staff panel login
         }
@@ -95,14 +95,14 @@ export default function AdminLogin() {
           }
           setMode("twofa"); return;
         }
-        if (!["admin", "manager", "operator"].includes(d.user.role)) { setMsg(t("login.notAdmin")); return; }
+        if (!["admin", "manager", "operator"].includes(d.user?.role)) { setMsg(t("login.notAdmin")); return; }
         storeStaffSession(d);
-        router.push(d.user.role === "operator" ? "/operator" : "/");
+        window.location.replace(d.user?.role === "operator" ? "/operator" : "/");
       } else if (mode === "twofa") {
         const d = await api("/api/auth/2fa/verify", { method: "POST", body: JSON.stringify({ challengeToken, code: twofaCode.trim() }) });
-        if (!["admin", "manager", "operator"].includes(d.user.role)) { setMsg(t("login.notAdmin")); return; }
+        if (!["admin", "manager", "operator"].includes(d.user?.role)) { setMsg(t("login.notAdmin")); return; }
         storeStaffSession(d);
-        router.push(d.user.role === "operator" ? "/operator" : "/");
+        window.location.replace(d.user?.role === "operator" ? "/operator" : "/");
       } else if (mode === "forgot") {
         const d = await requestForgot();
         if (d.requiresFace) { setOk(L("এই অ্যাকাউন্টে Face যাচাই চালু আছে — ফেস যাচাই করুন।", "Face verification is on for this account — please verify your face.")); return; }
@@ -147,9 +147,9 @@ export default function AdminLogin() {
                 onProof={async (proof) => {
                   const d = await api("/api/auth/2fa/face/verify", { method: "POST",
                     body: JSON.stringify({ twoFactorToken: challengeToken, ...proof }) });
-                  if (!["admin", "manager", "operator"].includes(d.user.role)) throw new Error(t("login.notAdmin"));
+                  if (!["admin", "manager", "operator"].includes(d.user?.role)) throw new Error(t("login.notAdmin"));
                   storeStaffSession(d);
-                  router.push(d.user.role === "operator" ? "/operator" : "/");
+                  window.location.replace(d.user?.role === "operator" ? "/operator" : "/");
                 }} />
             </div>
           )}

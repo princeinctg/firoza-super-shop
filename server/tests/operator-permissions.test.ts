@@ -433,7 +433,7 @@ describe("Operator power = everything except Dashboard, Statement, Settings, Cou
     const list2 = await request(app).get("/api/admin/orders").set(auth(opToken));
     const mine2 = list2.body.data.find((o: any) => o.orderNumber === order2.body.data.orderNumber);
     const cancelled = await request(app).patch(`/api/admin/orders/${mine2._id}/status`)
-      .set(auth(opToken)).send({ status: "Cancelled" });
+      .set(auth(opToken)).send({ status: "Cancelled", reason: "test cancel" });
     expect(cancelled.status).toBe(200);
     const list3 = await request(app).get("/api/admin/orders").set(auth(opToken));
     const mine3 = list3.body.data.find((o: any) => o.orderNumber === order2.body.data.orderNumber);

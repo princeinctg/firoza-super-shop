@@ -113,7 +113,7 @@ describe("King: admin search + email slips/alerts + statements", () => {
       .send({ updateConsent: true, marketingConsent: true, address: { ...addr, phone: "01712345670" }, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     const o2 = created.body.data;
     const r = await request(app).patch(`/api/admin/orders/${o2._id}/status`)
-      .set("Authorization", `Bearer ${adminToken}`).send({ status: "Cancelled" });
+      .set("Authorization", `Bearer ${adminToken}`).send({ status: "Cancelled", reason: "test cancel" });
     expect(r.status).toBe(200);
     const logs: any[] = await EmailLog.find({ orderNumber: o2.orderNumber });
     expect(logs.some(l => l.type === "admin-order-cancelled")).toBe(true);

@@ -19,9 +19,9 @@ function ShopInner() {
   const [products, setProducts] = useState<any[]>([]);
   const [cats, setCats] = useState<any[]>(FALLBACK_CATEGORIES);
   const [loading, setLoading] = useState(true);
-  const [sort, setSort] = useState(() => ["newest","priceAsc","priceDesc","discount","popular","rating"].includes(params.get("sort") || "") ? params.get("sort")! : "rating");
-  const category = params.get("category") || "";
-  const search = params.get("search") || params.get("q") || ""; // q = legacy product-page links
+  const [sort, setSort] = useState(() => ["newest","priceAsc","priceDesc","discount","popular","rating"].includes(params?.get("sort") || "") ? params?.get("sort")! : "rating");
+  const category = params?.get("category") || "";
+  const search = params?.get("search") || params?.get("q") || ""; // q = legacy product-page links
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -33,14 +33,14 @@ function ShopInner() {
     setLoading(true); setLoadError(false);
     const q = new URLSearchParams();
     if (category) q.set("category", category);
-    if (params.get("brand")) q.set("brand", params.get("brand")!);
-    if (params.get("flash")) q.set("flash", "1");
-    if (params.get("best")) q.set("best", "1");
-    if (params.get("imported")) q.set("imported", "1");
+    if (params?.get("brand")) q.set("brand", params?.get("brand")!);
+    if (params?.get("flash")) q.set("flash", "1");
+    if (params?.get("best")) q.set("best", "1");
+    if (params?.get("imported")) q.set("imported", "1");
     if (search) q.set("search", search);
     q.set("sort", sort); q.set("limit", "48"); q.set("page", String(page));
     const cacheKey = q.toString();
-    const cached = page === 1 ? shopCache.get(cacheKey) : null;
+    const cached = page === 1 ? shopCache?.get(cacheKey) : null;
     if (cached) {
       setProducts(cached.data || []);
       setTotalPages(cached.pagination?.pages || 1);
@@ -69,7 +69,7 @@ function ShopInner() {
     <div className="pt-4 space-y-4 min-w-0">
       {/* King shop template: horizontal category pills (real categories) */}
       <section aria-label={t("categories")} className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 -mx-3 px-3 sm:mx-0 sm:px-0">
-        <Link href="/shop" className={pill(!category && !params.get("flash") && !params.get("imported"))}><LayoutGrid size={14} aria-hidden="true" />{t("allProducts")}</Link>
+        <Link href="/shop" className={pill(!category && !params?.get("flash") && !params?.get("imported"))}><LayoutGrid size={14} aria-hidden="true" />{t("allProducts")}</Link>
         {cats.map(c => (
           <Link key={c._id} href={`/shop?category=${c.slug}`} className={pill(category === c.slug)}><CategoryIcon slug={c.slug} name={c.name} size={14} />{categoryLabel(c.name, lang)}</Link>
         ))}
@@ -79,7 +79,7 @@ function ShopInner() {
       <section className="flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-baseline gap-2 min-w-0">
           <h1 className="text-lg sm:text-xl font-black tracking-tight capitalize break-words min-w-0">
-            {params.get("flash") && !category ? <span className="inline-flex items-center gap-1.5"><Zap size={19} className="text-pink-600" fill="currentColor" aria-hidden="true" />{t("flashSale")}</span> : category ? categoryLabel(category, lang) : params.get("imported") ? t("importedProducts") : search ? `“${search}”` : t("shop")}
+            {params?.get("flash") && !category ? <span className="inline-flex items-center gap-1.5"><Zap size={19} className="text-pink-600" fill="currentColor" aria-hidden="true" />{t("flashSale")}</span> : category ? categoryLabel(category, lang) : params?.get("imported") ? t("importedProducts") : search ? `“${search}”` : t("shop")}
           </h1>
           <span className="text-xs font-semibold text-slate-500 whitespace-nowrap">{total} {t("items")}</span>
         </div>

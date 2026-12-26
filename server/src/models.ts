@@ -168,7 +168,8 @@ const CouponSchema = new Schema({
 // reading them (newest wins). Route validation enforces max-1 on writes.
 export const Coupon = mongoose.model("Coupon", CouponSchema);
 
-export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"] as const;
+export const ORDER_STATUSES = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery", "Delivered", "Cancelled", "ReturnRequested", "Returned", "Refunded"] as const;
+export const REFUND_STATUSES = ["None", "Pending", "Processing", "Refunded", "Failed"] as const;
 const OrderSchema = new Schema({
   orderNumber: { type: String, required: true, unique: true },
   // Guest checkout: no account/password — user is null, identity is delivery name+phone.
@@ -206,7 +207,22 @@ const OrderSchema = new Schema({
     byRole: String, byUser: { type: Schema.Types.ObjectId, ref: "User" },
     byName: String, reason: { type: String, maxlength: 300 },
     previousStatus: String, at: Date,
+    // King 2026-12-26 cancellation system: prepaid money is never
+    // auto-refunded; staff confirm the real refund step by step.
+    refundStatus: { type: String, enum: REFUND_STATUSES, default: "None" },
+    refundAmount: { type: Number, default: 0 },
+    refundReference: { type: String, maxlength: 160 },
+    refundRequestedAt: Date, refundUpdatedAt: Date,
+    refundBy: { type: Schema.Types.ObjectId, ref: "User" },
+    refundByName: String, refundByRole: String,
   },
+  // Permanent audit trail (never deleted with the order).
+  cancellationHistory: [{
+    previousStatus: String, newStatus: String, reason: { type: String, maxlength: 300 },
+    byRole: String, byUser: { type: Schema.Types.ObjectId, ref: "User" },
+    byName: String, refundStatus: String, refundAmount: Number,
+    refundReference: { type: String, maxlength: 160 }, at: { type: Date, default: Date.now },
+  }],
   // Checkout idempotency: client-supplied key, scoped to account/guest
   // phone. A retried/double-submitted checkout returns the same order
   // instead of reserving stock (and claiming a coupon) twice.

@@ -32,7 +32,7 @@ describe("Due/Paid slip + cost history", () => {
     expect(r.body.data.paidAmount).toBe(partial);
     expect(r.body.data.dueAmount).toBe(order.total - partial);
     expect(r.body.slip.slipType).toBe("DUE");
-    const slip = await request(app).post("/api/guest/orders/slip").send({ orderNumber: order.orderNumber, phone: addr.phone });
+    const slip = await request(app).post("/api/guest/orders/slip").send({ orderNumber: order.orderNumber, phone: addr.phone, reason: "test cancel" });
     expect(slip.status).toBe(200); expect(slip.body.data.dueAmount).toBe(order.total - partial);
     expect(slip.body.data.items[0].purchasePrice).toBeUndefined();
     const wrong = await request(app).post("/api/guest/orders/slip").send({ orderNumber: order.orderNumber, phone: "01999999999" });

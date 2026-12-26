@@ -16,8 +16,8 @@ export default function GoogleCallback() {
     (async () => {
       try {
         const frag = new URLSearchParams(location.hash.replace(/^#/, ""));
-        const token = frag.get("token") || "";
-        const refresh = frag.get("refreshToken") || "";
+        const token = frag?.get("token") || "";
+        const refresh = frag?.get("refreshToken") || "";
         history.replaceState(null, "", location.pathname);
         if (!token) throw new Error("no token");
         localStorage.setItem("firoza-admin-token", token);

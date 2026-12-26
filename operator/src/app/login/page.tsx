@@ -29,7 +29,7 @@ export default function AdminLogin() {
         if (outcome === "ok") {
           // A non-operator session on this origin used to loop
           // / -> /login -> / forever. Clear it and show the form.
-          if (adminRole() === "operator") { router.replace("/"); return; }
+          if (adminRole() === "operator") { window.location.replace("/"); return; }
           clearStaffSession();
         }
         if (outcome === "transient") {
@@ -60,7 +60,7 @@ export default function AdminLogin() {
       const d = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password, panel: "operator", deviceInfo: deviceInfo() }) });
       if (d.user.role !== "operator") { setMsg(t("login.notAdmin")); return; }
       storeStaffSession(d);
-      router.push("/");
+      window.location.replace("/");
     } catch (err: any) { setMsg(err.message); }
     finally { busyRef.current = false; setBusy(false); }
   }

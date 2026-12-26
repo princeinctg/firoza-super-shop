@@ -50,7 +50,7 @@ describe("bug audit fixes", () => {
     const jump = await request(app).patch(`/api/admin/orders/${order._id}/status`)
       .set("Authorization", `Bearer ${adminToken}`).send({ status: "Refunded" });
     expect(jump.status).toBe(400);
-    const cancel = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: order.orderNumber, phone: addr.phone });
+    const cancel = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: order.orderNumber, phone: addr.phone, reason: "test cancel" });
     expect(cancel.status).toBe(200);
     if (r.status === 201) {
       const after = (await Coupon.findOne({ code: "FIROZA5" }) as any).usedCount;

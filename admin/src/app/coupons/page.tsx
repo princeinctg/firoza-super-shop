@@ -130,7 +130,7 @@ export default function AdminCoupons() {
           {shown.map(p => {
             const on = selected.includes(String(p._id));
             const discounted = p.discountPrice && p.discountPrice < p.price;
-            const otherCoupon = assignedElsewhere.get(String(p._id));
+            const otherCoupon = assignedElsewhere?.get(String(p._id));
             // King: already discounted -> no coupon; one product -> max 1 coupon.
             const locked = !on && (!!discounted || !!otherCoupon);
             return (

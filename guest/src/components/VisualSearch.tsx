@@ -35,7 +35,7 @@ async function prepare(file: File): Promise<{ dataUrl: string; colors: string[] 
       const d = (px[i] - r) ** 2 + (px[i + 1] - g) ** 2 + (px[i + 2] - b) ** 2;
       if (d < bd) { bd = d; best = name; }
     }
-    counts.set(best, (counts.get(best) || 0) + 1);
+    counts.set(best, (counts?.get(best) || 0) + 1);
   }
   const colors = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([c]) => c);
   const dataUrl = canvas.toDataURL("image/jpeg", 0.82);

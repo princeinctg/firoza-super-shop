@@ -84,7 +84,7 @@ describe("Guest customer panel (no login / no password)", () => {
   });
 
   it("guest tracking: order number + phone match returns only that order", async () => {
-    const ok = await request(app).post("/api/guest/orders/track").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678" });
+    const ok = await request(app).post("/api/guest/orders/track").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678", reason: "test cancel" });
     expect(ok.status).toBe(200);
     expect(ok.body.data.orderNumber).toBe(guestOrder.orderNumber);
     expect(ok.body.data.items[0].purchasePrice).toBeUndefined();
@@ -108,7 +108,7 @@ describe("Guest customer panel (no login / no password)", () => {
     expect(found).toBeTruthy(); expect(found.isGuest).toBe(true); expect(found.guestName).toBe("Guest Rahim");
     const upd = await request(app).patch(`/api/admin/orders/${found._id}/status`).set("Authorization", `Bearer ${admin.body.token}`).send({ status: "Confirmed" });
     expect(upd.status).toBe(200); expect(upd.body.data.status).toBe("Confirmed");
-    const tracked = await request(app).post("/api/guest/orders/track").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678" });
+    const tracked = await request(app).post("/api/guest/orders/track").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678", reason: "test cancel" });
     expect(tracked.body.data.status).toBe("Confirmed");
   });
 
@@ -116,11 +116,11 @@ describe("Guest customer panel (no login / no password)", () => {
     const before: any = await Product.findById(product._id);
     const wrong = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01612345678" });
     expect(wrong.status).toBe(404);
-    const ok = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678" });
+    const ok = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678", reason: "test cancel" });
     expect(ok.status).toBe(200); expect(ok.body.data.status).toBe("Cancelled");
     const after: any = await Product.findById(product._id);
     expect(after.reservedStock).toBe(before.reservedStock - 2); // reservation released
-    const again = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678" });
+    const again = await request(app).post("/api/guest/orders/cancel").send({ orderNumber: guestOrder.orderNumber, phone: "01712345678", reason: "test cancel" });
     expect(again.status).toBe(400);
   });
 

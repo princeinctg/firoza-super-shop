@@ -11,6 +11,19 @@ import { optimizedImage } from "@/lib/image";
 
 const color: any = { Pending: "bg-amber-100 text-amber-700", Confirmed: "bg-blue-100 text-blue-700", Delivered: "bg-green-100 text-green-700", Cancelled: "bg-red-100 text-red-600", Shipped: "bg-purple-100 text-purple-700" };
 
+const CANCELLABLE = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery"];
+function CancelCountdown({ o }: { o: any }) {
+  const { lang } = useLang();
+  const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const deadline = o.cancelDeadline ? new Date(o.cancelDeadline).getTime()
+    : new Date(o.createdAt).getTime() + 24 * 3600_000;
+  const [left, setLeft] = useState(deadline - Date.now());
+  useEffect(() => { const id = setInterval(() => setLeft(deadline - Date.now()), 1000); return () => clearInterval(id); }, [deadline]);
+  if (!CANCELLABLE.includes(o.status)) return null;
+  if (left <= 0) return <p className="text-xs font-bold text-red-600 mt-2">{L("বাতিলের ২৪ ঘণ্টা শেষ — দোকানে কল/WhatsApp করুন", "24-hour cancellation window ended — call/WhatsApp the shop")}</p>;
+  const h = Math.floor(left / 3600_000), m = Math.floor(left % 3600_000 / 60_000), s = Math.floor(left % 60_000 / 1000);
+  return <p className="text-xs font-bold text-amber-700 mt-2">⏳ {L("বাতিল করা যাবে আরও", "Cancel within")} {h}:{String(m).padStart(2, "0")}:{String(s).padStart(2, "0")}</p>;
+}
 function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: () => void; onSlip?: (o: any) => void }) {
   const { lang, t } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -55,9 +68,15 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
         {(o.statusHistory?.length > 1) && (
           <p className="text-xs text-slate-400 mt-2">{o.statusHistory.map((h: any) => statusLabel(h.status, lang)).join(" → ")}</p>
         )}
+        <CancelCountdown o={o} />
+        {o.status === "Cancelled" && o.cancellation && (
+          <p className="text-sm mt-2 bg-red-50 rounded-xl p-3"><b>{L("বাতিল হয়েছে", "Cancelled")}</b> • {L("কারণ", "Reason")}: {o.cancellation.reason || "—"}
+            {o.cancellation.refundStatus && o.cancellation.refundStatus !== "None" && <> • Refund {taka(o.cancellation.refundAmount || 0)}: <b>{o.cancellation.refundStatus}</b></>}</p>
+        )}
         <div className="flex flex-wrap gap-2 mt-3">
-          {onCancel && ["Pending", "Confirmed"].includes(o.status) && (
-            <button onClick={onCancel} className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><X size={15} aria-hidden="true" />{t("cancelOrder")}</button>
+          {onCancel && CANCELLABLE.includes(o.status) && (
+            <button onClick={onCancel} disabled={o.canCustomerCancel === false}
+              className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5 disabled:opacity-40"><X size={15} aria-hidden="true" />{t("cancelOrder")}</button>
           )}
           <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><Receipt size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
         </div>
@@ -91,16 +110,23 @@ export default function Orders() {
   }
 
   const [cancelMsg, setCancelMsg] = useState("");
-  async function cancelOrder(o: any) {
-    if (!window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন?`, `Cancel order ${o.orderNumber}?`))) return;
+  const [cancelTarget, setCancelTarget] = useState<any>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelBusy, setCancelBusy] = useState(false);
+  function cancelOrder(o: any) { setCancelReason(""); setCancelTarget(o); }
+  async function confirmCancel() {
+    const o = cancelTarget; if (!o || !cancelReason.trim()) return;
+    setCancelBusy(true);
     try {
-      if (token() && o._id && !o.isGuest) await api(`/api/orders/${o._id}/cancel`, { method: "POST" });
-      else await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone: o.guestPhone || o.address?.phone || trackForm.phone }) });
+      if (token() && o._id && !o.isGuest) await api(`/api/orders/${o._id}/cancel`, { method: "POST", body: JSON.stringify({ reason: cancelReason.trim() }) });
+      else await api("/api/guest/orders/cancel", { method: "POST", body: JSON.stringify({ orderNumber: o.orderNumber, phone: o.guestPhone || o.address?.phone || trackForm.phone, reason: cancelReason.trim() }) });
+      setCancelTarget(null);
       setCancelMsg(L(`অর্ডার ${o.orderNumber} বাতিল হয়েছে`, `Order ${o.orderNumber} cancelled`));
       if (tracked?.orderNumber === o.orderNumber) setTracked({ ...tracked, status: "Cancelled" });
       if (token()) load();
       else if (trackForm.phone) track(o.orderNumber, trackForm.phone);
     } catch (e: any) { setCancelMsg(e.message); }
+    setCancelBusy(false);
   }
   const dedupe = (list: any[]) => Array.from(new Map(list.map((o: any) => [o.orderNumber || o._id, o])).values());
   const load = () => { setLoadState(s => (s === "done" ? s : "loading")); return api("/api/orders/history").then(d => { const list = dedupe(d.data.orders); setOrders(list); setSummary(d.data.summary); setLoadState("done");
@@ -193,6 +219,28 @@ export default function Orders() {
             onCancel={() => cancelOrder(o)} />
         ))}
       </div>
+      {cancelTarget && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-3xl bg-white p-5">
+            <h3 className="text-lg font-black">{L("অর্ডার বাতিল করবেন?", "Cancel this order?")} {cancelTarget.orderNumber}</h3>
+            <p className="text-sm text-slate-500 mt-1">{L("কারণ বেছে নিন বা লিখুন। টাকা দেওয়া থাকলে refund request তৈরি হবে।", "Choose or write a reason. If you already paid, a refund request will be created.")}</p>
+            <div className="flex flex-wrap gap-2 mt-3">
+              {[L("ভুল অর্ডার", "Ordered by mistake"), L("দাম বেশি", "Price too high"), L("দেরি হচ্ছে", "Taking too long"), L("আর লাগবে না", "No longer needed")].map(r => (
+                <button key={r} type="button" onClick={() => setCancelReason(r)}
+                  className={`rounded-full px-3 py-1.5 text-sm font-bold ${cancelReason === r ? "bg-red-600 text-white" : "bg-slate-100"}`}>{r}</button>
+              ))}
+            </div>
+            <textarea value={cancelReason} onChange={e => setCancelReason(e.target.value)} rows={2}
+              placeholder={L("বাতিলের কারণ", "Cancellation reason")} className="mt-3 w-full rounded-xl border p-3 outline-none focus:border-red-400" />
+            <div className="mt-4 flex gap-2">
+              <button type="button" disabled={cancelBusy || !cancelReason.trim()} onClick={confirmCancel}
+                className="flex-1 rounded-full bg-red-600 py-2.5 font-black text-white disabled:opacity-40">{cancelBusy ? L("বাতিল হচ্ছে…", "Cancelling…") : t("cancelOrder")}</button>
+              <button type="button" disabled={cancelBusy} onClick={() => setCancelTarget(null)}
+                className="flex-1 rounded-full bg-slate-100 py-2.5 font-black">{L("ফিরে যান", "Keep order")}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
     </div>
   );

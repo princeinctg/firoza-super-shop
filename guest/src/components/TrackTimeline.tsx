@@ -6,9 +6,9 @@ import { Check, Clock, CircleX, PackageCheck, Truck, ChefHat, Package, BadgeChec
 import { fmtDateTime } from "@/lib/api";
 import { useLang, statusLabel } from "@/lib/i18n";
 
-const CHAIN = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "Delivered"];
-const ICONS: any = { Pending: Clock, Confirmed: BadgeCheck, Processing: ChefHat, Packed: Package, Shipped: Truck, Delivered: PackageCheck, Cancelled: CircleX, Returned: CircleX, Refunded: CircleX, ReturnRequested: Clock };
-const LABEL_EN: any = { Pending: "Pending", Confirmed: "Accepted", Processing: "Preparing", Packed: "Packed", Shipped: "On the way", Delivered: "Delivered", Cancelled: "Cancelled", Returned: "Returned", Refunded: "Refunded", ReturnRequested: "Return requested" };
+const CHAIN = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery", "Delivered"];
+const ICONS: any = { Pending: Clock, Confirmed: BadgeCheck, Processing: ChefHat, Packed: Package, Shipped: Truck, OutForDelivery: Truck, Delivered: PackageCheck, Cancelled: CircleX, Returned: CircleX, Refunded: CircleX, ReturnRequested: Clock };
+const LABEL_EN: any = { Pending: "Pending", Confirmed: "Accepted", Processing: "Preparing", Packed: "Packed", Shipped: "Shipped", OutForDelivery: "Out for delivery", Delivered: "Delivered", Cancelled: "Cancelled", Returned: "Returned", Refunded: "Refunded", ReturnRequested: "Return requested" };
 
 export function deriveSteps(order: any) {
   if (Array.isArray(order?.timeline) && order.timeline.length) return order.timeline;
@@ -18,8 +18,8 @@ export function deriveSteps(order: any) {
   if (!hist.has("Pending")) hist.set("Pending", order?.createdAt);
   const terminal = ["Cancelled", "Returned", "Refunded", "ReturnRequested"].includes(current);
   const upto = CHAIN.indexOf(current);
-  const steps = CHAIN.map((s, i) => ({ status: s, at: hist.get(s) || null, done: terminal ? hist.has(s) : i <= upto, current: s === current }));
-  if (terminal) steps.push({ status: current, at: hist.get(current) || order?.updatedAt || null, done: true, current: true });
+  const steps = CHAIN.map((s, i) => ({ status: s, at: hist?.get(s) || null, done: terminal ? hist.has(s) : i <= upto, current: s === current }));
+  if (terminal) steps.push({ status: current, at: hist?.get(current) || order?.updatedAt || null, done: true, current: true });
   return steps;
 }
 

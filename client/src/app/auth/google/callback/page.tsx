@@ -21,15 +21,15 @@ export default function GoogleCallback() {
     (async () => {
       try {
         const frag = new URLSearchParams(location.hash.replace(/^#/, ""));
-        const token = frag.get("token") || "";
-        const refresh = frag.get("refreshToken") || "";
-        const nextRaw = frag.get("next") || "";
+        const token = frag?.get("token") || "";
+        const refresh = frag?.get("refreshToken") || "";
+        const nextRaw = frag?.get("next") || "";
         const next = nextRaw.startsWith("/") && !nextRaw.startsWith("//") && !nextRaw.includes("\\") ? nextRaw : "/orders";
         history.replaceState(null, "", location.pathname);
         // 2FA enabled: Google proved factor 1 only — collect the code here.
-        if (frag.get("requires2fa") && frag.get("challengeToken")) {
-          setChallenge({ token: frag.get("challengeToken") || "",
-            methods: (frag.get("methods") || "").split(",").filter(Boolean), next });
+        if (frag?.get("requires2fa") && frag?.get("challengeToken")) {
+          setChallenge({ token: frag?.get("challengeToken") || "",
+            methods: (frag?.get("methods") || "").split(",").filter(Boolean), next });
           return;
         }
         if (!token) throw new Error("no token");
