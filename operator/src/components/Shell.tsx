@@ -133,7 +133,19 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
     }, 120);
     return () => clearTimeout(id);
   }, [q]);
-  const go = (href: string) => { setOpenDrop(false); setQ(""); onNavigate(href); };
+  const go = (href: string) => {
+    setOpenDrop(false); setQ(""); onNavigate(href);
+    // King 2026-12-26: already on /products hole page remount hoy na, tai
+    // search result tap-e edit khulto na. Event diye prottek tap-e kholo;
+    // onno page theke ashle products page mount-e URL theke khulbe.
+    try {
+      const u = new URL(href, window.location.origin);
+      const id = u.searchParams.get("edit");
+      if (u.pathname === "/products" && id)
+        window.dispatchEvent(new CustomEvent("firoza-edit-product",
+          { detail: { id, name: u.searchParams.get("search") || "", key: id + "|" + Date.now() } }));
+    } catch {}
+  };
   const row = "w-full text-left px-3 py-2.5 hover:bg-purple-50 border-b last:border-0 block";
   return (
     <div className={`relative ${compact ? "" : "mb-4"}`}>

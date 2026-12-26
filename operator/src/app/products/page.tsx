@@ -97,33 +97,51 @@ export default function AdminProducts() {
     return () => clearTimeout(t);
   }, [load]);
 
-  // Deep link from global search: /products?edit=<id>&search=<name>
-  const deepLinkDone = useRef(false);
+  // King 2026-12-26: "product search dilam ashe, edit korte pari na".
+  // Root cause: deep-link edit ran ONCE on mount only. Searching from
+  // global search while already on /products does not remount this page,
+  // so tapping a result changed the URL and nothing opened; a second
+  // product could never open either. Fix: Shell dispatches an event for
+  // every tap, and we fetch that exact product directly (no race with
+  // whatever list happens to be loaded) then open the editor.
+  const handledEditKey = useRef("");
+  function openEditById(id: string, name: string, key: string) {
+    if (!id || handledEditKey.current === key) return;
+    handledEditKey.current = key;
+    if (name) setSearch(name);
+    const findIn = (d: any) => listOf(d).find((x: any) => String(x._id) === id);
+    api("/api/admin/products?search=" + encodeURIComponent(name || ""))
+      .then((d: any) => findIn(d) || api("/api/admin/products?search=").then(findIn))
+      .then((found: any) => {
+        if (found) startEdit(found);
+        else setMsg(L("Product pawa jay nai \u2014 abar search koro", "Product not found \u2014 search again"));
+      })
+      .catch((e: any) => setMsg(e.message));
+  }
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const q = params?.get("search");
-    if (q) setSearch(q);
+    const editId = params?.get("edit");
+    if (q && !editId) setSearch(q);
+    if (editId) openEditById(editId, q || "", editId + "|mount");
     if (params?.get("new")) setTimeout(() => {
-      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      formRef.current?.scrollIntoView({ block: "start" });
       formRef.current?.querySelector<HTMLInputElement>("input")?.focus();
     }, 350);
+    const onEdit = (e: any) => {
+      const d = e?.detail || {};
+      openEditById(String(d.id || ""), String(d.name || ""), String(d.key || d.id || ""));
+    };
+    window.addEventListener("firoza-edit-product", onEdit);
+    return () => window.removeEventListener("firoza-edit-product", onEdit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => {
-    if (deepLinkDone.current || !items.length) return;
-    const editId = new URLSearchParams(window.location.search).get("edit");
-    if (!editId) { deepLinkDone.current = true; return; }
-    // One attempt only: if it is not in the first list, do not hijack a
-    // later manual search by suddenly opening the editor.
-    deepLinkDone.current = true;
-    const found = items.find((x: any) => String(x._id) === editId);
-    if (found) startEdit(found);
-  }, [items]);
 
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }));
 
   function startEdit(p: any) {
     setEditingId(p._id);
-    setMsg("");
+    setMsg(L("\u270f\ufe0f Edit: ", "\u270f\ufe0f Editing: ") + (p.name || ""));
     setUploadError("");
     setUploadOk("");
     setForm({
@@ -147,7 +165,17 @@ export default function AdminProducts() {
       isActive: p.isActive !== false,
       images: imageUrls(p.images?.length ? p.images : p.image),
     });
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Instant scroll to the form (smooth scroll + open keyboard on the
+    // app WebView made Edit look dead). Close keyboard first, then jump;
+    // nudge for the sticky header on old WebViews without scroll-margin.
+    try { (document.activeElement as HTMLElement | null)?.blur?.(); } catch {}
+    requestAnimationFrame(() => {
+      const el = formRef.current;
+      if (!el) return;
+      el.scrollIntoView({ block: "start" });
+      const top = el.getBoundingClientRect().top;
+      if (top < 120) window.scrollBy(0, top - 128);
+    });
   }
 
   function cancelEdit() {
@@ -747,7 +775,7 @@ export default function AdminProducts() {
           const thumb = imageUrls(p.images?.length ? p.images : p.image)[0];
           return (
             <article key={p._id} className={`bg-white rounded-3xl shadow-sm p-3.5 ${editingId === p._id ? "ring-2 ring-purple-500" : ""}`}>
-              <div className="flex gap-3 items-start min-w-0">
+              <div className="flex gap-3 items-start min-w-0 cursor-pointer" role="button" title={t("products.edit")} onClick={() => startEdit(p)}>
                 {thumb ? <img decoding="async" loading="lazy" src={optimizedImage(thumb, 192)} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
                   : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-purple-400 shrink-0"><AppIcon kind="package" size={26} /></span>}
                 <div className="min-w-0 flex-1">
@@ -762,7 +790,7 @@ export default function AdminProducts() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-1.5 mt-3">
-                <button onClick={() => startEdit(p)} className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-2 rounded-full text-sm"><Pencil size={13} /> {t("products.edit")}</button>
+                <button type="button" onClick={() => startEdit(p)} className="inline-flex items-center gap-1 grad text-white font-bold px-4 py-2 min-h-[44px] rounded-full text-sm"><Pencil size={13} /> {t("products.edit")}</button>
                 <button onClick={() => stock(p._id, "StockIn")} className="inline-flex items-center gap-1 bg-green-50 text-green-700 font-bold px-3 py-2 rounded-full text-sm"><AppIcon kind="plus" size={13} />{t("products.stockIn")}</button>
                 <button onClick={() => stock(p._id, "StockOut")} className="inline-flex items-center gap-1 bg-red-50 text-red-600 font-bold px-3 py-2 rounded-full text-sm"><AppIcon kind="minus" size={13} />{t("products.stockOut")}</button>
                 <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
@@ -795,7 +823,7 @@ export default function AdminProducts() {
                         <span className="w-12 h-12 grid place-items-center rounded-xl bg-purple-50 text-purple-400"><AppIcon kind="package" size={23} /></span>
                       )}
                     </td>
-                    <td className="font-medium max-w-[200px] break-words">
+                    <td className="font-medium max-w-[200px] break-words cursor-pointer" title={t("products.edit")} onClick={() => startEdit(p)}>
                       {p.name}
                       <span className="block text-xs text-slate-400">
                         {p.sku}{p.brand?.name ? ` • ${p.brand.name}` : ""}{p.packageSize ? ` • ${p.packageSize}` : ""}
