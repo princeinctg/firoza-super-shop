@@ -1,5 +1,5 @@
 // Web Push subscription for admin (order alarm outside the website).
-import { api, pick } from "./api";
+import { api, pick, syncNativeStaffSession } from "./api";
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -94,10 +94,16 @@ export async function currentPushSubscription() {
 export async function enablePush(): Promise<{ ok: boolean; message: string; denied?: boolean; reason?: NotifReason }> {
   if (nativeBridge()) {
     requestNativePermission();
-    const registered = await registerNativeDevice();
-    return registered
-      ? { ok: true, message: pick("অ্যাপ বিজ্ঞপ্তি চালু — অ্যাপ বন্ধ থাকলেও অর্ডার আসবে", "App notifications on — orders arrive even when the app is closed") }
-      : { ok: false, message: pick("অনুমতি দেওয়া হয়েছে; Firebase চালু হলেই বন্ধ অ্যাপেও বিজ্ঞপ্তি আসবে", "Permission requested; closed-app alerts start once Firebase is configured") };
+    // Owner fix: permission alone delivered nothing when Android killed
+    // the WebView. Sync session + start native background AlertService;
+    // FCM registration stays as an extra path once Firebase exists.
+    syncNativeStaffSession();
+    let started = false;
+    try { started = nativeBridge()?.startAlertService?.() === true; } catch {}
+    void registerNativeDevice();
+    return started && notificationGranted()
+      ? { ok: true, message: pick("✅ ব্যাকগ্রাউন্ড বিজ্ঞপ্তি চালু — অ্যাপ বন্ধ/স্ক্রিন অফ থাকলেও অর্ডার আসবে", "✅ Background notifications on — orders arrive even when the app is closed / screen is off") }
+      : { ok: false, message: pick("বিজ্ঞপ্তি চালু হয়নি — Allow চাপুন, তারপর আবার লগইন করে এই বাটন চাপুন। Settings-এ Firoza notifications ON আছে কিনা দেখুন।", "Notifications are not on yet — tap Allow, log in again, then tap this button. Check Firoza notifications are ON in phone Settings.") };
   }
   if (!pushSupported())
     return { ok: false, reason: isInAppBrowser() ? "inapp" : "unsupported",
@@ -138,7 +144,13 @@ export async function disablePush(): Promise<void> {
  *  silently ensure SW + subscription exist and are synced to the server.
  *  This is what keeps screen-off order notifications working. */
 export async function ensurePushSubscription(): Promise<boolean> {
-  if (nativeBridge()) return registerNativeDevice();
+  if (nativeBridge()) {
+    syncNativeStaffSession();
+    let started = false;
+    try { started = nativeBridge()?.startAlertService?.() === true; } catch {}
+    void registerNativeDevice();
+    return started && notificationGranted();
+  }
   if (!pushSupported()) return false;
   const wasEnabled = (() => { try { return localStorage.getItem("firoza-push-enabled") === "1"; } catch { return false; } })();
   if (Notification.permission !== "granted" && !wasEnabled) return false;

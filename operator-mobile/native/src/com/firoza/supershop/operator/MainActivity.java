@@ -294,9 +294,26 @@ public class MainActivity extends Activity {
     // denying re-shows it with Open Settings. Android still lets the user
     // deny in the system dialog; the app cannot force OS permission.
     private boolean notifGateShowing = false;
+    // Permission granted is not enough: owner phone may have the app or
+    // Orders channel switched OFF in Settings, which silently drops every
+    // alert. Treat that as not granted so the gate opens Settings.
+    private boolean notificationsEnabled() {
+        try {
+            if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                return false;
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return false;
+            if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false;
+            if (Build.VERSION.SDK_INT >= 26) {
+                NotificationChannel ch = nm.getNotificationChannel("firoza_orders_v2");
+                if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
+            }
+            return true;
+        } catch (Exception e) { return false; }
+    }
     private void requireNotificationAccess() {
-        if (Build.VERSION.SDK_INT < 33) return;
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
+        if (notificationsEnabled()) return;
         if (notifGateShowing) return;
         notifGateShowing = true;
         new AlertDialog.Builder(this)
@@ -305,7 +322,16 @@ public class MainActivity extends Activity {
             .setCancelable(false)
             .setPositiveButton("Allow", (d, w) -> {
                 notifGateShowing = false;
-                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001);
+                if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001);
+                else {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                        i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                        startActivity(i);
+                    } catch (Exception ignored) {}
+                }
             })
             .setNegativeButton("Open Settings", (d, w) -> {
                 notifGateShowing = false;
@@ -367,6 +393,68 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getFcmToken() {
             return getSharedPreferences("firoza", MODE_PRIVATE).getString("fcm_token", "");
         }
+        // King 2026-12-26 owner-notification fix: web panel syncs its
+        // staff session here so AlertService can poll in the background
+        // (closed app / killed WebView). Tokens stay in private app
+        // storage (allowBackup=false); logout clears them + stops service.
+        @JavascriptInterface public boolean syncStaffSession(String access, String refresh, String role, String userKey) {
+            try {
+                SharedPreferences p = getSharedPreferences("firoza", MODE_PRIVATE);
+                String oldUser = p.getString("staff_user_key", "");
+                SharedPreferences.Editor e = p.edit();
+                if (access != null && !access.isEmpty()) e.putString("staff_access", access);
+                if (refresh != null && !refresh.isEmpty()) e.putString("staff_refresh", refresh);
+                if (role != null && !role.isEmpty()) e.putString("staff_role", role);
+                if (userKey != null && !userKey.isEmpty()) {
+                    e.putString("staff_user_key", userKey);
+                    if (!oldUser.isEmpty() && !oldUser.equals(userKey)) {
+                        e.remove("alert_seen_ids");
+                        e.putBoolean("alert_baseline_done", false);
+                    }
+                }
+                e.putLong("staff_session_updated", System.currentTimeMillis());
+                e.apply();
+                runOnUiThread(() -> AlertService.start(MainActivity.this));
+                return AlertService.hasSession(MainActivity.this);
+            } catch (Exception e) { return false; }
+        }
+        @JavascriptInterface public String getStaffSession() {
+            try {
+                SharedPreferences p = getSharedPreferences("firoza", MODE_PRIVATE);
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("token", p.getString("staff_access", ""));
+                o.put("refreshToken", p.getString("staff_refresh", ""));
+                o.put("role", p.getString("staff_role", ""));
+                o.put("userKey", p.getString("staff_user_key", ""));
+                o.put("updatedAt", p.getLong("staff_session_updated", 0));
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+        @JavascriptInterface public void clearStaffSession() {
+            try {
+                getSharedPreferences("firoza", MODE_PRIVATE).edit()
+                    .remove("staff_access").remove("staff_refresh")
+                    .remove("staff_role").remove("staff_user_key")
+                    .remove("alert_seen_ids").putBoolean("alert_baseline_done", false)
+                    .apply();
+                runOnUiThread(() -> AlertService.stop(MainActivity.this));
+            } catch (Exception ignored) {}
+        }
+        @JavascriptInterface public boolean startAlertService() {
+            runOnUiThread(() -> AlertService.start(MainActivity.this));
+            return AlertService.hasSession(MainActivity.this) && notificationsEnabled();
+        }
+        @JavascriptInterface public String getAlertServiceStatus() {
+            try {
+                SharedPreferences p = getSharedPreferences("firoza", MODE_PRIVATE);
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("hasSession", AlertService.hasSession(MainActivity.this));
+                o.put("notificationsEnabled", notificationsEnabled());
+                o.put("lastOk", p.getLong("alert_last_ok", 0));
+                o.put("version", "2.7");
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
         @JavascriptInterface public void showNotification(String title, String body, String url, String category) {
             runOnUiThread(() -> showNativeNotification(title, body, url, category));
         }
@@ -413,8 +501,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public String getPermissionStatus() {
-            return "{\"notifications\":" + (Build.VERSION.SDK_INT < 33 ||
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+            return "{\"notifications\":" + notificationsEnabled()
                 + ",\"camera\":" + (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                 + ",\"location\":" + (false)
                 + ",\"photos\":\"ask-every-time\"}";
@@ -532,11 +619,14 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
+        getSharedPreferences("firoza", MODE_PRIVATE).edit().putBoolean("app_foreground", true).apply();
+        AlertService.start(this);
         requireNotificationAccess();
         checkForWebUpdate();
     }
 
     @Override protected void onPause() {
+        getSharedPreferences("firoza", MODE_PRIVATE).edit().putBoolean("app_foreground", false).apply();
         // App switch / screen lock: content is black meanwhile and this is
         // not a screenshot report (matches the web panel's rule).
         focusLostAt = 0;

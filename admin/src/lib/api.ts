@@ -131,11 +131,52 @@ export function localizeSystemText(message: string, en: boolean): string {
   return m;
 }
 export const adminRole = () => { try { return localStorage.getItem("firoza-admin-role") || ""; } catch { return ""; } };
+
+// King 2026-12-26 owner-notification fix: APK permission alone created no
+// server subscription, so closed/background app alerts depended on the
+// WebView process staying alive (old owner phone kills it). Sync the staff
+// session to the native AlertService, which polls notifications in the
+// background and refreshes on 401. Web adopts a native-rotated pair before
+// refreshing so the two never replay each other's refresh token.
+export function syncNativeStaffSession() {
+  try {
+    const bridge = (window as any).FirozaNative;
+    if (!bridge?.syncStaffSession) return false;
+    const access = localStorage.getItem("firoza-admin-token") || "";
+    const refresh = localStorage.getItem("firoza-admin-refresh-token") || "";
+    const role = localStorage.getItem("firoza-admin-role") || "";
+    const userKey = localStorage.getItem("firoza-admin-user-key") || role;
+    if (!access && !refresh) return false;
+    return bridge.syncStaffSession(access, refresh, role, userKey) === true;
+  } catch { return false; }
+}
+export function adoptNativeStaffSession(): boolean {
+  try {
+    const bridge = (window as any).FirozaNative;
+    if (!bridge?.getStaffSession) return false;
+    const native = JSON.parse(bridge.getStaffSession() || "{}");
+    const localRefresh = localStorage.getItem("firoza-admin-refresh-token") || "";
+    if (!native?.refreshToken || native.refreshToken === localRefresh) return false;
+    // Only adopt when native is the newer writer (background refresh).
+    const localUpdated = Number(localStorage.getItem("firoza-admin-session-updated") || 0);
+    if (Number(native.updatedAt || 0) < localUpdated) return false;
+    if (native.token) localStorage.setItem("firoza-admin-token", native.token);
+    localStorage.setItem("firoza-admin-refresh-token", native.refreshToken);
+    if (native.role) localStorage.setItem("firoza-admin-role", native.role);
+    if (native.userKey) localStorage.setItem("firoza-admin-user-key", native.userKey);
+    localStorage.setItem("firoza-admin-session-updated", String(native.updatedAt || Date.now()));
+    return true;
+  } catch { return false; }
+}
 export function storeStaffSession(data: any) {
   try {
     if (data?.token) localStorage.setItem("firoza-admin-token", data.token);
     if (data?.refreshToken) localStorage.setItem("firoza-admin-refresh-token", data.refreshToken);
     if (data?.user?.role) localStorage.setItem("firoza-admin-role", data.user.role);
+    const userKey = String(data?.user?._id || data?.user?.id || data?.user?.email || data?.user?.role || "");
+    if (userKey) localStorage.setItem("firoza-admin-user-key", userKey);
+    localStorage.setItem("firoza-admin-session-updated", String(Date.now()));
+    syncNativeStaffSession();
     // Cache the verified high-security result so a refresh opens the
     // panel directly instead of a "Checking security…" gate (King).
     if (data?.user?.role === "admin" && typeof data?.user?.security?.highSecurityMet === "boolean")
@@ -147,6 +188,9 @@ export function clearStaffSession() {
     localStorage.removeItem("firoza-admin-token");
     localStorage.removeItem("firoza-admin-refresh-token");
     localStorage.removeItem("firoza-admin-role");
+    localStorage.removeItem("firoza-admin-user-key");
+    localStorage.removeItem("firoza-admin-session-updated");
+    try { (window as any).FirozaNative?.clearStaffSession?.(); } catch {}
     localStorage.removeItem("firoza-admin-high-security");
   } catch {}
 }
@@ -162,6 +206,7 @@ let bootstrapNoRefresh = false;
 export function refreshStaffSessionDetailed(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
   const run = async (): Promise<RefreshOutcome> => {
+    adoptNativeStaffSession();
     let rt = "", at = "";
     try { rt = localStorage.getItem("firoza-admin-refresh-token") || ""; at = localStorage.getItem("firoza-admin-token") || ""; } catch {}
     if (!rt && !at) return "none";

@@ -7,7 +7,7 @@ import AppIcon from "@/components/AppIcon";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast, playTestAlertSound, alertSoundEnabled, setAlertSoundEnabled, alertVolume, setAlertVolume } from "@/lib/alerts";
-import { enablePush, currentPushSubscription, nativeBridge, openNativeNotificationSettings } from "@/lib/push";
+import { enablePush, currentPushSubscription, nativeBridge, notificationGranted, openNativeNotificationSettings, sendBrowserTestNotification } from "@/lib/push";
 
 export default function AlertControls() {
   const { lang } = useLang();
@@ -21,7 +21,12 @@ export default function AlertControls() {
   useEffect(() => {
     setSoundOn(isAudioUnlocked() || localStorage.getItem("firoza-sound-enabled") === "1");
     setPrefOn(alertSoundEnabled()); setVolume(Math.round(alertVolume() * 100));
-    currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
+    if (nativeBridge()) {
+      try {
+        const st = JSON.parse(nativeBridge()?.getAlertServiceStatus?.() || "{}");
+        setPushOn(notificationGranted() && st.hasSession === true);
+      } catch { setPushOn(notificationGranted()); }
+    } else currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
     const onState = (e: Event) => setSoundOn(!!(e as CustomEvent).detail?.unlocked);
     window.addEventListener("firoza-audio-state", onState);
     return () => window.removeEventListener("firoza-audio-state", onState);
@@ -40,7 +45,8 @@ export default function AlertControls() {
     setPushOn(r.ok);
     setMsg(r.message);
     fireToast({ kind: "info", title: r.ok ? L("পুশ চালু", "Push on") : "Push", body: r.message });
-    if (r.ok) api("/api/notifications/push/test", { method: "POST" }).catch(() => {});
+    if (r.ok && nativeBridge()) void sendBrowserTestNotification();
+    else if (r.ok) api("/api/notifications/push/test", { method: "POST" }).catch(() => {});
   };
 
   return (
@@ -84,6 +90,7 @@ export default function AlertControls() {
       {!!nativeBridge() && <button type="button" onClick={openNativeNotificationSettings}
         className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full font-bold text-sm bg-purple-50 text-purple-700 border-2 border-purple-200">
         <AppIcon kind="settings" size={15} /> {L("বিজ্ঞপ্তি Settings খুলুন", "Open notification Settings")}</button>}
+      <p className="text-xs font-bold text-purple-700">Notification fix 26-12 · background alerts v2.7</p>
       {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 break-words">{msg}</p>}
     </div>
   );
