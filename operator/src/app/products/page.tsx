@@ -65,6 +65,7 @@ export default function AdminProducts() {
   const aiProcessing = useRef(false);
   const aiDetailsEdited = useRef(false);
   const aiSeq = useRef(0);
+  const aiUploading = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -188,60 +189,137 @@ export default function AdminProducts() {
 
   async function save(e: any) {
     e.preventDefault();
-    const price = Number(form.price);
-    const discountPrice = form.discountPrice === "" ? null : Number(form.discountPrice);
-    if (!form.name.trim()) return setMsg(t("products.errName"));
-    if (!form.category) return setMsg(t("products.errCategory"));
+    if (saving) return;
+    let eff: FormState = { ...form, images: [...form.images] };
+    let brandNote = "";
+    // King 2026-12-26: "Product add dilam kaj kore na" (app + browser).
+    // Root causes: (1) Upload/AI Camera pics only enter form.images via
+    // "Use all" — pressing Add first failed with the error message at
+    // the TOP of the page, off-screen on the phone, so Add looked dead.
+    // (2) A new AI brand NAME was sent as-is; the live server needs a
+    // brand ObjectId, so the add was rejected (also off-screen).
+    // Fix: Add now auto-uploads ready pics + fills AI details, resolves
+    // or creates the brand, and the message shows beside the button.
+    if (aiPhotos.some(p => p.busy) || aiUploading.current)
+      return setMsg(L("AI Camera/pic upload cholche \u2014 shesh hole Add chapao",
+                      "AI Camera/photo upload is running \u2014 press Add when it finishes"));
+    const readyAi = aiPhotos.filter(p => !p.busy && (p.choice === "processed" ? p.processed : p.original));
+    try {
+      if (readyAi.length) {
+        aiUploading.current = true;
+        const urls = await uploadReadyAiPhotos();
+        eff = { ...eff, images: aiCoverId ? [urls[0], ...eff.images, ...urls.slice(1)] : [...eff.images, ...urls] };
+        const d = aiDetails;
+        if (d) {
+          const norm = (x: any) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+          const cat = cats.find((c: any) => [d.category, d.subcategory].some((want: any) => {
+            const w = norm(want); if (!w) return false;
+            const n = norm(c.name);
+            return n === w || n.startsWith(w + " ") || w.startsWith(n + " ");
+          }));
+          const categoryIsDefault = !eff.category || (cats[0] && eff.category === idOf(cats[0]));
+          eff = { ...eff,
+            name: eff.name || d.name || "",
+            category: cat && categoryIsDefault ? idOf(cat) : eff.category,
+            brand: eff.brand || d.brand || "",
+            packageSize: eff.packageSize || d.packageSize || "",
+            description: eff.description || d.description || "",
+            tags: eff.tags || (Array.isArray(d.tags) ? d.tags.join(", ") : ""),
+            price: eff.price || (d.suggestedPrice ? String(d.suggestedPrice) : ""),
+            isImported: typeof d.isImported === "boolean" ? d.isImported : eff.isImported,
+          };
+        }
+        setForm(eff);
+        setAiPhotos([]); setAiDetails(null); setAiCoverId(""); aiDetailsEdited.current = false;
+      }
+      // Categories may have failed to load while the server was waking:
+      // refetch once instead of failing the add with an empty category.
+      if (!eff.category) {
+        const list = await api("/api/categories").then(listOf).catch(() => []);
+        if (list.length) { setCats(list); eff = { ...eff, category: idOf(list[0]) }; }
+      }
+      // Brand must reach the live server as an ObjectId: reuse the
+      // existing brand or create it (same flow as the import pages).
+      if (eff.brand && !/^[a-f0-9]{24}$/i.test(eff.brand)) {
+        const name = eff.brand.trim();
+        const norm = (x: any) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        let hit = brands.find((x: any) => norm(x.name) === norm(name));
+        if (!hit) {
+          const list = await api("/api/admin/brands").then(listOf).catch(() => []);
+          if (list.length) setBrands(list);
+          hit = list.find((x: any) => norm(x.name) === norm(name));
+        }
+        if (!hit) {
+          const d = await api("/api/admin/brands", { method: "POST",
+            body: JSON.stringify({ name, slug: norm(name).replace(/ /g, "-"), isActive: true }) }).catch(() => null);
+          hit = d?.data || d;
+          if (hit?._id) setBrands(bs => [...bs, hit]);
+        }
+        eff = { ...eff, brand: hit?._id ? String(hit._id) : "" };
+        if (!eff.brand)
+          brandNote = L(" (brand add hoyni \u2014 pore edit kore brand dio)",
+                        " (brand could not be added \u2014 edit later to set the brand)");
+      }
+    } catch (err: any) {
+      return setMsg(err.message);
+    } finally {
+      aiUploading.current = false;
+      setUpload(null);
+    }
+    const price = Number(eff.price);
+    const discountPrice = eff.discountPrice === "" ? null : Number(eff.discountPrice);
+    if (!eff.name.trim()) return setMsg(t("products.errName"));
+    if (!eff.category) return setMsg(t("products.errCategory"));
     if (!(price > 0)) return setMsg(t("products.errPrice"));
     if (discountPrice != null && (!(discountPrice > 0) || discountPrice >= price))
       return setMsg(t("products.errDiscount"));
-    const stockN = Number(form.physicalStock), thresholdN = Number(form.lowStockThreshold);
+    const stockN = Number(eff.physicalStock), thresholdN = Number(eff.lowStockThreshold);
     if (!Number.isInteger(stockN) || stockN < 0)
       return setMsg(L("মজুদ ০ বা তার বেশি পূর্ণ সংখ্যা হতে হবে", "Stock must be a whole number, 0 or more"));
     if (!Number.isInteger(thresholdN) || thresholdN < 0)
       return setMsg(L("কম-মজুদ সতর্কতা ০ বা তার বেশি পূর্ণ সংখ্যা হতে হবে", "Low-stock threshold must be a whole number, 0 or more"));
-    if (form.purchasePrice !== "" && !(Number(form.purchasePrice) >= 0))
+    if (eff.purchasePrice !== "" && !(Number(eff.purchasePrice) >= 0))
       return setMsg(L("ক্রয়মূল্য ০ বা তার বেশি হতে হবে", "Purchase price must be 0 or more"));
 
     // King rule: product pic is MUST — no save without at least one image.
     if (upload) return setMsg(L("ছবি upload হচ্ছে — শেষ হলে Save চাপো", "Image is uploading — press Save when it finishes"));
-    if (!form.images.some(x => x.trim()))
+    if (!eff.images.some(x => x.trim()))
       return setMsg(L("ছবি must — অন্তত ১টা product pic দাও, তারপর Save হবে", "Product picture is required — add at least 1 image, then Save"));
     const payload: any = {
-      name: form.name.trim(),
-      category: form.category,
+      name: eff.name.trim(),
+      category: eff.category,
       price,
       discountPrice: editingId ? discountPrice : discountPrice ?? undefined,
-      ...(true ? {} : { purchasePrice: form.purchasePrice === "" ? (editingId ? null : undefined) : Number(form.purchasePrice) }),
+      ...(true ? {} : { purchasePrice: eff.purchasePrice === "" ? (editingId ? null : undefined) : Number(eff.purchasePrice) }),
       physicalStock: stockN,
       lowStockThreshold: thresholdN,
-      packageSize: form.packageSize.trim(),
-      unit: form.unit.trim() || "pcs",
-      description: form.description.trim(),
-      tags: form.tags.split(",").map(t => t.trim()).filter(Boolean),
-      isImported: form.isImported,
-      isFlashSale: form.isFlashSale,
-      isBestSeller: form.isBestSeller,
-      isActive: form.isActive,
-      images: form.images,
+      packageSize: eff.packageSize.trim(),
+      unit: eff.unit.trim() || "pcs",
+      description: eff.description.trim(),
+      tags: eff.tags.split(",").map(t => t.trim()).filter(Boolean),
+      isImported: eff.isImported,
+      isFlashSale: eff.isFlashSale,
+      isBestSeller: eff.isBestSeller,
+      isActive: eff.isActive,
+      images: eff.images,
     };
     // Only send brand/sku/barcode when set — empty strings can clash with
     // unique indexes / ObjectId casting on the server.
-    if (form.brand) payload.brand = form.brand;
+    if (eff.brand) payload.brand = eff.brand;
     else if (editingId) payload.brand = null;
-    if (form.sku.trim()) payload.sku = form.sku.trim();
-    if (form.barcode.trim()) payload.barcode = form.barcode.trim();
+    if (eff.sku.trim()) payload.sku = eff.sku.trim();
+    if (eff.barcode.trim()) payload.barcode = eff.barcode.trim();
 
     setSaving(true);
     try {
       if (editingId) {
         await api(`/api/admin/products/${editingId}`, { method: "PATCH", body: JSON.stringify(payload) });
-        setMsg(t("products.updated", { name: payload.name }));
+        setMsg(t("products.updated", { name: payload.name }) + brandNote);
         cancelEdit();
       } else {
         await api("/api/admin/products", { method: "POST", body: JSON.stringify(payload) });
-        setMsg(t("products.added", { name: payload.name }));
-        setForm({ ...EMPTY, category: form.category });
+        setMsg(t("products.added", { name: payload.name }) + brandNote);
+        setForm({ ...EMPTY, category: eff.category });
         setImageUrl("");
       }
       load();
@@ -377,7 +455,7 @@ export default function AdminProducts() {
   // Manually typed fields are never overwritten without confirm.
   function applyAiDetails(dArg?: any) {
     const d = dArg || aiDetails; if (!d) return;
-    const norm = (s: any) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const norm = (s: any) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
     const cat = cats.find((c: any) => [d.category, d.subcategory].some((want: any) => {
       const w = norm(want); if (!w) return false;
       const n = norm(c.name);
@@ -412,28 +490,33 @@ export default function AdminProducts() {
   }
   // Use all: upload every chosen pic (white-bg or original per pic),
   // cover first, then merged details fill the form. Gallery auto-slides.
-  async function useAllAiPhotos() {
+  async function uploadReadyAiPhotos(): Promise<string[]> {
     const ready = aiPhotos.filter(p => !p.busy && (p.choice === "processed" ? p.processed : p.original));
-    if (!ready.length || aiPhotos.some(p => p.busy)) return;
     const ordered = [...ready].sort((a, b) =>
       (a.id === aiCoverId ? -1 : 0) - (b.id === aiCoverId ? -1 : 0));
-    setUpload({ done: 0, total: ordered.length, name: ordered[0].name });
+    const urls: string[] = [];
+    for (let i = 0; i < ordered.length; i++) { const p = ordered[i];
+      setUpload({ done: i, total: ordered.length, name: p.name });
+      urls.push(await uploadChosen(p.name, p.choice === "processed" ? p.processed : p.original, false));
+    }
+    return urls;
+  }
+  async function useAllAiPhotos() {
+    const ready = aiPhotos.filter(p => !p.busy && (p.choice === "processed" ? p.processed : p.original));
+    if (!ready.length || aiPhotos.some(p => p.busy) || aiUploading.current) return;
+    aiUploading.current = true;
     try {
-      const urls: string[] = [];
-      for (let i = 0; i < ordered.length; i++) { const p = ordered[i];
-        setUpload({ done: i, total: ordered.length, name: p.name });
-        urls.push(await uploadChosen(p.name, p.choice === "processed" ? p.processed : p.original, false));
-      }
+      const urls = await uploadReadyAiPhotos();
       setForm(f => ({ ...f, images: aiCoverId
         ? [urls[0], ...f.images, ...urls.slice(1)]
         : [...f.images, ...urls] }));
       applyAiDetails();
       setAiPhotos([]); setAiDetails(null); setAiCoverId(""); aiDetailsEdited.current = false;
-      setUploadOk(L(`✅ ${urls.length}ta pic add hoise — gallery auto-slide hobe, Save chapao`,
-                    `✅ ${urls.length} photos added — gallery will auto-slide, press Save`));
+      setUploadOk(L(`\u2705 ${urls.length}ta pic add hoise \u2014 gallery auto-slide hobe, Save chapao`,
+                    `\u2705 ${urls.length} photos added \u2014 gallery will auto-slide, press Save`));
     } catch (err: any) {
       setUploadError(err?.message || "upload failed");
-    } finally { setUpload(null); }
+    } finally { aiUploading.current = false; setUpload(null); }
   }
 
   function addImageUrl() {
@@ -467,7 +550,7 @@ export default function AdminProducts() {
       <p className="flex items-start gap-1.5 text-sm text-purple-700 font-bold -mt-2 mb-4"><AppIcon kind="flame" size={16} className="mt-0.5 text-orange-500" />{t("products.heroNote")}</p>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <Reveal>
-        <form ref={formRef} onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-[128px] lg:scroll-mt-6">
+        <form ref={formRef} noValidate onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-[128px] lg:scroll-mt-6">
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <h2 className="flex items-center gap-2 font-black text-lg min-w-0 break-words">
               <AppIcon kind={editingId ? "edit" : "plus"} size={19} className="text-purple-600" />
@@ -753,8 +836,9 @@ export default function AdminProducts() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 mt-5">
-            <button disabled={saving || !!upload}
+          {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mt-5 text-sm font-bold break-words">{msg}</p>}
+          <div className="flex flex-wrap gap-2 mt-3">
+            <button disabled={saving}
               className="grad inline-flex items-center gap-2 text-white font-black rounded-xl px-6 py-3 disabled:opacity-50 whitespace-nowrap">
               <AppIcon kind={editingId ? "save" : "plus"} size={17} />
               {saving ? t("products.saving") : editingId ? t("products.saveChanges") : t("products.addProduct")}
