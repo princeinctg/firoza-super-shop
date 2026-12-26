@@ -30,10 +30,9 @@ cd mobile && npm install && npx expo start
 ```
 Set `NEXT_PUBLIC_API_URL` in client/admin if API is not `http://localhost:4000`.
 
-## Demo accounts (seed)
-- Admin: `admin@firoza.shop` / `Admin123`
-- Customer: `customer@firoza.shop` / `Customer123`
-- Coupons: `FIROZA200` (৳200 off ৳1500+), `WELCOME10` (10% off, max ৳300)
+## Accounts
+This is a real production shop. No demo accounts or passwords are published here.
+Admin, operator and customer accounts are created and managed securely by the shop owner.
 
 ## What's implemented (Phase 1)
 - **Auth**: email/phone + password (bcrypt), JWT (jose HS256, 7d), 6-digit OTP (5 min expiry, 60s resend cooldown, 5 attempts, hashed storage, separate `emailVerified`/`phoneVerified`), forgot/reset via OTP. Email OTP sends via **Brevo** when `BREVO_API_KEY` + `EMAIL_FROM` are set; in production without provider it returns honest 503 (never fakes delivery); in dev it returns `devOtp`. Google OAuth: redirect endpoint ready, returns 501 until `GOOGLE_CLIENT_ID/SECRET` set. SMS gateway: not configured — honest 503 in production.
