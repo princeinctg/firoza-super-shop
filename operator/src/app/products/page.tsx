@@ -6,7 +6,7 @@ import { api, taka, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 import { optimizedImage, compressUpload } from "@/lib/image";
-import { aiCameraServer, aiCameraDetailOnly, AI_WHITE_BG_AUTO, preloadAiModel } from "@/lib/ai-camera";
+import { aiCameraServer, aiCameraDetailOnly, AI_WHITE_BG_AUTO, preloadAiModel, readProductDetails } from "@/lib/ai-camera";
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -460,15 +460,22 @@ export default function AdminProducts() {
   }
 
   // King 2026-12-26: "website theke pic copy kore Admin & Operator e
-  // Paste korte parbo??" Paste button reads the clipboard (image blob
-  // or copied image link); Ctrl+V / long-press paste anywhere on this
-  // page does the same. Pasted pics go through the exact gallery
-  // upload path (compress -> MongoDB -> form), so no fake/dead button:
-  // if the browser/WebView blocks clipboard reading, an honest hint
-  // shows instead of silence.
+  // Paste korte parbo??" then "Pic 2nd, 3rd click korlam jai na.
+  // Product paste korle detail asha kotha". Two root causes:
+  // (1) Keyboard (Gboard) clipboard pic tap into the plain image-URL
+  //     text input does nothing — a text input cannot receive a
+  //     rich-content image. Fix: a contenteditable Paste box in the
+  //     form; tap it, then tap the clipboard pic / long-press Paste /
+  //     Ctrl+V — inserted img/file/link is captured and the box cleared.
+  // (2) Pasted pics went through gallery upload only, no detail read.
+  //     Fix: EVERY paste path (Paste button, paste event, Paste box,
+  //     image link, manual Add link) uploads the pic AND reads packet
+  //     detail (same visual-search as AI Camera detail-only, white bg
+  //     OFF) and auto-fills blank form fields. Typed fields are never
+  //     overwritten; detail fail = honest message, pic still added.
   const pasteHint = () => L(
-    "Clipboard theke pic pora jay nai — website e pic long-press kore Copy image / Copy image link koro, tarpor ekhane Paste chapao. Browser e Ctrl+V o cholbe. Na hole Upload / Gallery use koro.",
-    "Could not read a photo from the clipboard — long-press the photo on the website, Copy image / Copy image link, then press Paste here. Ctrl+V also works in a browser. Otherwise use Upload / Gallery.");
+    "Clipboard theke pic pora jay nai — niche Paste box-e tap kore keyboard clipboard theke pic select koro, ba website e pic long-press kore Copy image / Copy image link kore ekhane paste koro. Na hole Upload / Gallery use koro.",
+    "Could not read a photo from the clipboard — tap the Paste box below and pick the photo from the keyboard clipboard, or long-press the photo on the website, Copy image / Copy image link, then paste here. Otherwise use Upload / Gallery.");
   function pastedFile(blob: Blob, i: number): File {
     const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "") || "png";
     return new File([blob], `pasted-${Date.now()}-${i + 1}.${ext}`, { type: blob.type || "image/png" });
@@ -479,16 +486,185 @@ export default function AdminProducts() {
     const u = /^https?:\/\//i.test(fromHtml) ? fromHtml : /^https?:\/\//i.test(plain) ? plain : "";
     return u;
   }
-  function addPastedUrl(url: string) {
+  // Auto-fill blank fields from read detail; never overwrite typed data.
+  function applyPastedDetails(d: any): string[] {
+    if (!d) return [];
+    const norm = (s: any) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const cat = cats.find((c: any) => [d.category, d.subcategory].some((want: any) => {
+      const w = norm(want); if (!w) return false;
+      const n = norm(c.name);
+      return n === w || n.startsWith(w + " ") || w.startsWith(n + " ") || norm(c.slug) === w.replace(/ /g, " ");
+    }));
+    const brandHit = brands.find((b: any) => String(b.name || "").toLowerCase() === String(d.brand || "").toLowerCase());
+    const want: [keyof FormState, any, string][] = [
+      ["name", d.name, "name"],
+      ["brand", d.brand ? (brandHit ? idOf(brandHit) : d.brand) : "", "brand"],
+      ["packageSize", d.packageSize, "package size"],
+      ["unit", d.unit, "unit"],
+      ["description", d.description, "description"],
+      ["tags", Array.isArray(d.tags) && d.tags.length ? d.tags.join(", ") : "", "tags"],
+      ["price", d.suggestedPrice ? String(d.suggestedPrice) : "", "price"],
+    ];
+    const blank = (f: FormState, k: keyof FormState) =>
+      !(f as any)[k] || (k === "unit" && f.unit === "pcs");
+    const filled = want.filter(([k, v]) => v && blank(form, k)).map(([, , label]) => label);
+    if (cat && (!form.category || (cats[0] && form.category === idOf(cats[0])))) filled.push("category");
+    setForm(f => {
+      const patch: Partial<FormState> = {};
+      for (const [k, v] of want) if (v && blank(f, k)) (patch as any)[k] = v;
+      if (cat && (!f.category || (cats[0] && f.category === idOf(cats[0])))) patch.category = idOf(cat);
+      if (d.isImported === true && !f.isImported) patch.isImported = true;
+      return { ...f, ...patch };
+    });
+    return filled;
+  }
+  async function processPastedFiles(files: File[]) {
+    const list = files.filter(f => !f.type || f.type.startsWith("image/")).slice(0, 8);
+    if (!list.length || galleryBusy.current) return;
+    galleryBusy.current = true;
+    setUploadError("");
+    setUploadOk(L("⏳ Paste kora pic upload + detail portese…", "⏳ Uploading pasted photo + reading details…"));
+    const detailsList: any[] = [];
+    let added = 0;
+    try {
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i];
+        setUpload({ done: i, total: list.length, name: file.name });
+        try {
+          const dataUrl = await compressUpload(file, 1400, 900_000);
+          // Detail read parallel with upload; cap reads (rate limit).
+          const detailP = i < 4 ? readProductDetails(dataUrl).catch(() => null) : Promise.resolve(null);
+          await uploadChosen(file.name, dataUrl, true);
+          added++;
+          setUploadOk(L("⏳ Pic add hoise — detail portese…", "⏳ Photo added — reading details…"));
+          const d = await detailP;
+          if (d) detailsList.push(d);
+        } catch (err: any) {
+          setUploadError(err?.message || L("Pic upload hoyni — abar try koro", "Photo upload failed — try again"));
+        }
+      }
+    } finally { setUpload(null); galleryBusy.current = false; }
+    if (!added) return;
+    const merged = mergeAiDetails(detailsList);
+    if (merged) {
+      setAiDetails(merged);
+      const filled = applyPastedDetails(merged);
+      setUploadOk(filled.length
+        ? L(`✅ Pic add + detail form-e boshe geche (${filled.join(", ")}) — price check kore Save/Add chapao`,
+            `✅ Photo added + details filled (${filled.join(", ")}) — check price, then Save/Add`)
+        : L("✅ Pic add hoise, detail paisi kintu form-e age thekei likha ache — tai bodlai nai. Check kore Save chapao",
+            "✅ Photo added, details read but the form was already filled — nothing overwritten. Check, then Save"));
+    } else {
+      setUploadOk(L("✅ Pic add hoise — kintu detail pora jay nai, nam/price nije likhe Save chapao",
+                    "✅ Photo added — but details could not be read, type name/price yourself, then Save"));
+    }
+  }
+  async function processPastedUrl(url: string) {
+    setUploadError("");
+    setUploadOk(L("⏳ Link theke pic + detail portese…", "⏳ Reading photo + details from link…"));
+    // Same-origin Next image optimizer fetches the external pic
+    // server-side, so CORS/CSP do not block the detail read.
+    const tries = [
+      `/_next/image?url=${encodeURIComponent(url)}&w=1080&q=75`,
+      url,
+    ];
+    for (const src of tries) {
+      try {
+        const r = await fetch(src);
+        if (!r.ok) continue;
+        const blob = await r.blob();
+        if (!blob.type.startsWith("image/")) continue;
+        await processPastedFiles([pastedFile(blob, 0)]);
+        return;
+      } catch { /* try next / fallback below */ }
+    }
+    // Link block hole pic link tai form-e thakbe (ager moto), detail
+    // pora jabe na — honest message, dead button na.
     const imageLike = /\.(png|jpe?g|webp|gif|avif)($|\?)/i.test(url) || url.includes("/api/images/");
     if (imageLike) {
       setForm(f => ({ ...f, images: [...f.images, url] }));
-      setUploadError("");
-      setUploadOk(L("✅ Paste kora pic add hoise — ekhon Save/Update chapao", "✅ Pasted photo added — now press Save/Update"));
+      setUploadOk(L("✅ Pic link add hoise — link theke detail pora jay nai (website block kore), nam/price nije likho. Detail chaile pic copy kore Paste box-e dao",
+                    "✅ Photo link added — details could not be read from the link (website blocks it), type name/price yourself. For auto details, copy the photo into the Paste box"));
     } else {
       setImageUrl(url);
-      setUploadOk(L("Link paste hoise — pic er link hole Add chapao", "Link pasted — if it is a photo link, press Add"));
+      setUploadError(L("Ei link ta pic er link mone hocche na — pic long-press kore Copy image link koro, ba Paste box-e pic dao",
+                       "This does not look like a photo link — long-press the photo, Copy image link, or put the photo in the Paste box"));
     }
+  }
+  // Paste box inserted <img src=data:/blob:/https:> -> File.
+  async function fileFromImageSrc(src: string): Promise<File | null> {
+    try {
+      if (src.startsWith("data:")) {
+        const blob = await (await fetch(src)).blob();
+        return blob.type.startsWith("image/") ? pastedFile(blob, 0) : null;
+      }
+      if (src.startsWith("blob:")) {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = src;
+        });
+        const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const cx = c.getContext("2d"); if (!cx) return null;
+        cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, c.width, c.height);
+        cx.drawImage(img, 0, 0, c.width, c.height);
+        const blob = await new Promise<Blob | null>(res => c.toBlob(res, "image/jpeg", 0.85));
+        return blob ? pastedFile(blob, 0) : null;
+      }
+    } catch { return null; }
+    return null;
+  }
+  function handlePasteData(dt: DataTransfer | null): boolean {
+    if (!dt) return false;
+    const files = Array.from(dt.files || []).filter(f => f.type.startsWith("image/"));
+    const itemFiles = files.length ? files
+      : Array.from(dt.items || []).filter(i => i.type.startsWith("image/"))
+          .map(i => i.getAsFile()).filter(Boolean) as File[];
+    if (itemFiles.length) {
+      processPastedFiles(itemFiles.map((f, i) => f.name ? f : pastedFile(f, i)));
+      return true;
+    }
+    const url = imageUrlFromPaste(dt.getData("text/plain"), dt.getData("text/html"));
+    if (url) { processPastedUrl(url); return true; }
+    return false;
+  }
+  // Paste box: keyboard clipboard pic tap inserts an <img> here
+  // (rich content), long-press Paste / Ctrl+V fires paste with file.
+  function onPasteBoxPaste(e: any) {
+    e.stopPropagation();
+    if (handlePasteData(e.clipboardData)) {
+      e.preventDefault();
+      if (e.currentTarget) e.currentTarget.innerHTML = "";
+    }
+  }
+  async function onPasteBoxInput(e: any) {
+    const el = e.currentTarget as HTMLElement;
+    const img = el.querySelector?.("img");
+    const src = img?.getAttribute?.("src") || "";
+    if (src) {
+      el.innerHTML = "";
+      if (/^https?:\/\//i.test(src)) { processPastedUrl(src); return; }
+      const file = await fileFromImageSrc(src);
+      if (file) { processPastedFiles([file]); return; }
+      setUploadError(pasteHint());
+      return;
+    }
+    const text = (el.innerText || "").trim();
+    const url = /^https?:\/\/\S+$/i.test(text) ? text : "";
+    if (url && (/\.(png|jpe?g|webp|gif|avif)($|\?)/i.test(url) || url.includes("/api/images/") || url.length >= 40)) {
+      el.innerHTML = "";
+      processPastedUrl(url);
+    }
+  }
+  function onPasteBoxDrop(e: any) {
+    e.preventDefault(); e.stopPropagation();
+    if (!handlePasteData(e.dataTransfer)) setUploadError(pasteHint());
+  }
+  // Image-URL box: paste pic/link here also auto-reads detail.
+  function onUrlPaste(e: any) {
+    e.stopPropagation();
+    if (handlePasteData(e.clipboardData)) { e.preventDefault(); setImageUrl(""); }
   }
   async function onPastePic() {
     setUploadError(""); setUploadOk("");
@@ -505,11 +681,11 @@ export default function AdminProducts() {
             }
           }
         }
-        if (files.length) { await onGalleryFiles(files); return; }
+        if (files.length) { await processPastedFiles(files); return; }
       }
       const text = clip?.readText ? await clip.readText().catch(() => "") : "";
       const url = imageUrlFromPaste(text, "");
-      if (url) { addPastedUrl(url); return; }
+      if (url) { await processPastedUrl(url); return; }
       setUploadError(pasteHint());
     } catch {
       setUploadError(pasteHint());
@@ -517,22 +693,20 @@ export default function AdminProducts() {
   }
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      // Paste box / URL box handle their own paste (no double add).
+      if (target?.closest?.("[data-paste-box], [data-paste-url]")) return;
       const dt = e.clipboardData;
       if (!dt) return;
       const files = Array.from(dt.files || []).filter(f => f.type.startsWith("image/"));
-      const itemFiles = files.length ? files
-        : Array.from(dt.items || []).filter(i => i.type.startsWith("image/"))
-            .map(i => i.getAsFile()).filter(Boolean) as File[];
-      if (itemFiles.length) {
+      if (files.length || Array.from(dt.items || []).some(i => i.type.startsWith("image/"))) {
         e.preventDefault();
-        onGalleryFiles(itemFiles.map((f, i) => f.name ? f : pastedFile(f, i)));
+        handlePasteData(dt);
         return;
       }
-      const target = e.target as HTMLElement | null;
       const editable = !!target?.closest?.("input, textarea, select, [contenteditable='true']");
       if (editable) return; // normal text paste in fields stays untouched
-      const url = imageUrlFromPaste(dt.getData("text/plain"), dt.getData("text/html"));
-      if (url) { e.preventDefault(); addPastedUrl(url); }
+      if (handlePasteData(dt)) e.preventDefault();
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
@@ -639,8 +813,10 @@ export default function AdminProducts() {
     const u = imageUrl.trim();
     if (!u) return;
     if (!/^https?:\/\//i.test(u)) { setUploadError(L("ছবির লিংক http:// বা https:// দিয়ে শুরু হতে হবে", "Image link must start with http:// or https://")); return; }
-    setForm(f => ({ ...f, images: [...f.images, u] }));
     setImageUrl("");
+    // King: "Product paste korle detail asha kotha" — link Add korleo
+    // pic upload + detail auto-fill hobe, sudhu link boshe thakbe na.
+    processPastedUrl(u);
   }
 
   async function stock(id: string, type: string) {
@@ -836,6 +1012,12 @@ export default function AdminProducts() {
                   <ImagePlus size={18} className="shrink-0" /> <span className="truncate">{L("Paste pic", "Paste photo")}</span>
                 </button>
                 <p className="text-[11px] text-slate-500 mt-1">{L("Website theke pic copy kore Paste chapao — browser e Ctrl+V o cholbe.", "Copy a photo from a website, then press Paste — Ctrl+V works in a browser too.")}</p>
+                <p className="text-[11px] font-bold text-sky-700 mt-2">{L("Keyboard clipboard pic: niche box-e tap kore pic select koro — detail auto ashbe ↓", "Keyboard clipboard photo: tap the box below, then pick the photo — details auto-fill ↓")}</p>
+                <div data-paste-box="1" contentEditable suppressContentEditableWarning role="textbox"
+                  aria-label={L("Paste box — ekhane pic paste koro", "Paste box — paste photo here")}
+                  onPaste={onPasteBoxPaste} onInput={onPasteBoxInput}
+                  onDragOver={e => e.preventDefault()} onDrop={onPasteBoxDrop}
+                  className="mt-1 min-h-[48px] rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 px-3 py-3 text-sm font-bold text-sky-800 outline-none focus:border-sky-500" />
                 {upload && (
                   <div className="mt-2">
                     <div className="h-2.5 bg-purple-50 rounded-full overflow-hidden">
@@ -948,7 +1130,8 @@ export default function AdminProducts() {
                 {uploadError && <p className="text-sm text-red-600 bg-red-50 rounded-xl p-2.5 mt-2">{uploadError}</p>}
               </div>
               <div className="flex gap-2 items-start">
-                <input placeholder={t("products.imageUrlPlaceholder")} value={imageUrl}
+                <input data-paste-url="1" placeholder={t("products.imageUrlPlaceholder")} value={imageUrl}
+                  onPaste={onUrlPaste}
                   onChange={e => setImageUrl(e.target.value)}
                   onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addImageUrl(); } }}
                   className={input} />
