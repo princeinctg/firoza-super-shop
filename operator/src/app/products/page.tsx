@@ -707,6 +707,13 @@ export default function AdminProducts() {
   async function onPastePic() {
     setUploadError(""); setUploadOk("");
     try {
+      // King 2026-12-26: inside the app WebView navigator.clipboard
+      // is blocked — read the system clipboard via the native bridge.
+      const nativeData = (window as any).FirozaNative?.readClipboardImage?.();
+      if (typeof nativeData === "string" && nativeData.startsWith("data:image/")) {
+        const f = await fileFromImageSrc(nativeData);
+        if (f) { await processPastedFiles([f]); return; }
+      }
       const clip: any = navigator.clipboard;
       if (clip?.read) {
         const items = await clip.read();
@@ -748,7 +755,31 @@ export default function AdminProducts() {
       if (handlePasteData(dt)) e.preventDefault();
     };
     window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
+    // King 2026-12-26: keyboard (Gboard) clipboard pic tap in the app
+    // arrives natively (rich content / commitContent) as this event —
+    // stock WebView could not receive it at all. Same upload + AI
+    // detail path as every other paste. Pending queue covers a paste
+    // made before this page mounted.
+    const onNativePaste = (e: any) => {
+      const dataUrl = e?.detail?.dataUrl;
+      if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) return;
+      const pending = (window as any).__firozaPendingPaste;
+      if (Array.isArray(pending)) {
+        const i = pending.indexOf(dataUrl);
+        if (i >= 0) pending.splice(i, 1);
+      }
+      fileFromImageSrc(dataUrl).then(f => { if (f) processPastedFiles([f]); });
+    };
+    window.addEventListener("firoza-paste-image", onNativePaste);
+    const pendingPaste = (window as any).__firozaPendingPaste;
+    if (Array.isArray(pendingPaste) && pendingPaste.length) {
+      pendingPaste.splice(0).forEach((dataUrl: string) =>
+        onNativePaste({ detail: { dataUrl } }));
+    }
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("firoza-paste-image", onNativePaste);
+    };
   });
   async function onFiles(files: File[] | FileList | null) {
     if (!files || files.length === 0) return;

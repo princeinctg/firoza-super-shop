@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
     private static final String API_HOST = "firoza-super-shop-server.onrender.com";
     private static final String APP_SCHEME = "firoza-operator";
     private static final int FILE_CHOOSER = 1001;
-    private WebView web;
+    private RichWebView web;
     private ValueCallback<Uri[]> fileCallback;
     private PermissionRequest pendingCameraRequest;
     private Uri cameraPhotoUri;
@@ -74,7 +74,16 @@ public class MainActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.WHITE);
-        web = new WebView(this);
+        // King 2026-12-26: keyboard clipboard pic tap did nothing in
+        // the app — stock WebView has no rich-content (commitContent)
+        // support. RichWebView declares image/* and delivers the
+        // committed photo to the page as firoza-paste-image.
+        web = new RichWebView(this);
+        web.setPasteImageListener(dataUrl -> web.evaluateJavascript(
+            "(function(d){window.__firozaPendingPaste=window.__firozaPendingPaste||[];"
+            + "window.__firozaPendingPaste.push(d);"
+            + "window.dispatchEvent(new CustomEvent('firoza-paste-image',{detail:{dataUrl:d}}));})('"
+            + dataUrl + "')", null));
         web.setBackgroundColor(Color.WHITE);
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -369,6 +378,26 @@ public class MainActivity extends Activity {
             });
         }
         // Camera only at upload/scan time; microphone is never requested.
+        // King 2026-12-26: in-app "Paste pic" — navigator.clipboard
+        // is blocked in WebView, so read the system clipboard natively
+        // (app is foreground, allowed). Returns a data URL or "".
+        @JavascriptInterface public String readClipboardImage() {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                    getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm == null || !cm.hasPrimaryClip()) return "";
+                android.content.ClipData clip = cm.getPrimaryClip();
+                if (clip == null) return "";
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    Uri u = clip.getItemAt(i).getUri();
+                    if (u != null) {
+                        String d = RichWebView.readUriAsDataUrl(MainActivity.this, u, null);
+                        if (d != null) return d;
+                    }
+                }
+            } catch (Exception ignored) {}
+            return "";
+        }
         @JavascriptInterface public void requestCameraPermission() {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
