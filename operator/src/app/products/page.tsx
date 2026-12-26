@@ -320,6 +320,16 @@ export default function AdminProducts() {
       aiUploading.current = false;
       setUpload(null);
     }
+    // Offline-kept pics (data URLs in the form/draft): upload them now
+    // that Save is pressed; if the server is still down uploadChosen
+    // returns the data URL again and the draft stays for the next try.
+    if (eff.images.some(x => x.startsWith("data:image/"))) {
+      const uploaded: string[] = [];
+      for (const img of eff.images)
+        uploaded.push(img.startsWith("data:image/") ? await uploadChosen("photo", img, false) : img);
+      eff = { ...eff, images: uploaded };
+      setForm(eff);
+    }
     const price = Number(eff.price);
     const discountPrice = eff.discountPrice === "" ? null : Number(eff.discountPrice);
     if (!eff.name.trim()) return setMsg(t("products.errName"));
@@ -419,7 +429,20 @@ export default function AdminProducts() {
         await new Promise(res => setTimeout(res, 2000));
       }
     }
-    if (lastErr) throw lastErr;
+    if (lastErr) {
+      // King 2026-12-26: "server kaj na korleo photo upload hbe" —
+      // server down (Render suspended) hole pic hariye jabe na: compressed
+      // pic form-e + draft-e (localStorage) thake, server ashle Save-e
+      // auto upload hoye product-e boshebe. Detail server cholle ashbe.
+      const st = lastErr?.status;
+      if ((!st || st >= 500 || st === 429) && dataUrl.startsWith("data:image/")) {
+        if (append) setForm(f => f.images.includes(dataUrl) ? f : ({ ...f, images: [...f.images, dataUrl] }));
+        setUploadOk(L("✅ Pic phone-e save hoise — server ekhon bondho, server ashle Save chaplei pic upload + product add hobe. Detail-o tokhon ashbe",
+                      "✅ Photo saved on this phone — server is down now; when it is back, press Save and the photo uploads + product adds. Details will come then too"));
+        return dataUrl;
+      }
+      throw lastErr;
+    }
     const url = d?.url || d?.data?.url || (typeof d?.data === "string" ? d.data : "") || d?.imageUrl;
     if (!url) throw new Error(t("products.errNoImageUrl"));
     if (append) setForm(f => ({ ...f, images: [...f.images, url] }));
