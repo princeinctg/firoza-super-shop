@@ -1562,7 +1562,7 @@ export function createApp() {
     };
   }
 
-  app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
+  app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", build: "vercel-api-v3", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
   // ---------- AUTH ----------
   const registerSchema = z.object({

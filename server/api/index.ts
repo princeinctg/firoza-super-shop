@@ -22,6 +22,13 @@ function ensureDb(): Promise<unknown> {
 }
 
 export default async function handler(req: any, res: any) {
+  // Health must answer even if the DB is unreachable, so a deploy can be
+  // verified (build marker + db state) instead of masking as a 503/500.
+  const path = String(req.url || "").split("?")[0];
+  if (path === "/api/health") {
+    ensureDb().catch(() => null);
+    return app(req, res);
+  }
   try {
     await ensureDb();
   } catch {
