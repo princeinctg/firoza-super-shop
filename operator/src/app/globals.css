@@ -155,3 +155,15 @@ html.dark { color-scheme: dark; }
 .dark .text-emerald-700,.dark .text-green-700{color:#4ade80!important}
 .dark .text-red-700{color:#fca5a5!important}
 .no-scrollbar{scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}
+
+/* King 2026-12-26 app speed: framer-motion removed (big JS parse cost on
+   low-end WebView) — same feel with tiny CSS animations. */
+@keyframes firozaReveal{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes firozaSlide{from{opacity:0;transform:translateX(48px)}to{opacity:1;transform:none}}
+@keyframes firozaSlideLeft{from{opacity:0;transform:translateX(-30px)}to{opacity:1;transform:none}}
+@keyframes firozaPop{from{opacity:0;transform:translateY(24px) scale(.96)}to{opacity:1;transform:none}}
+.firoza-reveal{animation:firozaReveal .5s ease-out both}
+.firoza-slide{animation:firozaSlide .45s ease-out both}
+.firoza-slide-left{animation:firozaSlideLeft .45s ease-out both}
+.firoza-pop{animation:firozaPop .3s ease-out both}
+@media (prefers-reduced-motion:reduce){.firoza-reveal,.firoza-slide,.firoza-slide-left,.firoza-pop{animation:none}}

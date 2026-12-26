@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
   Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog,
@@ -26,8 +25,7 @@ import {
 import { optimizedImage, compressUpload } from "@/lib/image";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
-  <motion.div className={className} initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true, margin: "-40px" }} transition={{ duration: 0.5, delay }}>{children}</motion.div>
+  <div className={`firoza-reveal ${className || ""}`} style={delay ? { animationDelay: `${delay}s` } : undefined}>{children}</div>
 );
 
 const NAV: [TKey, string, any][] = [

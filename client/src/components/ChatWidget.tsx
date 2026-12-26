@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { MessageCircle, X, Send } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -42,10 +41,8 @@ export default function ChatWidget() {
         className="fixed bottom-24 md:bottom-5 right-3.5 sm:right-5 z-[60] h-12 px-4 inline-flex items-center gap-2 grad text-white font-black text-sm rounded-full shadow-xl ring-2 ring-white hover:scale-105 active:scale-95 transition">
         {open ? <X className="text-white" /> : <><MessageCircle className="fill-white text-white" size={20} />{lang === "en" ? "Chat" : "চ্যাট"}</>}
       </button>}
-      <AnimatePresence>
         {open && (
-          <motion.div initial={{ opacity: 0, y: 30, scale: 0.95 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 30, scale: 0.95 }}
-            className="fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70dvh)" }}>
+          <div className="firoza-pop fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70dvh)" }}>
             <div className="grad text-white px-4 py-3 flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <b>{t("chatTitle")}</b>
@@ -65,9 +62,8 @@ export default function ChatWidget() {
               <input value={input} maxLength={1000} onChange={e => setInput(e.target.value)} placeholder={t("chatPlaceholder")} aria-label={t("chatPlaceholder")} className="flex-1 border rounded-full px-4 py-2.5 outline-none focus:border-purple-500 min-w-0" />
               <button className="grad text-white rounded-full p-3" aria-label={t("send")}><Send size={17} /></button>
             </form>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
 import { ChevronLeft, ChevronRight, Sparkles, Zap, Droplets, ShoppingBasket, Flame, ArrowRight, ShieldCheck, Truck, Banknote } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import { api } from "@/lib/api";
@@ -77,10 +76,7 @@ export default function HeroCarousel() {
       }}
       aria-roledescription="carousel" aria-label={L("অফারসমূহ", "Promotions")}
     >
-      <AnimatePresence mode="wait">
-        <motion.div key={i} initial={{ opacity: 0, x: 60 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -60 }}
-          transition={{ duration: 0.45, ease: "easeOut" }}
-          className={`relative bg-gradient-to-br ${s.bg} overflow-hidden`}>
+        <div key={i} className={`firoza-slide relative bg-gradient-to-br ${s.bg} overflow-hidden`}>
           {/* King: banner image must be clearly visible — its own panel,
               never hidden behind text/overlay. Mobile: image on top. */}
           <div className="grid md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] w-full min-w-0">
@@ -102,8 +98,7 @@ export default function HeroCarousel() {
               </div>
             </div>
           </div>
-        </motion.div>
-      </AnimatePresence>
+        </div>
 
       <button onClick={() => go(-1)} aria-label={L("আগের স্লাইড", "Previous slide")}
         className="hidden sm:block absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronLeft /></button>

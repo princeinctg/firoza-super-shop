@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import HeroCarousel from "@/components/HeroCarousel";
 import OfferHero from "@/components/OfferHero";
 import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
@@ -39,13 +39,25 @@ export default function Home() {
   const [topRated, setTopRated] = useState<any[]>([]);
   const [brands, setBrands] = useState<any[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const freshSettled = useRef(false);
   const [all, setAll] = useState<any[]>([]);
   useEffect(() => {
+    // King 2026-12-26 app speed: repeat app open shows last home data
+    // instantly (stale-while-revalidate, max 6h old) while fresh data
+    // loads behind it — no skeleton wait on every open.
+    try {
+      const c = JSON.parse(localStorage.getItem("firoza-home-cache-v1") || "null");
+      if (c && Date.now() - c.at < 6 * 3600000 && (c.flash?.length || c.best?.length)) {
+        if (c.cats?.length) setCats(c.cats);
+        setFlash(c.flash || []); setBest(c.best || []); setImported(c.imported || []);
+        setTopRated(c.topRated || []); setBrands(c.brands || []); setAll(c.all || []); setLoaded(true);
+      }
+    } catch {}
     // Skeleton until ALL home sections settle — before, `loaded` followed
     // only the flash fetch, so Top Rated / Best / Brands popped in late
     // and shoved the page around on slow phones.
     let pending = 6;
-    const tick = () => { if (--pending <= 0) setLoaded(true); };
+    const tick = () => { if (--pending <= 0) { freshSettled.current = true; setLoaded(true); } };
     api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {});
     api("/api/products?topRated=1&sort=rating&limit=10").then(d => setTopRated(d.data || [])).catch(() => setTopRated([])).finally(tick);
     api("/api/products?flash=1&sort=rating&limit=10").then(d => setFlash(d.data || [])).catch(() => setFlash([])).finally(tick);
@@ -54,6 +66,12 @@ export default function Home() {
     api("/api/products?sort=rating&limit=50").then(d => setAll(d.data || [])).catch(() => setAll([])).finally(tick);
     api("/api/brands").then(d => setBrands((d.data || []).filter((b: any) => !["bisk-club","whiteplus","like","signal","vatika","bakeman-s","hi5","yummy","nur","life-care","kool","radhuni","ruchi","mr-noodles","mithai","memory","millat","mitat","nandini","mama","meril","marks","center-fresh","mentos","kitkat","life","funtastic","happy-bite"].includes(b.slug)))).catch(() => {}).finally(tick);
   }, []);
+
+  useEffect(() => {
+    if (!loaded || !freshSettled.current || (!flash.length && !best.length)) return;
+    try { localStorage.setItem("firoza-home-cache-v1", JSON.stringify({ at: Date.now(), cats, flash, best, imported, topRated, brands, all })); } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, cats, flash, best, imported, topRated, brands, all]);
 
   const skeletonGrid = (
     <div aria-hidden="true" data-home-skeleton className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4 min-w-0">

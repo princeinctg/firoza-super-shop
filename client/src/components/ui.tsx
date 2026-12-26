@@ -3,7 +3,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
 import { useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
 import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut } from "lucide-react";
 import { taka, api, token, FALLBACK_CATEGORIES } from "@/lib/api";
 import { clearSession } from "@/lib/session";
@@ -14,8 +13,7 @@ import VisualSearchButton from "@/components/VisualSearch";
 import { optimizedImage, onImageError } from "@/lib/image";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
-  <motion.div className={className} initial={{ opacity: 0, y: 28 }} whileInView={{ opacity: 1, y: 0 }}
-    viewport={{ once: true, margin: "-60px" }} transition={{ duration: 0.55, delay, ease: "easeOut" }}>{children}</motion.div>
+  <div className={`firoza-reveal ${className || ""}`} style={delay ? { animationDelay: `${delay}s` } : undefined}>{children}</div>
 );
 
 // Category icon: simple code SVG (Lucide) chosen by slug/name — never the
@@ -398,7 +396,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
   const out = p.availableStock === 0;
   return (
     <Reveal delay={delay}>
-      <motion.div whileHover={{ y: -5 }} className="bg-white rounded-2xl border border-slate-200/75 shadow-sm hover:shadow-xl transition overflow-hidden h-full flex flex-col min-w-0">
+      <div className="bg-white rounded-2xl border border-slate-200/75 shadow-sm hover:shadow-xl hover:-translate-y-1 transition overflow-hidden h-full flex flex-col min-w-0">
         {/* Template: discount badge top-left, floating share top-right */}
         <div className="relative w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
           <Link href={`/product/${p.slug || p._id}`} className="absolute inset-0 block" aria-label={p.name}>
@@ -442,7 +440,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             </div>
           )}
         </div>
-      </motion.div>
+      </div>
     </Reveal>
   );
 }
