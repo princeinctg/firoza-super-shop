@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import HeroCarousel from "@/components/HeroCarousel";
 import OfferHero from "@/components/OfferHero";
+import ApkInstallSection from "@/components/ApkInstallSection";
 import { ProductCard, Reveal, SectionTitle, CategoryIcon } from "@/components/ui";
 import { Truck, ShieldCheck, CreditCard, RotateCcw, Star, Zap, Candy, Flower2, Sparkles, ArrowRight } from "lucide-react";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
@@ -108,6 +109,10 @@ export default function Home() {
           ))}
         </div>
       </Reveal>
+
+      {/* King 2026-12-26: home page-e APK install section — Customer
+          app upore, Admin + Operator app niche (staff only). */}
+      <Reveal><ApkInstallSection /></Reveal>
 
       <section className="mt-10">
         <SectionTitle title={t("shopByCategory")} sub={t("shopByCategorySub")} href="/shop" />
