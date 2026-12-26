@@ -294,7 +294,7 @@ export default function AdminProducts() {
           "radhuni":"Square","ruchi":"Square","meril":"Square",
           "signal":"Unilever","vatika":"Dabur","bakeman s":"Akij","hi5":"Akij",
           "yummy":"Akij","funtastic":"Akij","happy bite":"IFAD","marks":"Abul Khair Group",
-          "center fresh":"Perfetti Van Melle","mentos":"Perfetti Van Melle","kitkat":"Nestlé",
+          "center fresh":"Perfetti Van Melle","mentos":"Perfetti Van Melle","kitkat":"Nestlé","belleame":"New Zealand Dairy",
         };
         const name = parentBrand[eff.brand.trim().toLowerCase().replace(/[^a-z0-9]+/g," ").trim()] || eff.brand.trim();
         const norm = (x: any) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -596,7 +596,7 @@ export default function AdminProducts() {
       "radhuni":"Square","ruchi":"Square","meril":"Square",
       "signal":"Unilever","vatika":"Dabur","bakeman s":"Akij","hi5":"Akij",
       "yummy":"Akij","funtastic":"Akij","happy bite":"IFAD","marks":"Abul Khair Group",
-      "center fresh":"Perfetti Van Melle","mentos":"Perfetti Van Melle","kitkat":"Nestlé",
+      "center fresh":"Perfetti Van Melle","mentos":"Perfetti Van Melle","kitkat":"Nestlé","belleame":"New Zealand Dairy",
     };
     const brandName = d.brand
       ? parentBrand[String(d.brand).trim().toLowerCase().replace(/[^a-z0-9]+/g," ").trim()] || String(d.brand).trim()

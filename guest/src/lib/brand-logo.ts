@@ -64,6 +64,11 @@ const KNOWN: Record<string, string> = {
   "unilever": "/brands/unilever.svg?v=4",
 
   "wild-stone": "/brands/wild-stone.svg?v=9",
+  "za-n-zee": "/brands/za-n-zee.svg?v=16",
+  "zanzee": "/brands/za-n-zee.svg?v=16",
+  "za-n-zee-ice-cream": "/brands/za-n-zee.svg?v=16",
+  "new-zealand-dairy": "/brands/new-zealand-dairy.svg?v=16",
+  "belleame": "/brands/new-zealand-dairy.svg?v=16",
   "l-oreal": "/brands/loreal.svg?v=4", loreal: "/brands/loreal.svg?v=4", nestle: "/brands/nestle.svg?v=4",
 };
 const PALETTES: [string, string][] = [
