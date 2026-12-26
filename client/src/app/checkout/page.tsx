@@ -103,12 +103,13 @@ export default function Checkout() {
     let cancelled = false;
     (async () => {
       const fresh = await Promise.all(cart.map(async (i: any) => {
-        try { const d = await api(`/api/products/${i._id}`); return d.data || d; } catch { return null; }
+        try { const d = await api(`/api/products/${i._id}`); return d.data || d; } catch { return { __keep: true }; } // network/server fail: never delete cart
       }));
       if (cancelled) return;
       let changed = false;
       const next = cart.flatMap((i: any, idx: number) => {
         const p = fresh[idx];
+        if (p?.__keep) return [i];
         if (!p || p.isActive === false) { changed = true; return []; }
         const stock = typeof p.availableStock === "number" ? p.availableStock : i.availableStock;
         const qty = typeof stock === "number" ? Math.min(i.quantity, stock) : i.quantity;

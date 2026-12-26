@@ -100,9 +100,9 @@ export default function VisualSearchButton() {
               <h2 className="text-lg sm:text-xl font-black flex items-center gap-2"><Camera size={21} className="text-purple-700" aria-hidden="true" />{L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}</h2>
               <button onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")} className="p-2 rounded-full hover:bg-purple-50"><X /></button>
             </div>
-            <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden"
+            <input ref={camRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none"
               onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
-            <input ref={upRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden"
+            <input ref={upRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only absolute opacity-0 pointer-events-none"
               onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
             {!preview ? (
               <div className="grid grid-cols-2 gap-3 mt-4">

@@ -119,8 +119,8 @@ export default function AdminProfile() {
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">
           <h2 className="font-black text-lg"><Camera size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("প্রোফাইল ছবি", "Profile Picture")}</h2>
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e => { uploadPic(e.target.files?.[0]); e.target.value = ""; }} />
-          <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { uploadPic(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={fileRef} type="file" accept="image/*" className="sr-only absolute opacity-0 pointer-events-none" onChange={e => { uploadPic(e.target.files?.[0]); e.target.value = ""; }} />
+          <input ref={camRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none" onChange={e => { uploadPic(e.target.files?.[0]); e.target.value = ""; }} />
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="grad text-white font-black px-5 py-2.5 rounded-full disabled:opacity-40"><ImagePlus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ছবি আপলোড", "Upload picture")}</button>
             <button type="button" disabled={busy} onClick={() => camRef.current?.click()} className="border-2 border-purple-200 text-purple-700 font-black px-5 py-2.5 rounded-full disabled:opacity-40 flex items-center gap-1.5"><Camera size={17} /> {L("ক্যামেরা", "Camera")}</button>

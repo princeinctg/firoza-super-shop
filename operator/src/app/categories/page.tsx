@@ -16,7 +16,7 @@ export default function AdminCategories() {
   const [editId, setEditId] = useState("");
   const [editName, setEditName] = useState("");
   const load = () => {
-    api("/api/admin/categories").then(d => setCats(d.data)).catch(e => { setCats([]); setMsg(e.message); });
+    api("/api/admin/categories").then(d => setCats(Array.isArray(d.data) ? d.data : [])).catch(e => { setCats([]); setMsg(e.message); });
     api("/api/admin/brands").then(d => setBrands(d.data)).catch(e => { setBrands([]); setMsg(e.message); });
   };
   useEffect(load, []);
@@ -97,7 +97,7 @@ export default function AdminCategories() {
           {kind === "brands" && (
             <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700">
               <AppIcon kind="upload" size={14} />{L("লোগো", "Logo")}
-              <input type="file" accept="image/*" className="hidden" aria-label={L(`${c.name} লোগো ছবি বাছুন`, `Choose logo picture for ${c.name}`)}
+              <input type="file" accept="image/*" className="sr-only absolute opacity-0 pointer-events-none" aria-label={L(`${c.name} লোগো ছবি বাছুন`, `Choose logo picture for ${c.name}`)}
                 onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; pickLogo(c, f); }} />
             </label>
           )}

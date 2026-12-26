@@ -199,7 +199,7 @@ export default function AdminOrders() {
               </div>
 
               <div className="space-y-3 py-4">
-                {o.items.map((x: any, itemIndex: number) => (
+                {(o.items || []).map((x: any, itemIndex: number) => (
                   <div key={`${x.product || x.name}-${itemIndex}`} className="flex min-w-0 items-center gap-3">
                     {x.image
                       ? <img decoding="async" loading="lazy" src={optimizedImage(x.image, 192)} alt="" className="h-16 w-16 shrink-0 rounded-2xl border border-purple-100 object-cover dark:border-purple-500/25" />

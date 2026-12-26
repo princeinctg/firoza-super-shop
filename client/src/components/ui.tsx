@@ -63,7 +63,7 @@ export function addToLocalCart(p: any, qty = 1) {
 // Wishlist (King): heart add/remove, persisted in localStorage; synced to
 // server account when logged in (client). Guest keeps it on the device.
 export function getWishlist(): any[] {
-  try { return JSON.parse(localStorage.getItem("firoza-wishlist") || "[]"); } catch { return []; }
+  try { const v = JSON.parse(localStorage.getItem("firoza-wishlist") || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
 }
 export function inWishlist(id: string) { return getWishlist().some((i: any) => i._id === id); }
 export function toggleWishlist(p: any) {

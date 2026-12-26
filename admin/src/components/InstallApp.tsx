@@ -23,7 +23,8 @@ export default function InstallApp() {
   useEffect(() => {
     initPwaAutoUpdate();
     const standalone = window.matchMedia("(display-mode: standalone)").matches
-      || (navigator as any).standalone === true;
+      || (navigator as any).standalone === true
+      || !!(window as any).FirozaNative; // inside APK: auto update, no download banner
     if (standalone) return;
     try {
       const until = Number(localStorage.getItem("firoza-install-dismissed") || 0);

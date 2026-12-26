@@ -42,6 +42,8 @@ const KNOWN: Record<string, string> = {
 
   "lindt": "/brands/lindt.svg?v=4",
   "maybelline": "/brands/maybelline.svg?v=4",
+  "meghna-group": "/brands/meghna-group.svg?v=15",
+  "meghna": "/brands/meghna-group.svg?v=15",
   "mediplus": "/brands/mediplus.svg?v=11",
   "mortein": "/brands/mortein.svg?v=4",
   "neocare": "/brands/neocare.svg?v=7",

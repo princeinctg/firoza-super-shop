@@ -274,7 +274,7 @@ export default function AdminReminders() {
               </button>}
               {!isOperator() && <label className={`grad text-white font-black text-sm px-4 py-2 rounded-full whitespace-nowrap cursor-pointer ${alarmBusy ? "opacity-50 pointer-events-none" : ""}`}>
                 {alarmBusy ? t("alarm.uploading") : <><Upload size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("alarm.upload")}</>}
-                <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" className="hidden"
+                <input type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" className="sr-only absolute opacity-0 pointer-events-none"
                   onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) uploadAlarmSound(f); }} />
               </label>}
               <button onClick={async () => { await unlockAudio(); previewAlarmSound("default"); }}

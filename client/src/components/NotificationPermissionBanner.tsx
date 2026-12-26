@@ -69,7 +69,8 @@ export default function NotificationPermissionBanner() {
     } catch {}
   };
 
-  if (!checked) return null;
+  const notifUnsupported = typeof window !== "undefined" && !nativeBridge() && typeof Notification === "undefined";
+  if (!checked || notifUnsupported) return null; // unsupported browser: never lock the app forever
   // Allow success / permission already granted: gate auto close, no Done tap.
   if (granted) return null;
 

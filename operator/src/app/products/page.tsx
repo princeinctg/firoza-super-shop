@@ -7,7 +7,6 @@ import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
 import { optimizedImage, compressUpload } from "@/lib/image";
 import { aiCameraServer, aiCameraDetailOnly, AI_WHITE_BG_AUTO, preloadAiModel } from "@/lib/ai-camera";
-import { requestCameraPermission } from "@/lib/push"; // King 2026-12-26: camera access off — ask Android permission on AI Camera tap // white bg auto OFF (King): detail read + original pic; white-bg code commit-e future use er jonno
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -66,8 +65,10 @@ export default function AdminProducts() {
   const aiDetailsEdited = useRef(false);
   const aiSeq = useRef(0);
   const aiUploading = useRef(false);
+  const galleryBusy = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
 
   const loadSeq = useRef(0);
   const load = useCallback(() => {
@@ -241,7 +242,19 @@ export default function AdminProducts() {
       // Brand must reach the live server as an ObjectId: reuse the
       // existing brand or create it (same flow as the import pages).
       if (eff.brand && !/^[a-f0-9]{24}$/i.test(eff.brand)) {
-        const name = eff.brand.trim();
+        // King 2026-12-26: No.1/Fresh boshe na — parent Meghna Group.
+        // Same parent rule for known sub-brands so AI/manual add never
+        // recreates a removed sub-brand.
+        const parentBrand: Record<string,string> = {
+          "no 1":"Meghna Group","no1":"Meghna Group","fresh":"Meghna Group",
+          "meghna":"Meghna Group","bisk club":"Pran","mr noodles":"Pran",
+          "mithai":"Pran","mama":"Pran","whiteplus":"Square","kool":"Square",
+          "radhuni":"Square","ruchi":"Square","meril":"Square",
+          "signal":"Unilever","vatika":"Dabur","bakeman s":"Akij","hi5":"Akij",
+          "yummy":"Akij","funtastic":"Akij","happy bite":"IFAD","marks":"Abul Khair Group",
+          "center fresh":"Perfetti Van Melle","mentos":"Perfetti Van Melle","kitkat":"Nestlé",
+        };
+        const name = parentBrand[eff.brand.trim().toLowerCase().replace(/[^a-z0-9]+/g," ").trim()] || eff.brand.trim();
         const norm = (x: any) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
         let hit = brands.find((x: any) => norm(x.name) === norm(name));
         if (!hit) {
@@ -421,17 +434,41 @@ export default function AdminProducts() {
       }
     } finally { aiProcessing.current = false; setUpload(null); }
   }
+  // King 2026-12-26: "Operator Upload / Gallery chole na" — gallery
+  // pics went into the AI Camera queue, so no pic appeared in the form
+  // and Upload looked dead. Gallery now uploads directly to the form;
+  // only AI Camera reads packet details.
+  async function onGalleryFiles(files: File[] | FileList | null) {
+    const all = Array.from(files || []);
+    const list = all.slice(0, 8);
+    if (!list.length || galleryBusy.current) return;
+    galleryBusy.current = true;
+    if (all.length > 8) setUploadError(L("Ekbare sorbochcho 8ta pic", "Maximum 8 photos at a time"));
+    setUploadError(""); setUploadOk("");
+    for (let i = 0; i < list.length; i++) {
+      const file = list[i];
+      setUpload({ done: i, total: list.length, name: file.name });
+      try {
+        const dataUrl = await compressUpload(file, 1400, 900_000);
+        await uploadChosen(file.name, dataUrl, true);
+      } catch (err: any) {
+        setUploadError(err?.message || L("Pic upload hoyni — abar try koro", "Photo upload failed — try again"));
+      }
+    }
+    setUpload(null); galleryBusy.current = false;
+    if (fileRef.current) fileRef.current.value = "";
+  }
   async function onFiles(files: File[] | FileList | null) {
     if (!files || files.length === 0) return;
     const sides = ["Front", "Back", "Side"];
-    const added: AiPhoto[] = Array.from(files).slice(0, 8).map((file, i) => ({
+    const room = Math.max(0, 12 - aiPhotos.length);
+    const added: AiPhoto[] = Array.from(files).slice(0, Math.min(8, room)).map((file, i) => ({
       id: `ai-${Date.now()}-${++aiSeq.current}`, name: file.name,
       side: sides[aiPhotos.length + i] || "Other",
       original: "", processed: "", error: "", busy: true, details: null,
       choice: "original" as const,
     }));
-    if (files.length > 8) setUploadError(L("Ekbare sorbochcho 8ta pic", "Maximum 8 photos at a time"));
-    setUploadError(""); setUploadOk("");
+    setUploadError(files.length > added.length ? L("Ekbare sorbochcho 8ta pic", "Maximum 8 photos at a time") : ""); setUploadOk("");
     setAiPhotos(ps => [...ps, ...added].slice(0, 12));
     if (!aiCoverId && added[0]) setAiCoverId(added[0].id);
     aiQueue.current.push(...added.map((p, i) => ({ id: p.id, file: Array.from(files)[i] })));
@@ -550,7 +587,7 @@ export default function AdminProducts() {
       <p className="flex items-start gap-1.5 text-sm text-purple-700 font-bold -mt-2 mb-4"><AppIcon kind="flame" size={16} className="mt-0.5 text-orange-500" />{t("products.heroNote")}</p>
       {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm break-words">{msg}</p>}
       <Reveal>
-        <form ref={formRef} noValidate onSubmit={save} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-[128px] lg:scroll-mt-6">
+        <form ref={formRef} noValidate onSubmit={save} data-pwa-update-block={form.name || form.images.length || aiPhotos.length || upload ? "1" : undefined} className="bg-white rounded-3xl shadow-sm p-4 sm:p-5 mb-5 scroll-mt-[128px] lg:scroll-mt-6">
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <h2 className="flex items-center gap-2 font-black text-lg min-w-0 break-words">
               <AppIcon kind={editingId ? "edit" : "plus"} size={19} className="text-purple-600" />
@@ -700,17 +737,19 @@ export default function AdminProducts() {
             <div className="grid sm:grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
                 <div className="grid grid-cols-2 gap-2">
-                <label className="flex items-center gap-2 grad text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
-                  <Upload size={18} /> {upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf")}
-                  <input ref={fileRef} type="file" accept="image/*" multiple className="hidden"
-                    onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
-                </label>
+                <button type="button" onClick={() => fileRef.current?.click()}
+                  className="flex min-w-0 items-center gap-1.5 grad text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
+                  <Upload size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf")}</span>
+                </button>
+                <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
+                  onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onGalleryFiles(f); }} />
                 {/* King: product photo straight from phone camera */}
-                <label className="flex items-center gap-2 bg-emerald-600 text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
-                  <span onClick={() => { requestCameraPermission(); preloadAiModel(); }} className="inline-flex items-center gap-2"><Camera size={18} /> {upload ? t("products.uploading") : "AI Camera"}</span>
-                  <input type="file" accept="image/*" capture="environment" className="hidden"
-                    onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
-                </label>
+                <button type="button" onClick={() => { preloadAiModel(); cameraRef.current?.click(); }}
+                  className="flex min-w-0 items-center gap-1.5 bg-emerald-600 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
+                  <Camera size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : "AI Camera"}</span>
+                </button>
+                <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
+                  onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </div>
                 {upload && (
                   <div className="mt-2">

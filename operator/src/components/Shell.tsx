@@ -233,6 +233,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [alarmInfo, setAlarmInfo] = useState("");
   const [pendingOrders, setPendingOrders] = useState<any[]>([]);
+  const [pendingBannerDismissed, setPendingBannerDismissed] = useState("");
   const [accepting, setAccepting] = useState(false);
   const [privacyBlur, setPrivacyBlur] = useState(false);
   const [privacyClock, setPrivacyClock] = useState("");
@@ -839,7 +840,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               <b className="block truncate text-sm">{me.name}</b>
               <span className="flex items-center gap-1 text-[11px] text-slate-500 truncate">{me.role === "operator" ? L("অপারেটর", "Operator") : me.role} • <span className="truncate">{me.email}</span> <AppIcon kind="camera" size={12} /></span>
             </span>
-            <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) uploadMyPic(f); e.target.value = ""; }} />
+            <input type="file" accept="image/*" className="sr-only absolute opacity-0 pointer-events-none" onChange={e => { const f = e.target.files?.[0]; if (f) uploadMyPic(f); e.target.value = ""; }} />
           </label>
         )}
         <button type="button" disabled aria-disabled="true"
@@ -908,7 +909,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       {/* Pending-order banner: sound rings only for orders never alarmed on
           this device; after a refresh old pending orders show silently. */}
-      {(alarmRinging || pendingOrders.length > 0) && (
+      {(alarmRinging || (pendingOrders.length > 0 && pendingBannerDismissed !== pendingOrders.map((o: any) => o._id).join(","))) && (
         <div className="fixed z-[70] top-[124px] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
           <div className={`bg-red-600 text-white rounded-3xl shadow-2xl p-4 ${alarmRinging ? "animate-pulse" : ""}`}>
             <p className="flex items-center gap-2 font-black text-lg leading-snug"><AppIcon kind="bellRing" size={21} /> {t("notif.newOrderArrived")}</p>
@@ -928,6 +929,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 className="inline-flex items-center gap-2 bg-red-800 text-white font-black px-5 py-2.5 rounded-full border-2 border-white/60">
                 <AppIcon kind="bag" size={16} /> {t("shell.view")}{alarmRinging ? L(" (অ্যালার্ম বাজতেই থাকবে)", " (alarm keeps ringing)") : ""}
               </button>
+              {!alarmRinging && <button onClick={() => setPendingBannerDismissed(pendingOrders.map((o: any) => o._id).join(","))}
+                className="inline-flex items-center gap-2 bg-white/20 text-white font-black px-4 py-2.5 rounded-full">{L("বন্ধ করুন", "Dismiss")}</button>}
             </div>
           </div>
         </div>

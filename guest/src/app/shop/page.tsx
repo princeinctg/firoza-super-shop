@@ -27,7 +27,8 @@ function ShopInner() {
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState(false);
-  useEffect(() => { setPage(1); }, [category, sort, search]);
+  const filterKey = [category, sort, search, params?.get("brand") || "", params?.get("flash") || "", params?.get("best") || "", params?.get("imported") || ""].join("|");
+  useEffect(() => { setPage(1); }, [filterKey]);
   useEffect(() => { api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {}); }, []);
   useEffect(() => {
     let stale = false;
@@ -58,7 +59,7 @@ function ShopInner() {
         setTotalPages(d.pagination?.pages || d.totalPages || d.pages || 1);
         setTotal(d.pagination?.total ?? (d.data || []).length);
       })
-      .catch(() => { if (!stale && !cached) { setLoadError(true); if (page === 1) { setProducts([]); setTotal(0); } } })
+      .catch(() => { if (!stale && !cached) { setLoadError(true); if (page === 1) { setProducts([]); setTotal(0); } else setPage(p => Math.max(1, p - 1)); } })
       .finally(() => { if (!stale) setLoading(false); });
     return () => { stale = true; };
   }, [category, sort, search, params, page]);

@@ -83,7 +83,7 @@ export default function Profile() {
           : <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white/20 text-white text-5xl font-black flex items-center justify-center mx-auto border-4 border-white/50">{(user?.name || "?")[0]}</div>}
         <h2 className="text-xl sm:text-2xl font-black mt-4 break-words">{user?.name}</h2>
         <p className="text-sm text-white/85 break-all">{user?.email || user?.phone}</p>
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={onFile} />
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only absolute opacity-0 pointer-events-none" onChange={onFile} />
         <button disabled={busy} onClick={() => fileRef.current?.click()} className="bg-white text-purple-800 font-black px-6 py-2.5 rounded-full mt-5 disabled:opacity-40 shadow inline-flex items-center gap-2">
           <Camera size={17} aria-hidden="true" />{busy ? L("আপলোড হচ্ছে...", "Uploading...") : L("প্রোফাইল ছবি বদলান", "Change Profile Picture")}
         </button>
