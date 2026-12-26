@@ -47,7 +47,7 @@ export default function Home() {
     // instantly (stale-while-revalidate, max 6h old) while fresh data
     // loads behind it — no skeleton wait on every open.
     try {
-      const c = JSON.parse(localStorage.getItem("firoza-home-cache-v1") || "null");
+      const c = JSON.parse(localStorage.getItem("firoza-home-cache-v2") || "null");
       if (c && Date.now() - c.at < 6 * 3600000 && (c.flash?.length || c.best?.length)) {
         if (c.cats?.length) setCats(c.cats);
         setFlash(c.flash || []); setBest(c.best || []); setImported(c.imported || []);
@@ -70,7 +70,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!loaded || !freshSettled.current || (!flash.length && !best.length)) return;
-    try { localStorage.setItem("firoza-home-cache-v1", JSON.stringify({ at: Date.now(), cats, flash, best, imported, topRated, brands, all })); } catch {}
+    try { localStorage.setItem("firoza-home-cache-v2", JSON.stringify({ at: Date.now(), cats, flash, best, imported, topRated, brands, all })); } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, cats, flash, best, imported, topRated, brands, all]);
 
