@@ -154,7 +154,8 @@ export async function aiCameraDetailOnly(
   onDetails?: (d: any) => void,
 ): Promise<{ processed: string; details: any; note: string; score: number }> {
   onStatus?.("Product detail portese… white bg OFF, original pic use hobe");
-  const details = await readProductDetails(original).catch(() => null);
+  const details = await readProductDetails(original, (n, sec) =>
+    onStatus?.(`Detail ekbar hoyni — ${sec}s pore abar try hocche (${n}/3)…`)).catch(() => null);
   if (details) onDetails?.(details);
   return {
     processed: "", details, score: 0,
@@ -222,16 +223,41 @@ export async function aiCameraServer(
 
 /** Fast detail-only read: main server visual-search (Gemini vision),
  *  independent of the sleeping AI Render + Nano Banana image gen.
- *  Bounded so a hung read never blocks the white-bg result. */
-export async function readProductDetails(dataUrl: string) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 60_000);
-  try {
-    const r = await fetch(`${API}/api/products/visual-search`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: dataUrl }), signal: ctrl.signal,
-    });
-    const j = await r.json().catch(() => null);
-    return detailsFromAnalysis(j?.analysis);
-  } catch { return null; } finally { clearTimeout(timer); }
+ *  King 2026-12-26: No.1 tea paste — pic add hoise, detail form-e
+ *  ashe nai (name faka, "Enter the product name"). Root cause: this
+ *  read was ONE-SHOT. visual-search is rate-limited 6/min/IP and
+ *  Gemini itself can 429/timeout; any single failure returned null
+ *  and the form stayed empty forever, no retry. Fix: retry up to
+ *  3 attempts with backoff (honouring Retry-After), also when the
+ *  server answers without a Gemini analysis. Bounded overall. */
+export async function readProductDetails(
+  dataUrl: string, onRetry?: (attempt: number, waitSec: number) => void,
+) {
+  const waits = [12_000, 28_000]; // rate window is 60s; 2nd wait clears it
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    let retryAfterMs = 0;
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 60_000);
+      try {
+        const r = await fetch(`${API}/api/products/visual-search`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image: dataUrl }), signal: ctrl.signal,
+        });
+        const ra = Number(r.headers.get("retry-after"));
+        if (Number.isFinite(ra) && ra > 0) retryAfterMs = Math.min(ra * 1000, 65_000);
+        const j = await r.json().catch(() => null);
+        const details = detailsFromAnalysis(j?.analysis);
+        if (details?.name) return details;
+        // 400 = pic itself rejected; retrying the same bytes won't heal.
+        if (r.status === 400) return null;
+      } finally { clearTimeout(timer); }
+    } catch { /* network/abort: retry below */ }
+    if (attempt < 3) {
+      const wait = Math.max(waits[attempt - 1], retryAfterMs);
+      onRetry?.(attempt + 1, Math.round(wait / 1000));
+      await new Promise(res => setTimeout(res, wait));
+    }
+  }
+  return null;
 }

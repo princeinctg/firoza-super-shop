@@ -202,9 +202,9 @@ export default function AdminProducts() {
     // brand ObjectId, so the add was rejected (also off-screen).
     // Fix: Add now auto-uploads ready pics + fills AI details, resolves
     // or creates the brand, and the message shows beside the button.
-    if (aiPhotos.some(p => p.busy) || aiUploading.current)
-      return setMsg(L("AI Camera/pic upload cholche \u2014 shesh hole Add chapao",
-                      "AI Camera/photo upload is running \u2014 press Add when it finishes"));
+    if (aiPhotos.some(p => p.busy) || aiUploading.current || galleryBusy.current)
+      return setMsg(L("Pic upload/detail pora cholche — detail form-e bosle Add chapao, ektu wait koro",
+                      "Photo upload/detail read is running — press Add once details fill the form, please wait"));
     const readyAi = aiPhotos.filter(p => !p.busy && (p.choice === "processed" ? p.processed : p.original));
     try {
       if (readyAi.length) {
@@ -511,10 +511,25 @@ export default function AdminProducts() {
       const n = norm(c.name);
       return n === w || n.startsWith(w + " ") || w.startsWith(n + " ") || norm(c.slug) === w.replace(/ /g, " ");
     }));
-    const brandHit = brands.find((b: any) => String(b.name || "").toLowerCase() === String(d.brand || "").toLowerCase());
+    // King 2026-12-26 No.1 tea: detail brand "No.1" boshebe na —
+    // parent Meghna Group (same rule as save). Without this the
+    // brand select showed "No brand" even when detail was read.
+    const parentBrand: Record<string,string> = {
+      "no 1":"Meghna Group","no1":"Meghna Group","fresh":"Meghna Group",
+      "meghna":"Meghna Group","bisk club":"Pran","mr noodles":"Pran",
+      "mithai":"Pran","mama":"Pran","whiteplus":"Square","kool":"Square",
+      "radhuni":"Square","ruchi":"Square","meril":"Square",
+      "signal":"Unilever","vatika":"Dabur","bakeman s":"Akij","hi5":"Akij",
+      "yummy":"Akij","funtastic":"Akij","happy bite":"IFAD","marks":"Abul Khair Group",
+      "center fresh":"Perfetti Van Melle","mentos":"Perfetti Van Melle","kitkat":"Nestlé",
+    };
+    const brandName = d.brand
+      ? parentBrand[String(d.brand).trim().toLowerCase().replace(/[^a-z0-9]+/g," ").trim()] || String(d.brand).trim()
+      : "";
+    const brandHit = brands.find((b: any) => String(b.name || "").toLowerCase() === brandName.toLowerCase());
     const want: [keyof FormState, any, string][] = [
       ["name", d.name, "name"],
-      ["brand", d.brand ? (brandHit ? idOf(brandHit) : d.brand) : "", "brand"],
+      ["brand", brandName ? (brandHit ? idOf(brandHit) : brandName) : "", "brand"],
       ["packageSize", d.packageSize, "package size"],
       ["unit", d.unit, "unit"],
       ["description", d.description, "description"],
@@ -561,22 +576,33 @@ export default function AdminProducts() {
     setUploadOk(L("⏳ Pic upload + detail portese…", "⏳ Uploading photo + reading details…"));
     const detailsList: any[] = [];
     let added = 0;
+    const detailSources: string[] = [];
     try {
       for (let i = 0; i < list.length; i++) {
         const file = list[i];
         setUpload({ done: i, total: list.length, name: file.name });
         try {
           const dataUrl = await compressUpload(file, 1400, 900_000);
-          // Detail read parallel with upload; cap reads (rate limit).
-          const detailP = i < 4 ? readProductDetails(dataUrl).catch(() => null) : Promise.resolve(null);
           await uploadChosen(file.name, dataUrl, true);
           added++;
-          setUploadOk(L("⏳ Pic add hoise — detail portese…", "⏳ Photo added — reading details…"));
-          const d = await detailP;
-          if (d) detailsList.push(d);
+          if (detailSources.length < 2) detailSources.push(dataUrl);
         } catch (err: any) {
           setUploadError(err?.message || L("Pic upload hoyni — abar try koro", "Photo upload failed — try again"));
         }
+      }
+      // King 2026-12-26 No.1 tea detail faka: 4ta detail read parallel
+      // chalale 6/min rate limit nijei sesh hoye 429 asto, ar ekbar
+      // fail hole retry chilo na. Ekhon sequential, max 2 pic
+      // (front+back), prottek read-e retry ache (readProductDetails).
+      for (const src of detailSources) {
+        setUploadOk(L("⏳ Pic add hoise — detail portese… Add chapba na, ektu wait koro",
+                      "⏳ Photo added — reading details… don't press Add yet, please wait"));
+        const d = await readProductDetails(src, (n, sec) =>
+          setUploadOk(L(`⏳ Detail ekbar hoyni — ${sec}s pore abar try hocche (${n}/3), wait koro`,
+                        `⏳ Detail read failed once — retrying in ${sec}s (${n}/3), please wait`))).catch(() => null);
+        if (d) detailsList.push(d);
+        // Front pic-e name+package paile 2nd read quota khabe na.
+        if (detailsList.some(x => x?.name && x?.packageSize)) break;
       }
     } finally { setUpload(null); galleryBusy.current = false; }
     if (!added) return;
