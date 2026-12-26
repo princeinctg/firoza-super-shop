@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
 import { useEffect, useRef, useState } from "react";
-import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut } from "lucide-react";
+import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut, Download, ShieldCheck, Truck } from "lucide-react";
 import { taka, api, token, FALLBACK_CATEGORIES } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import NotificationBell from "@/components/NotificationBell";
@@ -373,6 +373,30 @@ export function Footer() {
             <button disabled={newsBusy} className="grad text-white px-4 shrink-0 disabled:opacity-60">{t("join")}</button>
           </form>
           {newsMsg && <p role="status" className="mt-2 text-xs font-bold text-purple-100">{newsMsg}</p>}
+        </div>
+      </div>
+      {/* King 2026-12-26: Admin + Operator app footer-e thakbe (staff
+          only) — customer app home page-er boro banner-e. App update
+          King bolle ekhane version/size + lib/apk-data regenerate. */}
+      <div className="border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-4 py-5 flex flex-wrap items-center gap-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-purple-300">
+            {lang === "en" ? "For shop staff only" : "শুধু দোকানের স্টাফদের জন্য"}
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <a href="/downloads/firoza-admin.apk" download
+              className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
+              <ShieldCheck size={17} aria-hidden="true" />
+              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v2.6 · 149KB</span>
+              <Download size={15} aria-hidden="true" />
+            </a>
+            <a href="/downloads/firoza-operator.apk" download
+              className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
+              <Truck size={17} aria-hidden="true" />
+              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v2.6 · 133KB</span>
+              <Download size={15} aria-hidden="true" />
+            </a>
+          </div>
         </div>
       </div>
       <div className="border-t border-white/10 text-center text-xs py-3">© {new Date().getFullYear()} Firoza Super Shop. {t("rights")}</div>
