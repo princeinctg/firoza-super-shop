@@ -38,6 +38,10 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.webkit.WebResourceError;
 
 public class MainActivity extends Activity {
     private static final String START_URL = "https://firoza-super-shop.vercel.app";
@@ -47,6 +51,7 @@ public class MainActivity extends Activity {
     private static final int FILE_CHOOSER = 1001;
     private WebView web;
     private ProgressBar bar;
+    private LinearLayout firozaSplash;
     private long lastUpdateCheckAt = 0;
     private String lastSaveKey = "";
     private long lastSaveAt = 0;
@@ -68,6 +73,29 @@ public class MainActivity extends Activity {
         bar.setMax(100);
         root.addView(bar, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 8));
+        // King 2026-12-26: malik er purono phone e first open sada screen.
+        // WebView first paint er age branded splash dekhabe, white na.
+        firozaSplash = new LinearLayout(this);
+        firozaSplash.setOrientation(LinearLayout.VERTICAL);
+        firozaSplash.setGravity(Gravity.CENTER);
+        firozaSplash.setBackgroundColor(Color.rgb(76, 29, 149));
+        TextView splashTitle = new TextView(this);
+        splashTitle.setText("FIROZA");
+        splashTitle.setTextColor(Color.WHITE);
+        splashTitle.setTextSize(34);
+        splashTitle.setGravity(Gravity.CENTER);
+        splashTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        firozaSplash.addView(splashTitle);
+        TextView splashSub = new TextView(this);
+        splashSub.setText("Admin Panel — Loading…");
+        splashSub.setTextColor(Color.WHITE);
+        splashSub.setTextSize(16);
+        splashSub.setGravity(Gravity.CENTER);
+        firozaSplash.addView(splashSub);
+        ProgressBar splashSpin = new ProgressBar(this);
+        firozaSplash.addView(splashSpin);
+        root.addView(firozaSplash, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         createNotificationChannels();
         requireNotificationAccess();
@@ -116,6 +144,16 @@ public class MainActivity extends Activity {
                 }
                 if ("accounts.google.com".equals(host)) { openInBrowser(u); return true; }
                 return !(ALLOWED_HOST.equals(host) || "accounts.google.com".equals(host));
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (firozaSplash != null) firozaSplash.setVisibility(android.view.View.GONE);
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req != null && req.isForMainFrame() && firozaSplash != null) {
+                    firozaSplash.setVisibility(android.view.View.VISIBLE);
+                    if (firozaSplash.getChildCount() > 1 && firozaSplash.getChildAt(1) instanceof TextView)
+                        ((TextView) firozaSplash.getChildAt(1)).setText("Internet slow / no connection — app bondho kore abar khulo");
+                }
             }
         });
         web.setWebChromeClient(new WebChromeClient() {

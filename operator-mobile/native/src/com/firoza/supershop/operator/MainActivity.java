@@ -32,6 +32,10 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.ProgressBar;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.view.Gravity;
+import android.webkit.WebResourceError;
 
 public class MainActivity extends Activity {
     private static final String OPERATOR_URL = "https://firoza-super-shop-1j8x.vercel.app";
@@ -44,6 +48,7 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingCameraRequest;
     private Uri cameraPhotoUri;
     private ProgressBar bar;
+    private LinearLayout firozaSplash;
     private long lastUpdateCheckAt = 0;
     // Screenshot-attempt alert (King: "App theke ss nisi admin kache jai na").
     // FLAG_SECURE makes the screenshot black, and Android's official
@@ -77,6 +82,29 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 8);
         root.addView(bar, bp);
+        // King 2026-12-26: malik er purono phone e first open sada screen.
+        // WebView first paint er age branded splash dekhabe, white na.
+        firozaSplash = new LinearLayout(this);
+        firozaSplash.setOrientation(LinearLayout.VERTICAL);
+        firozaSplash.setGravity(Gravity.CENTER);
+        firozaSplash.setBackgroundColor(Color.rgb(76, 29, 149));
+        TextView splashTitle = new TextView(this);
+        splashTitle.setText("FIROZA");
+        splashTitle.setTextColor(Color.WHITE);
+        splashTitle.setTextSize(34);
+        splashTitle.setGravity(Gravity.CENTER);
+        splashTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        firozaSplash.addView(splashTitle);
+        TextView splashSub = new TextView(this);
+        splashSub.setText("Operator Panel — Loading…");
+        splashSub.setTextColor(Color.WHITE);
+        splashSub.setTextSize(16);
+        splashSub.setGravity(Gravity.CENTER);
+        firozaSplash.addView(splashSub);
+        ProgressBar splashSpin = new ProgressBar(this);
+        firozaSplash.addView(splashSpin);
+        root.addView(firozaSplash, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
         createNotificationChannels();
         requireNotificationAccess();
@@ -123,6 +151,16 @@ public class MainActivity extends Activity {
                 }
                 if ("accounts.google.com".equals(u.getHost())) { openInBrowser(u); return true; }
                 return !ALLOWED_HOST.equals(u.getHost());
+            }
+            @Override public void onPageFinished(WebView v, String url) {
+                if (firozaSplash != null) firozaSplash.setVisibility(android.view.View.GONE);
+            }
+            @Override public void onReceivedError(WebView v, WebResourceRequest req, WebResourceError err) {
+                if (req != null && req.isForMainFrame() && firozaSplash != null) {
+                    firozaSplash.setVisibility(android.view.View.VISIBLE);
+                    if (firozaSplash.getChildCount() > 1 && firozaSplash.getChildAt(1) instanceof TextView)
+                        ((TextView) firozaSplash.getChildAt(1)).setText("Internet slow / no connection — app bondho kore abar khulo");
+                }
             }
         });
         web.setWebChromeClient(new WebChromeClient() {

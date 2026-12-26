@@ -49,7 +49,7 @@ export default function Dashboard() {
       <p className="break-words">{msg} {t("dash.backendError")}</p>
       <button onClick={loadStats} className="mt-4 bg-white border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার চেষ্টা", "Retry")}</button>
     </div>);
-  if (!s) return <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-white rounded-3xl h-28 animate-pulse" />)}</div>;
+  if (!s) return (<div><p className="font-black text-purple-800 mb-3">{L("লোড হচ্ছে…", "Loading…")}</p><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-purple-200 rounded-3xl h-28 animate-pulse" />)}</div></div>);
   const kpis: [TKey, any, LucideIcon][] = [
     ["dash.totalSales", taka(s.totalSales), Banknote], ["dash.todaySales", taka(s.todaySales), CalendarDays],
     ["dash.totalOrders", s.totalOrders, ReceiptText], ["dash.pendingOrders", s.pendingOrders, Hourglass],

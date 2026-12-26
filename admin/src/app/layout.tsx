@@ -3,6 +3,7 @@ import { LEGACY_POLYFILL } from "@/lib/legacy-polyfill";
 import AutoScrollClicked from "@/components/AutoScrollClicked";
 import type { Metadata, Viewport } from "next";
 import Shell from "@/components/Shell";
+import BootSplash from "@/components/BootSplash";
 import InstallApp from "@/components/InstallApp";
 import { LangProvider } from "@/lib/i18n";
 export const metadata: Metadata = { title: "Firoza Super Shop — Admin", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "Firoza Admin", statusBarStyle: "default" }, icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" } };
@@ -16,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><link rel="preconnect" href="https://firoza-super-shop-server.onrender.com" crossOrigin="anonymous" /><link rel="preconnect" href="https://firoza-super-shop-wv57.vercel.app" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: LEGACY_POLYFILL }} /><script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
-      <body><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>
+      <body><BootSplash label="Admin Panel" /><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>
     </html>
   );
 }
