@@ -166,7 +166,7 @@ export function Header() {
         <Link href="/" className="shrink-0 flex items-center gap-2 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
           <img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
           <span><span className="text-[15px] min-[400px]:text-lg sm:text-3xl font-black grad-text">FIROZA</span>
-          <span className="block text-[9px] sm:text-[10px] tracking-[0.18em] sm:tracking-[0.3em] font-bold text-slate-500 truncate max-w-full">SUPER SHOP</span></span>
+          <span className="block text-[10px] sm:text-[11px] tracking-[0.14em] sm:tracking-[0.3em] font-bold text-slate-500 truncate max-w-full">SUPER SHOP</span></span>
         </Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-2 text-sm shrink-0">
           <NotificationBell /><ThemeToggle />
@@ -192,7 +192,7 @@ export function Header() {
               onKeyDown={e => { if (e.key === "Escape") setSuggestOpen(false); }}
               className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder-slate-400" />
             <VisualSearchButton />
-            <button className="grad text-white w-8 h-8 shrink-0 rounded-full grid place-items-center shadow-sm active:scale-95 transition" aria-label={t("search")}><Search size={16} /></button>
+            <button className="grad text-white w-10 h-10 shrink-0 rounded-full grid place-items-center shadow-sm active:scale-95 transition" aria-label={t("search")}><Search size={16} /></button>
           </div>
           {suggestOpen && q.trim().length >= 2 && (
             <div className="absolute left-0 right-0 top-full z-[60] mt-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
@@ -286,7 +286,7 @@ export function Header() {
               <span className="relative">{item.icon}
                 {item.badge > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 grad text-white text-[9px] font-bold rounded-full grid place-items-center ring-2 ring-white">{item.badge}</span>}
               </span>
-              <span className="text-[10px] leading-none font-bold">{item.label}</span>
+              <span className="text-[11px] leading-none font-bold">{item.label}</span>
             </Link>
           );
         })}
@@ -386,7 +386,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
             <WishlistButton p={p} floating />
           </span>
         </div>
-        <div className="p-3 flex flex-col gap-1 flex-1">
+        <div className="p-3 sm:p-4 flex flex-col gap-1 flex-1">
           <span className="text-[11px] uppercase tracking-wide text-purple-600 font-bold">{p.brand?.name || "Firoza"}</span>
           <Link href={`/product/${p.slug || p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-3 hover:text-purple-700 break-words">{p.name}</Link>
           <span className="text-xs text-slate-500">{p.packageSize} {out ? "" : `• ${p.availableStock} ${t("inStock")}`}</span>

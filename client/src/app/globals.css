@@ -105,3 +105,23 @@ html.dark { color-scheme: dark; }
 .firoza-slide-left{animation:firozaSlideLeft .45s ease-out both}
 .firoza-pop{animation:firozaPop .3s ease-out both}
 @media (prefers-reduced-motion:reduce){.firoza-reveal,.firoza-slide,.firoza-slide-left,.firoza-pop{animation:none}}
+
+/* design-audit 2026-12-26 P0/P1: WCAG contrast + readable Bangla.
+   slate-400 (#94a3b8, 2.6:1), amber-500, green-600, red-500, pink-500 and
+   purple-400 all failed 4.5:1 for small text on white; darken one step in
+   light mode only (dark overrides above keep their lighter values). */
+body { line-height: 1.55; text-rendering: optimizeLegibility; }
+.text-slate-400 { color: #5b6b82; }
+.text-amber-500 { color: #b45309; }
+.text-green-600 { color: #166534; }
+.text-red-500 { color: #dc2626; }
+.text-pink-500 { color: #be185d; }
+.text-purple-400 { color: #7c3aed; }
+.dark .text-slate-400 { color: #a8b3c7 !important; }
+.dark .text-amber-500 { color: #fbbf24; }
+.dark .text-green-600 { color: #4ade80; }
+.dark .text-red-500 { color: #f87171; }
+.dark .text-pink-500 { color: #f472b6; }
+.dark .text-purple-400 { color: #c4b5fd; }
+input::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
+.dark input::placeholder, .dark textarea::placeholder { color: #9d94bd; }
