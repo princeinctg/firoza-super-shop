@@ -1,7 +1,7 @@
 # Firoza Super Shop — Customer Android App
 
 Same live backend/database as the customer website:
-https://firoza-super-shop-server.onrender.com
+https://firoza-api-backup.vercel.app
 Package: com.firoza.supershop · Customer logo icon/splash included.
 
 ## Build APK (free, EAS cloud — needs a free Expo account)

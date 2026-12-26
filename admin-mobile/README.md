@@ -1,7 +1,7 @@
 # Firoza Admin — Android App
 
 আলাদা অ্যাডমিন Android অ্যাপ। ভেতরে লাইভ অ্যাডমিন প্যানেল
-(https://firoza-super-shop-admin.onrender.com) WebView-তে চলবে — একই
+(https://firoza-super-shop.vercel.app) WebView-তে চলবে — একই
 backend/database, অ্যাডমিনের সব ফিচার (Dashboard, Orders, Products,
 Customers, Ledger, Statement, Categories, Coupons, Reminders, Marketing,
 Operators, Settings) আগের মতোই। অ্যাপের নাম **Firoza Admin**, আইকন/স্প্ল্যাশে
@@ -18,7 +18,7 @@ King (2026-12-23, সর্বশেষ): অ্যাডমিন প্যা�
 
 ## নেভিগেশন
 
-শুধু `firoza-super-shop-admin.onrender.com` অ্যাপের ভেতরে খুলবে।
+শুধু `firoza-super-shop.vercel.app` অ্যাপের ভেতরে খুলবে।
 কল/WhatsApp/ইমেইল লিংক বাইরের অ্যাপে যাবে। অন্য ওয়েবসাইটের লিংক
 অ্যাপের ভেতরে খুলবে না (নিরাপত্তা)। Backend API কল (fetch) এতে আটকায় না।
 

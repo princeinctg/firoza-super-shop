@@ -203,7 +203,7 @@ describe("OTP + Google account safety", () => {
       ? { ok: true, json: async () => ({ access_token: "mock" }) } as any
       : { ok: true, json: async () => ({ sub: "g-victim", email: "victim@example.com", email_verified: true, name: "Victim" }) } as any) as any;
     try {
-      const start = await request(app).get("/api/auth/google?return_to=https://firoza-super-shop.onrender.com");
+      const start = await request(app).get("/api/auth/google?return_to=https://firoza-super-shop-wv57.vercel.app");
       const state = new URL(start.headers.location).searchParams.get("state")!;
       const cookie = (start.headers["set-cookie"] as unknown as any[]).join(";").split(";")[0];
       const cb = await request(app)

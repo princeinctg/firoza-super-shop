@@ -43,7 +43,7 @@ const PRODUCTS: any[] = [
 ];
 
 export async function seedAll() {
-  if ((process.env.NODE_ENV === "production" || process.env.RENDER) && process.env.ALLOW_SEED !== "true")
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_SEED !== "true")
     throw new Error("Seeding is disabled in production (set ALLOW_SEED=true only for a deliberate first seed)");
   const cats: any[] = [];
   for (let i = 0; i < CATEGORIES.length; i++) {
@@ -83,7 +83,7 @@ export async function seedAll() {
 
   if (!(await User.findOne({ email: "admin@firoza.shop" }))) {
     // Never create a production admin with the well-known dev password.
-    if ((process.env.NODE_ENV === "production" || process.env.RENDER) && !process.env.SEED_ADMIN_PASSWORD)
+    if (process.env.NODE_ENV === "production" && !process.env.SEED_ADMIN_PASSWORD)
       throw new Error("SEED_ADMIN_PASSWORD is required to seed the admin in production");
     await User.create({ name: "Firoza Admin", email: "admin@firoza.shop", phone: "01700000000", passwordHash: await bcrypt.hash(process.env.SEED_ADMIN_PASSWORD || "Admin123", 10), role: "admin", emailVerified: true, phoneVerified: true });
   }

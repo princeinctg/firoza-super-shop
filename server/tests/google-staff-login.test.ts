@@ -55,7 +55,7 @@ describe("google panel start route", () => {
 
   it("admin panel redirects to Google with server callback (no new redirect URI)", async () => {
     const r = await request(app).get("/api/auth/google")
-      .query({ panel: "admin", return_to: "https://firoza-super-shop-admin.onrender.com", next: "/" });
+      .query({ panel: "admin", return_to: "https://firoza-super-shop.vercel.app", next: "/" });
     expect(r.status).toBe(302);
     const loc = new URL(r.headers.location);
     expect(loc.origin).toBe("https://accounts.google.com");

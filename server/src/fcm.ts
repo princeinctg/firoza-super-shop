@@ -1,7 +1,7 @@
 // Firebase Cloud Messaging HTTP v1 sender (King: order alert must arrive
 // with the admin/operator app closed). Credentials come ONLY from the
 // server environment — FIREBASE_SERVICE_ACCOUNT_JSON (raw JSON or base64)
-// set in Render by the owner. Without it this module reports
+// set in Vercel by the owner. Without it this module reports
 // not-configured and sends nothing; it never fakes delivery.
 import { loadJose } from "./jose";
 import { DeviceToken, User } from "./models";

@@ -36,7 +36,7 @@ import java.util.Set;
 // the staff session on 401, and posts real Android notifications for new
 // unread staff alerts while the app is in the background.
 public class AlertService extends Service {
-    private static final String API = "https://firoza-super-shop-server.onrender.com";
+    private static final String API = "https://firoza-api-backup.vercel.app";
     private static final String SERVICE_CHANNEL = "firoza_alert_service";
     private volatile boolean running = false;
     private Thread worker;

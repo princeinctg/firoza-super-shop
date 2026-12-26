@@ -18,7 +18,7 @@ let googleProfile: any = {};
 beforeAll(async () => {
   process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com";
   process.env.GOOGLE_CLIENT_SECRET = "test-secret";
-  process.env.API_URL = "https://firoza-super-shop-server.onrender.com";
+  process.env.API_URL = "https://firoza-api-backup.vercel.app";
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
   app = createApp();
@@ -122,7 +122,7 @@ describe("reserved names at signup + profile rename (server)", () => {
     googleProfile = { sub: "g-reserved", email: "g-reserved@example.com",
       email_verified: true, name: "Firoza Super Shop" };
     const start = await request(app)
-      .get("/api/auth/google?return_to=https://firoza-super-shop.onrender.com&next=/orders");
+      .get("/api/auth/google?return_to=https://firoza-super-shop-wv57.vercel.app&next=/orders");
     const state = new URL(start.headers.location).searchParams.get("state")!;
     const cookie = (start.headers["set-cookie"] as unknown as any[]).join(";").split(";")[0];
     const r = await request(app)

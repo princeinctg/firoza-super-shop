@@ -29,7 +29,7 @@ describe("app google deep-link flow", () => {
 
   it("app start redirects to Google (browser) with state", async () => {
     const r = await request(app).get("/api/auth/google")
-      .query({ panel: "admin", app: "admin", return_to: "https://firoza-super-shop-admin.onrender.com" });
+      .query({ panel: "admin", app: "admin", return_to: "https://firoza-super-shop.vercel.app" });
     expect(r.status).toBe(302);
     expect(new URL(r.headers.location).hostname).toBe("accounts.google.com");
   });

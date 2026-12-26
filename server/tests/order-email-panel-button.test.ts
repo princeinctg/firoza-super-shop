@@ -15,17 +15,17 @@ const order = {
 afterEach(() => { delete process.env.ADMIN_PANEL_URL; delete process.env.OPERATOR_PANEL_URL; });
 
 describe("King: Open Panel / View Order button in order emails", () => {
-  it("admin deep link = Render admin /orders?search=<order>, never localhost", () => {
+  it("admin deep link = Vercel admin /orders?search=<order>, never localhost", () => {
     expect(adminPanelOrderUrl(order.orderNumber))
-      .toBe("https://firoza-super-shop-admin.onrender.com/orders?search=FSS-TEST-123");
+      .toBe("https://firoza-super-shop.vercel.app/orders?search=FSS-TEST-123");
     process.env.ADMIN_PANEL_URL = "http://localhost:3001";
     expect(adminPanelOrderUrl(order.orderNumber)).not.toContain("localhost");
-    expect(adminPanelOrderUrl(order.orderNumber)).toContain("firoza-super-shop-admin.onrender.com");
+    expect(adminPanelOrderUrl(order.orderNumber)).toContain("firoza-super-shop.vercel.app");
   });
 
-  it("operator deep link = Render operator /orders?search=<order>, never localhost", () => {
+  it("operator deep link = Vercel operator /orders?search=<order>, never localhost", () => {
     expect(operatorPanelOrderUrl(order.orderNumber))
-      .toBe("https://firoza-super-shop-operator.onrender.com/orders?search=FSS-TEST-123");
+      .toBe("https://firoza-super-shop-1j8x.vercel.app/orders?search=FSS-TEST-123");
     process.env.OPERATOR_PANEL_URL = "https://127.0.0.1:3002";
     expect(operatorPanelOrderUrl(order.orderNumber)).not.toContain("127.0.0.1");
   });
@@ -35,19 +35,19 @@ describe("King: Open Panel / View Order button in order emails", () => {
       { href: adminPanelOrderUrl(order.orderNumber),
         label: "👉 Open Admin Panel / View Order — অ্যাডমিন প্যানেলে অর্ডার খুলুন" });
     expect(admin).toContain("Open Admin Panel / View Order");
-    expect(admin).toContain('href="https://firoza-super-shop-admin.onrender.com/orders?search=FSS-TEST-123"');
+    expect(admin).toContain('href="https://firoza-super-shop.vercel.app/orders?search=FSS-TEST-123"');
     expect(admin).not.toContain("localhost");
     const customer = slipHtml(order, "অর্ডার স্লিপ / Order slip", "note");
     expect(customer).not.toContain("Open Admin Panel");
-    expect(customer).not.toContain("firoza-super-shop-admin.onrender.com");
+    expect(customer).not.toContain("firoza-super-shop.vercel.app");
   });
 
   it("operator order email html + text carry the button deep link", () => {
     const { html, text } = operatorOrderEmail(order,
       { kind: "new-order", eventKey: "new-order:test" }, {});
     expect(html).toContain("Open Operator Panel / View Order");
-    expect(html).toContain('href="https://firoza-super-shop-operator.onrender.com/orders?search=FSS-TEST-123"');
-    expect(text).toContain("Open Operator Panel / View Order: https://firoza-super-shop-operator.onrender.com/orders?search=FSS-TEST-123");
+    expect(html).toContain('href="https://firoza-super-shop-1j8x.vercel.app/orders?search=FSS-TEST-123"');
+    expect(text).toContain("Open Operator Panel / View Order: https://firoza-super-shop-1j8x.vercel.app/orders?search=FSS-TEST-123");
     expect(html + text).not.toContain("localhost");
   });
 

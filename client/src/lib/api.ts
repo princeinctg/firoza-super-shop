@@ -7,7 +7,10 @@ const PROD_API = "https://firoza-api-backup.vercel.app";
 function resolveApiBase(): string {
   const host = typeof window !== "undefined" ? window.location.hostname : "";
   const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(host);
-  const env = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  const rawEnv = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  // King 2026-12-27: Render ekdom bad — a stale Render env copied into
+  // Vercel must never send the panel back to the suspended host.
+  const env = /onrender\.com/i.test(rawEnv) ? "" : rawEnv;
   if (env) {
     const envIsLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(env);
     if (!envIsLocal || isLocalHost ||
@@ -18,24 +21,11 @@ function resolveApiBase(): string {
 }
 export const API = resolveApiBase();
 
-// King 2026-12-26: main Render suspended (free hours exhausted) -> upload
-// "Cannot reach the server". Backup API (Vercel, same DB) first, Render
-// fallback; network error / 503 / HTML 404 on one base retries the other.
-const RENDER_API = "https://firoza-super-shop-server.onrender.com";
+// King 2026-12-27: Vercel only — no fallback host. A stale override
+// pointing at the old suspended host is ignored the same way.
 export async function fetchApi(path: string, init: RequestInit = {}, baseOverride?: string): Promise<Response> {
-  const bases = baseOverride ? [baseOverride]
-    : API === PROD_API ? [PROD_API, RENDER_API]
-    : API === RENDER_API ? [RENDER_API, PROD_API] : [API];
-  let lastErr: unknown = null;
-  for (let i = 0; i < bases.length; i++) {
-    try {
-      const r = await fetch(bases[i] + path, init);
-      const ct = r.headers.get("content-type") || "";
-      if (i < bases.length - 1 && (r.status === 503 || (r.status === 404 && ct.includes("text/html")))) continue;
-      return r;
-    } catch (e) { lastErr = e; if (i === bases.length - 1) throw e; }
-  }
-  throw lastErr;
+  const base = baseOverride && !/onrender\.com/i.test(baseOverride) ? baseOverride : API;
+  return fetch(base + path, init);
 }
 // AbortSignal.timeout is missing on older Android WebViews; without this
 // fallback every API call throws there and the app looks dead.

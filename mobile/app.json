@@ -18,7 +18,8 @@
       }
     },
     "extra": {
-      "apiUrl": "https://firoza-super-shop-server.onrender.com"
+      "customerUrl": "https://firoza-super-shop-wv57.vercel.app",
+      "apiUrl": "https://firoza-api-backup.vercel.app"
     },
     "icon": "./assets/icon.png",
     "splash": {

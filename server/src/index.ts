@@ -10,7 +10,7 @@ import { removePicturelessProducts } from "./pictureless-cleanup";
 const port = Number(process.env.PORT) || 4000;
 // Fail fast rather than silently running on a localhost DB / dev JWT
 // secret if production env is missing.
-if ((process.env.NODE_ENV === "production" || process.env.RENDER)
+if (process.env.NODE_ENV === "production"
   && (!process.env.MONGODB_URI || !process.env.JWT_SECRET)) {
   console.error("MONGODB_URI and JWT_SECRET are required in production");
   process.exit(1);

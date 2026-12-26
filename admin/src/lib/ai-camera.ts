@@ -2,7 +2,7 @@
 // first and ONLY. The old phone canvas/imgly fallback labelled a
 // room-bg crop "white bg" because verify checked the white padding
 // upscaleWhite added around it. Never again:
-//  1. Server enhance (firoza-ai Render) is the only white-bg path.
+//  1. Server enhance (Vercel API) is the only white-bg path.
 //  2. The RAW server image is verified BEFORE any white padding:
 //     all 4 corners + edge midpoints must be near-pure-white.
 //  3. Verify fail -> one strict retry; still fail -> honest ❌,
@@ -137,18 +137,18 @@ export async function trimWhiteAndScale(dataUrl: string): Promise<string> {
   return upscaleWhite(out.toDataURL("image/png"), 1600);
 }
 
-/** Wake the free AI Render service early (AI Camera tap) so the
+/** Wake the AI enhance service early (AI Camera tap) so the
  *  enhance call does not eat the cold-start. Fire-and-forget. */
 export function preloadAiModel() {
-  if (!AI_WHITE_BG_AUTO) return; // white bg off: AI Render jagano lagbe na
-  // Loop-ping until the sleeping free Render returns real health
+  if (!AI_WHITE_BG_AUTO) return; // white bg off: AI server jagano lagbe na
+  // Loop-ping until the sleeping AI service returns real health
   // JSON (deduped in wakeAiServer) — one ping was not enough.
   void wakeAiServer();
 }
 
 /** Detail-only AI Camera (white bg OFF): packet text read kore detail
  *  fill kore, pic original tai thake. Enhance/Nano Banana call hoi na,
- *  tai sleeping AI Render er jonno wait o lage na. */
+ *  tai sleeping AI server er jonno wait o lage na. */
 export async function aiCameraDetailOnly(
   original: string, onStatus?: (s: string) => void,
   onDetails?: (d: any) => void,
@@ -222,7 +222,7 @@ export async function aiCameraServer(
 }
 
 /** Fast detail-only read: main server visual-search (Gemini vision),
- *  independent of the sleeping AI Render + Nano Banana image gen.
+ *  independent of the AI enhance service + Nano Banana image gen.
  *  King 2026-12-26: No.1 tea paste — pic add hoise, detail form-e
  *  ashe nai (name faka, "Enter the product name"). Root cause: this
  *  read was ONE-SHOT. visual-search is rate-limited 6/min/IP and

@@ -8,8 +8,8 @@ import { Product } from "../src/models";
 
 let mongo: MongoMemoryServer, app: any, product: any;
 const addr = { fullName: "Gate Test", phone: "01712345678", area: "Halishahar L Block", details: "House 1, Road 2" };
-const MAIN = "https://firoza-super-shop.onrender.com";
-const GUEST = "https://firoza-super-shop-guest.onrender.com";
+const MAIN = "https://firoza-super-shop-wv57.vercel.app";
+const GUEST = "https://firoza-super-shop-wv57.vercel.app";
 
 beforeAll(async () => {
   mongo = await MongoMemoryServer.create();
@@ -33,7 +33,7 @@ describe("Main site login gate (guest site stays login-free)", () => {
     expect(r.status).toBe(401);
   });
   it("guest-panel origin still orders without login", async () => {
-    const r = await request(app).post("/api/guest/orders").set("Origin", GUEST)
+    const r = await request(app).post("/api/guest/orders").set("Origin", GUEST).set("X-Firoza-Panel", "guest")
       .send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(201);
     expect(r.body.data.isGuest).toBe(true);

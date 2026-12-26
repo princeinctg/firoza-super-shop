@@ -12,8 +12,8 @@ import { WebView } from "react-native-webview";
 import { StatusBar } from "expo-status-bar";
 
 // Live admin panel (same backend/database as customer + guest + operator).
-const ADMIN_URL = "https://firoza-super-shop-admin.onrender.com";
-const ALLOWED_HOST = "firoza-super-shop-admin.onrender.com";
+const ADMIN_URL = "https://firoza-super-shop.vercel.app";
+const ALLOWED_HOST = "firoza-super-shop.vercel.app";
 
 export default function App() {
   const webRef = useRef<WebView>(null);

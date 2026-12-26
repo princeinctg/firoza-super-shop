@@ -14,7 +14,7 @@ const bootScript = `(function(){try{var d=localStorage.getItem('firoza-theme')==
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning style={{ background: "#fbfaff" }}>
-      <head><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" /><link rel="preconnect" href="https://firoza-super-shop-server.onrender.com" crossOrigin="anonymous" /><link rel="preconnect" href="https://firoza-super-shop-wv57.vercel.app" crossOrigin="anonymous" />
+      <head><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" /><link rel="preconnect" href="https://firoza-api-backup.vercel.app" crossOrigin="anonymous" /><link rel="preconnect" href="https://firoza-super-shop-wv57.vercel.app" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: LEGACY_POLYFILL }} /><script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
       <body style={{ background: "#fbfaff" }}><BootSplash label="Operator Panel" /><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>

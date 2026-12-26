@@ -158,8 +158,8 @@ export default function OperatorControl() {
             "অপারেটর নিজের ইমেইল দিয়ে আলাদা অপারেটর প্যানেলে লগইন করবে। ড্যাশবোর্ড, স্টেটমেন্ট, সেটিংস, কুপন ও এই অপারেটর কন্ট্রোল ছাড়া সব কাজ করতে পারবে — প্রোডাক্ট, অর্ডার, কাস্টমার, হিসাব (Ledger), ক্যাটাগরি, রিমাইন্ডার ও মার্কেটিং। কাস্টমারের তথ্য ডাউনলোড পারবে না; স্ক্রিনশট/প্রিন্টের চেষ্টা হলে অপারেটরের নাম, ইমেইল ও নম্বরসহ ওয়েব নোটিফিকেশন ও ইমেইলে অ্যালার্ট যাবে। অপারেটর নিজের নাম, ইমেইল বা পাসওয়ার্ড বদলাতে পারবে না — শুধু অ্যাডমিন পারবে। Block চাপলেই অপারেটর সাথে সাথে লগআউট হয়ে যাবে।",
             "An operator logs in with their own email to a separate Operator Panel and can do everything except Dashboard, Statement, Settings, Coupons and this Operator Control — Products, Orders, Customers, Ledger, Categories, Reminders and Marketing. Customer info cannot be downloaded; screenshot/print attempts alert admin by web notification and email with the operator name, email and numbers. Operators cannot change their own name, email or password — only admin can. Block logs the operator out immediately.")}</p>
           <p className="mt-2 break-all font-bold"><UserCog size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অপারেটর প্যানেল লিংক", "Operator panel link")}:{" "}
-            <a href="https://firoza-super-shop-operator.onrender.com" target="_blank" rel="noreferrer"
-              className="text-purple-700 underline dark:text-purple-200">https://firoza-super-shop-operator.onrender.com</a></p>
+            <a href="https://firoza-super-shop-1j8x.vercel.app" target="_blank" rel="noreferrer"
+              className="text-purple-700 underline dark:text-purple-200">https://firoza-super-shop-1j8x.vercel.app</a></p>
         </details>
       </section>
 

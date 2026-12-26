@@ -23,7 +23,7 @@ const clean = (v: any, max = 200) => String(v || "").trim().slice(0, max);
 export async function getMarketingSettings(): Promise<MarketingSettings> {
   const s: any = await Setting.findOne({ key: "marketing" }).lean();
   const m = s?.marketing || {};
-  // Env wins over DB so King/owner can configure from Render without the UI.
+  // Env wins over DB so King/owner can configure from the host dashboard without the UI.
   return {
     pixelId: clean(process.env.META_PIXEL_ID || m.pixelId, 40).replace(/[^\d]/g, ""),
     facebookPageUrl: clean(process.env.FACEBOOK_PAGE_URL || m.facebookPageUrl, 300),

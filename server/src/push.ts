@@ -121,7 +121,7 @@ export async function whatsappOwnerAlert(
 ): Promise<{ whatsapp: "sent" | "not-configured" | "failed"; whatsappLink: string }> {
   const owner = (process.env.OWNER_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
   const icon = type === "order" ? "🔔" : type === "stock-out" ? "🔴" : type === "low-stock" ? "🟠" : type === "cancelled" ? "❌" : "⏰";
-  const msg = `${icon} Firoza Super Shop — ${title}\n${body}\nAdmin: https://firoza-super-shop-admin.onrender.com`;
+  const msg = `${icon} Firoza Super Shop — ${title}\n${body}\nAdmin: https://firoza-super-shop.vercel.app`;
   let whatsapp: "sent" | "not-configured" | "failed" = "not-configured";
   if (owner && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
     whatsapp = (await sendWhatsApp(owner, msg).catch(() => false)) ? "sent" : "failed";

@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 
 // Same centralized backend as website + admin. Change for production.
-const API = "https://firoza-super-shop-server.onrender.com"; // live production backend (same DB as website)
+const API = "https://firoza-api-backup.vercel.app"; // live production backend (same DB as website)
 const taka = (n: number) => "৳" + Number(n || 0).toLocaleString("en-IN");
 
 async function api(path: string, opts: any = {}) {

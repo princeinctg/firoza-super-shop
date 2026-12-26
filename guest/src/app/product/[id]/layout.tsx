@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 // metadata; canonical = NEXT_PUBLIC_SITE_URL or this panel's public URL.
 const SITE = (() => {
   const raw = (process.env.NEXT_PUBLIC_SITE_URL || "").trim().replace(/\/+$/, "");
-  try { return new URL(raw || "https://firoza-super-shop-guest.onrender.com").origin; } catch { return "https://firoza-super-shop-guest.onrender.com"; }
+  try { return new URL(raw || "https://firoza-super-shop-wv57.vercel.app").origin; } catch { return "https://firoza-super-shop-wv57.vercel.app"; }
 })();
 // Shared resolver: localhost env can never leak into production metadata.
 import { API } from "@/lib/api";

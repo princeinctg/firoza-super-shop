@@ -7,7 +7,10 @@ const PROD_API = "https://firoza-api-backup.vercel.app";
 function resolveApiBase(): string {
   const host = typeof window !== "undefined" ? window.location.hostname : "";
   const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(host);
-  const env = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  const rawEnv = (process.env.NEXT_PUBLIC_API_URL || "").trim().replace(/\/+$/, "");
+  // King 2026-12-27: Render ekdom bad — a stale Render env copied into
+  // Vercel must never send the panel back to the suspended host.
+  const env = /onrender\.com/i.test(rawEnv) ? "" : rawEnv;
   if (env) {
     const envIsLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(env);
     if (!envIsLocal || isLocalHost ||
@@ -18,36 +21,25 @@ function resolveApiBase(): string {
 }
 export const API = resolveApiBase();
 
-// King 2026-12-26: main Render suspended (free hours exhausted) -> upload
-// "Cannot reach the server". Backup API (Vercel, same DB) first, Render
-// fallback; network error / 503 / HTML 404 on one base retries the other.
-const RENDER_API = "https://firoza-super-shop-server.onrender.com";
+// King 2026-12-27: Vercel only — no fallback host. A stale override
+// pointing at the old suspended host is ignored the same way.
 export async function fetchApi(path: string, init: RequestInit = {}, baseOverride?: string): Promise<Response> {
-  const bases = baseOverride ? [baseOverride]
-    : API === PROD_API ? [PROD_API, RENDER_API]
-    : API === RENDER_API ? [RENDER_API, PROD_API] : [API];
-  let lastErr: unknown = null;
-  for (let i = 0; i < bases.length; i++) {
-    try {
-      const r = await fetch(bases[i] + path, init);
-      const ct = r.headers.get("content-type") || "";
-      if (i < bases.length - 1 && (r.status === 503 || (r.status === 404 && ct.includes("text/html")))) continue;
-      return r;
-    } catch (e) { lastErr = e; if (i === bases.length - 1) throw e; }
-  }
-  throw lastErr;
+  const base = baseOverride && !/onrender\.com/i.test(baseOverride) ? baseOverride : API;
+  return fetch(base + path, init);
 }
-// King 2026-12-25: AI Camera may run on a second (owner) Render service.
+// King 2026-12-27: AI enhance only via a configured non-Render URL.
 // Only the enhance call uses NEXT_PUBLIC_AI_API_URL; blank = main API.
-export const AI_API = (process.env.NEXT_PUBLIC_AI_API_URL || "").trim().replace(/\/+$/, "") || (API.includes("localhost") ? API : "https://firoza-ai.onrender.com");
-// King 2026-12-25 phone: free AI Render sleeps; a single health ping
+const rawAiApi = (process.env.NEXT_PUBLIC_AI_API_URL || "").trim().replace(/\/+$/, "");
+export const AI_API = (/onrender\.com/i.test(rawAiApi) ? "" : rawAiApi) || (API.includes("localhost") ? API : "");
+// AI enhance host may sleep; a single health ping
 // then an immediate POST hit the waking service and fetch threw
 // "Cannot reach the server". Wake properly: ping /api/health until
-// it returns real JSON {ok:true} (Render's wake page is HTML), up to
+// it returns real JSON {ok:true} (a wake page is HTML), up to
 // ~90s, deduped across callers, remembered for 60s once awake.
 let aiWakeInFlight: Promise<boolean> | null = null;
 let aiAwakeAt = 0;
 export function wakeAiServer(maxMs = 90_000): Promise<boolean> {
+  if (!AI_API || AI_API === API) return Promise.resolve(true); // Vercel main API: no wake needed
   if (Date.now() - aiAwakeAt < 60_000) return Promise.resolve(true);
   if (aiWakeInFlight) return aiWakeInFlight;
   aiWakeInFlight = (async () => {
@@ -218,7 +210,7 @@ let bootstrapNoRefresh = false;
 // King persistent login: admin/operator never idle-logout; an expired
 // access token silently rotates the refresh session. Only manual logout,
 // admin revoke, block/password change or refresh expiry ends the login.
-// A network error / Render cold start / 429 / 5xx is TRANSIENT: it must
+// A network error / cold start / 429 / 5xx is TRANSIENT: it must
 // never clear the stored refresh token or show "Session expired" (King
 // Vercel operator screenshot) — the next attempt can still succeed.
 export function refreshStaffSessionDetailed(): Promise<RefreshOutcome> {

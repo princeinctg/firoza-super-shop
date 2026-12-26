@@ -14,8 +14,8 @@ import { StatusBar } from "expo-status-bar";
 import * as ScreenCapture from "expo-screen-capture";
 
 // Live operator panel (same backend/database as admin + customer sites).
-const OPERATOR_URL = "https://firoza-super-shop-operator.onrender.com";
-const ALLOWED_HOST = "firoza-super-shop-operator.onrender.com";
+const OPERATOR_URL = "https://firoza-super-shop-1j8x.vercel.app";
+const ALLOWED_HOST = "firoza-super-shop-1j8x.vercel.app";
 
 export default function App() {
   const webRef = useRef<WebView>(null);

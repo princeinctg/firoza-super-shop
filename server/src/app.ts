@@ -30,7 +30,7 @@ import QRCode from "qrcode";
 import { isReservedName, normalizeReservedName, RESERVED_NAME_MESSAGE } from "./reserved-name";
 
 const secret = () => {
-  if (!process.env.JWT_SECRET && (process.env.NODE_ENV === "production" || process.env.RENDER))
+  if (!process.env.JWT_SECRET && process.env.NODE_ENV === "production")
     throw new Error("JWT_SECRET is required in production");
   return new TextEncoder().encode(process.env.JWT_SECRET || "dev-only-change-me");
 };
@@ -199,8 +199,8 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     const recipients = await adminEmails().catch(() => [] as string[]);
     await Promise.allSettled(recipients.map(to => sendMail(to,
       "🚨 ক্রিমিনাল পাওয়া গেছে! Firoza Super Shop — Operator security alert",
-      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚨 ক্রিমিনাল পাওয়া গেছে! Operator security alert</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop-admin.onrender.com/customers</p></div>`,
-      `${title}\n${message}\nAdmin: https://firoza-super-shop-admin.onrender.com/customers`,
+      `<div style="font-family:Arial,sans-serif;padding:20px"><h2>🚨 ক্রিমিনাল পাওয়া গেছে! Operator security alert</h2><p>${esc(message)}</p><p>Admin panel: https://firoza-super-shop.vercel.app/customers</p></div>`,
+      `${title}\n${message}\nAdmin: https://firoza-super-shop.vercel.app/customers`,
       { type: "security-alert" })));
     return true;
   } catch { return false; }
@@ -450,14 +450,14 @@ ${extra?.html || ""}
 <tr><td style="padding:18px 26px 26px;text-align:center">
 <div style="border-top:1px dashed #e2e8f0;padding-top:16px;font-size:13px;color:#94a3b8;line-height:1.7">
 আপনি এই কোড না চাইলে এই ইমেইল উপেক্ষা করুন। / If you did not request this code, ignore this email.<br>
-<a href="https://firoza-super-shop.onrender.com" style="color:#6d28d9;font-weight:900;text-decoration:none">Firoza Super Shop</a> — হালিশহর এল ব্লকে ডেলিভারি ফ্রি 🎉
+<a href="https://firoza-super-shop-wv57.vercel.app" style="color:#6d28d9;font-weight:900;text-decoration:none">Firoza Super Shop</a> — হালিশহর এল ব্লকে ডেলিভারি ফ্রি 🎉
 </div></td></tr>
 </table>
 <div style="font-size:12px;color:#a5b4fc;margin-top:14px">Firoza Super Shop • এই মেইলটি স্বয়ংক্রিয়ভাবে পাঠানো হয়েছে</div>
 </td></tr></table></body></html>`;
   // King 2026-12-24: same retry + console-log rule as sendMail — a
   // transient Brevo failure retries, and the final provider error is
-  // visible in Render logs (status/body only, never the code or key).
+  // visible in server logs (status/body only, never the code or key).
   let lastError = "OTP email send error";
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -511,7 +511,7 @@ async function issueOtp(target: string, channel: "email" | "sms", purpose: "veri
   let delivered = false;
   if (channel === "email") delivered = await sendEmailOtp(target, code, purpose, extra).catch(() => false);
   // SMS: provider not configured in Phase 1 — never fake delivery.
-  if (!delivered && (process.env.NODE_ENV === "production" || process.env.RENDER)) {
+  if (!delivered && process.env.NODE_ENV === "production") {
     // Drop the undelivered code so the customer can retry immediately
     // instead of being blocked by the 60s resend cooldown.
     // Delete only OUR undelivered code, never a newer one minted meanwhile.
@@ -564,27 +564,53 @@ const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone
 // King 2026-12-23: Cloudinary bad — pics stored in MongoDB, served by
 // our API with immutable cache. Absolute URL so every panel/app can
 // render it directly; Next image optimizer resizes it per display size.
-// King 2026-12-26: Render suspended, API now on Vercel backup. Env copied
-// from Render still points API_URL/PUBLIC_API_URL at Render, so derive the
-// base from the request host when it is one of our known API hosts
-// (allowlist only — never trust an arbitrary Host header). This makes the
-// Google callback and new image URLs follow whichever host served the
-// request, with no env edit needed on either host.
-const KNOWN_API_HOSTS = new Set([
-  "firoza-api-backup.vercel.app",
-  "firoza-super-shop-server.onrender.com",
-]);
+// King 2026-12-27: Vercel only. A stale API_URL/PUBLIC_API_URL copied
+// from the old host is ignored; the base is derived from the request
+// host when it is our known Vercel API host (allowlist only — never
+// trust an arbitrary Host header). Google callback + image URLs
+// therefore always stay on Vercel with no env edit needed.
+const KNOWN_API_HOSTS = new Set(["firoza-api-backup.vercel.app"]);
+export const cleanConfiguredUrl = (v: any): string => {
+  const s = String(v || "").trim().replace(/\/+$/, "");
+  return /onrender\.com/i.test(s) ? "" : s;
+};
+// Legacy rows in MongoDB still carry old-host image/panel URLs. Rewrite
+// them to Vercel in every JSON response so no panel/app ever requests
+// the suspended host (product pics were invisible for exactly this).
+const LEGACY_HOST_MAP: [RegExp, string][] = [
+  [/https:\/\/firoza-super-shop-server\.onrender\.com/gi, "https://firoza-api-backup.vercel.app"],
+  [/https:\/\/firoza-super-shop-admin\.onrender\.com/gi, "https://firoza-super-shop.vercel.app"],
+  [/https:\/\/firoza-super-shop-operator\.onrender\.com/gi, "https://firoza-super-shop-1j8x.vercel.app"],
+  [/https:\/\/firoza-super-shop-guest\.onrender\.com/gi, "https://firoza-super-shop-wv57.vercel.app"],
+  [/https:\/\/firoza-super-shop\.onrender\.com/gi, "https://firoza-super-shop-wv57.vercel.app"],
+];
+export const rewriteLegacyHosts = (v: any): any => {
+  if (typeof v === "string") {
+    let out = v;
+    for (const [re, to] of LEGACY_HOST_MAP) out = out.replace(re, to);
+    return out;
+  }
+  if (Array.isArray(v)) return v.map(rewriteLegacyHosts);
+  if (v && typeof v === "object" && v.constructor === Object) {
+    const out: any = {};
+    for (const [k, val] of Object.entries(v)) out[k] = rewriteLegacyHosts(val);
+    return out;
+  }
+  return v;
+};
 export const knownApiBase = (req?: any): string => {
   const host = String(req?.get?.("host") || req?.headers?.host || "").toLowerCase();
   if (KNOWN_API_HOSTS.has(host)) return `https://${host}`;
   if (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return `http://${host}`;
   return "";
 };
-export const publicApiBase = (req?: any) =>
-  knownApiBase(req) ||
-  (process.env.PUBLIC_API_URL || "").replace(/\/$/, "") ||
-  (req ? `${req.protocol}://${req.get("host")}` : "") ||
-  (process.env.RENDER ? "https://firoza-super-shop-server.onrender.com" : "http://localhost:4000");
+export const publicApiBase = (req?: any) => {
+  const configured = cleanConfiguredUrl(process.env.PUBLIC_API_URL) || cleanConfiguredUrl(process.env.API_URL);
+  const usable = configured && !(process.env.NODE_ENV === "production" && /localhost|127\.0\.0\.1/i.test(configured))
+    ? configured : "";
+  return usable || knownApiBase(req) ||
+    (process.env.NODE_ENV === "production" ? "https://firoza-api-backup.vercel.app" : "http://localhost:4000");
+};
 export async function storeImageInMongo(data: Buffer, contentType: string, req?: any, userId?: any): Promise<string> {
   const sha256 = crypto.createHash("sha256").update(data).digest("hex");
   let doc: any = await StoredImage.findOne({ sha256 }).select("_id").lean();
@@ -637,7 +663,7 @@ export function createApp() {
   Coupon.updateMany({ code: { $in: ["WELCOME10", "FIROZASTR"] }, isSpecial: { $ne: true } },
     { $set: { isSpecial: true } }).catch(() => {});
   const app = express();
-  app.set("trust proxy", 1); // Render proxy: rate-limit per real client IP
+  app.set("trust proxy", 1); // Vercel proxy: rate-limit per real client IP
   // King 2026-12-23: search slow on every web. Root cause: each search ran
   // 4-6 SEQUENTIAL MongoDB round-trips (category/brand regex -> count ->
   // find+populate -> live-rating aggregate) against a far Atlas cluster,
@@ -732,10 +758,6 @@ export function createApp() {
   }));
   // Known Firoza frontends are always allowed, even when CLIENT_URL overrides the defaults.
   const KNOWN_FIROZA_ORIGINS = [
-    "https://firoza-super-shop.onrender.com",
-    "https://firoza-super-shop-admin.onrender.com",
-    "https://firoza-super-shop-guest.onrender.com",
-    "https://firoza-super-shop-operator.onrender.com",
     // Owner's Vercel customer deployments (King) — signup/login/checkout
     // from Vercel must reach this API, CORS blocked them before.
     "https://firoza-super-shop-wv57.vercel.app",
@@ -748,7 +770,7 @@ export function createApp() {
     "https://firoza-super-shop-1j8x.vercel.app",
   ];
   const origins = [...new Set([
-    ...(process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim()).filter(Boolean),
+    ...(process.env.CLIENT_URL || "http://localhost:3000,http://localhost:3001").split(",").map(s => s.trim()).filter((s) => s && !/onrender\.com/i.test(s)),
     ...KNOWN_FIROZA_ORIGINS,
   ])];
   app.use(cors({ origin: (o, cb) => cb(null, !o || origins.includes(o)), credentials: true }));
@@ -757,6 +779,11 @@ export function createApp() {
   app.use(express.json({ limit: "8mb", verify: (req: any, _res, buf) => { req.rawBody = buf; } }));
   // Payment status must never be stale: slip/history/ledger always from DB.
   app.use("/api", (_req, res, next) => { res.set("Cache-Control", "no-store"); next(); }); // headroom for base64 image uploads (<=~4MB decoded)
+  app.use("/api", (_req, res, next) => {
+    const origJson = res.json.bind(res);
+    res.json = ((body: any) => origJson(rewriteLegacyHosts(body))) as any;
+    next();
+  });
   // Any successful write (product/price/stock/review/order/customer...)
   // drops the search snapshots so the next search reloads fresh data.
   app.use("/api", (req, res, next) => {
@@ -1241,7 +1268,7 @@ export function createApp() {
           language: ctx.language, screen: ctx.screen },
         expiresAt: new Date(Date.now() + 24 * 3600_000),
       });
-      const base = (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
+      const base = publicApiBase(req);
       const link = (token: string, decision: string) =>
         `${base}/api/auth/login-confirm?token=${encodeURIComponent(token)}&decision=${decision}`;
       const lines = [
@@ -1298,9 +1325,8 @@ export function createApp() {
       user: operator._id, email, tokenHash: hashSecurityToken(token), reason,
       expiresAt: new Date(Date.now() + 48 * 3600_000),
     });
-    const base = (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
+    const base = publicApiBase(req);
     const setLink = `${base}/api/auth/operator-invite?token=${encodeURIComponent(token)}`;
-    const renderPanel = "https://firoza-super-shop-operator.onrender.com/login";
     const vercelPanel = "https://firoza-super-shop-1j8x.vercel.app/login";
     const lines = [
       `Assalamu alaikum ${operator.name || ""},`,
@@ -1312,7 +1338,6 @@ export function createApp() {
       setLink,
       "",
       "Operator Panel login:",
-      renderPanel,
       vercelPanel,
       "",
       "Ei Gmail diyei Continue with Google diyeo login korte parben. / You can also use Continue with Google with this same Gmail.",
@@ -1322,7 +1347,7 @@ export function createApp() {
       + `<h2 style="color:#6d28d9">👷 Firoza Super Shop — Operator account ready</h2>`
       + lines.map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")
       + `<div style="text-align:center"><a href="${esc(setLink)}" style="display:inline-block;margin:8px 4px;background:#6d28d9;color:#fff;font-weight:bold;padding:12px 22px;border-radius:999px;text-decoration:none">Password set koro</a>`
-      + `<a href="${renderPanel}" style="display:inline-block;margin:8px 4px;background:#16a34a;color:#fff;font-weight:bold;padding:12px 22px;border-radius:999px;text-decoration:none">Operator Panel</a></div></div>`;
+      + `<a href="${vercelPanel}" style="display:inline-block;margin:8px 4px;background:#16a34a;color:#fff;font-weight:bold;padding:12px 22px;border-radius:999px;text-decoration:none">Operator Panel</a></div></div>`;
     const result = await sendMail(email,
       "👷 Firoza Super Shop operator account ready — password set koro",
       html, lines.join("\n"),
@@ -1547,7 +1572,7 @@ export function createApp() {
   const enableReauthError = (res: Response) => res.status(400).json({ success: false,
     code: "REAUTH_REQUIRED",
     message: "Enter your current password to turn this on / চালু করতে বর্তমান পাসওয়ার্ড দিন" });
-  const apiBase = () => (process.env.API_URL || "https://firoza-super-shop-server.onrender.com").replace(/\/+$/, "");
+  const apiBase = () => publicApiBase();
   // Approve/reject block embedded in the SAME email as the reset OTP (one
   // mail, no extra Brevo send): context + two single-use POST forms.
   // POST-only means mail-scanner link prefetch can never decide for you.
@@ -1857,17 +1882,17 @@ export function createApp() {
   // short-lived token tied to an httpOnly cookie (CSRF protection).
   const GOOGLE_PANEL_ORIGINS: Record<string, string[]> = {
     customer: [
-      "https://firoza-super-shop.onrender.com",
+      "https://firoza-super-shop-wv57.vercel.app",
       "https://firoza-super-shop-wv57.vercel.app",
       "http://localhost:3000",
     ],
     admin: [
-      "https://firoza-super-shop-admin.onrender.com",
+      "https://firoza-super-shop.vercel.app",
       "https://firoza-super-shop.vercel.app",
       "http://localhost:3001",
     ],
     operator: [
-      "https://firoza-super-shop-operator.onrender.com",
+      "https://firoza-super-shop-1j8x.vercel.app",
       "https://firoza-super-shop-1j8x.vercel.app",
       "http://localhost:3002",
     ],
@@ -1875,7 +1900,7 @@ export function createApp() {
   const GOOGLE_RETURN_ORIGINS = GOOGLE_PANEL_ORIGINS.customer;
   const googlePanel = (v: any) => ["admin", "operator"].includes(String(v || "")) ? String(v) : "customer";
   const googleRedirectUri = (req?: any) =>
-    `${knownApiBase(req) || (process.env.API_URL || "http://localhost:4000").replace(/\/+$/, "")}/api/auth/google/callback`;
+    `${publicApiBase(req)}/api/auth/google/callback`;
   // Anti-phishing: return origin is an exact allowlist, next is an
   // internal path only (shared hardened helpers in security.ts).
   const safeNextPath = (v: any, panel = "customer") =>
@@ -1914,7 +1939,7 @@ export function createApp() {
       tz: String(req.query.tz || "").slice(0, 60), lang: String(req.query.lang || "").slice(0, 30),
       screen: String(req.query.screen || "").slice(0, 20) })
       .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").sign(secret());
-    const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
+    const secure = process.env.NODE_ENV === "production";
     res.setHeader("Set-Cookie",
       `firoza_oauth_state=${encodeURIComponent(nonce)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? "; Secure" : ""}`);
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -1935,7 +1960,7 @@ export function createApp() {
       ? `firoza-${appMode}://auth/google/callback#${frag.toString()}`
       : `${origin}/auth/google/callback#${frag.toString()}`);
     // Clear the one-time state cookie whatever happens.
-    const secure = process.env.NODE_ENV === "production" || !!process.env.RENDER;
+    const secure = process.env.NODE_ENV === "production";
     res.setHeader("Set-Cookie",
       `firoza_oauth_state=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
     try {
@@ -2513,7 +2538,7 @@ export function createApp() {
     return wantsJson
       ? res.json({ success: true, message: "Password set. Login to Operator Panel." })
       : loginConfirmPage(res, true, "✅ Password set hoyeche",
-          `<p style="color:#475569;line-height:1.7">Ekhon Operator Panel-e login korun:<br><a href="https://firoza-super-shop-operator.onrender.com/login">Operator Panel (Render)</a><br><a href="https://firoza-super-shop-1j8x.vercel.app/login">Operator Panel (Vercel)</a><br><br>Ei Gmail diye Continue with Google diyeo login hobe.</p>`);
+          `<p style="color:#475569;line-height:1.7">Ekhon Operator Panel-e login korun:<br><a href="https://firoza-super-shop-1j8x.vercel.app/login">Operator Panel</a><br><br>Ei Gmail diye Continue with Google diyeo login hobe.</p>`);
   });
 
   app.post("/api/auth/reset-password", async (req, res) => {
@@ -4569,12 +4594,12 @@ export function createApp() {
   // only for the guest panel. A browser on the main site sends its Origin, so
   // reject guest checkout/coupon calls coming from there. /api/orders already
   // requires auth. Guest panel origin (and no-origin API tests) pass through.
-  const MAIN_SITE_HOSTS = new Set(["firoza-super-shop.onrender.com",
-    ...(process.env.MAIN_SITE_ORIGIN ? [(() => { try { return new URL(process.env.MAIN_SITE_ORIGIN!).host; } catch { return ""; } })()] : [])]);
+  const MAIN_SITE_HOSTS = new Set(["firoza-super-shop-wv57.vercel.app",
+    ...(process.env.MAIN_SITE_ORIGIN ? [(() => { try { const h = new URL(process.env.MAIN_SITE_ORIGIN!).host; return /onrender\.com/i.test(h) ? "" : h; } catch { return ""; } })()] : [])]);
   const rejectMainSiteGuest = (req: any, res: any, next: any) => {
     let host = "";
     try { host = new URL(req.get("origin") || req.get("referer") || "").host; } catch {}
-    if (MAIN_SITE_HOSTS.has(host))
+    if (MAIN_SITE_HOSTS.has(host) && req.get("x-firoza-panel") !== "guest")
       return res.status(401).json({ success: false, message: "প্রোডাক্ট কিনতে সাইন আপ / সাইন ইন করুন। / Please sign up or sign in to buy." });
     next();
   };

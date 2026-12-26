@@ -1,5 +1,5 @@
 // Some dependencies (jose v6, web-push v4) are ESM-only, but this server
-// compiles to CommonJS (Render + Vercel backup API). A static import or
+// compiles to CommonJS (Vercel API). A static import or
 // require() of them crashes on Vercel with ERR_REQUIRE_ESM (King's log
 // 2026-12-26 23:31, /api/health + /api/products 500). Load them with a real
 // dynamic import() instead; the Function constructor stops TypeScript's

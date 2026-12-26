@@ -3,13 +3,13 @@
 // SVG/local pics pass through untouched.
 const WIDTHS = [64, 96, 128, 160, 192, 256, 320, 384, 480, 640, 750, 828, 1080, 1200];
 export function optimizedImage(src: any, width = 480): string {
-  const s = (typeof src === "string" ? src : "").replace("https://firoza-super-shop-server.onrender.com", "https://firoza-api-backup.vercel.app");
+  const s = typeof src === "string" ? src : ""; // API rewrites legacy image hosts to Vercel
   if (!s || s.startsWith("data:") || s.startsWith("blob:") || /\.svg($|\?)/i.test(s)) return s;
-  // King CDN 2026-12-24: MongoDB pics served direct from Render free
+  // King CDN 2026-12-24: MongoDB pics served direct from the API
   // origin measured ~1.0-1.3s each (cf-cache DYNAMIC). Route them
   // through the owner Vercel project's image optimizer instead: first
   // hit MISS, then Vercel edge HIT (measured 0.74s from a far VM,
-  // 17.9KB vs 22.4KB direct) with 1y cache. NOT the Render /_next/image
+  // 17.9KB vs 22.4KB direct) with 1y cache. NOT a second /_next/image
   // (that measured 8.3s). Widths bucketed to 480/750/1080 to limit
   // optimizer transformations. onImageError falls back to the original
   // MongoDB URL if the CDN ever fails, so pics never break.

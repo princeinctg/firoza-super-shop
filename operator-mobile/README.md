@@ -1,7 +1,7 @@
 # Firoza Operator — Android App (FLAG_SECURE)
 
 আলাদা অপারেটর Android অ্যাপ। ভেতরে লাইভ অপারেটর প্যানেল
-(https://firoza-super-shop-operator.onrender.com) চলবে — একই backend/database,
+(https://firoza-super-shop-1j8x.vercel.app) চলবে — একই backend/database,
 অপারেটরের সব ফিচার (Orders, Products, Customers, Ledger, Categories,
 Reminders, Marketing) আগের মতোই।
 

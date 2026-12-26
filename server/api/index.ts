@@ -1,8 +1,7 @@
-// King 2026-12-26: main Render account suspended (free hours exhausted),
-// shop upload showed "Cannot reach the server". This serverless entry runs
-// the same Express app + same MongoDB on Vercel as the backup API.
-// Schedulers (statements/reminders/guest-expiry) do not run here; they
-// resume on Render. Mongo connection is cached across warm invocations.
+// King 2026-12-27: Vercel only. This serverless entry runs the same
+// Express app + same MongoDB on Vercel. Schedulers
+// (statements/reminders/guest-expiry) do not run in serverless.
+// Mongo connection is cached across warm invocations.
 import mongoose from "mongoose";
 import { createApp } from "../src/app";
 import { ensureIndexes } from "../src/models";

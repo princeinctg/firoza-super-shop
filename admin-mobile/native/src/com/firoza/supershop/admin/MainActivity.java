@@ -46,7 +46,7 @@ import android.webkit.WebResourceError;
 public class MainActivity extends Activity {
     private static final String START_URL = "https://firoza-super-shop.vercel.app";
     private static final String ALLOWED_HOST = "firoza-super-shop.vercel.app";
-    private static final String API_HOST = "firoza-super-shop-server.onrender.com";
+    private static final String API_HOST = "firoza-api-backup.vercel.app";
     private static final String APP_SCHEME = "firoza-admin";
     private static final int FILE_CHOOSER = 1001;
     private RichWebView web;

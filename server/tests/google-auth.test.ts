@@ -14,7 +14,7 @@ let profile: any = {};
 beforeAll(async () => {
   process.env.GOOGLE_CLIENT_ID = "test-client.apps.googleusercontent.com";
   process.env.GOOGLE_CLIENT_SECRET = "test-secret";
-  process.env.API_URL = "https://firoza-super-shop-server.onrender.com";
+  process.env.API_URL = "https://firoza-api-backup.vercel.app";
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
   app = createApp();
@@ -34,7 +34,7 @@ async function startFlow(returnTo = "https://firoza-super-shop-wv57.vercel.app")
   const loc = new URL(r.headers.location);
   expect(loc.host).toBe("accounts.google.com");
   expect(loc.searchParams.get("redirect_uri"))
-    .toBe("https://firoza-super-shop-server.onrender.com/api/auth/google/callback");
+    .toBe("https://firoza-api-backup.vercel.app/api/auth/google/callback");
   const cookie = (r.headers["set-cookie"] as unknown as any[]).join(";").split(";")[0];
   return { state: loc.searchParams.get("state")!, cookie };
 }
@@ -80,11 +80,11 @@ describe("Google customer login", () => {
 
   it("links Google to an existing customer by email, no duplicate", async () => {
     profile = { sub: "g-999", email: "old@example.com", email_verified: true, name: "Old Customer" };
-    const { state, cookie } = await startFlow("https://firoza-super-shop.onrender.com");
+    const { state, cookie } = await startFlow("https://firoza-super-shop-wv57.vercel.app");
     const r = await request(app)
       .get(`/api/auth/google/callback?code=mock&state=${encodeURIComponent(state)}`)
       .set("Cookie", cookie);
-    expect(r.headers.location).toContain("https://firoza-super-shop.onrender.com/auth/google/callback#token=");
+    expect(r.headers.location).toContain("https://firoza-super-shop-wv57.vercel.app/auth/google/callback#token=");
     expect(await User.countDocuments({ email: "old@example.com" })).toBe(1);
     const u: any = await User.findOne({ email: "old@example.com" });
     expect(u.googleId).toBe("g-999"); expect(u.emailVerified).toBe(true);
@@ -100,13 +100,13 @@ describe("Google customer login", () => {
     expect(r.headers.location).not.toContain("#token=");
   });
 
-  it("evil return_to falls back to the Render customer site (no open redirect)", async () => {
+  it("evil return_to falls back to the Vercel customer site (no open redirect)", async () => {
     profile = { sub: "g-123", email: "new@example.com", email_verified: true, name: "New Person" };
     const { state, cookie } = await startFlow("https://evil.example.com");
     const r = await request(app)
       .get(`/api/auth/google/callback?code=mock&state=${encodeURIComponent(state)}`)
       .set("Cookie", cookie);
-    expect(r.headers.location).toContain("https://firoza-super-shop.onrender.com/auth/google/callback#token=");
+    expect(r.headers.location).toContain("https://firoza-super-shop-wv57.vercel.app/auth/google/callback#token=");
     expect(r.headers.location).not.toContain("evil.example.com");
   });
 });

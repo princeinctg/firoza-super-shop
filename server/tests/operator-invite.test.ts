@@ -50,7 +50,7 @@ describe("operator invite email", () => {
     const mail = inviteMail("invite-op@test.shop", from);
     expect(mail).toBeTruthy();
     expect(mail.textContent).toContain("Login email: invite-op@test.shop");
-    expect(mail.textContent).toContain("firoza-super-shop-operator.onrender.com/login");
+    expect(mail.textContent).toContain("firoza-super-shop-1j8x.vercel.app/login");
     expect(mail.textContent).toContain("firoza-super-shop-1j8x.vercel.app/login");
     expect(mail.textContent).toContain("Continue with Google");
     expect(mail.textContent).not.toContain("SecretOp123");

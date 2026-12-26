@@ -196,10 +196,10 @@ describe("Stock notifications", () => {
 
 describe("CORS guest origin", () => {
   it("guest origin allowed by default and even when CLIENT_URL overrides", async () => {
-    const guest = "https://firoza-super-shop-guest.onrender.com";
+    const guest = "https://firoza-super-shop-wv57.vercel.app";
     const r1 = await request(app).get("/api/health").set("Origin", guest);
     expect(r1.headers["access-control-allow-origin"]).toBe(guest);
-    for (const origin of ["https://firoza-super-shop.onrender.com", "https://firoza-super-shop-admin.onrender.com", "https://firoza-super-shop-operator.onrender.com"]) {
+    for (const origin of ["https://firoza-super-shop-wv57.vercel.app", "https://firoza-super-shop.vercel.app", "https://firoza-super-shop-1j8x.vercel.app"]) {
       const r = await request(app).get("/api/health").set("Origin", origin);
       expect(r.headers["access-control-allow-origin"]).toBe(origin);
     }

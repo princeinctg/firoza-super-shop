@@ -26,8 +26,9 @@ async function storeImage(data: Buffer): Promise<string> {
     catch { doc = await StoredImage.findOne({ sha256 }).select("_id").lean(); }
   }
   if (!doc) throw new Error("image store failed");
-  const base = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "")
-    || (process.env.RENDER ? "https://firoza-super-shop-server.onrender.com" : "http://localhost:4000");
+  const configured = (process.env.PUBLIC_API_URL || "").replace(/\/$/, "");
+  const base = (/onrender\.com/i.test(configured) ? "" : configured)
+    || (process.env.NODE_ENV === "production" ? "https://firoza-api-backup.vercel.app" : "http://localhost:4000");
   return `${base}/api/images/${doc._id}`;
 }
 

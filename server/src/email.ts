@@ -78,7 +78,7 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   // lock admin out of login. Retry network/timeout/429/5xx up to 3 times
   // with backoff; a hard 4xx (bad key/sender/IP) fails fast. Final
   // failure is console-logged (type + Brevo status/body only, never the
-  // code or key) so Render logs show the real provider error.
+  // code or key) so server logs show the real provider error.
   let lastError = "Email send error";
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -204,14 +204,14 @@ export const shopContactHtml = () => {
  *  read ?search= and filter to that order). */
 const panelBase = (envVal: string | undefined, fallback: string) => {
   const v = String(envVal || "").trim().replace(/\/$/, "");
-  return /^https:\/\//i.test(v) && !/localhost|127\.0\.0\.1/i.test(v) ? v : fallback;
+  return /^https:\/\//i.test(v) && !/localhost|127\.0\.0\.1|onrender\.com/i.test(v) ? v : fallback; // stale Render env ignored
 };
 export const adminPanelOrderUrl = (orderNumber: any) =>
-  `${panelBase(process.env.ADMIN_PANEL_URL, "https://firoza-super-shop-admin.onrender.com")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
+  `${panelBase(process.env.ADMIN_PANEL_URL, "https://firoza-super-shop.vercel.app")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
 export const customerTrackUrl = (orderNumber: any) =>
-  `${panelBase(process.env.CUSTOMER_PANEL_URL, "https://firoza-super-shop.onrender.com")}/track?order=${encodeURIComponent(String(orderNumber || ""))}`;
+  `${panelBase(process.env.CUSTOMER_PANEL_URL, "https://firoza-super-shop-wv57.vercel.app")}/track?order=${encodeURIComponent(String(orderNumber || ""))}`;
 export const operatorPanelOrderUrl = (orderNumber: any) =>
-  `${panelBase(process.env.OPERATOR_PANEL_URL, "https://firoza-super-shop-operator.onrender.com")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
+  `${panelBase(process.env.OPERATOR_PANEL_URL, "https://firoza-super-shop-1j8x.vercel.app")}/orders?search=${encodeURIComponent(String(orderNumber || ""))}`;
 export const panelButtonHtml = (href: string, label: string) =>
   `<p style="margin:0 0 18px;text-align:center;"><a href="${esc(href)}" style="display:block;background:linear-gradient(135deg,#6D28D9,#DB2777);background-color:#7c3aed;color:#ffffff;text-decoration:none;font-weight:800;font-size:16px;padding:16px 20px;border-radius:12px;">${esc(label)}</a></p>`;
 
@@ -546,7 +546,7 @@ export async function alertOwnerNewOrder(order: any): Promise<{
     `Items: ${(order.items || []).map((i: any) => `${i.name} x${i.quantity}`).join(", ")}\n` +
     `Total: ${taka(order.total)} (Due ${taka(due)}) • ${order.paymentMethod}\n` +
     `Address: ${[order.address?.area, order.address?.details].filter(Boolean).join(", ")}\n` +
-    `Admin panel check korun: https://firoza-super-shop-admin.onrender.com/orders`;
+    `Admin panel check korun: https://firoza-super-shop.vercel.app/orders`;
   let whatsapp: "sent" | "not-configured" | "failed" = "not-configured";
   if (owner && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID)
     whatsapp = (await sendWhatsApp(owner, msg).catch(() => false)) ? "sent" : "failed";
@@ -743,7 +743,7 @@ export async function emailStatement(period: "monthly" | "yearly", ref = new Dat
 /**
  * Scheduler tick: on/after month end (first 7 days of a new month, Dhaka)
  * email last month's statement once; in January also last year's.
- * Catch-up window handles Render free-tier sleep. Idempotent via Setting.
+ * Catch-up window handles serverless cold starts. Idempotent via Setting.
  */
 export async function runStatementScheduler(now = new Date()): Promise<string[]> {
   const sent: string[] = [];
