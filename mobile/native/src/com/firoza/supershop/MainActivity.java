@@ -34,11 +34,10 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 
 public class MainActivity extends Activity {
-    // Temporary: owner Vercel customer deployment is stale (old clipped
-    // share popover), while Render already serves the bottom-sheet fix.
-    // Point back to Vercel once its production bundle contains rounded-t-3xl.
-    private static final String START_URL = "https://firoza-super-shop.onrender.com";
-    private static final String ALLOWED_HOST = "firoza-super-shop.onrender.com";
+    // King 2026-12-25: app loads the Vercel customer panel, so Vercel
+    // deploys update the app automatically. Backend API stays on Render.
+    private static final String START_URL = "https://firoza-super-shop-wv57.vercel.app";
+    private static final String ALLOWED_HOST = "firoza-super-shop-wv57.vercel.app";
     private static final String API_HOST = "firoza-super-shop-server.onrender.com";
     private static final String APP_SCHEME = "firoza-customer";
     private static final int FILE_CHOOSER = 1001;
@@ -46,6 +45,7 @@ public class MainActivity extends Activity {
     private ProgressBar bar;
     private long lastUpdateCheckAt = 0;
     private ValueCallback<Uri[]> fileCallback;
+    private PermissionRequest pendingCameraRequest;
     private Uri cameraPhotoUri;
 
     @Override protected void onCreate(Bundle saved) {
@@ -116,14 +116,23 @@ public class MainActivity extends Activity {
                 bar.setVisibility(p >= 100 ? android.view.View.GONE : android.view.View.VISIBLE);
             }
             @Override public void onPermissionRequest(PermissionRequest req) {
-                // Only camera (upload/scan). Microphone/other resources denied.
-                java.util.List<String> grant = new java.util.ArrayList<>();
+                // King 2026-12-26: "Camera access off kno?" — getUserMedia
+                // (face verify) was denied instantly when the CAMERA runtime
+                // permission was not already granted; we never asked. Now:
+                // ask Android first, grant/deny when the user answers.
+                // Microphone/other resources stay denied.
+                boolean wantsCamera = false;
                 for (String r : req.getResources())
-                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) &&
-                        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-                        grant.add(r);
-                if (grant.isEmpty()) req.deny();
-                else req.grant(grant.toArray(new String[0]));
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) wantsCamera = true;
+                if (!wantsCamera) { req.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    if (pendingCameraRequest != null) pendingCameraRequest.deny();
+                    pendingCameraRequest = req;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 2002);
+                }
             }
             @Override public void onGeolocationPermissionsShowPrompt(String origin,
                     GeolocationPermissions.Callback cb) {
@@ -254,6 +263,14 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 2001) requireNotificationAccess(); // denied -> gate again
+        if (requestCode == 2002 && pendingCameraRequest != null) {
+            PermissionRequest req = pendingCameraRequest;
+            pendingCameraRequest = null;
+            if (checkSelfPermission(Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED)
+                req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            else req.deny();
+        }
     }
     // Real Android notification from in-app polling while the app process
     // is alive (WebView has no Web Push; closed-app needs owner Firebase).

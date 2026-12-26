@@ -7,7 +7,8 @@ import { Reveal } from "@/components/Shell";
 import { api, taka, isOperator, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import { optimizedImage, compressUpload } from "@/lib/image";
-import { aiCameraServer, aiCameraDetailOnly, AI_WHITE_BG_AUTO, preloadAiModel } from "@/lib/ai-camera"; // white bg auto OFF (King): detail read + original pic; white-bg code commit-e future use er jonno
+import { aiCameraServer, aiCameraDetailOnly, AI_WHITE_BG_AUTO, preloadAiModel } from "@/lib/ai-camera";
+import { requestCameraPermission } from "@/lib/push"; // King 2026-12-26: camera access off — ask Android permission on AI Camera tap // white bg auto OFF (King): detail read + original pic; white-bg code commit-e future use er jonno
 
 interface FormState {
   name: string; category: string; brand: string;
@@ -595,7 +596,7 @@ export default function AdminProducts() {
                 </label>
                 {/* King: product photo straight from phone camera */}
                 <label className="flex items-center gap-2 bg-emerald-600 text-white font-black rounded-xl px-3 py-3 cursor-pointer justify-center whitespace-nowrap">
-                  <span onClick={() => preloadAiModel()} className="inline-flex items-center gap-2"><Camera size={18} /> {upload ? t("products.uploading") : "AI Camera"}</span>
+                  <span onClick={() => { requestCameraPermission(); preloadAiModel(); }} className="inline-flex items-center gap-2"><Camera size={18} /> {upload ? t("products.uploading") : "AI Camera"}</span>
                   <input type="file" accept="image/*" capture="environment" className="hidden"
                     onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </label>

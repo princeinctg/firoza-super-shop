@@ -34,13 +34,15 @@ import android.widget.FrameLayout;
 import android.widget.ProgressBar;
 
 public class MainActivity extends Activity {
-    private static final String OPERATOR_URL = "https://firoza-super-shop-operator.onrender.com";
-    private static final String ALLOWED_HOST = "firoza-super-shop-operator.onrender.com";
+    private static final String OPERATOR_URL = "https://firoza-super-shop-1j8x.vercel.app";
+    private static final String ALLOWED_HOST = "firoza-super-shop-1j8x.vercel.app";
     private static final String API_HOST = "firoza-super-shop-server.onrender.com";
     private static final String APP_SCHEME = "firoza-operator";
     private static final int FILE_CHOOSER = 1001;
     private WebView web;
     private ValueCallback<Uri[]> fileCallback;
+    private PermissionRequest pendingCameraRequest;
+    private Uri cameraPhotoUri;
     private ProgressBar bar;
     private long lastUpdateCheckAt = 0;
     // Screenshot-attempt alert (King: "App theke ss nisi admin kache jai na").
@@ -132,12 +134,57 @@ public class MainActivity extends Activity {
                     FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = cb;
-                suppressFocusAlertUntil = System.currentTimeMillis() + 60_000;
+                cameraPhotoUri = null;
                 try {
-                    startActivityForResult(params.createIntent(), FILE_CHOOSER);
+                    // King 2026-12-26: "Camera access off kno?" — staff apps
+                    // used FileChooserParams.createIntent(), which ignores
+                    // capture= and only builds a document picker, so the
+                    // AI Camera / Take photo button never opened the camera.
+                    // Same fix as customer app (2026-12-24): handle capture
+                    // ourselves via the camera app + CameraFileProvider
+                    // (no CAMERA permission needed for ACTION_IMAGE_CAPTURE).
+                    if (params.isCaptureEnabled()) {
+                        java.io.File dir = new java.io.File(getCacheDir(), "camera");
+                        if (!dir.exists()) dir.mkdirs();
+                        String name = "photo-" + System.currentTimeMillis() + ".jpg";
+                        cameraPhotoUri = new Uri.Builder().scheme("content")
+                            .authority("com.firoza.supershop.operator.fileprovider")
+                            .appendPath(name).build();
+                        Intent cam = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                        cam.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+                        cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        for (android.content.pm.ResolveInfo ri :
+                                getPackageManager().queryIntentActivities(cam, 0)) {
+                            grantUriPermission(ri.activityInfo.packageName, cameraPhotoUri,
+                                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        }
+                        startActivityForResult(cam, FILE_CHOOSER);
+                    } else {
+                        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                        pick.setType("image/*");
+                        pick.addCategory(Intent.CATEGORY_OPENABLE);
+                        if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE)
+                            pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        startActivityForResult(
+                            Intent.createChooser(pick, "Choose photo"), FILE_CHOOSER);
+                    }
                 } catch (Exception e) {
-                    fileCallback = null;
-                    return false;
+                    // Camera app missing/blocked: fall back to gallery so
+                    // the tap never does nothing.
+                    try {
+                        cameraPhotoUri = null;
+                        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                        pick.setType("image/*");
+                        pick.addCategory(Intent.CATEGORY_OPENABLE);
+                        startActivityForResult(
+                            Intent.createChooser(pick, "Choose photo"), FILE_CHOOSER);
+                    } catch (Exception e2) {
+                        if (fileCallback != null) fileCallback.onReceiveValue(null);
+                        fileCallback = null;
+                        return false;
+                    }
                 }
                 return true;
             }
@@ -146,15 +193,24 @@ public class MainActivity extends Activity {
                 cb.invoke(origin, false, false);
             }
             @Override public void onPermissionRequest(PermissionRequest req) {
-                // Camera only for upload/scan. Microphone/other resources denied.
+                // King 2026-12-26: "Camera access off kno?" — getUserMedia
+                // was denied instantly when the CAMERA runtime permission
+                // was not already granted; we never asked. Now: ask Android
+                // first, grant/deny when the user answers. Microphone/other
+                // resources stay denied.
                 suppressFocusAlertUntil = System.currentTimeMillis() + 60_000;
-                java.util.List<String> grant = new java.util.ArrayList<>();
+                boolean wantsCamera = false;
                 for (String r : req.getResources())
-                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r) &&
-                        checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-                        grant.add(r);
-                if (grant.isEmpty()) req.deny();
-                else req.grant(grant.toArray(new String[0]));
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) wantsCamera = true;
+                if (!wantsCamera) { req.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    if (pendingCameraRequest != null) pendingCameraRequest.deny();
+                    pendingCameraRequest = req;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 2002);
+                }
             }
         });
         String deep = deepLinkUrl(getIntent());
@@ -215,6 +271,14 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 2001) requireNotificationAccess(); // denied -> gate again
+        if (requestCode == 2002 && pendingCameraRequest != null) {
+            PermissionRequest req = pendingCameraRequest;
+            pendingCameraRequest = null;
+            if (checkSelfPermission(Manifest.permission.CAMERA)
+                    == PackageManager.PERMISSION_GRANTED)
+                req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            else req.deny();
+        }
     }
     // Real Android notification from in-app polling while the app process
     // is alive (WebView has no Web Push; closed-app needs owner Firebase).
@@ -354,8 +418,16 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == FILE_CHOOSER && fileCallback != null) {
-            fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+            Uri[] result;
+            if (resultCode == RESULT_OK && cameraPhotoUri != null) {
+                // Camera wrote to EXTRA_OUTPUT; data is usually null.
+                result = new Uri[]{ cameraPhotoUri };
+            } else {
+                result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            }
+            fileCallback.onReceiveValue(result);
             fileCallback = null;
+            cameraPhotoUri = null;
         }
     }
 
