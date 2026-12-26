@@ -564,7 +564,24 @@ const publicUser = (u: any) => ({ id: u._id, name: u.name, email: u.email, phone
 // King 2026-12-23: Cloudinary bad — pics stored in MongoDB, served by
 // our API with immutable cache. Absolute URL so every panel/app can
 // render it directly; Next image optimizer resizes it per display size.
+// King 2026-12-26: Render suspended, API now on Vercel backup. Env copied
+// from Render still points API_URL/PUBLIC_API_URL at Render, so derive the
+// base from the request host when it is one of our known API hosts
+// (allowlist only — never trust an arbitrary Host header). This makes the
+// Google callback and new image URLs follow whichever host served the
+// request, with no env edit needed on either host.
+const KNOWN_API_HOSTS = new Set([
+  "firoza-api-backup.vercel.app",
+  "firoza-super-shop-server.onrender.com",
+]);
+export const knownApiBase = (req?: any): string => {
+  const host = String(req?.get?.("host") || req?.headers?.host || "").toLowerCase();
+  if (KNOWN_API_HOSTS.has(host)) return `https://${host}`;
+  if (/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return `http://${host}`;
+  return "";
+};
 export const publicApiBase = (req?: any) =>
+  knownApiBase(req) ||
   (process.env.PUBLIC_API_URL || "").replace(/\/$/, "") ||
   (req ? `${req.protocol}://${req.get("host")}` : "") ||
   (process.env.RENDER ? "https://firoza-super-shop-server.onrender.com" : "http://localhost:4000");
@@ -1562,7 +1579,7 @@ export function createApp() {
     };
   }
 
-  app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", build: "vercel-api-v3", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
+  app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", build: "vercel-api-v4", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
 
   // ---------- AUTH ----------
   const registerSchema = z.object({
@@ -1857,8 +1874,8 @@ export function createApp() {
   };
   const GOOGLE_RETURN_ORIGINS = GOOGLE_PANEL_ORIGINS.customer;
   const googlePanel = (v: any) => ["admin", "operator"].includes(String(v || "")) ? String(v) : "customer";
-  const googleRedirectUri = () =>
-    `${(process.env.API_URL || "http://localhost:4000").replace(/\/+$/, "")}/api/auth/google/callback`;
+  const googleRedirectUri = (req?: any) =>
+    `${knownApiBase(req) || (process.env.API_URL || "http://localhost:4000").replace(/\/+$/, "")}/api/auth/google/callback`;
   // Anti-phishing: return origin is an exact allowlist, next is an
   // internal path only (shared hardened helpers in security.ts).
   const safeNextPath = (v: any, panel = "customer") =>
@@ -1902,7 +1919,7 @@ export function createApp() {
       `firoza_oauth_state=${encodeURIComponent(nonce)}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=600${secure ? "; Secure" : ""}`);
     const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     url.searchParams.set("client_id", process.env.GOOGLE_CLIENT_ID);
-    url.searchParams.set("redirect_uri", googleRedirectUri());
+    url.searchParams.set("redirect_uri", googleRedirectUri(req));
     url.searchParams.set("response_type", "code");
     url.searchParams.set("scope", "openid email profile");
     url.searchParams.set("state", state);
@@ -1946,7 +1963,7 @@ export function createApp() {
           code: String(req.query.code),
           client_id: process.env.GOOGLE_CLIENT_ID,
           client_secret: process.env.GOOGLE_CLIENT_SECRET,
-          redirect_uri: googleRedirectUri(),
+          redirect_uri: googleRedirectUri(req),
           grant_type: "authorization_code",
         }),
         signal: AbortSignal.timeout(10000),
