@@ -459,6 +459,85 @@ export default function AdminProducts() {
     setUpload(null); galleryBusy.current = false;
     if (fileRef.current) fileRef.current.value = "";
   }
+
+  // King 2026-12-26: "website theke pic copy kore Admin & Operator e
+  // Paste korte parbo??" Paste button reads the clipboard (image blob
+  // or copied image link); Ctrl+V / long-press paste anywhere on this
+  // page does the same. Pasted pics go through the exact gallery
+  // upload path (compress -> MongoDB -> form), so no fake/dead button:
+  // if the browser/WebView blocks clipboard reading, an honest hint
+  // shows instead of silence.
+  const pasteHint = () => L(
+    "Clipboard theke pic pora jay nai — website e pic long-press kore Copy image / Copy image link koro, tarpor ekhane Paste chapao. Browser e Ctrl+V o cholbe. Na hole Upload / Gallery use koro.",
+    "Could not read a photo from the clipboard — long-press the photo on the website, Copy image / Copy image link, then press Paste here. Ctrl+V also works in a browser. Otherwise use Upload / Gallery.");
+  function pastedFile(blob: Blob, i: number): File {
+    const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "") || "png";
+    return new File([blob], `pasted-${Date.now()}-${i + 1}.${ext}`, { type: blob.type || "image/png" });
+  }
+  function imageUrlFromPaste(text: string, html: string): string {
+    const fromHtml = html.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1]?.replace(/&amp;/g, "&") || "";
+    const plain = (text || "").trim().split(/\s+/)[0] || "";
+    const u = /^https?:\/\//i.test(fromHtml) ? fromHtml : /^https?:\/\//i.test(plain) ? plain : "";
+    return u;
+  }
+  function addPastedUrl(url: string) {
+    const imageLike = /\.(png|jpe?g|webp|gif|avif)($|\?)/i.test(url) || url.includes("/api/images/");
+    if (imageLike) {
+      setForm(f => ({ ...f, images: [...f.images, url] }));
+      setUploadError("");
+      setUploadOk(L("✅ Paste kora pic add hoise — ekhon Save/Update chapao", "✅ Pasted photo added — now press Save/Update"));
+    } else {
+      setImageUrl(url);
+      setUploadOk(L("Link paste hoise — pic er link hole Add chapao", "Link pasted — if it is a photo link, press Add"));
+    }
+  }
+  async function onPastePic() {
+    setUploadError(""); setUploadOk("");
+    try {
+      const clip: any = navigator.clipboard;
+      if (clip?.read) {
+        const items = await clip.read();
+        const files: File[] = [];
+        for (const item of items || []) {
+          for (const type of item.types || []) {
+            if (String(type).startsWith("image/")) {
+              const blob = await item.getType(type);
+              if (blob) files.push(pastedFile(blob, files.length));
+            }
+          }
+        }
+        if (files.length) { await onGalleryFiles(files); return; }
+      }
+      const text = clip?.readText ? await clip.readText().catch(() => "") : "";
+      const url = imageUrlFromPaste(text, "");
+      if (url) { addPastedUrl(url); return; }
+      setUploadError(pasteHint());
+    } catch {
+      setUploadError(pasteHint());
+    }
+  }
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const dt = e.clipboardData;
+      if (!dt) return;
+      const files = Array.from(dt.files || []).filter(f => f.type.startsWith("image/"));
+      const itemFiles = files.length ? files
+        : Array.from(dt.items || []).filter(i => i.type.startsWith("image/"))
+            .map(i => i.getAsFile()).filter(Boolean) as File[];
+      if (itemFiles.length) {
+        e.preventDefault();
+        onGalleryFiles(itemFiles.map((f, i) => f.name ? f : pastedFile(f, i)));
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const editable = !!target?.closest?.("input, textarea, select, [contenteditable='true']");
+      if (editable) return; // normal text paste in fields stays untouched
+      const url = imageUrlFromPaste(dt.getData("text/plain"), dt.getData("text/html"));
+      if (url) { e.preventDefault(); addPastedUrl(url); }
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  });
   async function onFiles(files: File[] | FileList | null) {
     if (!files || files.length === 0) return;
     const sides = ["Front", "Back", "Side"];
@@ -751,6 +830,12 @@ export default function AdminProducts() {
                 <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
                   onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </div>
+
+                <button type="button" onClick={onPastePic}
+                  className="mt-2 flex w-full min-w-0 items-center gap-1.5 bg-sky-600 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
+                  <ImagePlus size={18} className="shrink-0" /> <span className="truncate">{L("Paste pic", "Paste photo")}</span>
+                </button>
+                <p className="text-[11px] text-slate-500 mt-1">{L("Website theke pic copy kore Paste chapao — browser e Ctrl+V o cholbe.", "Copy a photo from a website, then press Paste — Ctrl+V works in a browser too.")}</p>
                 {upload && (
                   <div className="mt-2">
                     <div className="h-2.5 bg-purple-50 rounded-full overflow-hidden">
