@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
 import { useEffect, useRef, useState } from "react";
-import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut, Download, ShieldCheck, Truck } from "lucide-react";
+import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut, Download, ShieldCheck, Truck, BadgeCheck } from "lucide-react";
 import { taka, api, token, FALLBACK_CATEGORIES } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import NotificationBell from "@/components/NotificationBell";
@@ -358,6 +358,7 @@ export function Footer() {
         <div>
           <div className="flex items-center gap-3"><img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-12 h-12 rounded-2xl object-cover shadow" /><div className="text-2xl font-black text-white">FIROZA <span className="block text-pink-400 text-sm tracking-[0.3em]">SUPER SHOP</span></div></div>
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
+          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-emerald-300"><BadgeCheck size={15} aria-hidden="true" />{lang === "en" ? "Official Website of Firoza Super Shop" : "ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট"}</p>
           <p className="mt-3">{t("weAccept")}</p>
         </div>
         <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-2 hover:text-white">{x}</Link>)}</div>
@@ -399,7 +400,7 @@ export function Footer() {
           </div>
         </div>
       </div>
-      <div className="border-t border-white/10 text-center text-xs py-3">© {new Date().getFullYear()} Firoza Super Shop. {t("rights")}</div>
+      <div className="border-t border-white/10 text-center text-xs py-3">© {new Date().getFullYear()} Firoza Super Shop — {lang === "en" ? "Official Website" : "অফিসিয়াল ওয়েবসাইট"}. {t("rights")}</div>
     </footer>
   );
 }

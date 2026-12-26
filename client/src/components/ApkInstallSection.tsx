@@ -36,14 +36,14 @@ export default function ApkInstallSection() {
           <div className="min-w-0 max-w-2xl">
             <p className="text-xs sm:text-sm font-black uppercase tracking-[0.25em] text-white/85 inline-flex items-center gap-2">
               <Smartphone size={18} aria-hidden="true" />
-              {L("অফিসিয়াল Android অ্যাপ", "Official Android App")}
+              {L("অফিসিয়াল ওয়েবসাইট • অফিসিয়াল Android অ্যাপ", "Official Website • Official Android App")}
             </p>
             <h2 className="mt-2 text-3xl sm:text-5xl font-black leading-tight">
               {L("ফিরোজা সুপার শপ অ্যাপ ইনস্টল করুন", "Install Firoza Super Shop App")}
             </h2>
             <p className="mt-3 text-base sm:text-lg text-white/92">
-              {L("এক চাপে দোকান খুলবে, ওয়েবসাইটের চেয়ে দ্রুত চলবে — অর্ডার, অফার আর ডেলিভারির খবর সরাসরি ফোনে। ফ্রি অফিসিয়াল APK (v2.5, মাত্র 121KB)।",
-                 "Opens the shop in one tap and runs faster than the website — orders, offers and delivery updates straight on your phone. Free official APK (v2.5, only 121KB).")}
+              {L("এটাই ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট। এক চাপে দোকান খুলবে, ওয়েবসাইটের চেয়ে দ্রুত চলবে — অর্ডার, অফার আর ডেলিভারির খবর সরাসরি ফোনে। ফ্রি অফিসিয়াল APK (v2.5, মাত্র 121KB)।",
+                 "This is the official website of Firoza Super Shop. Opens the shop in one tap and runs faster than the website — orders, offers and delivery updates straight on your phone. Free official APK (v2.5, only 121KB).")}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2 text-sm font-bold">
