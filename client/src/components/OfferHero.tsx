@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Clock, Flame, Percent, Zap } from "lucide-react";
-import { API, localizeSystemText, timeoutSignal } from "@/lib/api";
+import { API, fetchApi, localizeSystemText, timeoutSignal } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { optimizedImage } from "@/lib/image";
 
@@ -86,7 +86,7 @@ export default function OfferHero() {
       const timer = timeoutSignal(25_000);
       try {
         // Public endpoint: no auth header, no token side effects.
-        const r = await fetch(API + "/api/campaigns/active",
+        const r = await fetchApi("/api/campaigns/active",
           { cache: "no-store", signal: timer.signal });
         const d = await r.json().catch(() => ({}));
         if (!alive) return;

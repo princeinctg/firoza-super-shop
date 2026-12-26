@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next";
 // (from the shop API) so Google can find every product page.
 export const revalidate = 3600;
 
-const API = "https://firoza-super-shop-server.onrender.com";
+const API = "https://firoza-api-backup.vercel.app";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = (process.env.NEXT_PUBLIC_SITE_URL || "https://firoza-super-shop-wv57.vercel.app").trim().replace(/\/+$/, "");

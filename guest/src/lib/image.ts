@@ -3,7 +3,7 @@
 // SVG/local pics pass through untouched.
 const WIDTHS = [64, 96, 128, 160, 192, 256, 320, 384, 480, 640, 750, 828, 1080, 1200];
 export function optimizedImage(src: any, width = 480): string {
-  const s = typeof src === "string" ? src : "";
+  const s = (typeof src === "string" ? src : "").replace("https://firoza-super-shop-server.onrender.com", "https://firoza-api-backup.vercel.app");
   if (!s || s.startsWith("data:") || s.startsWith("blob:") || /\.svg($|\?)/i.test(s)) return s;
   // King CDN 2026-12-24: MongoDB pics served direct from Render free
   // origin measured ~1.0-1.3s each (cf-cache DYNAMIC). Route them

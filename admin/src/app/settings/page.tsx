@@ -4,7 +4,7 @@ import { QrCode, Upload, Trash2, Save,
   ArrowRight, Banknote, BarChart3, Bike, Camera, Check, CreditCard, Download, Hourglass, Landmark, LockKeyhole, Mail, Mailbox, MessageCircle, Phone, Plus, ReceiptText, Smartphone, X,
 } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api, API, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
+import { api, API, fetchApi, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import AlertControls from "@/components/AlertControls";
@@ -127,7 +127,7 @@ export default function AdminSettings() {
     try {
       const t = localStorage.getItem("firoza-admin-token");
       const timer = timeoutSignal(60_000);
-      const r = await fetch(API + "/api/admin/backup", { method: "POST", cache: "no-store", signal: timer.signal,
+      const r = await fetchApi("/api/admin/backup", { method: "POST", cache: "no-store", signal: timer.signal,
         headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}) },
         body: JSON.stringify({ currentPassword: backupCurPass, backupPassword: backupPass }) }).finally(() => timer.done());
       if (r.status === 401 && !retried) {

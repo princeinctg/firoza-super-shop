@@ -3,7 +3,7 @@
 // A localhost env copied into Vercel from .env.example is honoured only on a
 // localhost page (or local dev SSR), never on a production page; trailing
 // slashes are stripped so API + "/api/..." never becomes "//api/...".
-const PROD_API = "https://firoza-super-shop-server.onrender.com";
+const PROD_API = "https://firoza-api-backup.vercel.app";
 function resolveApiBase(): string {
   const host = typeof window !== "undefined" ? window.location.hostname : "";
   const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(host);
@@ -17,6 +17,26 @@ function resolveApiBase(): string {
   return isLocalHost ? "http://localhost:4000" : PROD_API;
 }
 export const API = resolveApiBase();
+
+// King 2026-12-26: main Render suspended (free hours exhausted) -> upload
+// "Cannot reach the server". Backup API (Vercel, same DB) first, Render
+// fallback; network error / 503 / HTML 404 on one base retries the other.
+const RENDER_API = "https://firoza-super-shop-server.onrender.com";
+export async function fetchApi(path: string, init: RequestInit = {}, baseOverride?: string): Promise<Response> {
+  const bases = baseOverride ? [baseOverride]
+    : API === PROD_API ? [PROD_API, RENDER_API]
+    : API === RENDER_API ? [RENDER_API, PROD_API] : [API];
+  let lastErr: unknown = null;
+  for (let i = 0; i < bases.length; i++) {
+    try {
+      const r = await fetch(bases[i] + path, init);
+      const ct = r.headers.get("content-type") || "";
+      if (i < bases.length - 1 && (r.status === 503 || (r.status === 404 && ct.includes("text/html")))) continue;
+      return r;
+    } catch (e) { lastErr = e; if (i === bases.length - 1) throw e; }
+  }
+  throw lastErr;
+}
 // AbortSignal.timeout is missing on older Android WebViews; without this
 // fallback every API call throws there and the app looks dead.
 export function timeoutSignal(ms = 25_000): { signal: AbortSignal; done: () => void } {
@@ -117,7 +137,7 @@ async function apiOnce(path: string, opts: RequestInit = {}) {
   const doFetch = async () => {
     const timer = opts.signal ? null : timeoutSignal(25_000);
     try {
-      return await fetch(API + path, { cache: "no-store", ...opts,
+      return await fetchApi(path, { cache: "no-store", ...opts,
         signal: opts.signal ?? timer!.signal,
         headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
     } finally { timer?.done(); }

@@ -17,7 +17,7 @@ export default {
       // inline boot/hydration still needs 'unsafe-inline' for script/style;
       // object/base/frame vectors are fully closed.
       { source: "/:path*", headers: [
-        { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://staticimgly.com https://firoza-super-shop-server.onrender.com http://localhost:4000 http://127.0.0.1:4000 https://firoza-ai.onrender.com https://firoza-super-shop-wv57.vercel.app; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://firoza-super-shop-server.onrender.com" },
+        { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://staticimgly.com https://firoza-super-shop-server.onrender.com https://firoza-api-backup.vercel.app http://localhost:4000 http://127.0.0.1:4000 https://firoza-ai.onrender.com https://firoza-super-shop-wv57.vercel.app; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://firoza-super-shop-server.onrender.com https://firoza-api-backup.vercel.app" },
         { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

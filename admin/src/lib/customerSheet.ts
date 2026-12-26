@@ -1,4 +1,4 @@
-import { API, api, taka, pick, currentLang, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, fmtDateTime } from "@/lib/api";
+import { API, api, fetchApi, taka, pick, currentLang, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, fmtDateTime } from "@/lib/api";
 
 // Customer info sheet download (King): CSV from server, PDF via print window
 // (browser "Save as PDF") so Bangla text renders with the device font.
@@ -52,7 +52,7 @@ export function downloadCustomerCsv(path: string, filename: string) {
 async function downloadCustomerCsvOnce(path: string, filename: string, retried = false) {
   const t = localStorage.getItem("firoza-admin-token");
   const timer = timeoutSignal(60_000);
-  const r = await fetch(API + path, { cache: "no-store", signal: timer.signal,
+  const r = await fetchApi(path, { cache: "no-store", signal: timer.signal,
     headers: t ? { Authorization: `Bearer ${t}` } : {} }).finally(() => timer.done());
   if (r.status === 401 && !retried) {
     const s = await refreshStaffSessionDetailed().catch(() => "transient" as const);

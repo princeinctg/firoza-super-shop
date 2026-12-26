@@ -3,7 +3,7 @@
 // A localhost env copied into Vercel from .env.example is honoured only on a
 // localhost page (or local dev SSR), never on a production page; trailing
 // slashes are stripped so API + "/api/..." never becomes "//api/...".
-const PROD_API = "https://firoza-super-shop-server.onrender.com";
+const PROD_API = "https://firoza-api-backup.vercel.app";
 function resolveApiBase(): string {
   const host = typeof window !== "undefined" ? window.location.hostname : "";
   const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(host);
@@ -17,6 +17,26 @@ function resolveApiBase(): string {
   return isLocalHost ? "http://localhost:4000" : PROD_API;
 }
 export const API = resolveApiBase();
+
+// King 2026-12-26: main Render suspended (free hours exhausted) -> upload
+// "Cannot reach the server". Backup API (Vercel, same DB) first, Render
+// fallback; network error / 503 / HTML 404 on one base retries the other.
+const RENDER_API = "https://firoza-super-shop-server.onrender.com";
+export async function fetchApi(path: string, init: RequestInit = {}, baseOverride?: string): Promise<Response> {
+  const bases = baseOverride ? [baseOverride]
+    : API === PROD_API ? [PROD_API, RENDER_API]
+    : API === RENDER_API ? [RENDER_API, PROD_API] : [API];
+  let lastErr: unknown = null;
+  for (let i = 0; i < bases.length; i++) {
+    try {
+      const r = await fetch(bases[i] + path, init);
+      const ct = r.headers.get("content-type") || "";
+      if (i < bases.length - 1 && (r.status === 503 || (r.status === 404 && ct.includes("text/html")))) continue;
+      return r;
+    } catch (e) { lastErr = e; if (i === bases.length - 1) throw e; }
+  }
+  throw lastErr;
+}
 // King 2026-12-25: AI Camera may run on a second (owner) Render service.
 // Only the enhance call uses NEXT_PUBLIC_AI_API_URL; blank = main API.
 export const AI_API = (process.env.NEXT_PUBLIC_AI_API_URL || "").trim().replace(/\/+$/, "") || (API.includes("localhost") ? API : "https://firoza-ai.onrender.com");
@@ -212,7 +232,7 @@ export function refreshStaffSessionDetailed(): Promise<RefreshOutcome> {
     if (!rt && !at) return "none";
     const timer = timeoutSignal(25_000);
     try {
-      const r = await fetch(API + (rt ? "/api/auth/refresh" : "/api/auth/session/bootstrap"), {
+      const r = await fetchApi((rt ? "/api/auth/refresh" : "/api/auth/session/bootstrap"), {
         method: "POST", cache: "no-store", signal: timer.signal,
         headers: { "Content-Type": "application/json", ...(rt ? {} : { Authorization: `Bearer ${at}` }) },
         body: JSON.stringify(rt ? { refreshToken: rt } : {}) });
@@ -287,9 +307,10 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     // would kill the report before it reaches the server.
     const timer = opts.signal || opts.keepalive ? null : timeoutSignal(25_000);
     try {
-      return await fetch((path === "/api/admin/product-image/enhance" ? AI_API : API) + path, { cache: "no-store", ...opts,
+      return await fetchApi(path, { cache: "no-store", ...opts,
         ...(opts.signal ? { signal: opts.signal } : timer ? { signal: timer.signal } : {}),
-        headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } });
+        headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...(opts.headers || {}) } },
+        path === "/api/admin/product-image/enhance" ? AI_API : undefined);
     } finally { timer?.done(); }
   };
   const fail = (): never => {

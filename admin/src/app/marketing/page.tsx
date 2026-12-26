@@ -2,7 +2,7 @@
 import { Bell, Check, Save, Download, Flame, Lock, MessageCircle, Target, ThumbsUp, TriangleAlert, Users, Zap, Sparkles,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api, API, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, fmtDate, fmtDateTime } from "@/lib/api";
+import { api, API, fetchApi, pickServerMessage, isOperator, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 
 // Admin marketing settings (King): Meta Pixel, Facebook Page/chat,
@@ -75,7 +75,7 @@ export default function AdminMarketing() {
     try {
       const t = localStorage.getItem("firoza-admin-token");
       const timer = timeoutSignal(60_000);
-      const r = await fetch(API + "/api/admin/marketing/export.csv",
+      const r = await fetchApi("/api/admin/marketing/export.csv",
         { signal: timer.signal, headers: t ? { Authorization: `Bearer ${t}` } : {} })
         .finally(() => timer.done());
       if (r.status === 401 && !retried) {
