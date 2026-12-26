@@ -1,0 +1,32 @@
+// King 2026-12-26: main Render account suspended (free hours exhausted),
+// shop upload showed "Cannot reach the server". This serverless entry runs
+// the same Express app + same MongoDB on Vercel as the backup API.
+// Schedulers (statements/reminders/guest-expiry) do not run here; they
+// resume on Render. Mongo connection is cached across warm invocations.
+import mongoose from "mongoose";
+import { createApp } from "../src/app";
+import { ensureIndexes } from "../src/models";
+
+const app = createApp();
+let connecting: Promise<unknown> | null = null;
+
+function ensureDb(): Promise<unknown> {
+  if (mongoose.connection.readyState === 1) return Promise.resolve();
+  if (!connecting) {
+    connecting = mongoose
+      .connect(process.env.MONGODB_URI || "", { serverSelectionTimeoutMS: 15000 })
+      .then(() => ensureIndexes().catch(() => null))
+      .catch((e) => { connecting = null; throw e; });
+  }
+  return connecting;
+}
+
+export default async function handler(req: any, res: any) {
+  try {
+    await ensureDb();
+  } catch {
+    res.status(503).json({ success: false, message: "Database connection failed, try again" });
+    return;
+  }
+  return app(req, res);
+}
