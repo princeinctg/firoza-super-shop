@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Firoza Guest", statusBarStyle: "default" },
   icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" },
   title: "Firoza Super Shop (Guest) — No Login Needed",
-  description: "Guest shop — order without login or password. 100% authentic imported and local products delivered across Bangladesh.",
+  description: "Guest shop — order without login or password. 100% authentic imported and local products delivered across Bangladesh. Free official Android app download on the home page.",
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#6d28d9", colorScheme: "light dark" };
 export default function RootLayout({ children }: { children: React.ReactNode }) {

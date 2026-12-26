@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
 import { useEffect, useRef, useState } from "react";
-import { Search, ShoppingCart, Heart, Menu, X, Plus, Minus, Star, User, Home, Store, Sun, Moon, Package, Zap, Globe, ShoppingBag, CircleCheck, ArrowRight } from "lucide-react";
+import { Search, ShoppingCart, Heart, Menu, X, Plus, Minus, Star, User, Home, Store, Sun, Moon, Package, Zap, Globe, ShoppingBag, CircleCheck, ArrowRight, Download, ShieldCheck, Truck, BadgeCheck } from "lucide-react";
 import { CategoryIcon } from "@/components/icons";
 import { taka, api, FALLBACK_CATEGORIES } from "@/lib/api";
 import NotificationBell from "@/components/NotificationBell";
@@ -305,6 +305,7 @@ export function Footer() {
         <div>
           <div className="flex items-center gap-3"><img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-12 h-12 rounded-2xl object-cover shadow" /><div className="text-2xl font-black text-white">FIROZA <span className="block text-pink-400 text-sm tracking-[0.3em]">SUPER SHOP</span></div></div>
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
+          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-emerald-300"><BadgeCheck size={15} aria-hidden="true" />{lang === "en" ? "Official Website of Firoza Super Shop" : "ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট"}</p>
           <p className="mt-3">{t("weAccept")}</p>
         </div>
         <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("trackOrder"), "/track"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-2 hover:text-white">{x}</Link>)}</div>
@@ -322,7 +323,32 @@ export function Footer() {
           {newsMsg && <p role="status" className="mt-2 text-xs font-bold text-purple-100">{newsMsg}</p>}
         </div>
       </div>
-      <div className="border-t border-white/10 text-center text-xs py-3">© {new Date().getFullYear()} Firoza Super Shop. {t("rights")}</div>
+      {/* King 2026-12-26: Admin + Operator app footer-e (staff only) —
+          customer app home page-er boro banner-e. Render guest site-eo
+          same, live Render deploy-e (1 Jan). App update King bolle
+          ekhane version/size + lib/apk-data regenerate (client+guest). */}
+      <div className="border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-4 py-5 flex flex-wrap items-center gap-3">
+          <p className="text-xs font-bold uppercase tracking-wide text-purple-300">
+            {lang === "en" ? "For shop staff only" : "শুধু দোকানের স্টাফদের জন্য"}
+          </p>
+          <div className="flex flex-wrap gap-2.5">
+            <a href="/downloads/firoza-admin.apk" download
+              className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
+              <ShieldCheck size={17} aria-hidden="true" />
+              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v2.6 · 149KB</span>
+              <Download size={15} aria-hidden="true" />
+            </a>
+            <a href="/downloads/firoza-operator.apk" download
+              className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
+              <Truck size={17} aria-hidden="true" />
+              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v2.6 · 133KB</span>
+              <Download size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+      </div>
+      <div className="border-t border-white/10 text-center text-xs py-3">© {new Date().getFullYear()} Firoza Super Shop — {lang === "en" ? "Official Website" : "অফিসিয়াল ওয়েবসাইট"}. {t("rights")}</div>
     </footer>
   );
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import HeroCarousel from "@/components/HeroCarousel";
 import OfferHero from "@/components/OfferHero";
+import ApkInstallSection from "@/components/ApkInstallSection";
 import { ProductCard, Reveal, SectionTitle } from "@/components/ui";
 import { api, FALLBACK_CATEGORIES, FALLBACK_PRODUCTS } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
@@ -111,6 +112,11 @@ export default function Home() {
           ))}
         </div>
       </Reveal>
+
+      {/* King 2026-12-26: Render guest site-eo APK install — customer
+          app boro banner-e, Admin + Operator footer-e (staff only).
+          Live hobe Render deploy-e (build minutes 1 Jan). */}
+      <Reveal><ApkInstallSection /></Reveal>
 
       <section className="mt-10"><SectionTitle title={<span className="inline-flex items-center gap-2"><ShoppingBag size={26} className="text-purple-600" aria-hidden="true" />{L("সব প্রোডাক্ট","All Products")}</span>} sub={L("সব প্রোডাক্টের ছবি, দাম ও তথ্য — পছন্দ করে কিনুন","Every product with photo, price and details — pick and buy")} href="/shop" />{grid(all)}</section>
       <section className="mt-10">
