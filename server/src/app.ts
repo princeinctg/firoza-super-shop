@@ -4,7 +4,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
-import { SignJWT, jwtVerify } from "jose";
+import { loadJose } from "./jose";
 import { z } from "zod";
 import mongoose from "mongoose";
 import { User, Otp, Category, Brand, Product, StoredImage, Cart, Coupon, Order, InventoryTx, Review, Notification, Reminder, Supplier, ReturnRequest, Setting, SupportRequest, slugify, availableStock, effectivePrice, publicProduct, ORDER_STATUSES } from "./models";
@@ -42,6 +42,7 @@ export async function signToken(user: any, sessionId?: string) {
   // across app/device restarts without a long-lived bearer token.
   // tv = tokenVersion: bumping it revokes every token issued before
   // (password change, block, logout-everywhere).
+  const { SignJWT } = await loadJose();
   return new SignJWT({ sub: String(user._id), role: user.role, email: user.email, name: user.name,
       tv: user.tokenVersion || 0, typ: "access", ...(sessionId ? { sid: sessionId } : {}) })
     .setProtectedHeader({ alg: "HS256" }).setIssuedAt()
@@ -86,6 +87,7 @@ async function auth(req: Request, res: Response, next: NextFunction) {
   const h = req.headers.authorization || "";
   if (!h.startsWith("Bearer ")) return res.status(401).json({ success: false, message: "Login required" });
   try {
+    const { jwtVerify } = await loadJose();
     const { payload } = await jwtVerify(h.slice(7), secret());
     if (payload.typ && payload.typ !== "access")
       return res.status(401).json({ success: false, message: "Invalid session" });
@@ -1890,6 +1892,7 @@ export function createApp() {
       return app ? googleAppError(res, app, "google_not_configured")
         : googleErrorRedirect(res, origin, "google_not_configured");
     const nonce = crypto.randomBytes(24).toString("base64url");
+    const { SignJWT } = await loadJose();
     const state = await new SignJWT({ origin, panel, app, next: safeNextPath(req.query.next, panel), nonce,
       tz: String(req.query.tz || "").slice(0, 60), lang: String(req.query.lang || "").slice(0, 30),
       screen: String(req.query.screen || "").slice(0, 20) })
@@ -1919,6 +1922,7 @@ export function createApp() {
     res.setHeader("Set-Cookie",
       `firoza_oauth_state=; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=0${secure ? "; Secure" : ""}`);
     try {
+      const { jwtVerify } = await loadJose();
       const { payload }: any = await jwtVerify(String(req.query.state || ""), secret());
       panel = googlePanel(payload.panel);
       appMode = googleApp(payload.app, panel);
@@ -5034,7 +5038,8 @@ export function createApp() {
     let user: any = null;
     const h = req.headers.authorization || "";
     if (h.startsWith("Bearer ")) {
-      try { const { payload } = await jwtVerify(h.slice(7), secret());
+      try { const { jwtVerify } = await loadJose();
+        const { payload } = await jwtVerify(h.slice(7), secret());
         const found: any = await User.findById(payload.sub);
         if (found && !found.isBlocked && (Number(payload.tv) || 0) === (found.tokenVersion || 0)) user = found;
       } catch {}

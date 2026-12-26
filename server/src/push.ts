@@ -7,8 +7,10 @@ import { Setting, PushSubscription, User } from "./models";
 import { sendWhatsApp } from "./whatsapp-agent";
 import { maskPayloadForOperator } from "./pii";
 import { sendFcmToRoles, fcmConfigured } from "./fcm";
-import { createRequire } from "module";
-const webpush: any = createRequire(__filename)("web-push");
+import { loadEsm } from "./esm";
+// web-push v4 is ESM-only; require() crashes on Vercel (ERR_REQUIRE_ESM),
+// so load it lazily. Callers below are all async and already try/catch.
+const loadWebPush = () => loadEsm<any>("web-push");
 
 let vapid: { publicKey: string; privateKey: string } | null = null;
 
@@ -19,7 +21,7 @@ export async function getVapid() {
   } else {
     let doc: any = await Setting.findOne({ key: "webpush" });
     if (!doc?.vapidPublicKey || !doc?.vapidPrivateKey) {
-      const keys = webpush.generateVAPIDKeys();
+      const keys = (await loadWebPush()).generateVAPIDKeys();
       doc = await Setting.findOneAndUpdate(
         { key: "webpush" },
         { $set: { vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey } },
@@ -28,7 +30,7 @@ export async function getVapid() {
     }
     vapid = { publicKey: doc.vapidPublicKey, privateKey: doc.vapidPrivateKey };
   }
-  webpush.setVapidDetails("mailto:admin@firoza.shop", vapid.publicKey, vapid.privateKey);
+  (await loadWebPush()).setVapidDetails("mailto:admin@firoza.shop", vapid.publicKey, vapid.privateKey);
   return vapid;
 }
 
@@ -55,7 +57,7 @@ export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: bo
     let sent = 0, failed = 0;
     await Promise.allSettled(subs.map(async (s) => {
       try {
-        await webpush.sendNotification(
+        await (await loadWebPush()).sendNotification(
           { endpoint: s.endpoint, keys: s.keys },
           JSON.stringify({ ...(allowed.get(String(s.user))?.role === "operator" ? maskPayloadForOperator(payload) : payload), url: payload.url || "/orders" }),
           { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },
@@ -90,7 +92,7 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload) {
     let sent = 0, failed = 0;
     await Promise.allSettled(subs.map(async (sub) => {
       try {
-        await webpush.sendNotification(
+        await (await loadWebPush()).sendNotification(
           { endpoint: sub.endpoint, keys: sub.keys },
           JSON.stringify({ ...(roleOf.get(String(sub.user)) === "operator" ? maskPayloadForOperator(payload) : payload), url: payload.url || "/orders" }),
           { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },

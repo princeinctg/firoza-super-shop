@@ -3,7 +3,7 @@
 // server environment — FIREBASE_SERVICE_ACCOUNT_JSON (raw JSON or base64)
 // set in Render by the owner. Without it this module reports
 // not-configured and sends nothing; it never fakes delivery.
-import { SignJWT, importPKCS8 } from "jose";
+import { loadJose } from "./jose";
 import { DeviceToken, User } from "./models";
 import { maskPayloadForOperator } from "./pii";
 
@@ -68,6 +68,7 @@ export function buildFcmMessage(token: string, payload: NativePushPayload) {
 let cachedToken: { value: string; expiresAt: number } | null = null;
 async function accessToken(sa: ServiceAccount): Promise<string> {
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) return cachedToken.value;
+  const { SignJWT, importPKCS8 } = await loadJose();
   const key = await importPKCS8(String(sa.private_key).replace(/\\n/g, "\n"), "RS256");
   const now = Math.floor(Date.now() / 1000);
   const jwt = await new SignJWT({ scope: "https://www.googleapis.com/auth/firebase.messaging" })
