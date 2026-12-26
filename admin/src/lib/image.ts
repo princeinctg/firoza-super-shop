@@ -26,47 +26,71 @@ export function optimizedImage(src: any, width = 480): string {
  *  (JPEG fallback), quality stepped down until it is small. */
 export async function compressUpload(file: File, maxDim = 900, maxChars = 420_000): Promise<string> {
   const url = URL.createObjectURL(file);
+  let bmp: ImageBitmap | null = null;
+  // King 2026-12-26: "Amr mobile theke product add hoie, Malik er
+  // product add hoie na" — owner phone is older/low-RAM/slow-network.
+  // Full-size camera decode (50MP bitmap) can hang/OOM that WebView,
+  // and a 900k-char upload on mobile data died on the 25s API timeout
+  // while King's newer phone/fast net worked. Decode resized where
+  // supported, time-box every decode, and ALWAYS shrink until the
+  // payload is small enough for a slow connection.
+  const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
+    Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("decode timeout")), ms))]);
   try {
-    // King 2026-12-23: some phone pics silently failed to decode here, so the
-    // upload never reached the server and no image showed. Try
-    // createImageBitmap first (wider format/EXIF support), then <img>, then
-    // fall back to the original file bytes for server-accepted types.
     let src: CanvasImageSource; let sw = 0; let sh = 0;
     try {
-      const bmp = await createImageBitmap(file);
+      try {
+        bmp = await withTimeout(createImageBitmap(file,
+          { resizeWidth: maxDim, resizeQuality: "medium" } as ImageBitmapOptions), 12_000);
+      } catch {
+        bmp = await withTimeout(createImageBitmap(file), 12_000);
+      }
       src = bmp; sw = bmp.width; sh = bmp.height;
     } catch {
       try {
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = await withTimeout(new Promise<HTMLImageElement>((resolve, reject) => {
           const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = url;
-        });
+        }), 12_000);
         src = img; sw = img.naturalWidth; sh = img.naturalHeight;
       } catch {
-        if (/^image\/(png|jpe?g|webp|gif)$/i.test(file.type) && file.size <= 3_500_000) {
+        // Original bytes only when genuinely small — a 3.5MB original
+        // is a ~4.7M-char upload that slow mobile data cannot finish.
+        if (/^image\/(png|jpe?g|webp|gif)$/i.test(file.type) && file.size <= 900_000) {
           return await new Promise<string>((resolve, reject) => {
             const r = new FileReader();
             r.onload = () => resolve(String(r.result)); r.onerror = reject;
             r.readAsDataURL(file);
           });
         }
-        throw new Error(`this photo format (${file.type || "unknown"}) could not be read — try a JPG/PNG photo`);
+        throw new Error(`Pic pora jay nai (${file.type || "unknown"}) — JPG/PNG pic dao, ba camera diye notun pic tulo / Photo could not be read — use a JPG/PNG photo`);
       }
     }
-    const scale = Math.min(1, maxDim / Math.max(sw, sh));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(sw * scale));
-    canvas.height = Math.max(1, Math.round(sh * scale));
-    const cx = canvas.getContext("2d");
-    if (!cx) throw new Error("canvas");
-    cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, canvas.width, canvas.height);
-    cx.drawImage(src, 0, 0, canvas.width, canvas.height);
-    for (const q of [0.78, 0.68, 0.58, 0.48]) {
-      const webp = canvas.toDataURL("image/webp", q);
-      const out = webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", q);
-      if (out.length <= maxChars || q === 0.48) return out;
+    if (!sw || !sh) throw new Error("Pic pora jay nai — onno pic dao / Photo could not be read — try another photo");
+    let dim = maxDim;
+    for (let round = 0; round < 5; round++) {
+      const scale = Math.min(1, dim / Math.max(sw, sh));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(sw * scale));
+      canvas.height = Math.max(1, Math.round(sh * scale));
+      const cx = canvas.getContext("2d");
+      if (!cx) throw new Error("canvas");
+      cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, canvas.width, canvas.height);
+      cx.drawImage(src, 0, 0, canvas.width, canvas.height);
+      let best = "";
+      for (const q of [0.78, 0.68, 0.58, 0.48, 0.4]) {
+        const webp = canvas.toDataURL("image/webp", q);
+        const out = webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", q);
+        if (out && out.length > 100) best = out;
+        if (out.length > 100 && out.length <= maxChars) return out;
+      }
+      if (round === 4 && best) return best;
+      dim = Math.max(480, Math.round(dim * 0.75));
     }
-    return canvas.toDataURL("image/jpeg", 0.6);
-  } finally { URL.revokeObjectURL(url); }
+    throw new Error("Pic chhoto kora jay nai — onno pic dao / Photo could not be compressed — try another photo");
+  } finally {
+    try { bmp?.close?.(); } catch {}
+    URL.revokeObjectURL(url);
+  }
 }
 
 /** King 2026-12-24: high-scale finish for the AI white-bg product pic —

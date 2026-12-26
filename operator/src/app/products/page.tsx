@@ -66,6 +66,8 @@ export default function AdminProducts() {
   const aiSeq = useRef(0);
   const aiUploading = useRef(false);
   const galleryBusy = useRef(false);
+  const saveGen = useRef(0); // bumped on successful add: stale detail must not refill a fresh form
+  const draftReady = useRef(false);
   const pasteQueue = useRef<File[]>([]); // King: multiple paste — queue, never drop
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -142,6 +144,39 @@ export default function AdminProducts() {
 
   const set = (patch: Partial<FormState>) => setForm(f => ({ ...f, ...patch }));
 
+  // King 2026-12-26 owner phone: low-RAM phone-e camera/gallery theke
+  // fire WebView reload hole form faka hoye jaito (King-er phone-e
+  // RAM beshi, hoito na). Draft localStorage-e thake — reload holeo
+  // nam/price/pic URL fire ashe. Successful add/cancel-e clear.
+  const DRAFT_KEY = "firoza-product-draft-v1";
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const d = JSON.parse(raw);
+        if (d && (d.form?.name || d.form?.images?.length)) {
+          setForm(f => ({ ...f, ...d.form, category: d.form.category || f.category }));
+          if (d.editingId) setEditingId(d.editingId);
+          setMsg(L("Ager lekha fire ashse — check kore Save/Add chapao",
+                   "Your previous entry was restored — check it, then Save/Add"));
+        }
+      }
+    } catch {}
+    draftReady.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!draftReady.current) return;
+    const id = setTimeout(() => {
+      try {
+        if (form.name || form.images.length || form.price)
+          localStorage.setItem(DRAFT_KEY, JSON.stringify({ form, editingId }));
+        else localStorage.removeItem(DRAFT_KEY);
+      } catch {}
+    }, 400);
+    return () => clearTimeout(id);
+  }, [form, editingId]);
+
   function startEdit(p: any) {
     setEditingId(p._id);
     setMsg(L("\u270f\ufe0f Edit: ", "\u270f\ufe0f Editing: ") + (p.name || ""));
@@ -182,6 +217,7 @@ export default function AdminProducts() {
   }
 
   function cancelEdit() {
+    try { localStorage.removeItem("firoza-product-draft-v1"); } catch {}
     setEditingId(null);
     setForm({ ...EMPTY, category: cats[0] ? idOf(cats[0]) : "" });
     setImageUrl("");
@@ -202,7 +238,11 @@ export default function AdminProducts() {
     // brand ObjectId, so the add was rejected (also off-screen).
     // Fix: Add now auto-uploads ready pics + fills AI details, resolves
     // or creates the brand, and the message shows beside the button.
-    if (aiPhotos.some(p => p.busy) || aiUploading.current || galleryBusy.current)
+    // Owner-phone fix: gallery pic already uploaded + nam/price likha
+    // thakle detail-read (retry shoho 40s+) Add atkabe na. Detail
+    // pore ashle saveGen guard fresh form-e bosha bondho kore.
+    const readyToSave = !!(form.name.trim() && Number(form.price) > 0 && form.images.length);
+    if (aiPhotos.some(p => p.busy) || aiUploading.current || (galleryBusy.current && !readyToSave))
       return setMsg(L("Pic upload/detail pora cholche — detail form-e bosle Add chapao, ektu wait koro",
                       "Photo upload/detail read is running — press Add once details fill the form, please wait"));
     const readyAi = aiPhotos.filter(p => !p.busy && (p.choice === "processed" ? p.processed : p.original));
@@ -325,13 +365,30 @@ export default function AdminProducts() {
     if (eff.barcode.trim()) payload.barcode = eff.barcode.trim();
 
     setSaving(true);
+    setMsg(L("⏳ Save hocche — net slow hole ektu wait koro, bar bar chapba na",
+             "⏳ Saving — on a slow connection please wait, don't tap repeatedly"));
     try {
       if (editingId) {
-        await api(`/api/admin/products/${editingId}`, { method: "PATCH", body: JSON.stringify(payload) });
+        await api(`/api/admin/products/${editingId}`, { method: "PATCH", signal: timeoutSignal(90_000).signal, body: JSON.stringify(payload) });
         setMsg(t("products.updated", { name: payload.name }) + brandNote);
         cancelEdit();
       } else {
-        await api("/api/admin/products", { method: "POST", body: JSON.stringify(payload) });
+        try {
+          await api("/api/admin/products", { method: "POST", signal: timeoutSignal(90_000).signal, body: JSON.stringify(payload) });
+        } catch (err: any) {
+          // Slow owner network: server may have created the product
+          // but the response was lost. Check by exact name before
+          // telling the owner it failed (and never double-create).
+          const st = err?.status;
+          if (st && st < 500 && st !== 429) throw err;
+          const found = await api("/api/admin/products?search=" + encodeURIComponent(payload.name))
+            .then((d: any) => listOf(d).find((x: any) =>
+              String(x.name || "").trim().toLowerCase() === payload.name.trim().toLowerCase()))
+            .catch(() => null);
+          if (!found) throw err;
+        }
+        saveGen.current++;
+        try { localStorage.removeItem("firoza-product-draft-v1"); } catch {}
         setMsg(t("products.added", { name: payload.name }) + brandNote);
         setForm({ ...EMPTY, category: eff.category });
         setImageUrl("");
@@ -345,7 +402,24 @@ export default function AdminProducts() {
   }
 
   async function uploadChosen(name: string, dataUrl: string, append = true) {
-    const d = await api("/api/admin/upload/image", { method: "POST", body: JSON.stringify({ dataUrl }) });
+    // Owner-phone fix: 25s default timeout slow mobile data-e upload
+    // mere dito. 90s + ekbar auto-retry (network/5xx/429 hole).
+    let d: any = null; let lastErr: any = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        d = await api("/api/admin/upload/image", { method: "POST",
+          signal: timeoutSignal(90_000).signal, body: JSON.stringify({ dataUrl }) });
+        lastErr = null; break;
+      } catch (err: any) {
+        lastErr = err;
+        const st = err?.status;
+        if (attempt === 1 || (st && st < 500 && st !== 429)) break;
+        setUploadOk(L("⏳ Net slow — pic abar upload hocche, wait koro",
+                      "⏳ Slow connection — uploading the photo again, please wait"));
+        await new Promise(res => setTimeout(res, 2000));
+      }
+    }
+    if (lastErr) throw lastErr;
     const url = d?.url || d?.data?.url || (typeof d?.data === "string" ? d.data : "") || d?.imageUrl;
     if (!url) throw new Error(t("products.errNoImageUrl"));
     if (append) setForm(f => ({ ...f, images: [...f.images, url] }));
@@ -405,7 +479,7 @@ export default function AdminProducts() {
         const { id, file } = aiQueue.current.shift()!;
         setUpload({ done: 0, total: aiQueue.current.length + 1, name: file.name });
         try {
-          const original = await compressUpload(file, 1400, 900_000);
+          const original = await compressUpload(file, 1200, 450_000);
           setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, original } : p));
           // King 2026-12-25: Nano Banana SERVER only. No phone canvas
           // fallback (it faked white bg on a room-bg crop). Raw server
@@ -572,6 +646,7 @@ export default function AdminProducts() {
   async function processPastedBatch(list: File[]) {
     if (!list.length) return;
     galleryBusy.current = true;
+    const genAtStart = saveGen.current;
     setUploadError("");
     setUploadOk(L("⏳ Pic upload + detail portese…", "⏳ Uploading photo + reading details…"));
     const detailsList: any[] = [];
@@ -582,7 +657,7 @@ export default function AdminProducts() {
         const file = list[i];
         setUpload({ done: i, total: list.length, name: file.name });
         try {
-          const dataUrl = await compressUpload(file, 1400, 900_000);
+          const dataUrl = await compressUpload(file, 1200, 450_000);
           await uploadChosen(file.name, dataUrl, true);
           added++;
           if (detailSources.length < 2) detailSources.push(dataUrl);
@@ -606,6 +681,7 @@ export default function AdminProducts() {
       }
     } finally { setUpload(null); galleryBusy.current = false; }
     if (!added) return;
+    if (saveGen.current !== genAtStart) return; // product already saved while detail was reading
     const merged = mergeAiDetails(detailsList);
     if (merged) {
       setAiDetails(merged);
@@ -1243,6 +1319,7 @@ export default function AdminProducts() {
             </div>
           </div>
 
+          <p className="text-[11px] font-bold text-slate-400 mt-3">Add fix 26-12 · slow-net ready</p>
           {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mt-5 text-sm font-bold break-words">{msg}</p>}
           <div className="flex flex-wrap gap-2 mt-3">
             <button disabled={saving}
