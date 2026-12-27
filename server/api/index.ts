@@ -25,7 +25,14 @@ export default async function handler(req: any, res: any) {
   // verified (build marker + db state) instead of masking as a 503/500.
   const path = String(req.url || "").split("?")[0];
   if (path === "/api/health") {
-    ensureDb().catch(() => null);
+    // Wait briefly for the lazy connection so health does not falsely
+    // report db:"disconnected" on a cold instance while products work
+    // (King keep-alive false alarm 2026-12-27). Still answer 200 with
+    // the real db state if the DB is genuinely unreachable.
+    await Promise.race([
+      ensureDb().catch(() => null),
+      new Promise((r) => setTimeout(r, 10_000)),
+    ]);
     return app(req, res);
   }
   try {

@@ -64,6 +64,7 @@ export default function AdminProducts() {
   const aiProcessing = useRef(false);
   const aiDetailsEdited = useRef(false);
   const aiSeq = useRef(0);
+  const aiGen = useRef(0); // bumped on AI Camera Close: stale detail must not refill form
   const aiUploading = useRef(false);
   const galleryBusy = useRef(false);
   const saveGen = useRef(0); // bumped on successful add: stale detail must not refill a fresh form
@@ -500,15 +501,18 @@ export default function AdminProducts() {
     try {
       while (aiQueue.current.length) {
         const { id, file } = aiQueue.current.shift()!;
+        const gen = aiGen.current;
         setUpload({ done: 0, total: aiQueue.current.length + 1, name: file.name });
         try {
           const original = await compressUpload(file, 1200, 450_000);
+          if (gen !== aiGen.current) continue; // closed while reading
           setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, original } : p));
           // King 2026-12-25: Nano Banana SERVER only. No phone canvas
           // fallback (it faked white bg on a room-bg crop). Raw server
           // pic corner-verified before padding; fail = honest ❌ +
           // Original selected, never a fake "white bg" label.
           const detailCb = (d: any) => {
+            if (gen !== aiGen.current) return; // closed: do not refill form
             // King: "Image upload disi product details ashe nai" —
             // detail panel-e thaklei hobe na, form-e auto boshebe
             // (blank field only, typed data bodlabe na).
@@ -518,13 +522,14 @@ export default function AdminProducts() {
               refreshMergedDetails(next); return next;
             });
           };
-          const statusCb = (st: string) => setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p));
+          const statusCb = (st: string) => { if (gen === aiGen.current) setAiPhotos(ps => ps.map(p => p.id === id ? { ...p, note: st } : p)); };
           const r = !AI_WHITE_BG_AUTO
             ? await aiCameraDetailOnly(original, statusCb, detailCb)
             : await aiCameraServer(original, async (dataUrl, strict) => {
             const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(300_000).signal, body: JSON.stringify({ dataUrl, strict }) });
             return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
           }, statusCb, detailCb);
+          if (gen !== aiGen.current) continue; // closed while detail read
           if (r.details) {
             const filled = applyPastedDetails(r.details);
             setUploadOk(filled.length
@@ -543,7 +548,7 @@ export default function AdminProducts() {
             refreshMergedDetails(next); return next;
           });
         } catch (err: any) {
-          setAiPhotos(ps => ps.map(p => p.id === id
+          if (gen === aiGen.current) setAiPhotos(ps => ps.map(p => p.id === id
             ? { ...p, busy: false, error: err?.message || "could not read photo" } : p));
         }
       }
@@ -940,6 +945,15 @@ export default function AdminProducts() {
     if (aiCoverId === id) setAiCoverId("");
   }
 
+  // King: AI Camera-te Back/close chilo na — close korle queue+pic+detail
+  // clear, choloman detail form-e fire ashbe na (aiGen guard).
+  function closeAiCamera() {
+    aiGen.current++;
+    aiQueue.current = [];
+    setAiPhotos([]); setAiDetails(null); setAiCoverId("");
+    aiDetailsEdited.current = false;
+  }
+
   // AI Camera read packet: fill form from editable merged details.
   // Manually typed fields are never overwritten without confirm.
   function applyAiDetails(dArg?: any) {
@@ -1241,7 +1255,7 @@ export default function AdminProducts() {
                 )}
                 {aiPhotos.length > 0 && (
                   <div className="mt-3 border-2 border-purple-200 rounded-2xl p-3 bg-purple-50/60">
-                    <p className="font-black text-sm mb-1">AI Camera — {aiPhotos.length} {L("ta pic", "photos")}</p>
+                    <div className="flex items-center gap-2 mb-1"><p className="font-black text-sm">AI Camera — {aiPhotos.length} {L("ta pic", "photos")}</p><button type="button" onClick={closeAiCamera} className="ml-auto bg-white border border-red-200 text-red-600 rounded-full px-3 py-1.5 text-xs font-black">← {L("Back / Bondho", "Back / Close")}</button></div>
                     <p className="text-xs text-slate-500 mb-2">{AI_WHITE_BG_AUTO ? L("Front/back/side — prottekta white bg + high scale. Order sajao, cover select koro, tarpor Use all.", "Front/back/side — each white bg + high scale. Reorder, set cover, then Use all.") : L("Front/back/side — product detail porbe, original pic use hobe (white bg OFF). Order sajao, cover select koro, tarpor Use all.", "Front/back/side — reads product details, original photo is used (white bg OFF). Reorder, set cover, then Use all.")}</p>
                     <div className="grid gap-3">
                       {aiPhotos.map((p, idx) => (
@@ -1259,7 +1273,8 @@ export default function AdminProducts() {
                             <span className="ml-auto flex gap-1">
                               <button type="button" aria-label={L("বামে সরান", "Move left")} disabled={idx === 0} onClick={() => moveAiPhoto(p.id, -1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">←</button>
                               <button type="button" aria-label={L("ডানে সরান", "Move right")} disabled={idx === aiPhotos.length - 1} onClick={() => moveAiPhoto(p.id, 1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">→</button>
-                              <button type="button" onClick={() => removeAiPhoto(p.id)} className="bg-red-50 text-red-600 rounded-full px-2 py-1 text-xs font-black">{L("Bad / Retake","Remove / Retake")}</button>
+                              <button type="button" onClick={() => { removeAiPhoto(p.id); cameraRef.current?.click(); }} className="bg-emerald-50 text-emerald-700 rounded-full px-2 py-1 text-xs font-black">{L("Abar pic","Retake")}</button>
+                              <button type="button" onClick={() => removeAiPhoto(p.id)} className="bg-red-50 text-red-600 rounded-full px-2 py-1 text-xs font-black">{L("Bad","Remove")}</button>
                             </span>
                           </div>
                           <div className={`grid gap-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
