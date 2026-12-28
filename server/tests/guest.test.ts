@@ -44,7 +44,7 @@ describe("Guest customer panel (no login / no password)", () => {
   });
 
   it("online payment stays Pending, never fake Paid", async () => {
-    const r = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: { ...addr, phone: "+8801812345678" }, paymentMethod: "bKash",
+    const r = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: { ...addr, phone: "+8801812345678" }, paymentMethod: "BanglaQR",
       items: [{ productId: String(product._id), quantity: 1 }],
     });
     expect(r.status).toBe(201);

@@ -261,7 +261,9 @@ export default function AdminOrders() {
                     <select value={o.status} disabled={!!busyOrders[o._id]} onChange={e => {
                         if (e.target.value === "Cancelled" && !window.confirm(L(`অর্ডার ${o.orderNumber} বাতিল করবেন? মজুদ ফেরত যাবে।`, `Cancel order ${o.orderNumber}? Stock will be returned.`))) return;
                         const nextStatus = e.target.value;
-                        void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nextStatus }) }).then(load).catch(err => showMsg(err.message)));
+                        const refundReference = nextStatus === "Refunded" ? window.prompt(L("Refund reference দিন (TrxID)", "Refund reference (TrxID)"))?.trim() : "";
+                        if (nextStatus === "Refunded" && !refundReference) return;
+                        void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/status`, { method: "PATCH", body: JSON.stringify({ status: nextStatus, refundReference }) }).then(load).catch(err => showMsg(err.message)));
                       }}
                       className={field}>
                       {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}

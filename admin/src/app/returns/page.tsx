@@ -69,7 +69,7 @@ export default function AdminReturns() {
             )}
             <div className="grid grid-cols-1 min-[430px]:grid-cols-3 gap-3">
               <label className="block min-w-0"><span className="mb-1 block text-xs font-bold text-slate-500">{L("অবস্থা", "Status")}</span>
-                <select value={r.status} onChange={e => patch(r, { status: e.target.value })} className={field}>
+                <select value={r.status} onChange={e => { const v = e.target.value; const refundReference = v === "Refunded" ? window.prompt(L("Refund reference দিন (TrxID)", "Refund reference (TrxID)"))?.trim() : ""; if (v === "Refunded" && !refundReference) return; patch(r, { status: v, refundReference }); }} className={field}>
                   {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
                 </select></label>
               <label className="block min-w-0"><span className="mb-1 block text-xs font-bold text-slate-500">{L("পণ্যের অবস্থা", "Condition")}</span>

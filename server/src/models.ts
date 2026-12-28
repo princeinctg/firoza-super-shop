@@ -336,7 +336,7 @@ export const ReturnRequest = mongoose.model("ReturnRequest", new Schema({
   quantity: { type: Number, default: 1 }, reason: String, description: String, images: [String],
   status: { type: String, enum: ["Requested", "Approved", "Rejected", "Inspected", "Refunded", "Replaced"], default: "Requested" },
   condition: { type: String, enum: ["unknown", "resalable", "damaged"], default: "unknown" },
-  refundAmount: Number, restocked: { type: Boolean, default: false }, damagedCounted: { type: Boolean, default: false },
+  refundAmount: Number, refundReference: { type: String, maxlength: 160 }, restocked: { type: Boolean, default: false }, damagedCounted: { type: Boolean, default: false },
 }, { timestamps: true }));
 
 // Shop settings (singleton docs by key), e.g. Bangla QR payment image.

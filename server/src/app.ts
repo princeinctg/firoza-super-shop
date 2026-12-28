@@ -4238,6 +4238,11 @@ export function createApp() {
   // PAYMENT_METHODS/enum stay so historical orders/ledger paidMethod=SureCash
   // still display and can be marked; only NEW checkout orders exclude it.
   const CHECKOUT_PAYMENT_METHODS = PAYMENT_METHODS.filter(m => m !== "SureCash");
+  // Weekly audit 2026-12-28: checkout ON only COD + Bangla QR by default.
+  // A method with no saved toggle must NOT default ON (fresh/deleted
+  // setting showed bKash/Visa/etc.); admin toggle explicitly turns on.
+  const paymentMethodEnabled = (s: any, m: string) =>
+    s?.paymentMethods?.[m] ?? (m === "COD" || m === "BanglaQR");
   // Delivery areas: Halishahar L Block free (King rule), admin-editable charges.
   const DEFAULT_DELIVERY_AREAS = [
     { name: "Halishahar L Block", charge: 0 },
@@ -4348,7 +4353,7 @@ export function createApp() {
       return null;
     };
     const pmSetting: any = await Setting.findOne({ key: "paymentMethods" });
-    if (pmSetting?.paymentMethods?.[opts.paymentMethod] === false)
+    if (!paymentMethodEnabled(pmSetting, opts.paymentMethod))
       throw fail("This payment method is currently unavailable");
     // Merge duplicate lines so each product is reserved once, atomically.
     const merged = new Map<string, number>();
@@ -4559,7 +4564,7 @@ export function createApp() {
   // Payment method active/inactive toggles (admin Settings). Inactive methods
   // are hidden from client+guest checkout and rejected by order creation.
   const paymentMethodsView = (s: any) => Object.fromEntries(
-    CHECKOUT_PAYMENT_METHODS.map(m => [m, s?.paymentMethods?.[m] !== false]));
+    CHECKOUT_PAYMENT_METHODS.map(m => [m, paymentMethodEnabled(s, m)]));
   app.get("/api/settings/payment-methods", async (_req, res) => {
     const s: any = await Setting.findOne({ key: "paymentMethods" });
     res.json({ success: true, data: paymentMethodsView(s) });
@@ -4810,8 +4815,11 @@ export function createApp() {
       { _id: order._id, couponReleased: { $ne: true } }, { $set: { couponReleased: true } });
     if (!claim.modifiedCount) { order.couponReleased = true; return; }
     order.couponReleased = true;
+    // Weekly audit 2026-12-28: claim added the checkout phone for
+    // logged-in orders too, so release must pull it as well as guestPhone.
+    const couponPhones = [order.guestPhone, normalizeBdPhone(order.address?.phone)].filter(Boolean);
     await Coupon.updateOne({ code: order.couponCode, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 },
-      $pull: { ...(order.user ? { usedBy: order.user } : {}), ...(order.guestPhone ? { usedByPhones: order.guestPhone } : {}) } });
+      $pull: { ...(order.user ? { usedBy: order.user } : {}), ...(couponPhones.length ? { usedByPhones: { $in: couponPhones } } : {}) } });
   }
   async function releaseOrderStock(order: any) {
     if (!order.stockReserved) return;
@@ -5898,8 +5906,6 @@ export function createApp() {
     const { type } = req.body || {};
     const rawQty = Number(req.body?.quantity);
     const note = typeof (req.body?.reason ?? req.body?.note) === "string" ? String(req.body?.reason ?? req.body?.note).trim().slice(0, 300) : undefined;
-    if (status === "Cancelled" && !note)
-      return res.status(400).json({ success: false, message: "বাতিলের কারণ দিন / Cancellation reason is required" });
     if (!Number.isInteger(rawQty) || rawQty === 0 || Math.abs(rawQty) > 1_000_000)
       return res.status(400).json({ success: false, message: "Quantity must be a non-zero whole number" });
     const qty = Math.abs(rawQty);
@@ -6234,6 +6240,11 @@ export function createApp() {
     if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ success: false, message: "Invalid status" });
     if (status === "Cancelled" && !note)
       return res.status(400).json({ success: false, message: "বাতিলের কারণ দিন / Cancellation reason is required" });
+    // Weekly audit 2026-12-28: never fake Refunded — TrxID/reference
+    // required here too, not only in the cancellation refund flow.
+    const refundReference = String(req.body?.refundReference || "").trim().slice(0, 160);
+    if (status === "Refunded" && !refundReference)
+      return res.status(400).json({ success: false, message: "Refund reference দিন (bKash/bank TrxID) / Give the refund reference" });
     const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
     const CHAIN = ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery", "Delivered"];
@@ -6269,7 +6280,9 @@ export function createApp() {
     const push: any = { statusHistory: { status, note },
       ...(status === "Cancelled" ? { cancellationHistory: { previousStatus: prevStatus, newStatus: "Cancelled",
         reason: note || "", byRole: req.user.role, byUser: req.user._id, byName: req.user.name, ...staffRefund } } : {}) };
-    if (status === "Refunded") set.paymentStatus = "Refunded";
+    if (status === "Refunded") { set.paymentStatus = "Refunded";
+      set["cancellation.refundReference"] = refundReference;
+      set["cancellation.refundStatus"] = "Refunded"; }
     if (status === "Delivered" && o.paymentMethod === "COD"
       && !["Due", "Refunded", "Failed"].includes(o.paymentStatus)) {
       set.paymentStatus = "Paid"; set.paidAmount = o.total; set.dueAmount = 0;
@@ -6418,6 +6431,10 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "Select Due or Paid" });
     const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    if (status === "Refunded" && o.paymentStatus !== "Refunded"
+      && !String(req.body?.refundReference || req.body?.transactionId || "").trim()
+      && !o.cancellation?.refundReference)
+      return res.status(400).json({ success: false, message: "Refund reference দিন (bKash/bank TrxID) / Give the refund reference" });
     if (o.status === "Cancelled" && status === "Paid")
       return res.status(400).json({ success: false, message: "বাতিল অর্ডার Paid করা যাবে না / Cancelled order cannot be marked Paid" });
     // Audit fix: Cancelled/Refunded orders cannot be moved back to a
@@ -7242,7 +7259,12 @@ export function createApp() {
       if (!(FLOW[r.status] || []).includes(req.body.status))
         return res.status(409).json({ success: false, code: "RETURN_FLOW",
           message: `Return cannot go from ${r.status} to ${req.body.status} / রিটার্ন ${r.status} থেকে ${req.body.status} করা যাবে না` });
+      if (req.body.status === "Refunded" && r.status !== "Refunded"
+        && !String(req.body?.refundReference || "").trim() && !r.refundReference)
+        return res.status(400).json({ success: false, message: "Refund reference দিন (bKash/bank TrxID) / Give the refund reference" });
       set.status = req.body.status;
+      if (req.body.status === "Refunded" && String(req.body?.refundReference || "").trim())
+        set.refundReference = String(req.body.refundReference).trim().slice(0, 160);
     }
     // Once stock was counted (resalable/damaged) condition is locked:
     // flipping it would count the same item in both stocks.

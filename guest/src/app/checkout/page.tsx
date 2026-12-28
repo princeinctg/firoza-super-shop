@@ -41,13 +41,15 @@ export default function Checkout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [payment, setPayment] = useState("COD");
-  const [enabledPayments, setEnabledPayments] = useState<Record<string, boolean> | null>(null);
+  // Weekly audit 2026-12-28: default COD + Bangla QR only — never show
+  // all methods while settings load or if the settings API fails.
+  const [enabledPayments, setEnabledPayments] = useState<Record<string, boolean>>({ COD: true, BanglaQR: true });
   useEffect(() => {
     api("/api/settings/payment-methods").then(d => {
       setEnabledPayments(d.data);
       setPayment(prev => (d.data?.[prev] === false
-        ? (PAYMENTS.find(([v]) => d.data?.[v] !== false)?.[0] || "COD") : prev));
-    }).catch(() => setEnabledPayments(null)); // API down: show all, server still enforces
+        ? (PAYMENTS.find(([v]) => d.data?.[v] === true)?.[0] || "COD") : prev));
+    }).catch(() => {}); // API down: keep COD + Bangla QR default
   }, []);
   const [coupon, setCoupon] = useState("");
   const [marketingConsent, setMarketingConsent] = useState(false);
@@ -303,7 +305,7 @@ export default function Checkout() {
               { icon: Landmark, title: t("bankSection"), methods: ["Bank"], tint: "from-blue-50 to-sky-50 border-blue-100" },
               { icon: CreditCard, title: t("cardPayment"), methods: ["Visa", "Mastercard"], tint: "from-indigo-50 to-violet-50 border-indigo-100" },
             ].map(group => {
-              const items = PAYMENTS.filter(([v]) => group.methods.includes(v) && (!enabledPayments || enabledPayments[v] !== false));
+              const items = PAYMENTS.filter(([v]) => group.methods.includes(v) && enabledPayments[v] === true);
               if (!items.length) return null;
               return (
                 <div key={group.title} className={`rounded-3xl border bg-gradient-to-br ${group.tint} p-3 space-y-2`}>

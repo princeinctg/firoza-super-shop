@@ -237,7 +237,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
       )}
       {guest && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
-          {L("রিভিউ দিতে মূল customer site-এ লগইন করুন — Paid অর্ডারেই রিভিউ দেওয়া যায়।", "To write a review, login on the main customer site — reviews open once payment is Paid.")}
+          {L("এখানে রিভিউ শুধু পড়া যায় — Paid অর্ডারের ক্রেতারাই রিভিউ দিতে পারেন।", "Reviews are read-only here — only buyers with a Paid order can write one.")}
         </p>
       )}
       {!guest && !token() && (

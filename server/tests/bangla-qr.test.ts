@@ -107,7 +107,8 @@ describe("Bangla QR payment setting", () => {
 
   it("payment method toggles: admin off hides + server rejects, on restores", async () => {
     const all = await request(app).get("/api/settings/payment-methods");
-    expect(all.body.data).toMatchObject({ COD: true, bKash: true, BanglaQR: true, Nagad: true, Rocket: true, Upay: true, Bank: true });
+    // King rule: default COD + Bangla QR only.
+    expect(all.body.data).toMatchObject({ COD: true, bKash: false, BanglaQR: true, Nagad: false, Rocket: false, Upay: false, Bank: false });
     const off = await request(app).post("/api/admin/settings/payment-methods")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ methods: { COD: true, bKash: false, BanglaQR: true, Nagad: false, Rocket: true, Upay: true, Bank: true } });

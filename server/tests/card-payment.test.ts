@@ -21,12 +21,15 @@ beforeAll(async () => {
 afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 
 describe("Visa / Mastercard payment methods", () => {
-  it("both listed active by default", async () => {
+  it("COD + Bangla QR only by default; admin can turn card methods on", async () => {
     const r = await request(app).get("/api/settings/payment-methods");
     expect(r.status).toBe(200);
-    expect(r.body.data.Visa).toBe(true);
-    expect(r.body.data.Mastercard).toBe(true);
-    expect(r.body.data.OKWallet).toBe(true);
+    expect(r.body.data).toMatchObject({ COD: true, BanglaQR: true, Visa: false, Mastercard: false, OKWallet: false, bKash: false });
+    const on = await request(app).post("/api/admin/settings/payment-methods")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ methods: { COD: true, BanglaQR: true, Visa: true, Mastercard: true, OKWallet: true } });
+    expect(on.status).toBe(200);
+    expect(on.body.data.Visa).toBe(true);
   });
 
   it.each(["Visa", "Mastercard", "OKWallet"])("%s guest order stays Pending/Unpaid, never fake Paid, no card data stored", async (method) => {

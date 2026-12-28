@@ -132,7 +132,7 @@ export default function TrackOrder() {
             )}
             <div className="flex flex-wrap gap-2 mt-3">
               <button onClick={() => openSlip(order)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><ReceiptText size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
-              {order.isGuest && ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery"].includes(order.status) && (
+              {order.isGuest && order.canCustomerCancel !== false && (!order.cancelDeadline || new Date(order.cancelDeadline) > new Date()) && ["Pending", "Confirmed", "Processing", "Packed", "Shipped", "OutForDelivery"].includes(order.status) && (
                 <button disabled={busy} onClick={async () => {
                   const reason = window.prompt(L("বাতিলের কারণ লিখুন (অবশ্যই)", "Cancellation reason (required)"))?.trim();
                   if (!reason) return;
