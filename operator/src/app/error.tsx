@@ -23,8 +23,8 @@ export default function AdminError({ error, reset }: { error: Error & { digest?:
   return (
     <div className="min-h-screen grid place-items-center p-4">
       <div className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md text-center space-y-3">
-        <p className="font-black text-lg">Firoza Super Shop Operator</p>
-        <p className="text-sm text-slate-500">
+        <h1 className="font-black text-lg">Firoza Super Shop Operator</h1>
+        <p role="alert" className="text-sm text-slate-500">
           {isChunk
             ? "Notun update esheche — page abar load hocche… / A new update arrived — reloading…"
             : "Kichu ekta problem hoise — abar try korun / Something went wrong — please try again"}

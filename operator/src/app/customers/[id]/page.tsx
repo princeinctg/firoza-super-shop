@@ -192,7 +192,7 @@ export default function CustomerDetail() {
               <p className="text-sm mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <span className="text-green-700 font-bold">{L("পরিশোধিত", "Paid")} {taka(o.paidAmount)}</span>
                 <span className="text-red-600 font-bold">{L("বাকি", "Due")} {taka(o.dueAmount)}</span>
-                <button onClick={() => setSlip(o)} className="grad inline-flex items-center gap-1.5 text-white font-bold text-sm px-4 py-1.5 rounded-full"><AppIcon kind="receipt" size={14} /> {L("স্লিপ", "Slip")}</button>
+                <button onClick={() => setSlip(o)} className="grad inline-flex min-h-10 items-center gap-1.5 text-white font-bold text-sm px-4 py-1.5 rounded-full"><AppIcon kind="receipt" size={14} /> {L("স্লিপ", "Slip")}</button>
               </p>
             </div></Reveal>
           ))}

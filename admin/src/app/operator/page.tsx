@@ -46,7 +46,7 @@ export default function OperatorPanel() {
         </h1>
         {me?.email && <p className="text-sm opacity-90 break-all mt-1"><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {me.email}</p>}
         {pending !== null && (
-          <Link href="/orders" className="inline-block mt-4 bg-white text-purple-800 font-black px-5 py-2.5 rounded-full">
+          <Link href="/orders" className="inline-flex min-h-[44px] items-center mt-4 bg-white text-purple-800 font-black px-5 py-2.5 rounded-full">
             <Bell size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L(`অপেক্ষমাণ অর্ডার: ${pending}`, `Pending orders: ${pending}`)}
           </Link>
         )}
@@ -54,7 +54,7 @@ export default function OperatorPanel() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
         {cards.map(([label, href]) => (
           <Link key={href} href={href}
-            className="bg-white rounded-3xl shadow-sm p-5 text-center hover:shadow-md transition">
+            className="bg-white rounded-3xl shadow-sm p-5 text-center hover:shadow-md active:scale-[0.99] transition">
             <span className="mb-2 flex justify-center"><ColorIcon kind={iconKindForHref(href)} size={48} /></span>
             <b className="block break-words">{label}</b>
           </Link>
@@ -72,13 +72,13 @@ export default function OperatorPanel() {
         </div>
         <div className="flex gap-2">
           <input value={newPhone} onChange={e => setNewPhone(e.target.value)} inputMode="tel"
-            placeholder={L("নতুন মোবাইল নম্বর", "New mobile number")}
-            className="border-2 border-purple-200 rounded-full px-4 py-2.5 flex-1 min-w-0 outline-none focus:border-purple-500" />
-          <button type="button" onClick={addPhone} className="grad text-white font-black px-5 py-2.5 rounded-full shrink-0">
+            aria-label={L("নতুন মোবাইল নম্বর", "New mobile number")} placeholder={L("নতুন মোবাইল নম্বর", "New mobile number")}
+            className="min-h-[44px] border-2 border-purple-200 rounded-full px-4 py-2.5 flex-1 min-w-0 outline-none focus:border-purple-500" />
+          <button type="button" onClick={addPhone} className="inline-flex min-h-[44px] items-center grad text-white font-black px-5 py-2.5 rounded-full shrink-0">
             <Plus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("যোগ করুন", "Add")}
           </button>
         </div>
-        {phoneMsg && <p className="text-sm font-bold mt-2">{phoneMsg}</p>}
+        {phoneMsg && <p role="status" className="text-sm font-bold mt-2">{phoneMsg}</p>}
       </div>
       <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5 text-sm font-bold text-amber-900 space-y-1.5">
         <p><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ড্যাশবোর্ড, স্টেটমেন্ট, সেটিংস ও কুপন শুধু অ্যাডমিনের জন্য।", "Dashboard, Statement, Settings and Coupons are admin-only.")}</p>

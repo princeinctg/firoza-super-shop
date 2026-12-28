@@ -87,7 +87,7 @@ export function LabelChips({ value, onChange }: { value: string; onChange: (v: s
         <button type="button" aria-pressed={isOther} onClick={() => onChange("Other")} className={chip(isOther)}><MapPin size={15} aria-hidden="true" />{L("অন্য", "Other")}</button>
       </div>
       {isOther && (
-        <input placeholder={L("নিজের নাম লিখুন (যেমন: মামার বাসা)", "Custom name (e.g. Uncle's house)")}
+        <input placeholder={L("নিজের নাম লিখুন (যেমন: মামার বাসা)", "Custom name (e.g. Uncle's house)")} aria-label={L("নিজের নাম লিখুন (যেমন: মামার বাসা)", "Custom name (e.g. Uncle's house)")}
           value={value === "Other" ? "" : value}
           onChange={e => onChange(e.target.value.trim() ? e.target.value : "Other")}
           className="w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0" />
@@ -153,7 +153,7 @@ export function AddressBookManager() {
     <div className="bg-white rounded-3xl shadow-sm p-5 sm:p-6 mt-5 text-left">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-black text-lg flex items-center gap-2"><Save size={19} className="text-purple-700" aria-hidden="true" />{L("আমার save করা ডেলিভারির তথ্য", "My Saved Delivery Info")}</h2>
-        <button type="button" onClick={startAdd} className="grad text-white font-black px-4 py-2 rounded-full text-sm inline-flex items-center gap-1.5">
+        <button type="button" onClick={startAdd} className="grad text-white font-black px-4 min-h-10 rounded-full text-sm inline-flex items-center gap-1.5">
           <Plus size={15} aria-hidden="true" />{L("নতুন যোগ করুন", "Add New")}
         </button>
       </div>
@@ -189,14 +189,14 @@ export function AddressBookManager() {
           <h3 className="font-black flex items-center gap-2">{editingId ? <><Pencil size={17} className="text-purple-700" aria-hidden="true" />{L("তথ্য বদলান", "Edit Info")}</> : <><Plus size={17} className="text-purple-700" aria-hidden="true" />{L("নতুন তথ্য", "New Info")}</>}</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             <LabelChips value={form.label} onChange={v => setForm({ ...form, label: v })} />
-            <input required minLength={2} placeholder={L("পুরো নাম *", "Full name *")} value={form.fullName} onChange={set("fullName")} className={input} />
-            <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={L("মোবাইল নম্বর *", "Mobile number *")} value={form.phone} onChange={set("phone")} className={input} />
-            <input type="email" inputMode="email" placeholder={L("ইমেইল (ঐচ্ছিক)", "Email (optional)")} value={form.email} onChange={set("email")} className={input} />
-            <input placeholder={L("ডেলিভারির নির্দেশনা (ঐচ্ছিক)", "Delivery note (optional)")} value={form.instructions} onChange={set("instructions")} className={input} />
+            <input required minLength={2} placeholder={L("পুরো নাম *", "Full name *")} aria-label={L("পুরো নাম *", "Full name *")} value={form.fullName} onChange={set("fullName")} className={input} />
+            <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={L("মোবাইল নম্বর *", "Mobile number *")} aria-label={L("মোবাইল নম্বর *", "Mobile number *")} value={form.phone} onChange={set("phone")} className={input} />
+            <input type="email" inputMode="email" placeholder={L("ইমেইল (ঐচ্ছিক)", "Email (optional)")} aria-label={L("ইমেইল (ঐচ্ছিক)", "Email (optional)")} value={form.email} onChange={set("email")} className={input} />
+            <input placeholder={L("ডেলিভারির নির্দেশনা (ঐচ্ছিক)", "Delivery note (optional)")} aria-label={L("ডেলিভারির নির্দেশনা (ঐচ্ছিক)", "Delivery note (optional)")} value={form.instructions} onChange={set("instructions")} className={input} />
           </div>
-          <textarea required minLength={5} placeholder={L("বাসা, রাস্তা, ফ্ল্যাট — পুরো ঠিকানা *", "House, road, flat — full address *")} value={form.details} onChange={set("details")} className={input} rows={2} />
+          <textarea required minLength={5} placeholder={L("বাসা, রাস্তা, ফ্ল্যাট — পুরো ঠিকানা *", "House, road, flat — full address *")} aria-label={L("বাসা, রাস্তা, ফ্ল্যাট — পুরো ঠিকানা *", "House, road, flat — full address *")} value={form.details} onChange={set("details")} className={input} rows={2} />
           <label className="flex items-center gap-2 text-sm cursor-pointer">
-            <input type="checkbox" checked={form.isDefault} onChange={set("isDefault")} className="w-4 h-4 accent-purple-700" />
+            <input type="checkbox" checked={form.isDefault} onChange={set("isDefault")} className="h-5 w-5 shrink-0 accent-purple-700" />
             {L("এটাই ডিফল্ট তথ্য (অর্ডারে আগে আসবে)", "Make this the default (comes first at checkout)")}
           </label>
           <div className="flex flex-wrap gap-2">

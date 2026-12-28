@@ -74,7 +74,7 @@ export default function Ledger() {
             className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-black ${tab === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}><AppIcon kind={icon} size={15} />{label}</button>
         ))}
       </div>
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম খুঁজুন", "Search customer name")}
+      <input type="search" aria-label={L("কাস্টমারের নাম খুঁজুন", "Search customer name")} value={q} onChange={e => setQ(e.target.value)} placeholder={L("কাস্টমারের নাম খুঁজুন", "Search customer name")}
         className="w-full border-2 border-purple-200 rounded-full px-5 py-2.5 mb-4 bg-white outline-none focus:border-purple-500" />
       <div className="space-y-3">
         {customers.map((c: any) => (

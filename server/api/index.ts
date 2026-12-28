@@ -27,11 +27,23 @@ import { expireStaleGuestOrders } from "../src/guest-expiry";
 const app = createApp();
 let connecting: Promise<unknown> | null = null;
 
+// King 2026-12-28: Atlas M0 connection-limit alert. Mongoose default
+// maxPoolSize is 100 PER instance, and Vercel runs many warm instances,
+// so the cluster limit (M0: 500) fills fast. Serverless instances each
+// serve few concurrent requests: a tiny pool + idle close is enough and
+// keeps total connections far below the limit.
+export const MONGO_POOL_OPTIONS = {
+  maxPoolSize: 5,
+  minPoolSize: 0,
+  maxIdleTimeMS: 60_000,
+  serverSelectionTimeoutMS: 15_000,
+} as const;
+
 function ensureDb(): Promise<unknown> {
   if (mongoose.connection.readyState === 1) return Promise.resolve();
   if (!connecting) {
     connecting = mongoose
-      .connect(process.env.MONGODB_URI || "", { serverSelectionTimeoutMS: 15000 })
+      .connect(process.env.MONGODB_URI || "", { ...MONGO_POOL_OPTIONS })
       .then(() => ensureIndexes().catch(() => null))
       .catch((e) => { connecting = null; throw e; });
   }

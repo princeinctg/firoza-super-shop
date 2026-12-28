@@ -56,9 +56,9 @@ export default function SupportPage() {
     </section></Reveal>
     {role !== "operator" && <Reveal><section className="bg-white rounded-3xl border p-5 space-y-3">
       <h2 className="flex items-center gap-2 font-black"><AppIcon kind="megaphone" size={18} className="text-purple-600" />{L("অপারেটরদের ঘোষণা", "Announce to operators")}</h2>
-      <input value={title} onChange={e => setTitle(e.target.value)} placeholder={L("শিরোনাম", "Title")}
+      <input aria-label={L("শিরোনাম", "Title")} value={title} onChange={e => setTitle(e.target.value)} placeholder={L("শিরোনাম", "Title")}
         className="w-full border-2 rounded-2xl px-4 py-3" />
-      <textarea value={body} onChange={e => setBody(e.target.value)} placeholder={L("বার্তা", "Message")}
+      <textarea aria-label={L("বার্তা", "Message")} value={body} onChange={e => setBody(e.target.value)} placeholder={L("বার্তা", "Message")}
         className="w-full border-2 rounded-2xl px-4 py-3" rows={3} />
       <button className="grad inline-flex items-center gap-1.5 px-5 py-3 rounded-full font-black text-white"
         onClick={async () => { if (!title.trim() || !body.trim()) { setMsg(L("শিরোনাম ও বার্তা দুটোই লিখুন", "Write both title and message")); return; } try {
@@ -70,7 +70,7 @@ export default function SupportPage() {
     <Reveal><section className="bg-white rounded-3xl border p-5 space-y-3">
       <h2 className="flex items-center gap-2 font-black"><AppIcon kind="package" size={18} className="text-purple-600" />{L("Stock update request", "Stock update request")}</h2>
       <div className="flex flex-wrap gap-2">
-        <input value={stockName} onChange={e => setStockName(e.target.value)}
+        <input aria-label={L("প্রোডাক্টের নাম", "Product name")} value={stockName} onChange={e => setStockName(e.target.value)}
           placeholder={L("প্রোডাক্টের নাম", "Product name")} className="flex-1 min-w-[180px] border-2 rounded-2xl px-4 py-3" />
         <button className="grad inline-flex items-center gap-1.5 px-5 py-3 rounded-full font-black text-white"
           onClick={async () => { if (!stockName.trim()) { setMsg(L("প্রোডাক্টের নাম লিখুন", "Write the product name")); return; } try {
@@ -105,7 +105,7 @@ export default function SupportPage() {
           )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <input value={resolution[r._id] ?? ""} onChange={e => setResolution({ ...resolution, [r._id]: e.target.value })}
+        <input aria-label={L("সমাধান লিখুন (ঐচ্ছিক)", "Write the resolution (optional)")} value={resolution[r._id] ?? ""} onChange={e => setResolution({ ...resolution, [r._id]: e.target.value })}
           placeholder={L("সমাধান লিখুন (ঐচ্ছিক)…", "Write the resolution (optional)…")}
           className="flex-1 min-w-[180px] border-2 rounded-2xl px-4 py-2.5" />
         <button onClick={() => { if (resolution[r._id]?.trim()) patch(r._id, { resolution: resolution[r._id].trim() }); }}

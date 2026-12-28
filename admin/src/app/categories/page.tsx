@@ -73,18 +73,18 @@ export default function AdminCategories() {
       .catch(e => setMsg(e.message));
   };
   const row = (kind: string, c: any) => (
-    <div key={c._id} className="flex flex-wrap items-center gap-2 py-2 border-b last:border-0 text-sm">
+    <div key={c._id} className="flex flex-wrap items-center gap-2 py-2.5 border-b last:border-0 text-sm">
       {kind === "categories" && <ColorIcon kind="categories" size={30} />}
       {editId === c._id ? (
         <>
           <input autoFocus value={editName} onChange={e => setEditName(e.target.value)}
             aria-label={L("নতুন নাম", "New name")}
-            className="flex-1 min-w-[120px] border rounded-xl px-3 py-2 outline-none focus:border-purple-500 bg-white" />
+            className="flex-1 min-w-[120px] min-h-[44px] border rounded-xl px-3 py-2 outline-none focus:border-purple-500 bg-white" />
           <button onClick={() => { if (editName.trim()) patch(kind, c._id, { name: editName.trim() }); }}
-            className="grad text-white font-bold px-3 py-2 rounded-xl"><Save size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
-          <button onClick={() => setEditId("")} className="bg-slate-100 font-bold px-3 py-2 rounded-xl"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+            aria-label={L("নাম সেভ করুন", "Save name")} className="grid h-11 w-11 place-items-center grad text-white font-bold rounded-xl"><Save size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+          <button onClick={() => setEditId("")} aria-label={L("বাতিল", "Cancel")} className="grid h-11 w-11 place-items-center bg-slate-100 font-bold rounded-xl"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
           {/* edit-mode bin: every row keeps its bin */}
-          <button onClick={() => deactivate(kind, c)} aria-label={L(`${c.name} মুছুন`, `Delete ${c.name}`)} className="text-red-500 font-bold px-1"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+          <button onClick={() => deactivate(kind, c)} aria-label={L(`${c.name} মুছুন`, `Delete ${c.name}`)} className="grid h-11 w-11 place-items-center rounded-full text-red-600 font-bold hover:bg-red-50"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
         </>
       ) : (
         <>
@@ -96,7 +96,7 @@ export default function AdminCategories() {
           <b className="flex-1 min-w-[100px] break-words">{c.name}</b>
           {c.slug && <span className="text-slate-400 text-xs break-all">{c.slug}</span>}
           {kind === "brands" && (
-            <label className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700">
+            <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
               <Upload size={15} strokeWidth={2.4} aria-hidden="true" />{L("লোগো", "Logo")}
               <input type="file" accept="image/*" className="sr-only absolute opacity-0 pointer-events-none" aria-label={L(`${c.name} লোগো ছবি বাছুন`, `Choose logo picture for ${c.name}`)}
                 onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; pickLogo(c, f); }} />
@@ -104,22 +104,22 @@ export default function AdminCategories() {
           )}
           {kind === "brands" && c.logo && (
             <button onClick={() => removeLogo(c)} aria-label={L(`${c.name} লোগো মুছুন`, `Remove ${c.name} logo`)}
-              className="rounded-full bg-red-50 px-2.5 py-1.5 text-xs font-bold text-red-600">{L("লোগো মুছুন", "Remove logo")}</button>
+              className="inline-flex min-h-[40px] items-center rounded-full bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600">{L("লোগো মুছুন", "Remove logo")}</button>
           )}
           <button onClick={() => { setEditId(c._id); setEditName(c.name); }}
             aria-label={L(`${c.name} নাম বদলান`, `Rename ${c.name}`)}
-            className="bg-purple-50 text-purple-700 font-bold px-2.5 py-1.5 rounded-full text-xs"><Pencil size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+            className="grid h-10 w-10 place-items-center bg-purple-50 text-purple-700 font-bold rounded-full text-xs"><Pencil size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
           <button onClick={() => patch(kind, c._id, { isActive: !c.isActive })} aria-pressed={!!c.isActive}
-            className={`font-bold px-2 ${c.isActive ? "text-green-600" : "text-slate-400"}`}>
+            className={`inline-flex min-h-[40px] items-center rounded-full px-3 font-bold ${c.isActive ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-500"}`}>
             {c.isActive ? t("cats.active") : t("cats.inactive")}</button>
           <button onClick={() => deactivate(kind, c)}
               aria-label={c.isActive ? L(`${c.name} বন্ধ করুন`, `Deactivate ${c.name}`) : L(`${c.name} মুছুন`, `Delete ${c.name}`)}
-              className="text-red-500 font-bold px-1"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+              className="grid h-11 w-11 place-items-center rounded-full text-red-600 font-bold hover:bg-red-50"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
         </>
       )}
     </div>
   );
-  const input = "border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white flex-1 min-w-0";
+  const input = "min-h-[44px] border rounded-xl px-3 py-2.5 outline-none focus:border-purple-500 bg-white flex-1 min-w-0";
   return (
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-4"><LayoutGrid size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{t("cats.title")}</h1>
@@ -129,8 +129,8 @@ export default function AdminCategories() {
           <div className="bg-white rounded-3xl shadow-sm p-4">
             <h2 className="font-black mb-3"><LayoutGrid size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{t("cats.categories", { count: cats?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!name.trim()) return; api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: name.trim() }) }).then(() => { setName(""); load(); }).catch(err => setMsg(err.message)); }}>
-              <input required value={name} onChange={e => setName(e.target.value)} placeholder={t("cats.newCategory")} className={input} />
-              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><Plus size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("cats.add")}</button>
+              <input required value={name} aria-label={t("cats.newCategory")} onChange={e => setName(e.target.value)} placeholder={t("cats.newCategory")} className={input} />
+              <button className="inline-flex min-h-[44px] items-center grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><Plus size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("cats.add")}</button>
             </form>
             {cats === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
             <div className="max-h-[520px] overflow-auto">{(cats || []).map(c => row("categories", c))}</div>
@@ -141,8 +141,8 @@ export default function AdminCategories() {
           <div className="bg-white rounded-3xl shadow-sm p-4">
             <h2 className="font-black mb-3"><Tag size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{t("cats.brands", { count: brands?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!brand.trim()) return; api("/api/admin/brands", { method: "POST", body: JSON.stringify({ name: brand.trim() }) }).then(() => { setBrand(""); load(); }).catch(err => setMsg(err.message)); }}>
-              <input required value={brand} onChange={e => setBrand(e.target.value)} placeholder={t("cats.newBrand")} className={input} />
-              <button className="grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><Plus size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("cats.add")}</button>
+              <input required value={brand} aria-label={t("cats.newBrand")} onChange={e => setBrand(e.target.value)} placeholder={t("cats.newBrand")} className={input} />
+              <button className="inline-flex min-h-[44px] items-center grad text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><Plus size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("cats.add")}</button>
             </form>
             <p className="mb-3 text-xs text-slate-500">{L("প্রতিটা ব্র্যান্ডের পাশে “লোগো” চাপ দিয়ে ছবি upload করো — দোকানে ওই ছবিটাই দেখাবে।", "Tap “Logo” beside a brand to upload its picture — the shop will show that picture.")}</p>
             {pendingLogo && (

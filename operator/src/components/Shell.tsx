@@ -782,7 +782,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const themeBtn = (withLabel: boolean) => (
     <button onClick={toggleTheme} aria-label={t("shell.toggleTheme")} title={dark ? t("shell.lightMode") : t("shell.darkMode")}
-      className={`flex items-center gap-3 rounded-xl font-medium hover:bg-purple-50 shrink-0 ${withLabel ? "w-full px-3 py-2.5" : "px-2 py-2"}`}>
+      className={`flex items-center gap-3 rounded-xl font-medium hover:bg-purple-50 shrink-0 ${withLabel ? "w-full px-3 py-2.5" : "min-h-11 min-w-11 justify-center px-2 py-2"}`}>
       {dark ? <Sun size={18} /> : <Moon size={18} />}
       {withLabel && (dark ? t("shell.lightMode") : t("shell.darkMode"))}
     </button>
@@ -805,10 +805,10 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {bell("left")}
       </div>
       <GlobalSearch onNavigate={(href) => { setOpen(false); router.push(href); }} />
-      <nav className="space-y-1">
+      <nav aria-label={L("প্রধান মেনু", "Main menu")} className="space-y-1">
         {(() => { let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
           return role === "operator" ? (
-            <Link href="/" onClick={() => setOpen(false)}
+            <Link href="/" onClick={() => setOpen(false)} aria-current={path === "/" ? "page" : undefined}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-black ${path === "/" ? "grad text-white shadow" : "bg-purple-50 text-purple-800"}`}>
               <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-purple-700 shadow-sm"><AppIcon kind="briefcase" size={18} /></span> {L("অপারেটর প্যানেল", "Operator Panel")}
             </Link>) : null; })()}
@@ -817,7 +817,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
           return true;
         }).map(([labelKey, href, Icon]) => (
-          <Link key={href} href={href} onClick={() => setOpen(false)}
+          <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "page" : undefined}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
             <span className="grid place-items-center w-9 h-9 rounded-xl bg-white shadow-sm shrink-0"><ColorIcon kind={iconKindForHref(href)} size={30} /></span> {t(labelKey)}
             {href === "/orders" && unread > 0 && (
@@ -825,7 +825,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             )}
           </Link>
         ))}
-        <Link href="/coupon-abuse" onClick={() => setOpen(false)}
+        <Link href="/coupon-abuse" onClick={() => setOpen(false)} aria-current={path.startsWith("/coupon-abuse") ? "page" : undefined}
           className={`flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium ${path.startsWith("/coupon-abuse") ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
           <span className="grid place-items-center w-9 h-9 rounded-xl bg-white shadow-sm shrink-0"><ColorIcon kind="coupons" size={30} /></span> {L("কুপন অপব্যবহার", "Coupon Abuse")}
         </Link>
@@ -858,11 +858,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[240px_minmax(0,1fr)] overflow-x-clip">
+      <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[100] focus:rounded-full focus:bg-purple-700 focus:px-4 focus:py-2.5 focus:font-black focus:text-white">{L("মূল অংশে যান", "Skip to main content")}</a>
       <aside className="hidden lg:block bg-white shadow-sm sticky top-0 h-screen overflow-y-auto">{side}</aside>
       <div className="min-w-0">
         <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[116px] transform-gpu">
           <div className="h-[60px] flex items-center gap-1 sm:gap-2">
-            <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
+            <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="grid min-h-11 min-w-11 shrink-0 place-items-center p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-purple-50 shadow-sm"><ColorIcon kind="orders" size={30} /></span><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অপারেটর", "FIROZA OPERATOR")}</b>
             <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
               <LangToggle />
@@ -876,7 +877,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </header>
       <NotificationPermissionBanner />
         {open && <div className="lg:hidden fixed inset-x-0 top-[116px] bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 bg-white shadow-xl overflow-y-auto">{side}</div>}
-        <main className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
+        <main id="main-content" tabIndex={-1} className={`p-3 sm:p-5 lg:p-7 pb-28 lg:pb-7 max-w-[1400px] mx-auto w-full min-w-0 ${operatorSensitive ? "operator-sensitive select-none" : ""} ${privacyBlur ? "blur-2xl brightness-0 saturate-0" : ""}`}>{children}</main>
       </div>
 
       {operatorSensitive && (
@@ -910,7 +911,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {/* Pending-order banner: sound rings only for orders never alarmed on
           this device; after a refresh old pending orders show silently. */}
       {(alarmRinging || (pendingOrders.length > 0 && pendingBannerDismissed !== pendingOrders.map((o: any) => o._id).join(","))) && (
-        <div className="fixed z-[70] top-[124px] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
+        <div role="alert" className="fixed z-[70] top-[124px] left-3 right-3 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[520px] max-w-full">
           <div className={`bg-red-600 text-white rounded-3xl shadow-2xl p-4 ${alarmRinging ? "animate-pulse" : ""}`}>
             <p className="flex items-center gap-2 font-black text-lg leading-snug"><AppIcon kind="bellRing" size={21} /> {t("notif.newOrderArrived")}</p>
             {alarmInfo && <p className="text-sm mt-1 break-words">{alarmInfo}</p>}
@@ -951,7 +952,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           ] as [ColorIconKind, string, string, number][]).map(([icon, label, href, badge]) => {
             const active = href === "/" ? path === "/" : path.startsWith(href);
             return (
-              <Link key={href} href={href} onClick={() => setOpen(false)}
+              <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined}
                 className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
                 <ColorIcon kind={icon} size={30} className={active ? "scale-110" : "opacity-90"} />
                 {label}
@@ -984,7 +985,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               )}
             </div>
             <button aria-label={t("shell.dismiss")} onClick={() => setToasts(prev => prev.filter(x => x.id !== toast.id))}
-              className="text-slate-400 shrink-0"><X size={16} /></button>
+              className="-mr-1 -mt-1 grid min-h-10 min-w-10 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-purple-50"><X size={16} /></button>
           </div>
         ))}
       </div>
@@ -1009,7 +1010,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
   return (
     <div className="relative">
       <button onClick={() => setOpenDrop(o => !o)} aria-label={t("notif.title")} aria-expanded={openDrop} aria-haspopup="true"
-        className="relative p-2 rounded-xl hover:bg-purple-50 shrink-0">
+        className="relative grid min-h-11 min-w-11 place-items-center p-2 rounded-xl hover:bg-purple-50 shrink-0">
         <span key={shakeKey} className={shakeKey ? "bell-shake inline-block" : "inline-block"}>
           <Bell size={20} />
         </span>
@@ -1037,11 +1038,11 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
             <div className="overflow-y-auto min-h-0">
               {notifs.length === 0 && <p className="p-5 text-center text-sm text-slate-400">{t("notif.empty")}</p>}
               {notifs.slice(0, visible).map(n => (
-                <div key={n.id} role="button" tabIndex={0}
-                  onClick={() => { onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); }}
-                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); } }}
-                  className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 cursor-pointer ${n.isRead ? "opacity-60" : ""}`}>
+                <div key={n.id}
+                  className={`w-full px-4 py-3 border-b last:border-0 hover:bg-purple-50 ${n.isRead ? "opacity-60" : ""}`}>
                   <span className="flex items-start gap-2">
+                    <button type="button" onClick={() => { onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); }}
+                      className="flex min-w-0 flex-1 items-start gap-2 text-left">
                     <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-purple-50 text-purple-600">
                       <AppIcon kind={n.type.includes("order") ? "bellRing" : isStockType(n.type) ? "warning" : "bell"} size={16} />
                     </span>
@@ -1058,14 +1059,15 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                         </span>
                       )}
                     </span>
+                    </button>
                     <span className="flex flex-col items-center gap-1 shrink-0">
                       {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-red-500 mt-1.5" />}
                       <button type="button" aria-label={n.isRead ? (lang === "en" ? "Mark unread" : "অপঠিত করুন") : (lang === "en" ? "Mark read" : "পঠিত করুন")}
                         onClick={(e) => { e.stopPropagation(); onMarkRead(n.id, !n.isRead); }}
-                        className="grid place-items-center px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold"><AppIcon kind={n.isRead ? "undo" : "check"} size={12} /></button>
+                        className="grid min-h-9 min-w-9 place-items-center px-1.5 py-0.5 rounded-lg bg-purple-50 text-purple-700 font-bold"><AppIcon kind={n.isRead ? "undo" : "check"} size={12} /></button>
                       <button type="button" aria-label={lang === "en" ? "Delete notification" : "বিজ্ঞপ্তি মুছুন"}
                         onClick={(e) => { e.stopPropagation(); onDelete(n.id); }}
-                        className="grid place-items-center px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold"><AppIcon kind="x" size={12} /></button>
+                        className="grid min-h-9 min-w-9 place-items-center px-1.5 py-0.5 rounded-lg bg-red-50 text-red-600 font-bold"><AppIcon kind="x" size={12} /></button>
                     </span>
                   </span>
                 </div>

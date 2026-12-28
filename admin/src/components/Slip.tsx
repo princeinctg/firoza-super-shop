@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { taka, isOperator, fmtDate, fmtDateTime } from "@/lib/api";
 import { PaymentLogo } from "@/components/PaymentLogo";
 import { CopyNumber } from "@/components/CopyNumber";
@@ -14,6 +14,36 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
   // save-as-PDF sheet opens so double/triple taps cannot queue copies.
   const [downloading, setDownloading] = useState(false);
   const lastDownloadAt = useRef(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  const open = !!order;
+  // Focus trap: keep Tab inside the slip, Escape closes from anywhere,
+  // and focus returns to the button that opened it on close.
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const node = dialogRef.current;
+    node?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { closeRef.current(); return; }
+      if (e.key !== "Tab" || !node) return;
+      const focusables = Array.from(node.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )).filter(el => el.offsetParent !== null);
+      if (!focusables.length) { e.preventDefault(); node.focus(); return; }
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === node)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener("keydown", onKey, true);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.body.style.overflow = prevOverflow;
+      prev?.focus?.();
+    };
+  }, [open]);
   const downloadSlip = () => {
     const now = Date.now();
     if (downloading || now - lastDownloadAt.current < 2500) return;
@@ -39,7 +69,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     ...(address ? [[L("ঠিকানা", "Address"), address] as [string, React.ReactNode]] : []),
     [L("অবস্থা", "Status"), (
       <span key="s">{statusLabel(order.status)}<br />
-        <span className={`inline-block mt-1 px-3 py-0.5 rounded-full text-xs font-bold ${isPaid ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
+        <span className={`inline-block mt-1 px-3 py-1 rounded-full text-xs font-bold ${isPaid ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>
           {isPaid ? L("পরিশোধিত", "PAID") : `${L("বাকি", "Unpaid")} ${taka(due)}`}
         </span>
       </span>
@@ -47,16 +77,16 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     [L("পেমেন্ট", "Payment"), (<span className="inline-flex items-center gap-2"><PaymentLogo method={order.paymentMethod} height={28} /><span>{order.paymentMethod} • {payLabel(order.paymentStatus)}</span></span>)],
   ];
   return (
-    <div role="dialog" aria-modal="true" aria-label={L("অর্ডার স্লিপ", "Order slip")}
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={L("অর্ডার স্লিপ", "Order slip")}
       onClick={e => { if (e.target === e.currentTarget) onClose(); }}
-      onKeyDown={e => { if (e.key === "Escape") onClose(); }} tabIndex={-1}
+      tabIndex={-1}
       className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4 print:bg-white print:p-0"
       style={{ background: "linear-gradient(135deg, rgba(243,232,255,.96) 0%, rgba(252,231,243,.96) 100%)" }}>
       <div id="firoza-slip" className="my-4 w-full max-w-[680px] min-w-0 overflow-hidden rounded-[18px] border border-pink-600/10 bg-white text-[#1E1B4B] shadow-[0_12px_32px_rgba(109,40,217,0.14)] print:my-0 print:shadow-none">
         {/* Header */}
         <div className="px-5 py-6 text-center text-white print:[print-color-adjust:exact]"
           style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide">FIROZA SUPER SHOP</h1>
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-wide">FIROZA SUPER SHOP</h2>
           <p className="mt-1 text-[13px] opacity-95">{L("অর্ডার স্লিপ", "Order Slip")}</p>
           <p className="text-xs opacity-80">{L("মালিক", "Owner")}: Zakaria Islam Farhan</p>
         </div>
@@ -80,10 +110,10 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
             <table className="w-full min-w-[320px] border-collapse text-[13px]">
               <thead className="bg-[#F8F5FF]">
                 <tr>
-                  <th className="px-3 py-2.5 text-left text-xs font-bold text-[#6D28D9]">{L("পণ্য", "Item")}</th>
-                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("পরিমাণ", "Quantity")}</th>
-                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("একক দাম", "Unit Price")}</th>
-                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("মূল্য", "Amount")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-left text-xs font-bold text-[#6D28D9]">{L("পণ্য", "Item")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("পরিমাণ", "Quantity")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("একক দাম", "Unit Price")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("মূল্য", "Amount")}</th>
                 </tr>
               </thead>
               <tbody>

@@ -48,7 +48,7 @@ export default function ChatWidget() {
                 <b>{t("chatTitle")}</b>
                 <p className="text-xs text-white/85">{t("chatSub")}</p>
               </div>
-              <button onClick={() => setOpen(false)} aria-label={t("close")} className="shrink-0 grid h-8 w-8 place-items-center rounded-full bg-white/20 hover:bg-white/30 transition"><X size={17} /></button>
+              <button onClick={() => setOpen(false)} aria-label={t("close")} className="shrink-0 grid h-10 w-10 place-items-center rounded-full bg-white/20 hover:bg-white/30 transition"><X size={17} /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#fbfaff]">
               <div className="max-w-[85%] px-3.5 py-2.5 rounded-2xl text-sm whitespace-pre-line break-words bg-white shadow-sm rounded-bl-md">{t("chatGreeting")}</div>

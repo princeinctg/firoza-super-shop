@@ -70,9 +70,9 @@ export default function AdminLogin() {
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <img decoding="async" src="/logo.svg" alt="Firoza Super Shop" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
         <p className="text-center text-slate-500 text-sm">{t("login.subtitle")}</p>
-        <input required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} />
-        <input required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />
-        {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
+        <input aria-label={t("login.email")} required type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} className={input} placeholder={t("login.email")} />
+        <input aria-label={t("login.password")} required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} />
+        {msg && <p role="alert" className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
         <button disabled={busy} className="grad flex w-full items-center justify-center gap-2 text-white font-black py-3 rounded-full disabled:opacity-60"><AppIcon kind="next" size={17} />{t("login.button")}</button>
         <div className="flex items-center gap-3 text-xs text-slate-400"><span className="h-px flex-1 bg-slate-200" />{L("অথবা", "OR")}<span className="h-px flex-1 bg-slate-200" /></div>
         <button type="button" onClick={() => { location.href = `${API}/api/auth/google?panel=operator${(window as any).FirozaNative ? "&app=operator" : ""}&return_to=${encodeURIComponent(location.origin)}&next=/${deviceQuery()}`; }}

@@ -134,8 +134,8 @@ export default function Home() {
         <Reveal>
           <div className="grad text-white rounded-3xl px-5 py-4 flex flex-wrap items-center gap-3 mb-4">
             <div className="min-w-0"><h2 className="text-xl sm:text-2xl font-black inline-flex items-center gap-1.5"><Zap size={22} fill="currentColor" aria-hidden="true" />{t("flashSale")}</h2><p className="text-sm text-white/85">{t("flashSub")}</p></div>
-            <div className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg" aria-label={L("বাকি সময়", "Time left")}><FlashCountdown /></div>
-            <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 py-2 rounded-full text-sm inline-flex items-center gap-1">{t("viewAllDeals")}<ArrowRight size={15} aria-hidden="true" /></Link>
+            <div role="timer" className="ml-auto bg-black/30 rounded-xl px-4 py-2 font-mono font-bold text-lg tabular-nums" aria-label={L("বাকি সময়", "Time left")}><FlashCountdown /></div>
+            <Link href="/shop?flash=1" className="bg-white text-purple-700 font-bold px-4 min-h-10 rounded-full text-sm inline-flex items-center gap-1">{t("viewAllDeals")}<ArrowRight size={15} aria-hidden="true" /></Link>
           </div>
         </Reveal>
         {grid(flash)}
@@ -145,7 +145,7 @@ export default function Home() {
         <div className="grid sm:grid-cols-3 gap-3">
           {[[Candy, L("সাপ্তাহিক ছুটির অফার", "WEEKEND DEAL"), L("আমদানি করা চকলেট — ২টি কিনলে ১টি ফ্রি*", "Imported Chocolates Buy 2 Get 1 Free*"), "/shop?category=chocolate-confectionery", "from-purple-600 to-blue-600"],
             [Flower2, L("সুগন্ধির সংগ্রহ", "FRAGRANCE COLLECTION"), L("বিলাসবহুল সুগন্ধি ৳১,২০০ থেকে", "Luxury Scents from ৳1,200"), "/shop?category=perfumes-fragrances", "from-slate-800 to-purple-800"],
-            [Sparkles, L("উজ্জ্বলতার সেল", "GLOW UP SALE"), L("ত্বকের যত্নের পণ্যে সর্বোচ্চ ৩০% ছাড়", "Skincare Essentials Up to 30% OFF"), "/shop?category=skin-care", "from-pink-400 to-rose-300"]].map(([Icon, title, s, href, bg]: any) => (
+            [Sparkles, L("উজ্জ্বলতার সেল", "GLOW UP SALE"), L("ত্বকের যত্নের পণ্যে সর্বোচ্চ ৩০% ছাড়", "Skincare Essentials Up to 30% OFF"), "/shop?category=skin-care", "from-pink-700 to-rose-600"]].map(([Icon, title, s, href, bg]: any) => (
             <Link key={title} href={href} className={`bg-gradient-to-r ${bg} text-white rounded-3xl p-5 hover:scale-[1.02] transition`}>
               <b className="text-sm inline-flex items-center gap-1.5"><Icon size={16} aria-hidden="true" />{title}</b><p className="mt-1 font-bold">{s}</p><span className="inline-block mt-3 bg-white text-purple-700 text-sm font-bold px-4 py-1.5 rounded-full">{t("shopNow")}</span>
             </Link>

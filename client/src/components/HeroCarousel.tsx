@@ -24,9 +24,23 @@ const SLIDES = [
 export default function HeroCarousel() {
   const { lang, t } = useLang();
   const [i, setI] = useState(0);
+  const [dir, setDir] = useState(1);
+  const [cycle, setCycle] = useState(0); // manual nav resets the 5s timer
   const [paused, setPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [top, setTop] = useState<any>(null);
   const touchX = useRef<number | null>(null);
+  const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const swipedAt = useRef(0);
+  // Respect prefers-reduced-motion: no autoplay (CSS already stops the
+  // slide animation). Set in effect only — no hydration mismatch.
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReducedMotion(mq.matches);
+    sync(); mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+  useEffect(() => () => { if (resumeTimer.current) clearTimeout(resumeTimer.current); }, []);
   // King: biggest-discount product is the FIRST hero slide; banner pic +
   // name update automatically when admin changes discount/name/image.
   useEffect(() => {
@@ -52,14 +66,20 @@ export default function HeroCarousel() {
     icon: Flame, bg: "from-amber-100 via-pink-50 to-purple-100", product: true,
   } : null;
   const slides: any[] = topSlide ? [topSlide, ...SLIDES] : SLIDES;
-  const go = useCallback((d: number) => setI(v => (v + d + slides.length) % slides.length), [slides.length]);
+  const go = useCallback((d: number, manual = false) => {
+    setDir(d < 0 ? -1 : 1);
+    setI(v => (v + d + slides.length) % slides.length);
+    if (manual) setCycle(c => c + 1);
+  }, [slides.length]);
+  const goTo = (d: number) => { setDir(d >= i ? 1 : -1); setI(d); setCycle(c => c + 1); };
 
-  // Auto-scroll / auto-play, pauses on hover or touch
+  // Autoplay every 5s; pauses on hover, focus, touch, hidden tab and
+  // reduced-motion. Manual nav (cycle) restarts the full 5s.
   useEffect(() => {
-    if (paused) return;
-    const t = setInterval(() => go(1), 4000);
+    if (paused || reducedMotion || slides.length < 2) return;
+    const t = setInterval(() => { if (!document.hidden) go(1); }, 5000);
     return () => clearInterval(t);
-  }, [paused, go]);
+  }, [paused, reducedMotion, cycle, slides.length, go]);
 
   const slide = slides[Math.min(i, slides.length - 1)];
   const s = { ...slide, ...slide[lang] };
@@ -67,15 +87,20 @@ export default function HeroCarousel() {
     <section
       className="relative overflow-hidden rounded-3xl shadow-sm"
       onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      onTouchStart={e => { setPaused(true); touchX.current = e.touches[0].clientX; }}
+      onFocus={() => setPaused(true)}
+      onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setPaused(false); }}
+      onClickCapture={e => { if (Date.now() - swipedAt.current < 350) { e.preventDefault(); e.stopPropagation(); } }}
+      onTouchStart={e => { setPaused(true); if (resumeTimer.current) clearTimeout(resumeTimer.current); touchX.current = e.touches[0].clientX; }}
       onTouchEnd={e => {
         const dx = touchX.current !== null ? e.changedTouches[0].clientX - touchX.current : 0;
-        if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-        setTimeout(() => setPaused(false), 3000);
+        touchX.current = null;
+        if (Math.abs(dx) > 40) { swipedAt.current = Date.now(); go(dx < 0 ? 1 : -1, true); }
+        resumeTimer.current = setTimeout(() => setPaused(false), 3000);
       }}
+      onTouchCancel={() => { touchX.current = null; resumeTimer.current = setTimeout(() => setPaused(false), 3000); }}
       aria-roledescription="carousel" aria-label={lang === "en" ? "Promotions" : "অফারসমূহ"}
     >
-        <div key={i} className={`firoza-slide relative bg-gradient-to-br ${s.bg} overflow-hidden`}>
+        <div key={i} role="group" aria-roledescription="slide" aria-label={`${Math.min(i, slides.length - 1) + 1} / ${slides.length}`} className={`${dir < 0 ? "firoza-slide-left" : "firoza-slide"} relative bg-gradient-to-br ${s.bg} overflow-hidden`}>
           {/* King: banner image must be clearly visible — its own panel,
               never hidden behind text/overlay. Mobile: image on top. */}
           <div className="grid md:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] w-full min-w-0">
@@ -99,14 +124,17 @@ export default function HeroCarousel() {
           </div>
         </div>
 
-      <button onClick={() => go(-1)} aria-label={lang === "en" ? "Previous slide" : "আগের স্লাইড"}
-        className="hidden sm:block absolute left-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronLeft /></button>
-      <button onClick={() => go(1)} aria-label={lang === "en" ? "Next slide" : "পরের স্লাইড"}
-        className="hidden sm:block absolute right-2 top-1/2 -translate-y-1/2 bg-white/90 shadow rounded-full p-2 hover:scale-110 transition"><ChevronRight /></button>
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
+      <button type="button" onClick={() => go(-1, true)} aria-label={lang === "en" ? "Previous slide" : "আগের স্লাইড"}
+        className="absolute left-2 top-28 sm:top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center bg-white/90 text-slate-800 shadow rounded-full hover:scale-110 active:scale-95 transition"><ChevronLeft aria-hidden="true" /></button>
+      <button type="button" onClick={() => go(1, true)} aria-label={lang === "en" ? "Next slide" : "পরের স্লাইড"}
+        className="absolute right-2 top-28 sm:top-1/2 z-10 grid h-11 w-11 -translate-y-1/2 place-items-center bg-white/90 text-slate-800 shadow rounded-full hover:scale-110 active:scale-95 transition"><ChevronRight aria-hidden="true" /></button>
+      <div className="absolute bottom-0 left-1/2 z-10 flex -translate-x-1/2 items-center">
         {slides.map((_, d) => (
-          <button key={d} onClick={() => setI(d)} aria-label={lang === "en" ? `Slide ${d + 1}` : `স্লাইড ${d + 1}`}
-            className={`h-2.5 rounded-full transition-all ${d === i ? "w-8 grad" : "w-2.5 bg-white/80 shadow"}`} />
+          <button key={d} type="button" onClick={() => goTo(d)} aria-current={d === i ? "true" : undefined}
+            aria-label={lang === "en" ? `Go to slide ${d + 1} of ${slides.length}` : `${slides.length}টির মধ্যে ${d + 1} নম্বর স্লাইডে যান`}
+            className="grid h-10 min-w-8 place-items-center px-1">
+            <span aria-hidden="true" className={`h-2.5 rounded-full transition-all ${d === i ? "w-8 grad" : "w-2.5 bg-white/80 shadow"}`} />
+          </button>
         ))}
       </div>
     </section>

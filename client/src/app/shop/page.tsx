@@ -64,7 +64,7 @@ function ShopInner() {
   }, [category, sort, search, params, page]);
 
   const pill = (active: boolean) =>
-    `px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 inline-flex items-center gap-1.5 ${active ? "grad text-white shadow-sm" : "bg-white text-slate-700 border border-slate-200/80 hover:border-purple-300"}`;
+    `px-3.5 min-h-10 rounded-full text-xs font-bold whitespace-nowrap transition shrink-0 inline-flex items-center gap-1.5 ${active ? "grad text-white shadow-sm" : "bg-white text-slate-700 border border-slate-200/80 hover:border-purple-300"}`;
 
   return (
     <div className="pt-4 space-y-4 min-w-0">
@@ -87,7 +87,7 @@ function ShopInner() {
         <div className="flex items-center gap-2 shrink-0">
           <ShareButton title={lang === "en" ? "Firoza Super Shop — All Products" : "Firoza Super Shop — সব পণ্য"} text={lang === "en" ? "See all products at Firoza Super Shop — authentic products, cash on delivery, free delivery in Halishahar L Block" : "Firoza Super Shop-এর সব পণ্য দেখুন — আসল পণ্য, ক্যাশ অন ডেলিভারি, হালিশহর এল ব্লকে ডেলিভারি ফ্রি"} path="/shop" />
           <select value={sort} onChange={e => setSort(e.target.value)} aria-label={L("সাজান", "Sort products")}
-            className="h-9 pl-3 pr-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/40 shadow-sm cursor-pointer max-w-[46vw]">
+            className="h-10 pl-3 pr-2 rounded-full bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-purple-500/40 shadow-sm cursor-pointer max-w-[46vw]">
             <option value="newest">{t("sortNewest")}</option>
             <option value="priceAsc">{t("sortPriceAsc")}</option>
             <option value="priceDesc">{t("sortPriceDesc")}</option>

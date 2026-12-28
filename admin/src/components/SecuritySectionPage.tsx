@@ -15,7 +15,7 @@ export default function SecuritySectionPage({ section }: {
     : L("ইমেইল কোড ও অথেনটিকেটর", "Email Code & Authenticator");
   return (
     <div className="mx-auto max-w-4xl">
-      <Link href="/security" className="inline-flex items-center gap-1.5 font-black text-purple-700">
+      <Link href="/security" className="inline-flex min-h-[44px] items-center gap-1.5 px-2 -ml-2 rounded-full font-black text-purple-700 hover:bg-purple-50">
         <ArrowLeft size={18} aria-hidden="true" />{L("নিরাপত্তায় ফিরুন", "Back to Security")}
       </Link>
       <h1 className="text-2xl sm:text-3xl font-black mt-3">{title}</h1>

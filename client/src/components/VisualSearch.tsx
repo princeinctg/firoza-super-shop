@@ -3,12 +3,13 @@ import { optimizedImage } from "@/lib/image";
 // Daraz-style visual search (King): camera icon beside search bar ->
 // take/upload photo -> preview/retake -> AI matches real DB products.
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, X, ImagePlus, Search, Loader2, Trash2, SearchX, ShoppingBag, RotateCcw } from "lucide-react";
 import { api, taka } from "@/lib/api";
 import { nativeBridge, openAppSettings, permissionStatus, requestCameraPermission } from "@/lib/push";
 import { useLang } from "@/lib/i18n";
+import { useDialog } from "@/lib/use-dialog";
 
 const COLOR_NAMES: [string, number, number, number][] = [
   ["red", 200, 40, 40], ["pink", 235, 120, 170], ["orange", 240, 140, 30],
@@ -76,29 +77,23 @@ export default function VisualSearchButton() {
   const reset = () => { setPreview(""); setResults(null); setAnalysis(null); setError(""); };
   // Modal lives in a portal: inside the sticky header its stacking context
   // sat UNDER the mobile bottom nav, covering the sheet's bottom buttons.
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", esc);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", esc); document.body.style.overflow = prev; };
-  }, [open]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialog(open, () => setOpen(false), dialogRef);
 
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label={L("ছবি দিয়ে খুঁজুন", "Search by image")}
         title={L("ছবি দিয়ে খুঁজুন", "Search by image")}
-        className="px-2.5 sm:px-3 text-purple-700 hover:bg-purple-50 shrink-0 grid place-items-center">
+        className="min-h-10 min-w-10 px-2.5 sm:px-3 text-purple-700 hover:bg-purple-50 shrink-0 grid place-items-center rounded-full">
         <Camera size={20} />
       </button>
       {open && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}
+        <div ref={dialogRef} className="fixed inset-0 z-[110] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}
           onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <div className="bg-white w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg sm:text-xl font-black flex items-center gap-2"><Camera size={21} className="text-purple-700" aria-hidden="true" />{L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}</h2>
-              <button onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")} className="p-2 rounded-full hover:bg-purple-50"><X /></button>
+              <button type="button" data-dialog-initial onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-purple-50"><X aria-hidden="true" /></button>
             </div>
             <input ref={camRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none"
               onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />

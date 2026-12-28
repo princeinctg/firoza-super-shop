@@ -67,10 +67,10 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
             <table className="w-full min-w-[320px] border-collapse text-[13px]">
               <thead className="bg-[#F8F5FF]">
                 <tr>
-                  <th className="px-3 py-2.5 text-left text-xs font-bold text-[#6D28D9]">{L("পণ্য", "Item")}</th>
-                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("পরিমাণ", "Quantity")}</th>
-                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("একক দাম", "Unit Price")}</th>
-                  <th className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("মূল্য", "Amount")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-left text-xs font-bold text-[#6D28D9]">{L("পণ্য", "Item")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("পরিমাণ", "Quantity")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("একক দাম", "Unit Price")}</th>
+                  <th scope="col" className="px-3 py-2.5 text-right text-xs font-bold text-[#6D28D9]">{L("মূল্য", "Amount")}</th>
                 </tr>
               </thead>
               <tbody>

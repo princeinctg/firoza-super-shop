@@ -214,9 +214,9 @@ export function LangToggle() {
  return (
  <div className="shrink-0 flex items-center border-2 border-purple-300 rounded-full overflow-hidden bg-white text-xs font-black whitespace-nowrap"role="group"aria-label={lang ==="en"?"Language":"ভাষা"}>
  <button type="button"onClick={() => setLang("bn")} aria-pressed={lang ==="bn"}
- className={lang ==="bn"?"grad text-white px-2.5 py-1.5":"px-2.5 py-1.5 text-purple-700 hover:bg-purple-50"}>বাংলা</button>
+ className={lang ==="bn"?"grad text-white px-3 min-h-10":"px-3 min-h-10 text-purple-700 hover:bg-purple-50"}>বাংলা</button>
  <button type="button"onClick={() => setLang("en")} aria-pressed={lang ==="en"}
- className={lang ==="en"?"grad text-white px-2.5 py-1.5":"px-2.5 py-1.5 text-purple-700 hover:bg-purple-50"}>EN</button>
+ className={lang ==="en"?"grad text-white px-3 min-h-10":"px-3 min-h-10 text-purple-700 hover:bg-purple-50"}>EN</button>
  </div>
  );
 }

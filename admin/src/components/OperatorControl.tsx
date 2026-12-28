@@ -172,7 +172,7 @@ export default function OperatorControl() {
         </button>
         <button type="button" onClick={() => setStatusFilter("active")} aria-pressed={statusFilter === "active"}
           className={`${statCard} border-green-200 bg-gradient-to-br from-green-100 via-white to-emerald-50 dark:border-green-400/40 dark:from-green-700/70 dark:via-[#07351f] dark:to-[#061a12] ${statusFilter === "active" ? "ring-2 ring-green-500" : ""}`}>
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-green-500 font-black text-white"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-green-700 font-black text-white"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
           <b className="mt-1 block text-2xl leading-none">{active}</b>
           <span className="mt-1 block text-xs font-bold text-slate-500 dark:text-green-100">{L("চালু অপারেটর", "Active Operators")}</span>
         </button>
@@ -201,21 +201,21 @@ export default function OperatorControl() {
           <div className="space-y-3">
             <label className="relative block"><span className={icon}><UserRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
               <input value={name} onChange={e => setName(e.target.value)} className={input} autoComplete="name"
-                placeholder={L("অপারেটরের নাম", "Operator name")} /></label>
+                aria-label={L("অপারেটরের নাম", "Operator name")} placeholder={L("অপারেটরের নাম", "Operator name")} /></label>
             <label className="relative block"><span className={icon}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
               <input value={email} onChange={e => setEmail(e.target.value)} type="email" className={input} autoComplete="email"
-                placeholder={L("অপারেটরের ইমেইল", "Operator email")} /></label>
+                aria-label={L("অপারেটরের ইমেইল", "Operator email")} placeholder={L("অপারেটরের ইমেইল", "Operator email")} /></label>
             <label className="relative block"><span className={icon}><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
               <input value={pass} onChange={e => setPass(e.target.value)} type={showPassword ? "text" : "password"}
                 className={`${input} pr-12`} autoComplete="new-password"
-                placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} />
+                aria-label={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} placeholder={L("পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)", "Password (min 6 characters)")} />
               <button type="button" onClick={() => setShowPassword(v => !v)}
                 aria-label={showPassword ? L("পাসওয়ার্ড লুকান", "Hide password") : L("পাসওয়ার্ড দেখুন", "Show password")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-500">{showPassword ? <EyeOff size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : <Eye size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />}</button>
+                className="absolute right-1.5 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-purple-50">{showPassword ? <EyeOff size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : <Eye size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />}</button>
             </label>
             <label className="relative block"><span className={icon}><Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
               <input value={phones} onChange={e => setPhones(e.target.value)} inputMode="tel" className={input} autoComplete="tel"
-                placeholder={L("মোবাইল নম্বর (একাধিক হলে কমা দিয়ে)", "Mobile numbers (comma-separated)")} /></label>
+                aria-label={L("মোবাইল নম্বর (একাধিক হলে কমা দিয়ে)", "Mobile numbers (comma-separated)")} placeholder={L("মোবাইল নম্বর (একাধিক হলে কমা দিয়ে)", "Mobile numbers (comma-separated)")} /></label>
             <button type="button" onClick={addOperator}
               className="grad flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 font-black text-white shadow-lg shadow-purple-500/25">
               <UserPlus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("অপারেটর যোগ করুন", "Add Operator")} <span aria-hidden="true"><ArrowRight size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
@@ -230,7 +230,7 @@ export default function OperatorControl() {
         <label className="relative min-w-0 flex-1">
           <span className={icon}><Search size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
           <input value={search} onChange={e => setSearch(e.target.value)} className={`${input} rounded-full`}
-            placeholder={L("নাম বা ইমেইল দিয়ে অপারেটর খুঁজুন…", "Search operator by name or email…")} />
+            aria-label={L("নাম বা ইমেইল দিয়ে অপারেটর খুঁজুন…", "Search operator by name or email…")} placeholder={L("নাম বা ইমেইল দিয়ে অপারেটর খুঁজুন…", "Search operator by name or email…")} />
         </label>
         <label className="relative shrink-0">
           <span className="sr-only">{L("অবস্থা অনুযায়ী ফিল্টার", "Filter by status")}</span>
@@ -277,21 +277,21 @@ export default function OperatorControl() {
               <div className="mt-4 grid grid-cols-1 gap-2 border-t border-purple-100 pt-4 dark:border-purple-500/20 min-[430px]:grid-cols-2">
                 <label className="relative block"><span className={icon}><UserRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                   <input value={e.name ?? o.name} onChange={ev => set("name", ev.target.value)} className={small}
-                    placeholder={L("নাম বদলান", "Change name")} /></label>
+                    aria-label={L("নাম বদলান", "Change name")} placeholder={L("নাম বদলান", "Change name")} /></label>
                 <label className="relative block"><span className={icon}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                   <input value={e.email ?? o.email} onChange={ev => set("email", ev.target.value)} type="email" className={small}
-                    placeholder={L("ইমেইল বদলান", "Change email")} /></label>
+                    aria-label={L("ইমেইল বদলান", "Change email")} placeholder={L("ইমেইল বদলান", "Change email")} /></label>
                 <label className="relative block"><span className={icon}><Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                   <input value={e.phones ?? (o.phones || []).join(", ")} onChange={ev => set("phones", ev.target.value)}
                     inputMode="tel" className={small}
-                    placeholder={L("নম্বর আপডেট (কমা দিয়ে)", "Update numbers (comma)")} /></label>
+                    aria-label={L("নম্বর আপডেট (কমা দিয়ে)", "Update numbers (comma)")} placeholder={L("নম্বর আপডেট (কমা দিয়ে)", "Update numbers (comma)")} /></label>
                 <label className="relative block"><span className={icon}><Lock size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
                   <input value={e.password || ""} onChange={ev => set("password", ev.target.value)}
                     type={showEditPassword[o.id] ? "text" : "password"} className={`${small} pr-11`} autoComplete="new-password"
-                    placeholder={L("নতুন পাসওয়ার্ড (ঐচ্ছিক)", "New password (optional)")} />
+                    aria-label={L("নতুন পাসওয়ার্ড (ঐচ্ছিক)", "New password (optional)")} placeholder={L("নতুন পাসওয়ার্ড (ঐচ্ছিক)", "New password (optional)")} />
                   <button type="button" onClick={() => setShowEditPassword({ ...showEditPassword, [o.id]: !showEditPassword[o.id] })}
                     aria-label={showEditPassword[o.id] ? L("পাসওয়ার্ড লুকান", "Hide password") : L("পাসওয়ার্ড দেখুন", "Show password")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-500">{showEditPassword[o.id] ? <EyeOff size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : <Eye size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />}</button>
+                    className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full text-slate-500 hover:bg-purple-50">{showEditPassword[o.id] ? <EyeOff size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : <Eye size={18} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />}</button>
                 </label>
               </div>
 
@@ -305,11 +305,11 @@ export default function OperatorControl() {
                   className="min-w-0 rounded-full bg-red-100 px-2 py-3 text-sm font-black text-red-600 dark:bg-red-500/15 dark:text-red-200"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মুছুন", "Delete")}</button>
               </div>
               <button type="button" onClick={() => resendInvite(o)}
-                className="mt-2 w-full rounded-full bg-green-50 px-4 py-2.5 text-sm font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">
+                className="mt-2 min-h-[44px] w-full rounded-full bg-green-50 px-4 py-2.5 text-sm font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">
                 <Mail size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("Invite email abar pathao", "Resend invite email")}
               </button>
               <button type="button" onClick={() => toggleSessions(o)} aria-expanded={sessions[o.id] !== undefined}
-                className="mt-2 w-full rounded-full bg-purple-50 px-4 py-2.5 text-sm font-black text-purple-700 dark:bg-purple-500/15 dark:text-purple-200">
+                className="mt-2 min-h-[44px] w-full rounded-full bg-purple-50 px-4 py-2.5 text-sm font-black text-purple-700 dark:bg-purple-500/15 dark:text-purple-200">
                 <Smartphone size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("লগইন করা ডিভাইস", "Logged-in devices")} {sessions[o.id] !== undefined ? <ChevronUp size={16} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-3px]" /> : <ChevronDown size={16} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-3px]" />}
               </button>
               {sessions[o.id] !== undefined && (
@@ -321,7 +321,7 @@ export default function OperatorControl() {
                       <span className="min-w-0 break-words"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {s.deviceName || L("ডিভাইস", "Device")}{s.ip ? ` • ${s.ip}` : ""}</span>
                       <span className="text-xs text-slate-400">{s.lastUsedAt ? fmtDateTime(s.lastUsedAt) : ""}</span>
                       <button type="button" onClick={() => revokeSession(o, s)}
-                        className="ml-auto rounded-full bg-red-50 px-3 py-1.5 text-xs font-black text-red-600 dark:bg-red-500/15 dark:text-red-200">
+                        className="ml-auto inline-flex min-h-[40px] items-center rounded-full bg-red-50 px-3.5 py-1.5 text-xs font-black text-red-600 dark:bg-red-500/15 dark:text-red-200">
                         {L("লগআউট করুন", "Log out")}</button>
                     </div>
                   ))}

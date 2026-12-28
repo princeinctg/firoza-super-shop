@@ -79,14 +79,14 @@ export default function AdminProfile() {
     setBusy(false);
   }
 
-  const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0";
+  const input = "w-full min-h-[44px] border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0";
   const label = "block text-sm font-black mb-1.5";
   if (!me) return <div className="max-w-2xl mx-auto bg-white rounded-3xl p-8 text-center">{msg || L("লোড হচ্ছে…", "Loading…")}</div>;
 
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <Reveal>
-        <h1 className="text-2xl font-black flex items-center gap-2"><UserRound /> {L("আমার প্রোফাইল", "My Profile")}</h1>
+        <h1 className="text-2xl sm:text-3xl font-black flex items-center gap-2"><UserRound aria-hidden="true" /> {L("আমার প্রোফাইল", "My Profile")}</h1>
         <p className="text-sm text-slate-500 mt-2">{L("নিজের মতো করে প্রোফাইল সাজান — ছবি, নাম, পদবি, নিজের তথ্য। সেভ করলেই ড্যাশবোর্ড ও মেনুতে দেখাবে।",
           "Make the profile your own — picture, name, title, your own fields. Saving shows it on the dashboard and menu.")}</p>
       </Reveal>
@@ -127,20 +127,20 @@ export default function AdminProfile() {
             {me.avatar && <button type="button" disabled={busy} onClick={removePic} className="border-2 border-red-200 text-red-600 font-black px-5 py-2.5 rounded-full disabled:opacity-40"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ছবি মুছুন", "Remove")}</button>}
           </div>
 
-          <div><label className={label}><UserRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নাম", "Name")}</label>
-            <input value={name} onChange={e => setName(e.target.value)} className={input} placeholder={L("যেমন Zakaria Islam Farhan", "e.g. Zakaria Islam Farhan")} /></div>
-          <div><label className={label}><Tag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("পদবি", "Title")}</label>
-            <input value={title} onChange={e => setTitle(e.target.value)} className={input} placeholder={L("যেমন মালিক / Owner", "e.g. Owner")} /></div>
-          <div><label className={label}><PenLine size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নিজের কথা (বায়ো)", "About (bio)")}</label>
-            <textarea value={bio} onChange={e => setBio(e.target.value)} className={input} rows={3} placeholder={L("নিজের সম্পর্কে দুই লাইন…", "Two lines about yourself…")} /></div>
+          <div><label className={label} htmlFor="profile-name"><UserRound size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নাম", "Name")}</label>
+            <input id="profile-name" aria-label={L("নাম", "Name")} value={name} onChange={e => setName(e.target.value)} className={input} placeholder={L("যেমন Zakaria Islam Farhan", "e.g. Zakaria Islam Farhan")} /></div>
+          <div><label className={label} htmlFor="profile-title"><Tag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("পদবি", "Title")}</label>
+            <input id="profile-title" aria-label={L("পদবি", "Title")} value={title} onChange={e => setTitle(e.target.value)} className={input} placeholder={L("যেমন মালিক / Owner", "e.g. Owner")} /></div>
+          <div><label className={label} htmlFor="profile-bio"><PenLine size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("নিজের কথা (বায়ো)", "About (bio)")}</label>
+            <textarea id="profile-bio" aria-label={L("নিজের কথা", "About you")} value={bio} onChange={e => setBio(e.target.value)} className={input} rows={3} placeholder={L("নিজের সম্পর্কে দুই লাইন…", "Two lines about yourself…")} /></div>
           <div className="grid sm:grid-cols-2 gap-4">
-            <div><label className={label}><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মোবাইল নম্বর", "Mobile number")}</label>
-              <input value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" className={input} placeholder="01XXXXXXXXX" /></div>
-            <div><label className={label}><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> WhatsApp</label>
-              <input value={whatsapp} onChange={e => setWhatsapp(e.target.value)} inputMode="tel" className={input} placeholder="01XXXXXXXXX" /></div>
+            <div><label className={label} htmlFor="profile-phone"><Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মোবাইল নম্বর", "Mobile number")}</label>
+              <input id="profile-phone" aria-label={L("মোবাইল নম্বর", "Mobile number")} value={phone} onChange={e => setPhone(e.target.value)} inputMode="tel" className={input} placeholder="01XXXXXXXXX" /></div>
+            <div><label className={label} htmlFor="profile-whatsapp"><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> WhatsApp</label>
+              <input id="profile-whatsapp" aria-label={"WhatsApp"} value={whatsapp} onChange={e => setWhatsapp(e.target.value)} inputMode="tel" className={input} placeholder="01XXXXXXXXX" /></div>
           </div>
-          <div><label className={label}><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ঠিকানা", "Address")}</label>
-            <input value={address} onChange={e => setAddress(e.target.value)} className={input} placeholder={L("যেমন হালিশহর এল ব্লক, চট্টগ্রাম", "e.g. Halishahar L Block, Chattogram")} /></div>
+          <div><label className={label} htmlFor="profile-address"><MapPin size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ঠিকানা", "Address")}</label>
+            <input id="profile-address" aria-label={L("ঠিকানা", "Address")} value={address} onChange={e => setAddress(e.target.value)} className={input} placeholder={L("যেমন হালিশহর এল ব্লক, চট্টগ্রাম", "e.g. Halishahar L Block, Chattogram")} /></div>
 
           <div className="border-t pt-4">
             <h3 className="font-black"><Star size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("নিজের তথ্য যোগ করুন", "Add your own fields")}</h3>
@@ -150,34 +150,34 @@ export default function AdminProfile() {
               {fields.map((f, i) => (
                 <div key={i} className="flex gap-2 items-center">
                   <input value={f.label} onChange={e => setFields(fields.map((x, j) => j === i ? { ...x, label: e.target.value } : x))}
-                    className="border rounded-xl px-3 py-2.5 w-32 sm:w-44 min-w-0 font-bold" placeholder={L("নাম", "Label")} />
+                    className="border rounded-xl px-3 py-2.5 w-32 sm:w-44 min-w-0 font-bold" aria-label={L("নাম", "Label")} placeholder={L("নাম", "Label")} />
                   <input value={f.value} onChange={e => setFields(fields.map((x, j) => j === i ? { ...x, value: e.target.value } : x))}
-                    className="border rounded-xl px-3 py-2.5 flex-1 min-w-0" placeholder={L("মান", "Value")} />
+                    className="border rounded-xl px-3 py-2.5 flex-1 min-w-0" aria-label={L("মান", "Value")} placeholder={L("মান", "Value")} />
                   <button type="button" aria-label={L("মুছুন", "Delete")} onClick={() => setFields(fields.filter((_, j) => j !== i))}
-                    className="text-red-600 shrink-0 p-1"><Trash2 size={19} /></button>
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-red-600 hover:bg-red-50"><Trash2 size={19} aria-hidden="true" /></button>
                 </div>
               ))}
             </div>
             {fields.length < 10 && (
               <button type="button" onClick={() => setFields([...fields, { label: "", value: "" }])}
-                className="mt-3 border-2 border-purple-200 text-purple-700 font-black px-4 py-2 rounded-full flex items-center gap-1.5">
+                className="mt-3 inline-flex min-h-[44px] border-2 border-purple-200 text-purple-700 font-black px-4 py-2 rounded-full items-center gap-1.5">
                 <Plus size={17} /> {L("নতুন তথ্য যোগ", "Add field")}
               </button>
             )}
           </div>
 
           <div className="border-t pt-4 space-y-3">
-            <div><label className={label}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("লগইন ইমেইল", "Login email")}</label>
-              <input value={email} onChange={e => setEmail(e.target.value)} inputMode="email" autoComplete="email" className={input} /></div>
+            <div><label className={label} htmlFor="profile-email"><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("লগইন ইমেইল", "Login email")}</label>
+              <input id="profile-email" aria-label={L("লগইন ইমেইল", "Login email")} value={email} onChange={e => setEmail(e.target.value)} inputMode="email" autoComplete="email" className={input} /></div>
             {email.trim().toLowerCase() !== (me.email || "") && (
               <>
                 <p className="text-sm bg-amber-50 text-amber-800 rounded-xl p-3"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইল বদলাতে: বর্তমান পাসওয়ার্ড দিন — কোড পুরোনো ও নতুন দুই ইমেইলেই যাবে, দুই কোড বসিয়ে সেভ করুন। Face চালু থাকলে Face যাচাইও লাগবে।",
                   "To change email: enter current password — codes go to BOTH old and new email; enter both codes, then save. Face verification too if Face is on.")}</p>
                 <input type="password" autoComplete="current-password" value={curPass} onChange={e => setCurPass(e.target.value)}
-                  className={input} placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
+                  className={input} aria-label={L("বর্তমান পাসওয়ার্ড", "Current password")} placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
                 <div className="flex flex-wrap gap-2 items-center">
                   <button type="button" disabled={busy || !curPass}
-                    className="border-2 border-purple-300 text-purple-700 font-black px-5 py-2 rounded-full disabled:opacity-40"
+                    className="inline-flex min-h-[44px] items-center border-2 border-purple-300 text-purple-700 font-black px-5 py-2 rounded-full disabled:opacity-40"
                     onClick={async () => {
                       setBusy(true); setMsg("");
                       try {
@@ -191,12 +191,12 @@ export default function AdminProfile() {
                     }}>{L("দুই ইমেইলে কোড পাঠান", "Send codes to both emails")}</button>
                   <input value={emailCode} inputMode="numeric" autoComplete="one-time-code"
                     onChange={e => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    className="border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white w-44"
-                    placeholder={L("পুরোনো ইমেইলের কোড", "Old email code")} />
+                    className="min-h-[44px] border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white w-44 max-w-full"
+                    aria-label={L("পুরোনো ইমেইলের কোড", "Old email code")} placeholder={L("পুরোনো ইমেইলের কোড", "Old email code")} />
                   <input value={newEmailCode} inputMode="numeric" autoComplete="one-time-code"
                     onChange={e => setNewEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    className="border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white w-44"
-                    placeholder={L("নতুন ইমেইলের কোড", "New email code")} />
+                    className="min-h-[44px] border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white w-44 max-w-full"
+                    aria-label={L("নতুন ইমেইলের কোড", "New email code")} placeholder={L("নতুন ইমেইলের কোড", "New email code")} />
                 </div>
                 {!!me.security?.faceEnabled && (
                   <div>

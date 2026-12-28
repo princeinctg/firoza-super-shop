@@ -11,6 +11,7 @@ import NotificationPermissionBanner from "@/components/NotificationPermissionBan
 import { LangToggle, useLang, categoryLabel } from "@/lib/i18n";
 import VisualSearchButton from "@/components/VisualSearch";
 import { optimizedImage, onImageError } from "@/lib/image";
+import { useDialog } from "@/lib/use-dialog";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
   <div className={`firoza-reveal ${className || ""}`} style={delay ? { animationDelay: `${delay}s` } : undefined}>{children}</div>
@@ -114,7 +115,7 @@ export function ThemeToggle() {
   return (
     <button type="button" onClick={toggle} aria-label={dark ? L("লাইট মোডে যান", "Switch to light mode") : L("ডার্ক মোডে যান", "Switch to dark mode")}
       title={dark ? L("লাইট মোড", "Light mode") : L("ডার্ক মোড", "Dark mode")}
-      className="flex flex-col items-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
+      className="flex min-h-10 min-w-10 flex-col items-center justify-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
       {dark ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
       <span className="hidden md:inline text-xs mt-0.5">{dark ? t("light") : t("dark")}</span>
     </button>
@@ -178,29 +179,23 @@ export function Header() {
     return () => { window.removeEventListener("firoza-cart", sync); window.removeEventListener("firoza-wishlist", syncWish); window.removeEventListener("firoza-user", syncUser); };
   }, []);
   useEffect(() => { api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {}); }, []);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
-  }, [open]);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useDialog(open, () => setOpen(false), drawerRef);
   const nav = [[t("home"), "/"], [t("shop"), "/shop"], [t("chocolates"), "/shop?category=chocolate-confectionery"], [t("cosmetics"), "/shop?category=cosmetics-beauty"], [t("skincare"), "/shop?category=skin-care"], [t("grocery"), "/shop?category=grocery-essentials"], [t("babyCare"), "/shop?category=baby-care"], [t("imported"), "/shop?imported=1"]];
   return (
     <>
     <header className="sticky top-0 z-50 bg-white/95 shadow-sm transform-gpu">
       <div className="max-w-7xl mx-auto px-2 sm:px-3 pt-2.5 pb-1 flex items-center gap-1.5 sm:gap-3">
-        <button type="button" className="md:hidden p-2 -ml-1 shrink-0 rounded-xl hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(true)} aria-label={t("menu")} aria-expanded={open}><Menu size={20} /></button>
+        <button type="button" className="md:hidden grid h-10 w-10 place-items-center -ml-1 shrink-0 rounded-xl hover:bg-purple-50 active:bg-purple-100" onClick={() => setOpen(true)} aria-label={t("menu")} aria-expanded={open}><Menu size={20} /></button>
         <Link href="/" className="shrink-0 flex items-center gap-2 sm:gap-2.5 leading-none" aria-label="Firoza Super Shop">
           <img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl object-cover shadow-sm" />
           <span><span className="text-[15px] min-[400px]:text-lg sm:text-3xl font-black grad-text">FIROZA</span>
-          <span className="block text-[10px] sm:text-[11px] tracking-[0.14em] sm:tracking-[0.3em] font-bold text-slate-500 truncate max-w-full">SUPER SHOP</span></span>
+          <span className="block text-[11px] tracking-[0.14em] sm:tracking-[0.3em] font-bold text-slate-500 truncate max-w-full">SUPER SHOP</span></span>
         </Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-2 text-sm shrink-0">
           <NotificationBell /><ThemeToggle />
           {user ? (
-            <Link href="/profile" className="flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+            <Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined} className="flex min-h-10 min-w-10 flex-col items-center justify-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
               {user?.avatar
                 ? <img decoding="async" loading="lazy" src={optimizedImage(user.avatar, 256)} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
                 : <User size={20} />}
@@ -216,10 +211,10 @@ export function Header() {
               </Link>
             </>
           )}
-          <Link href="/wishlist" className="relative hidden sm:flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden lg:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[10px] rounded-full px-1.5 py-0.5 truncate max-w-full">{wishCount}</span>}</Link>
-          <Link href="/cart" aria-label={t("cart")} className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+          <Link href="/wishlist" aria-current={pathname === "/wishlist" ? "page" : undefined} className="relative hidden min-h-10 min-w-10 sm:flex flex-col items-center justify-center px-1.5 sm:px-2 py-1 hover:text-pink-600"><Heart size={20} /><span className="hidden lg:inline text-xs">{t("wishlist")}</span>{wishCount > 0 && <span className="absolute -top-1 right-0 bg-pink-600 text-white text-[11px] font-bold rounded-full px-1.5 py-0.5 truncate max-w-full">{wishCount}</span>}</Link>
+          <Link href="/cart" aria-label={t("cart")} aria-current={pathname === "/cart" ? "page" : undefined} className="relative flex min-h-10 min-w-10 flex-col items-center justify-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
             <ShoppingCart size={20} /><span className="hidden lg:inline text-xs">{t("cart")}</span>
-            {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[10px] rounded-full px-1.5 py-0.5">{count}</span>}
+            {count > 0 && <span className="absolute -top-1 right-0 grad text-white text-[11px] font-bold rounded-full px-1.5 py-0.5">{count}</span>}
           </Link>
         </div>
       </div>
@@ -232,7 +227,7 @@ export function Header() {
             <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} aria-label={t("search")}
               autoComplete="off" onFocus={() => suggest.length && setSuggestOpen(true)}
               onKeyDown={e => { if (e.key === "Escape") setSuggestOpen(false); }}
-              className="flex-1 min-w-0 bg-transparent outline-none text-sm placeholder-slate-400" />
+              className="flex-1 min-w-0 bg-transparent outline-none focus-visible:outline-none text-sm placeholder-slate-400" />
             <VisualSearchButton />
             <button className="grad text-white w-10 h-10 shrink-0 rounded-full grid place-items-center shadow-sm active:scale-95 transition" aria-label={t("search")}><Search size={16} /></button>
           </div>
@@ -265,46 +260,49 @@ export function Header() {
       </div>
       <nav className="hidden md:block border-t">
         <div className="max-w-7xl mx-auto px-4 flex gap-5 lg:gap-8 py-3 text-[15px] lg:text-base font-semibold overflow-x-auto no-scrollbar">
-          {nav.map(([label, href]) => <Link key={label} href={href} className="hover:text-purple-700 whitespace-nowrap">{label}</Link>)}
+          {nav.map(([label, href]) => {
+            const active = href === pathname;
+            return <Link key={label} href={href} aria-current={active ? "page" : undefined} className={`whitespace-nowrap hover:text-purple-700 ${active ? "text-purple-700 underline decoration-2 underline-offset-8" : ""}`}>{label}</Link>;
+          })}
           <Link href="/shop?flash=1" className="ml-auto text-pink-600 font-bold whitespace-nowrap inline-flex items-center gap-1"><Zap size={16} fill="currentColor" aria-hidden="true" />{t("flashSale")}</Link>
         </div>
       </nav>
     </header>
     <NotificationPermissionBanner />
       {/* King shop template: slide-out drawer, real categories/account */}
-      <div className={`fixed inset-0 z-[80] ${open ? "" : "pointer-events-none invisible"}`} role="dialog" aria-modal="true" aria-label={t("menu")} aria-hidden={!open}>
-        <div onClick={() => setOpen(false)} className={`absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
+      <div ref={drawerRef} className={`fixed inset-0 z-[80] ${open ? "" : "pointer-events-none invisible"}`} role="dialog" aria-modal="true" aria-label={t("menu")} aria-hidden={!open}>
+        <div data-dialog-backdrop onClick={() => setOpen(false)} className={`absolute inset-0 bg-slate-900/55 backdrop-blur-[2px] transition-opacity duration-200 ${open ? "opacity-100" : "opacity-0"}`} />
         <aside className={`absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl flex flex-col border-r border-slate-200/70 transition-transform duration-300 ${open ? "translate-x-0" : "-translate-x-full"}`}>
           <div className="px-4 h-16 flex items-center justify-between border-b border-slate-100 shrink-0">
             <span className="flex items-center gap-2.5">
-              <img decoding="async" src="/logo-mark.svg" alt="" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
+              <img decoding="async" loading="lazy" src="/logo-mark.svg" alt="" className="w-8 h-8 rounded-xl object-cover shadow-sm" />
               <span className="leading-tight"><span className="block text-sm font-black grad-text">FIROZA</span>
-              <span className="block text-[9px] font-bold tracking-[0.16em] text-slate-400">SUPER SHOP</span></span>
+              <span className="block text-[11px] font-bold tracking-[0.16em] text-slate-500">SUPER SHOP</span></span>
             </span>
-            <button type="button" onClick={() => setOpen(false)} aria-label={L("মেনু বন্ধ করুন", "Close menu")} className="p-2 rounded-xl text-slate-500 hover:bg-slate-100"><X size={20} /></button>
+            <button type="button" data-dialog-initial onClick={() => setOpen(false)} aria-label={L("মেনু বন্ধ করুন", "Close menu")} className="grid h-10 w-10 place-items-center rounded-xl text-slate-500 hover:bg-slate-100"><X size={20} /></button>
           </div>
           <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5 text-sm font-medium">
             <div>
-              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{L("মূল মেনু", "Main Menu")}</p>
-              <Link href="/" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/" ? "bg-purple-50 text-purple-700 font-semibold" : "text-slate-700 hover:bg-slate-100"}`}><Home size={16} className="text-slate-400" />{t("home")}</Link>
-              <Link href="/shop" onClick={() => setOpen(false)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/shop" ? "bg-purple-50 text-purple-700 font-semibold border border-purple-200/70" : "text-slate-700 hover:bg-slate-100"}`}><Store size={16} className="text-purple-600" />{t("shop")}</Link>
+              <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{L("মূল মেনু", "Main Menu")}</p>
+              <Link href="/" onClick={() => setOpen(false)} aria-current={pathname === "/" ? "page" : undefined} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/" ? "bg-purple-50 text-purple-700 font-semibold" : "text-slate-700 hover:bg-slate-100"}`}><Home size={16} className="text-slate-400" />{t("home")}</Link>
+              <Link href="/shop" onClick={() => setOpen(false)} aria-current={pathname === "/shop" ? "page" : undefined} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl ${pathname === "/shop" ? "bg-purple-50 text-purple-700 font-semibold border border-purple-200/70" : "text-slate-700 hover:bg-slate-100"}`}><Store size={16} className="text-purple-600" />{t("shop")}</Link>
               <Link href="/shop?flash=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Zap size={16} className="text-pink-600" fill="currentColor" aria-hidden="true" />{t("flashSale")}</Link>
               <Link href="/shop?imported=1" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Earth size={16} className="text-slate-400" aria-hidden="true" />{t("importedProducts")}</Link>
             </div>
             <div>
-              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("categories")}</p>
+              <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{t("categories")}</p>
               {cats.map(c => (
-                <Link key={c._id} href={`/shop?category=${c.slug}`} onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100">
+                <Link key={c._id} href={`/shop?category=${c.slug}`} onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100">
                   <CategoryIcon slug={c.slug} name={c.name} size={16} className="shrink-0 text-purple-600" /><span className="min-w-0 break-words">{categoryLabel(c.name, lang)}</span>
                 </Link>
               ))}
             </div>
             <div>
-              <p className="px-3 mb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">{L("অ্যাকাউন্ট", "Account")}</p>
-              <Link href="/orders" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("myOrders")}</Link>
-              <Link href="/track" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("trackOrder")}</Link>
-              <Link href="/wishlist" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><Heart size={16} className="text-slate-400" />{t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
-              <Link href="/profile" onClick={() => setOpen(false)} className="flex items-center gap-3 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-100"><User size={16} className="text-slate-400" />{t("profile")}</Link>
+              <p className="px-3 mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{L("অ্যাকাউন্ট", "Account")}</p>
+              <Link href="/orders" onClick={() => setOpen(false)} aria-current={pathname === "/orders" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("myOrders")}</Link>
+              <Link href="/track" onClick={() => setOpen(false)} aria-current={pathname === "/track" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("trackOrder")}</Link>
+              <Link href="/wishlist" onClick={() => setOpen(false)} aria-current={pathname === "/wishlist" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Heart size={16} className="text-slate-400" />{t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
+              <Link href="/profile" onClick={() => setOpen(false)} aria-current={pathname === "/profile" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><User size={16} className="text-slate-400" />{t("profile")}</Link>
             </div>
           </nav>
           {user ? (
@@ -337,7 +335,7 @@ export function Header() {
               className={`relative flex flex-col items-center gap-0.5 py-2 min-h-11 ${active ? "text-purple-700 font-semibold" : ""}`}>
               {active && <span className="absolute top-0 w-9 h-0.5 rounded-full grad" />}
               <span className="relative">{item.icon}
-                {item.badge > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 grad text-white text-[9px] font-bold rounded-full grid place-items-center ring-2 ring-white">{item.badge}</span>}
+                {item.badge > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-5 h-5 px-1 grad text-white text-[11px] font-bold rounded-full grid place-items-center ring-2 ring-white">{item.badge}</span>}
               </span>
               <span className="text-[11px] leading-none font-bold">{item.label}</span>
             </Link>
@@ -356,22 +354,22 @@ export function Footer() {
     <footer className="mt-16 bg-[#17102e] text-purple-100">
       <div className="max-w-7xl mx-auto px-4 py-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 text-sm">
         <div>
-          <div className="flex items-center gap-3"><img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-12 h-12 rounded-2xl object-cover shadow" /><div className="text-2xl font-black text-white">FIROZA <span className="block text-pink-400 text-sm tracking-[0.3em]">SUPER SHOP</span></div></div>
+          <div className="flex items-center gap-3"><img decoding="async" loading="lazy" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-12 h-12 rounded-2xl object-cover shadow" /><div className="text-2xl font-black text-white">FIROZA <span className="block text-pink-400 text-sm tracking-[0.3em]">SUPER SHOP</span></div></div>
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
           <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-emerald-300"><BadgeCheck size={15} aria-hidden="true" />{lang === "en" ? "Official Website of Firoza Super Shop" : "ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট"}</p>
           <p className="mt-3">{t("weAccept")}</p>
         </div>
-        <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="block py-2 hover:text-white">{x}</Link>)}</div>
-        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="block py-2 hover:text-white">{t("trackOrder")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("returns")}</Link><Link href="/terms" className="block py-2 hover:text-white">{t("deliveryInfo")}</Link><Link href="/privacy" className="block py-2 hover:text-white">{t("privacy")}</Link></div>
+        <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="flex min-h-10 items-center hover:text-white">{x}</Link>)}</div>
+        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="flex min-h-10 items-center hover:text-white">{t("trackOrder")}</Link><Link href="/terms" className="flex min-h-10 items-center hover:text-white">{t("returns")}</Link><Link href="/terms" className="flex min-h-10 items-center hover:text-white">{t("deliveryInfo")}</Link><Link href="/privacy" className="flex min-h-10 items-center hover:text-white">{t("privacy")}</Link></div>
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
           <p className="mb-2">{t("newsletterSub")}</p>
           <form onSubmit={e => { e.preventDefault(); if (newsBusy) return; setNewsBusy(true); setNewsMsg("");
             api("/api/newsletter",{method:"POST",body:JSON.stringify({email:String((e.target as any).email.value||"").trim().toLowerCase()})})
               .then(()=>{ setNewsMsg(t("subscribed")); (e.target as any).reset(); })
-              .catch((err:any)=>setNewsMsg(err.message)).finally(()=>setNewsBusy(false)); }} className="flex rounded-full overflow-hidden bg-white">
-            <input required name="email" type="email" autoComplete="email" placeholder={t("yourEmail")} aria-label={t("yourEmail")} className="flex-1 px-3 py-2 text-slate-800 outline-none min-w-0" />
-            <button disabled={newsBusy} className="grad text-white px-4 shrink-0 disabled:opacity-60">{t("join")}</button>
+              .catch((err:any)=>setNewsMsg(err.message)).finally(()=>setNewsBusy(false)); }} className="flex rounded-full overflow-hidden bg-white focus-within:ring-2 focus-within:ring-pink-400">
+            <input required name="email" type="email" autoComplete="email" placeholder={t("yourEmail")} aria-label={t("yourEmail")} className="min-h-11 flex-1 px-3 py-2 text-slate-800 outline-none focus-visible:outline-none min-w-0" />
+            <button disabled={newsBusy} className="grad min-h-11 text-white px-4 shrink-0 disabled:opacity-60">{t("join")}</button>
           </form>
           {newsMsg && <p role="status" className="mt-2 text-xs font-bold text-purple-100">{newsMsg}</p>}
         </div>
@@ -442,7 +440,7 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
           <span className="text-[11px] uppercase tracking-wide text-purple-600 font-bold">{p.brand?.name || "Firoza"}</span>
           <Link href={`/product/${p.slug || p._id}`} className="font-semibold text-sm sm:text-base leading-snug line-clamp-3 hover:text-purple-700 break-words">{p.name}</Link>
           <span className="text-xs text-slate-500">{p.packageSize} {out ? "" : `• ${p.availableStock} ${t("inStock")}`}</span>
-          <span className="flex items-center gap-1 text-xs text-amber-500"><Star size={13} fill="currentColor" /> {Number(p.rating || 0).toFixed(1)} <span className="text-slate-400">({p.reviewCount || 0})</span></span>
+          <span className="flex items-center gap-1 text-xs text-amber-500"><Star size={13} fill="currentColor" aria-hidden="true" /> {Number(p.rating || 0).toFixed(1)} <span className="text-slate-400">({p.reviewCount || 0})</span></span>
           <div className="mt-auto pt-1">
             <span className="text-base sm:text-lg font-black text-purple-700">{taka(p.effectivePrice ?? p.price)}</span>{" "}
             {p.discountPrice && p.discountPrice < p.price && <span className="text-sm text-slate-400 line-through">{taka(p.price)}</span>}
@@ -475,7 +473,7 @@ export function SectionTitle({ title, sub, href }: any) {
   return (
     <Reveal><div className="flex items-end justify-between gap-3 mb-4">
       <div className="min-w-0"><h2 className="text-xl sm:text-2xl lg:text-3xl font-black">{title}</h2>{sub && <p className="text-sm text-slate-500">{sub}</p>}</div>
-      {href && <Link href={href} className="text-purple-700 font-bold text-sm whitespace-nowrap shrink-0 inline-flex items-center gap-1">{t("viewAll")}<ArrowRight size={15} aria-hidden="true" /></Link>}
+      {href && <Link href={href} className="text-purple-700 font-bold text-sm whitespace-nowrap shrink-0 inline-flex min-h-10 items-center gap-1 px-1">{t("viewAll")}<ArrowRight size={15} aria-hidden="true" /></Link>}
     </div></Reveal>
   );
 }

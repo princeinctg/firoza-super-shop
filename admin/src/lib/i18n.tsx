@@ -596,7 +596,7 @@ export function LangToggle({ full = false }: { full?: boolean }) {
   const { lang, setLang, t } = useLang();
   const btn = (l: Lang, label: string) => (
     <button type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
-      className={`${full ? "flex-1 py-2 text-sm" : "px-2 py-1 text-[11px] leading-tight"} rounded-full font-black whitespace-nowrap transition-colors ${
+      className={`${full ? "flex-1 min-h-[44px] py-2 text-sm" : "min-h-[36px] px-2.5 py-1 text-xs leading-tight"} rounded-full font-black whitespace-nowrap transition-colors ${
         lang === l ? "grad text-white shadow" : "text-slate-500 hover:bg-purple-50"}`}>
       {label}
     </button>

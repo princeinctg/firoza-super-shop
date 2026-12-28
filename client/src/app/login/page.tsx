@@ -104,16 +104,16 @@ export default function Login() {
       <Reveal><form onSubmit={submit} className="bg-white rounded-3xl shadow p-7 space-y-3">
         <h1 className="text-2xl font-black text-center flex items-center justify-center gap-2">{mode === "twofa" && <Lock size={22} className="text-purple-700" aria-hidden="true" />}{mode === "login" ? t("welcomeBack") : mode === "twofa" ? L("টু-স্টেপ যাচাই", "Two-Step Verification") : t("forgotTitle")}</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("loginTo") : mode === "twofa" ? L("ইমেইল/অথেনটিকেটর অ্যাপের কোড অথবা রিকভারি কোড দিন।", "Enter the code from your email/authenticator app, or a recovery code.") : t("forgotSub")}</p>
-        <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} placeholder={t("email")} className={input} autoComplete="email" />
+        <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} placeholder={t("email")} aria-label={t("email")} className={input} autoComplete="email" />
         {mode === "login" && <>
-          <input required type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t("password")} className={input} autoComplete="current-password" />
+          <input required type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder={t("password")} aria-label={t("password")} className={input} autoComplete="current-password" />
           <p className="text-right"><button type="button" onClick={() => { setMode("forgot"); setMsg(""); setOk(""); }}
-            className="text-sm text-purple-700 font-bold">{t("forgotPassword")}</button></p>
+            className="inline-flex min-h-10 items-center px-1 text-sm text-purple-700 font-bold">{t("forgotPassword")}</button></p>
         </>}
         {mode === "twofa" && <>
           <input required autoComplete="one-time-code" value={twofaCode}
             onChange={e => setTwofaCode(e.target.value.slice(0, 20))}
-            placeholder={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} className={input} />
+            placeholder={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} aria-label={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} className={input} />
           <p className="text-center text-sm text-slate-500">
             {[
               twofaMethods.includes("email") ? (emailDelivered ? L("ইমেইল কোড", "Email code") : L("ইমেইল কোড পাঠানো যায়নি", "Email code not sent")) : "",
@@ -136,7 +136,7 @@ export default function Login() {
           )}
           {twofaMethods.includes("email") && (
             <p className="text-center text-sm text-slate-500">
-              <button type="button" disabled={busy} className="text-purple-700 font-black disabled:text-slate-400"
+              <button type="button" disabled={busy} className="inline-flex min-h-10 items-center px-1 text-purple-700 font-black disabled:text-slate-400"
                 onClick={async () => { try { await api("/api/auth/2fa/resend", { method: "POST", body: JSON.stringify({ challengeToken }) }); setOk(L("নতুন কোড ইমেইলে পাঠানো হয়েছে।", "A new code was emailed to you.")); } catch (err: any) { setMsg(err.message); } }}>
                 {L("আবার কোড পাঠান", "Resend code")}
               </button></p>
@@ -144,9 +144,9 @@ export default function Login() {
         </>}
         {mode === "reset" && <>
           <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
-            onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} onPaste={pasteOtp(setCode)} placeholder={t("otpCode")} className={input} />
+            onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} onPaste={pasteOtp(setCode)} placeholder={t("otpCode")} aria-label={t("otpCode")} className={input} />
           <input required type="password" minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)}
-            placeholder={t("newPassword")} className={input} autoComplete="new-password" />
+            placeholder={t("newPassword")} aria-label={t("newPassword")} className={input} autoComplete="new-password" />
         </>}
         {(mode === "forgot" || mode === "reset") && faceChallenge && (
           <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 text-center">
@@ -162,7 +162,7 @@ export default function Login() {
         )}
         {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
         {mode === "reset" && <p className="text-center text-sm text-slate-500">{L("কোড পাননি? Spam/Promotions ফোল্ডার দেখুন।", "Didn't get the code? Check Spam/Promotions.")}{" "}
-          <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
+          <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="inline-flex min-h-10 items-center px-1 text-purple-700 font-black disabled:text-slate-400">
             {cooldown > 0 ? L(`${cooldown} সেকেন্ড পর আবার পাঠান`, `Resend in ${cooldown}s`) : L("আবার ওটিপি পাঠান", "Resend OTP")}
           </button></p>}
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}

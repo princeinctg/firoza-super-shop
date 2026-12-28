@@ -66,8 +66,8 @@ export default function CustomerDetail() {
   const c = d.customer, s = d.summary;
   const wa = c.phone ? `https://wa.me/880${String(c.phone).replace(/\D/g, "").replace(/^880/, "").replace(/^0/, "")}` : "";
   const verifiedPill = (ok: boolean) => ok
-    ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("হ্যাঁ", "Yes")}</span>
-    : <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">{L("না", "No")}</span>;
+    ? <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("হ্যাঁ", "Yes")}</span>
+    : <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">{L("না", "No")}</span>;
   const info: [string, any][] = [
     [L("কাস্টমার সিরিয়াল", "Customer serial"), c.serial != null ? `#${c.serial}${c.totalCustomers != null && !c.isGuest ? ` / ${c.totalCustomers}` : ""}` : "—"],
     [L("অ্যাকাউন্টের নাম", "Account name"), c.accountName || c.name],
@@ -98,8 +98,8 @@ export default function CustomerDetail() {
               <p className="w-full text-sm font-bold text-slate-500 break-words">{L("অ্যাকাউন্টের নাম", "Account name")}: {c.accountName || c.name}</p>
               <DeliveryNames names={c.orderNames} accountName={c.accountName || c.name} />
               {c.isGuest
-                ? <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" />{L("অতিথি", "Guest")}</span>
-                : <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><span className="w-1.5 h-1.5 rounded-full bg-green-500" />{L("নিবন্ধিত", "Registered")}</span>}
+                ? <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" />{L("অতিথি", "Guest")}</span>
+                : <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200"><span className="w-1.5 h-1.5 rounded-full bg-green-500" />{L("নিবন্ধিত", "Registered")}</span>}
               {!!c.isBlocked && <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-black bg-red-100 text-red-700 border border-red-200"><Ban size={13} strokeWidth={2.4} aria-hidden="true" /> {L("ব্লক করা", "Blocked")}</span>}
             </div>
             <div className="space-y-2 text-sm text-slate-600">
@@ -121,7 +121,7 @@ export default function CustomerDetail() {
         <div className="my-5 border-t border-slate-100" />
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
           {c.phone && <a href={`tel:${c.phone}`} className={`${btn} grad text-white shadow-sm`}><Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কল করুন", "Call")}</a>}
-          {wa && <a href={wa} target="_blank" rel="noreferrer" className={`${btn} bg-green-600 text-white shadow-sm hover:bg-green-700`}><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> WhatsApp</a>}
+          {wa && <a href={wa} target="_blank" rel="noreferrer" className={`${btn} bg-green-700 text-white shadow-sm hover:bg-green-800`}><MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> WhatsApp</a>}
           {c.email && <a href={`mailto:${c.email}`} className={`${btn} bg-white border border-slate-200 text-slate-700 hover:bg-slate-50`}><Mail size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ইমেইল", "Email")}</a>}
           <CopyNumber phone={c.phone} />
           {!isOperator() && <>

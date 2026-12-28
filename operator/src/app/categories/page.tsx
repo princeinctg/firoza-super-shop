@@ -128,8 +128,8 @@ export default function AdminCategories() {
           <div className="bg-white rounded-3xl shadow-sm p-4">
             <h2 className="flex items-center gap-2 font-black mb-3"><AppIcon kind="folder" size={18} className="text-purple-600" />{t("cats.categories", { count: cats?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!name.trim()) return; api("/api/admin/categories", { method: "POST", body: JSON.stringify({ name: name.trim() }) }).then(() => { setName(""); load(); }).catch(err => setMsg(err.message)); }}>
-              <input required value={name} onChange={e => setName(e.target.value)} placeholder={t("cats.newCategory")} className={input} />
-              <button className="grad inline-flex items-center gap-1.5 text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><AppIcon kind="plus" size={15} />{t("cats.add")}</button>
+              <input aria-label={t("cats.newCategory")} required value={name} onChange={e => setName(e.target.value)} placeholder={t("cats.newCategory")} className={input} />
+              <button className="grad inline-flex min-h-11 items-center gap-1.5 text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><AppIcon kind="plus" size={15} />{t("cats.add")}</button>
             </form>
             {cats === null && <div className="h-32 animate-pulse bg-slate-50 rounded-2xl" />}
             <div className="max-h-[520px] overflow-auto">{(cats || []).map(c => row("categories", c))}</div>
@@ -140,8 +140,8 @@ export default function AdminCategories() {
           <div className="bg-white rounded-3xl shadow-sm p-4">
             <h2 className="flex items-center gap-2 font-black mb-3"><AppIcon kind="tag" size={18} className="text-purple-600" />{t("cats.brands", { count: brands?.length || 0 })}</h2>
             <form className="flex gap-2 mb-3" onSubmit={e => { e.preventDefault(); if (!brand.trim()) return; api("/api/admin/brands", { method: "POST", body: JSON.stringify({ name: brand.trim() }) }).then(() => { setBrand(""); load(); }).catch(err => setMsg(err.message)); }}>
-              <input required value={brand} onChange={e => setBrand(e.target.value)} placeholder={t("cats.newBrand")} className={input} />
-              <button className="grad inline-flex items-center gap-1.5 text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><AppIcon kind="plus" size={15} />{t("cats.add")}</button>
+              <input aria-label={t("cats.newBrand")} required value={brand} onChange={e => setBrand(e.target.value)} placeholder={t("cats.newBrand")} className={input} />
+              <button className="grad inline-flex min-h-11 items-center gap-1.5 text-white font-bold px-4 rounded-xl shrink-0 whitespace-nowrap"><AppIcon kind="plus" size={15} />{t("cats.add")}</button>
             </form>
             <p className="mb-3 text-xs text-slate-500">{L("প্রতিটা ব্র্যান্ডের পাশে “লোগো” চাপ দিয়ে ছবি upload করো — দোকানে ওই ছবিটাই দেখাবে।", "Tap “Logo” beside a brand to upload its picture — the shop will show that picture.")}</p>
             {pendingLogo && (

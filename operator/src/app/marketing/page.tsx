@@ -74,15 +74,15 @@ export default function AdminMarketing() {
 
   const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500 bg-white";
   const badge = (ok: boolean, yes: string, no: string) => (
-    <span className={`inline-flex items-center gap-1.5 font-black text-sm px-3 py-1 rounded-full ${ok ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
-      <AppIcon kind={ok ? "checkCircle" : "warning"} size={15} />{ok ? yes : no}
+    <span className={`inline-flex max-w-full items-center gap-1.5 font-black text-xs leading-snug px-2.5 py-1 rounded-full ${ok ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
+      <AppIcon kind={ok ? "checkCircle" : "warning"} size={14} className="shrink-0" />{ok ? yes : no}
     </span>
   );
 
   return (
     <div className="max-w-3xl">
       <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black mb-4"><AppIcon kind="target" size={27} className="text-purple-600" />{L("মার্কেটিং", "Marketing")}</h1>
-      {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold">{msg}</p>}
+      {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold break-words">{msg}</p>}
 
       <div className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
         <h2 className="font-black text-lg">{L("অবস্থা", "Status")}</h2>
@@ -147,23 +147,23 @@ export default function AdminMarketing() {
         <h2 className="flex items-center gap-2 font-black text-lg"><AppIcon kind="bell" size={20} className="text-purple-600" />{L("বড় অফার হিরো (কাস্টমার + গেস্ট হোম) + নোটিফিকেশন ক্যাম্পেইন", "Big Offer Hero (customer + guest home) + notification campaign")}</h2>
         <p className="text-sm text-slate-600">{L("চালু ক্যাম্পেইন কাস্টমার ও গেস্ট — দুই হোম পেজের একদম উপরে বড় অফার ব্যানার হিসেবে দেখাবে: বড় শিরোনাম, ছাড় %, Shop Now বাটন আর মেয়াদ থাকলে লাইভ কাউন্টডাউন টাইমার (দিন/ঘণ্টা/মিনিট/সেকেন্ড)। মেয়াদ শেষ হলেই ব্যানার নিজে থেকে সরে যাবে। নতুন কাস্টমার পুরোনো নোটিফিকেশন পাবে না; “সবার জন্য চালু” টিক দিলে মেয়াদ থাকা পর্যন্ত নতুন সাইনআপও এই ক্যাম্পেইন দেখবে।", "The active campaign shows as the big offer banner at the very top of both the customer and guest home pages: big title, discount %, Shop Now button and — when an expiry is set — a live countdown timer (Days/Hours/Mins/Secs). The banner removes itself when the expiry passes. New customers never receive old notifications; tick “active for everyone” and new signups also see this campaign while it is valid.")}</p>
         <form onSubmit={saveCampaign} className="space-y-3">
-          <input required value={camp.title} onChange={e => setCamp({ ...camp, title: e.target.value })}
+          <input required aria-label={L("ক্যাম্পেইনের শিরোনাম", "Campaign title")} value={camp.title} onChange={e => setCamp({ ...camp, title: e.target.value })}
             placeholder={L("শিরোনাম — যেমন ধামাকা অফার!", "Title — e.g. Dhamaka offer!")} className={input} />
-          <textarea value={camp.message} onChange={e => setCamp({ ...camp, message: e.target.value })}
+          <textarea aria-label={L("ক্যাম্পেইনের বিস্তারিত", "Campaign details")} value={camp.message} onChange={e => setCamp({ ...camp, message: e.target.value })}
             placeholder={L("বিস্তারিত লিখুন", "Write details")} className={input} rows={2} />
           <div className="grid sm:grid-cols-3 gap-3">
-            <select value={camp.category} onChange={e => setCamp({ ...camp, category: e.target.value })} className={input}>
+            <select aria-label={L("ক্যাম্পেইনের ধরন", "Campaign category")} value={camp.category} onChange={e => setCamp({ ...camp, category: e.target.value })} className={input}>
               <option value="mega">{L("ধামাকা / মেগা অফার", "Mega / Dhamaka")}</option>
               <option value="offers">{L("অফার", "Offer")}</option>
               <option value="products">{L("পণ্য", "Product")}</option>
             </select>
-            <input type="number" min={0} max={100} value={camp.discountPercent}
+            <input type="number" min={0} max={100} aria-label={L("ছাড়ের শতাংশ", "Discount percent")} value={camp.discountPercent}
               onChange={e => setCamp({ ...camp, discountPercent: e.target.value })}
               placeholder={L("ছাড় %", "Discount %")} className={input} />
-            <input value={camp.link} onChange={e => setCamp({ ...camp, link: e.target.value })}
+            <input aria-label={L("Shop Now লিংক", "Shop Now link")} value={camp.link} onChange={e => setCamp({ ...camp, link: e.target.value })}
               placeholder={L("Shop Now লিংক — /shop", "Shop Now link — /shop")} className={input} />
           </div>
-          <input value={camp.image} onChange={e => setCamp({ ...camp, image: e.target.value })}
+          <input aria-label={L("ব্যানার ছবির লিংক (ঐচ্ছিক)", "Banner image URL (optional)")} value={camp.image} onChange={e => setCamp({ ...camp, image: e.target.value })}
             placeholder={L("ব্যানার ছবির লিংক (ঐচ্ছিক) — https://…", "Banner image URL (optional) — https://…")} className={input} />
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="block text-sm font-bold">{L("প্রকাশের সময় (খালি = এখনই)", "Publish time (empty = now)")}
@@ -180,8 +180,8 @@ export default function AdminMarketing() {
               className="w-4 h-4 accent-purple-700" />
             {L("সবার জন্য চালু (নতুন সাইনআপও দেখবে, মেয়াদ পর্যন্ত)", "Active for everyone (new signups too, until expiry)")}
           </label>
-          <div className="flex gap-2">
-            <button className="grad text-white font-black px-6 py-3 rounded-full">
+          <div className="flex flex-wrap gap-2">
+            <button className="grad max-w-full text-white font-black px-6 py-3 rounded-full">
               {camp._id ? L("ক্যাম্পেইন আপডেট", "Update campaign") : L("ক্যাম্পেইন প্রকাশ করুন", "Publish campaign")}</button>
             {camp._id && <button type="button" onClick={() => setCamp(emptyCamp)}
               className="bg-slate-100 font-black px-5 py-3 rounded-full">{L("বাতিল", "Cancel")}</button>}
@@ -192,7 +192,7 @@ export default function AdminMarketing() {
             {campaigns.map((c: any) => (
               <div key={c._id} className="flex flex-wrap items-center gap-2 border rounded-2xl px-3 py-2 text-sm">
                 <b className="flex min-w-0 items-center gap-1.5 break-words"><AppIcon kind={c.category === "mega" ? "zap" : c.category === "offers" ? "flame" : "sparkles"} size={15} className="text-purple-600" />{c.title}</b>
-                <span className="text-xs text-slate-500">
+                <span className="min-w-0 break-words text-xs text-slate-500">
                   {c.publishAt && new Date(c.publishAt) > new Date()
                     ? L("নির্ধারিত", "Scheduled") + " " + fmtDateTime(c.publishAt)
                     : L("প্রকাশিত", "Published")}
@@ -200,13 +200,13 @@ export default function AdminMarketing() {
                   {c.activeCampaign ? <> • <AppIcon kind="check" size={12} className="inline-block align-[-2px]" />{L("সবার জন্য চালু", "active for all")}</> : ""}
                 </span>
                 <span className="ml-auto flex gap-2">
-                  <button type="button" className="text-purple-700 font-bold" onClick={() => setCamp({
+                  <button type="button" className="inline-flex min-h-10 items-center rounded-full px-2 text-purple-700 font-bold" onClick={() => setCamp({
                     _id: c._id, title: c.title || "", message: c.message || "", category: c.category || "mega",
                     discountPercent: c.discountPercent ?? "", link: c.link || "/shop", image: c.image || "",
                     publishAt: toDhakaLocal(c.publishAt),
                     expiresAt: toDhakaLocal(c.expiresAt),
                     activeCampaign: !!c.activeCampaign })}>{L("এডিট", "Edit")}</button>
-                  <button type="button" className="text-red-600 font-bold" onClick={() => deleteCampaign(c._id)}>{L("মুছুন", "Delete")}</button>
+                  <button type="button" className="inline-flex min-h-10 items-center rounded-full px-2 text-red-600 font-bold" onClick={() => deleteCampaign(c._id)}>{L("মুছুন", "Delete")}</button>
                 </span>
               </div>
             ))}

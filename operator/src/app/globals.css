@@ -187,3 +187,13 @@ body { line-height: 1.55; text-rendering: optimizeLegibility; }
 .dark .text-purple-400 { color: #c4b5fd; }
 input::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
 .dark input::placeholder, .dark textarea::placeholder { color: #9d94bd; }
+
+/* operator UI/UX audit 2026-12-28: premium SaaS polish, no behaviour change.
+   Balanced headings avoid orphan words; tabular figures keep prices/counts
+   column-aligned; reduced-motion also stills pulse/toast/bell (watermark
+   and reveal animations already honoured it). */
+h1, h2 { text-wrap: balance; }
+table, .tabular-nums { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse, .toast-in, .bell-shake { animation: none; }
+}

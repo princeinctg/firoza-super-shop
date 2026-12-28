@@ -1071,80 +1071,80 @@ export default function AdminProducts() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 [&>*]:min-w-0">
             <div className="sm:col-span-2">
-              <label className={label}>{t("products.name")}</label>
-              <input required placeholder={t("products.namePlaceholder")} value={form.name}
+              <label className={label} htmlFor="op-product-name">{t("products.name")}</label>
+              <input id="op-product-name" required placeholder={t("products.namePlaceholder")} value={form.name}
                 onChange={e => set({ name: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.category")}</label>
-              <select required value={form.category} onChange={e => set({ category: e.target.value })} className={input}>
+              <label className={label} htmlFor="op-product-category">{t("products.category")}</label>
+              <select id="op-product-category" required value={form.category} onChange={e => set({ category: e.target.value })} className={input}>
                 <option value="">{t("products.chooseCategory")}</option>
                 {cats.map(c => <option key={idOf(c)} value={idOf(c)}>{c.name}</option>)}
               </select>
             </div>
             <div>
-              <label className={label}>{t("products.brand")}</label>
-              <select value={form.brand} onChange={e => set({ brand: e.target.value })} className={input}>
+              <label className={label} htmlFor="op-product-brand">{t("products.brand")}</label>
+              <select id="op-product-brand" value={form.brand} onChange={e => set({ brand: e.target.value })} className={input}>
                 <option value="">{t("products.noBrand")}</option>
                 {brandOptions.map(b => <option key={idOf(b)} value={idOf(b)}>{b.name}</option>)}
               </select>
             </div>
 
             <div>
-              <label className={label}>{t("products.price")}</label>
-              <input required type="number" min="0" step="any" placeholder={t("products.pricePlaceholder")} value={form.price}
+              <label className={label} htmlFor="op-product-price">{t("products.price")}</label>
+              <input id="op-product-price" required type="number" min="0" step="any" placeholder={t("products.pricePlaceholder")} value={form.price}
                 onChange={e => set({ price: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.discountPrice")}</label>
-              <input type="number" min="0" step="any" placeholder={t("products.discountPlaceholder")} value={form.discountPrice}
+              <label className={label} htmlFor="op-product-discount">{t("products.discountPrice")}</label>
+              <input type="number" min="0" step="any" id="op-product-discount" placeholder={t("products.discountPlaceholder")} value={form.discountPrice}
                 onChange={e => set({ discountPrice: e.target.value })} className={input} />
             </div>
             {!true && <div>
-              <label className={label}>{t("products.purchasePrice")}</label>
-              <input type="number" min="0" step="any" placeholder={t("products.purchasePlaceholder")} value={form.purchasePrice}
+              <label className={label} htmlFor="op-product-purchase">{t("products.purchasePrice")}</label>
+              <input type="number" min="0" step="any" id="op-product-purchase" placeholder={t("products.purchasePlaceholder")} value={form.purchasePrice}
                 onChange={e => set({ purchasePrice: e.target.value })} className={input} />
             </div>}
             <div>
-              <label className={label}>{t("products.physicalStock")}</label>
-              <input type="number" min="0" placeholder={t("products.stockPlaceholder")} value={form.physicalStock}
+              <label className={label} htmlFor="op-product-stock">{t("products.physicalStock")}</label>
+              <input type="number" min="0" id="op-product-stock" placeholder={t("products.stockPlaceholder")} value={form.physicalStock}
                 onChange={e => set({ physicalStock: e.target.value })} className={input} />
             </div>
 
             <div>
-              <label className={label}>{t("products.lowStockThreshold")}</label>
-              <input type="number" min="0" placeholder="5" value={form.lowStockThreshold}
+              <label className={label} htmlFor="op-product-low-stock">{t("products.lowStockThreshold")}</label>
+              <input id="op-product-low-stock" type="number" min="0" placeholder="5" value={form.lowStockThreshold}
                 onChange={e => set({ lowStockThreshold: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.packageSize")}</label>
-              <input placeholder={t("products.packagePlaceholder")} value={form.packageSize}
+              <label className={label} htmlFor="op-product-package">{t("products.packageSize")}</label>
+              <input id="op-product-package" placeholder={t("products.packagePlaceholder")} value={form.packageSize}
                 onChange={e => set({ packageSize: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.unit")}</label>
-              <input placeholder={t("products.unitPlaceholder")} value={form.unit}
+              <label className={label} htmlFor="op-product-unit">{t("products.unit")}</label>
+              <input id="op-product-unit" placeholder={t("products.unitPlaceholder")} value={form.unit}
                 onChange={e => set({ unit: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.sku")}</label>
-              <input placeholder="SKU" value={form.sku}
+              <label className={label} htmlFor="op-product-sku">{t("products.sku")}</label>
+              <input id="op-product-sku" placeholder="SKU" value={form.sku}
                 onChange={e => set({ sku: e.target.value })} className={input} />
             </div>
 
             <div>
-              <label className={label}>{t("products.barcode")}</label>
-              <input placeholder={t("products.barcode")} value={form.barcode}
+              <label className={label} htmlFor="op-product-barcode">{t("products.barcode")}</label>
+              <input id="op-product-barcode" placeholder={t("products.barcode")} value={form.barcode}
                 onChange={e => set({ barcode: e.target.value })} className={input} />
             </div>
             <div className="sm:col-span-2">
-              <label className={label}>{t("products.tags")}</label>
-              <input placeholder={t("products.tagsPlaceholder")} value={form.tags}
+              <label className={label} htmlFor="op-product-tags">{t("products.tags")}</label>
+              <input id="op-product-tags" placeholder={t("products.tagsPlaceholder")} value={form.tags}
                 onChange={e => set({ tags: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.description")}</label>
-              <input placeholder={t("products.description")} value={form.description}
+              <label className={label} htmlFor="op-product-description">{t("products.description")}</label>
+              <input id="op-product-description" placeholder={t("products.description")} value={form.description}
                 onChange={e => set({ description: e.target.value })} className={input} />
             </div>
           </div>
@@ -1168,7 +1168,7 @@ export default function AdminProducts() {
 
           {/* images */}
           <div className="mt-5 border-t pt-4">
-            <label className={label}>{t("products.images", { count: form.images.length })} <span className="text-red-600">*</span></label>
+            <p className={label}>{t("products.images", { count: form.images.length })} <span className="text-red-600" aria-hidden="true">*</span></p>
             {form.images.length > 0 && (
               <div className="flex flex-wrap gap-3 mb-3">
                 {form.images.map((src, i) => (
@@ -1269,12 +1269,12 @@ export default function AdminProducts() {
                             </select>
                             {aiCoverId === p.id
                               ? <span className="bg-purple-600 text-white text-[11px] font-black px-2 py-1 rounded-full">★ Cover</span>
-                              : <button type="button" onClick={() => setAiCoverId(p.id)} className="bg-purple-50 text-purple-700 text-[11px] font-black px-2 py-1 rounded-full">{L("Cover koro","Set cover")}</button>}
+                              : <button type="button" onClick={() => setAiCoverId(p.id)} className="inline-flex min-h-10 items-center bg-purple-50 text-purple-700 text-[11px] font-black px-3 py-1 rounded-full">{L("Cover koro","Set cover")}</button>}
                             <span className="ml-auto flex gap-1">
-                              <button type="button" aria-label={L("বামে সরান", "Move left")} disabled={idx === 0} onClick={() => moveAiPhoto(p.id, -1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">←</button>
-                              <button type="button" aria-label={L("ডানে সরান", "Move right")} disabled={idx === aiPhotos.length - 1} onClick={() => moveAiPhoto(p.id, 1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">→</button>
-                              <button type="button" onClick={() => { removeAiPhoto(p.id); cameraRef.current?.click(); }} className="bg-emerald-50 text-emerald-700 rounded-full px-2 py-1 text-xs font-black">{L("Abar pic","Retake")}</button>
-                              <button type="button" onClick={() => removeAiPhoto(p.id)} className="bg-red-50 text-red-600 rounded-full px-2 py-1 text-xs font-black">{L("Bad","Remove")}</button>
+                              <button type="button" aria-label={L("বামে সরান", "Move left")} disabled={idx === 0} onClick={() => moveAiPhoto(p.id, -1)} className="inline-flex min-h-10 min-w-10 items-center justify-center bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">←</button>
+                              <button type="button" aria-label={L("ডানে সরান", "Move right")} disabled={idx === aiPhotos.length - 1} onClick={() => moveAiPhoto(p.id, 1)} className="inline-flex min-h-10 min-w-10 items-center justify-center bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">→</button>
+                              <button type="button" onClick={() => { removeAiPhoto(p.id); cameraRef.current?.click(); }} className="inline-flex min-h-10 items-center bg-emerald-50 text-emerald-700 rounded-full px-3 py-1 text-xs font-black">{L("Abar pic","Retake")}</button>
+                              <button type="button" onClick={() => removeAiPhoto(p.id)} className="inline-flex min-h-10 items-center bg-red-50 text-red-600 rounded-full px-3 py-1 text-xs font-black">{L("Bad","Remove")}</button>
                             </span>
                           </div>
                           <div className={`grid gap-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
@@ -1344,7 +1344,7 @@ export default function AdminProducts() {
                 {uploadError && <p className="text-sm text-red-600 bg-red-50 rounded-xl p-2.5 mt-2">{uploadError}</p>}
               </div>
               <div className="flex gap-2 items-start">
-                <input data-paste-url="1" placeholder={t("products.imageUrlPlaceholder")} value={imageUrl}
+                <input data-paste-url="1" aria-label={t("products.imageUrlPlaceholder")} placeholder={t("products.imageUrlPlaceholder")} value={imageUrl}
                   onPaste={onUrlPaste}
                   onChange={e => setImageUrl(e.target.value)}
                   onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addImageUrl(); } }}
@@ -1373,7 +1373,7 @@ export default function AdminProducts() {
         </form>
       </Reveal>
 
-      <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("products.searchPlaceholder")}
+      <input type="search" aria-label={t("products.searchPlaceholder")} value={search} onChange={e => setSearch(e.target.value)} placeholder={t("products.searchPlaceholder")}
         className={input + " mb-3 max-w-md"} />
       {loading && <div className="bg-white rounded-3xl h-40 animate-pulse mb-3" />}
       <div className="md:hidden space-y-2.5 mb-3">
@@ -1381,7 +1381,7 @@ export default function AdminProducts() {
           const thumb = imageUrls(p.images?.length ? p.images : p.image)[0];
           return (
             <article key={p._id} className={`bg-white rounded-3xl shadow-sm p-3.5 ${editingId === p._id ? "ring-2 ring-purple-500" : ""}`}>
-              <div className="flex gap-3 items-start min-w-0 cursor-pointer" role="button" title={t("products.edit")} onClick={() => startEdit(p)}>
+              <div className="flex gap-3 items-start min-w-0 cursor-pointer" title={t("products.edit")} onClick={() => startEdit(p)}>
                 {thumb ? <img decoding="async" loading="lazy" src={optimizedImage(thumb, 192)} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
                   : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-purple-400 shrink-0"><AppIcon kind="package" size={26} /></span>}
                 <div className="min-w-0 flex-1">
@@ -1412,8 +1412,8 @@ export default function AdminProducts() {
           <table className="w-full text-sm min-w-[820px]">
             <thead>
               <tr className="text-left text-slate-500 border-b">
-                <th className="p-3">{t("products.colImage")}</th><th>{t("products.colProduct")}</th><th>{t("products.colCategory")}</th><th>{t("products.colPrice")}</th>
-                <th>{t("products.colStock")}</th><th>{t("products.colReserved")}</th><th>{t("products.colSold")}</th><th>{t("products.colStatus")}</th><th>{t("products.colActions")}</th>
+                <th scope="col" className="p-3">{t("products.colImage")}</th><th scope="col">{t("products.colProduct")}</th><th scope="col">{t("products.colCategory")}</th><th scope="col">{t("products.colPrice")}</th>
+                <th scope="col">{t("products.colStock")}</th><th scope="col">{t("products.colReserved")}</th><th scope="col">{t("products.colSold")}</th><th scope="col">{t("products.colStatus")}</th><th scope="col">{t("products.colActions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1450,10 +1450,10 @@ export default function AdminProducts() {
                         className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-1.5 rounded-full mr-1">
                         <Pencil size={13} /> {t("products.edit")}
                       </button>
-                      <button onClick={() => stock(p._id, "StockIn")} className="inline-flex items-center gap-1 text-green-700 font-bold px-2"><AppIcon kind="plus" size={13} />{t("products.stockIn")}</button>
-                      <button onClick={() => stock(p._id, "StockOut")} className="inline-flex items-center gap-1 text-red-600 font-bold px-2"><AppIcon kind="minus" size={13} />{t("products.stockOut")}</button>
+                      <button onClick={() => stock(p._id, "StockIn")} className="inline-flex min-h-10 items-center gap-1 text-green-700 font-bold px-2"><AppIcon kind="plus" size={13} />{t("products.stockIn")}</button>
+                      <button onClick={() => stock(p._id, "StockOut")} className="inline-flex min-h-10 items-center gap-1 text-red-600 font-bold px-2"><AppIcon kind="minus" size={13} />{t("products.stockOut")}</button>
                       <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
-                        className="inline-flex items-center gap-1 text-purple-700 font-bold px-2"><AppIcon kind={p.isActive ? "eyeOff" : "eye"} size={13} />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+                        className="inline-flex min-h-10 items-center gap-1 text-purple-700 font-bold px-2"><AppIcon kind={p.isActive ? "eyeOff" : "eye"} size={13} />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
                     </td>
                   </tr>
                 );

@@ -121,7 +121,7 @@ export default function AdminOrders() {
       <div className="mb-3 flex items-center gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"><Search size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /></span>
-          <input value={search} onChange={e => setSearch(e.target.value)}
+          <input value={search} aria-label={L("অর্ডার খুঁজুন", "Search orders")} onChange={e => setSearch(e.target.value)}
             placeholder={L("অর্ডার নম্বর, কাস্টমার বা ফোন খুঁজুন…", "Search order no., customer, or phone…")}
             className={`${field} pl-11`} />
         </label>
@@ -134,7 +134,7 @@ export default function AdminOrders() {
       <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-2" style={{ scrollbarWidth: "none" }}>
         {["", ...STATUSES].map(st => (
           <button key={st || "all"} type="button" onClick={() => setFilter(st)} aria-pressed={filter === st}
-            className={`flex shrink-0 items-center gap-2 rounded-full border-2 px-4 py-2.5 text-sm font-black transition ${filter === st ? "grad border-transparent text-white shadow-lg shadow-purple-500/25" : "border-purple-100 bg-white text-slate-600 dark:border-purple-500/25 dark:bg-[#17142b] dark:text-slate-200"}`}>
+            className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border-2 px-4 py-2.5 text-sm font-black transition ${filter === st ? "grad border-transparent text-white shadow-lg shadow-purple-500/25" : "border-purple-100 bg-white text-slate-600 dark:border-purple-500/25 dark:bg-[#17142b] dark:text-slate-200"}`}>
             {st === "" ? <ClipboardList size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : (() => { const StatusIcon = STATUS_ICON[st]; return <StatusIcon size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />; })()}
             <span>{st === "" ? t("orders.allStatuses") : statusLabel(st)}</span>
             <span className={`rounded-full px-2 py-0.5 text-[11px] ${filter === st ? "bg-white/25 text-white" : st === "Pending" ? "bg-amber-100 text-amber-700" : st === "Confirmed" || st === "Delivered" ? "bg-green-100 text-green-700" : st === "Cancelled" ? "bg-red-100 text-red-600" : "bg-purple-100 text-purple-700"}`}>
@@ -144,7 +144,7 @@ export default function AdminOrders() {
         ))}
       </div>
       {msg && <p role="status" className={`mb-3 rounded-2xl p-3 text-sm font-bold ${msgOk ? "bg-green-50 text-green-700 dark:bg-green-500/15 dark:text-green-200" : "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-200"}`}>{msg}</p>}
-      {loading && <div className="bg-white rounded-[2rem] h-40 animate-pulse dark:bg-[#17142b]" />}
+      {loading && <div role="status" aria-busy="true" aria-label={L("লোড হচ্ছে", "Loading")} className="bg-white rounded-3xl h-40 animate-pulse dark:bg-[#17142b]" />}
 
       <div className="space-y-4">
         {orders.map((o, i) => {
@@ -158,7 +158,7 @@ export default function AdminOrders() {
           const due = o.dueAmount ?? (o.paymentStatus === "Paid" ? 0 : o.total);
           return (
           <Reveal key={o._id} delay={(i % 5) * 0.04}>
-            <article className="overflow-hidden rounded-[2rem] border border-purple-100 bg-white p-4 shadow-sm dark:border-purple-400/35 dark:bg-[#17142b] dark:shadow-[0_0_35px_rgba(124,58,237,.22)] sm:p-5">
+            <article className="overflow-hidden rounded-3xl border border-purple-100 bg-white p-4 shadow-sm dark:border-purple-400/35 dark:bg-[#17142b] dark:shadow-[0_0_35px_rgba(124,58,237,.22)] sm:p-5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-purple-600 text-sm font-black text-white">{i + 1}</span>
                 <span className="text-xl" aria-hidden="true"><ReceiptText size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
@@ -236,7 +236,7 @@ export default function AdminOrders() {
                 })()}
                 {isOperator() && (
                   <button type="button" disabled={!!busyOrders[o._id]} onClick={() => callCustomer(o)}
-                    className="flex w-full items-center justify-center rounded-full bg-green-600 px-5 py-3 text-sm font-black text-white shadow transition active:scale-[.99] disabled:opacity-50">
+                    className="flex min-h-[48px] w-full items-center justify-center rounded-full bg-green-700 px-5 py-3 text-sm font-black text-white shadow transition active:scale-[.99] disabled:opacity-50">
                     <Phone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("কাস্টমারকে কল করুন", "Call customer")}
                   </button>
                 )}
@@ -302,7 +302,7 @@ export default function AdminOrders() {
                   <input type="number" min="0" max={o.total} placeholder={L("পরিশোধিত ৳", "Paid ৳")} aria-label={L("পরিশোধিত টাকা", "Paid amount")} value={paidInputs[o._id] ?? (o.paidAmount ?? "")}
                     onChange={e => setPaidInputs({ ...paidInputs, [o._id]: e.target.value })}
                     className="min-h-11 w-28 min-w-0 rounded-full border border-purple-200 bg-white px-4 py-2 text-base font-bold outline-none focus:border-purple-500 dark:border-purple-500/35 dark:bg-[#211b3d] sm:text-sm" />
-                  <button type="button" disabled={!!busyOrders[o._id]} className="grad rounded-full px-4 py-2.5 text-sm font-black text-white shadow disabled:opacity-50"
+                  <button type="button" disabled={!!busyOrders[o._id]} className="grad inline-flex min-h-[44px] items-center rounded-full px-5 py-2.5 text-sm font-black text-white shadow disabled:opacity-50"
                     onClick={() => savePaid(o)}>
                     <Save size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সেভ", "Save")}
                   </button>
@@ -317,7 +317,7 @@ export default function AdminOrders() {
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <b>Refund {taka(o.cancellation.refundAmount || 0)} • {o.cancellation.refundStatus}{o.cancellation.refundReference ? ` • ${o.cancellation.refundReference}` : ""}</b>
                         {o.cancellation.refundStatus !== "Refunded" && ["Processing", "Refunded", "Failed"].map(rs => (
-                          <button key={rs} type="button" disabled={!!busyOrders[o._id]} className="rounded-full bg-purple-700 px-3 py-1.5 text-xs font-black text-white disabled:opacity-50"
+                          <button key={rs} type="button" disabled={!!busyOrders[o._id]} className="inline-flex min-h-[40px] items-center rounded-full bg-purple-700 px-4 py-1.5 text-sm font-black text-white disabled:opacity-50"
                             onClick={() => {
                               const ref = rs === "Refunded" ? window.prompt(L("Refund reference দিন (TrxID)", "Refund reference (TrxID)"))?.trim() : "";
                               if (rs === "Refunded" && !ref) return;
@@ -352,7 +352,7 @@ export default function AdminOrders() {
           </Reveal>
         );
         })}
-        {!loading && orders.length === 0 && <p className="rounded-[2rem] bg-white p-8 text-center text-slate-400 dark:bg-[#17142b]">{t("orders.empty")}</p>}
+        {!loading && orders.length === 0 && <p className="rounded-3xl bg-white p-8 text-center text-slate-400 dark:bg-[#17142b]">{t("orders.empty")}</p>}
       </div>
       {slip && <SlipModal order={slip} onClose={() => setSlip(null)} />}
     </div>

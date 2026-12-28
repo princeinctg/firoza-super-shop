@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useDialog } from "@/lib/use-dialog";
 import { Reveal } from "@/components/ui";
 import { api, taka, token, fmtDate, fmtDateTime } from "@/lib/api";
 import { saveLastOrder, readOwnLastOrder } from "@/lib/session";
@@ -31,7 +32,7 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
     <Reveal delay={i * 0.05}>
       <div className="bg-white rounded-3xl shadow-sm p-5">
         <div className="flex flex-wrap gap-2 items-center">
-          <Link href={`/track?order=${o.orderNumber}`} className="text-purple-700 underline decoration-dotted">{o.orderNumber}</Link>
+          <Link href={`/track?order=${o.orderNumber}`} className="inline-flex min-h-10 items-center text-purple-700 underline decoration-dotted">{o.orderNumber}</Link>
           {o.isGuest && <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-green-100 text-green-700">{t("guestOrder")}</span>}
           <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${color[o.status] || "bg-slate-100"}`}>{statusLabel(o.status, lang)}</span>
           <span className="text-xs font-bold text-slate-600">{L("অর্ডারের সময়", "Order time")}: {fmtDateTime(o.createdAt)}</span>
@@ -54,10 +55,10 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
                   </span>
                 </Link>
                 {x.reviewEligible && (
-                  <Link href={reviewHref} className="grad text-white font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1.5"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দিন", "Write a Review")}</Link>
+                  <Link href={reviewHref} className="grad text-white font-black text-xs sm:text-sm px-3 min-h-10 rounded-full shrink-0 inline-flex items-center gap-1.5"><Star size={14} fill="currentColor" aria-hidden="true" />{L("রিভিউ দিন", "Write a Review")}</Link>
                 )}
                 {x.reviewed && (
-                  <Link href={`${productHref}#ratings`} className="bg-green-100 text-green-700 font-black text-xs sm:text-sm px-3 py-2 rounded-full shrink-0 inline-flex items-center gap-1.5"><Check size={14} aria-hidden="true" />{L("রিভিউ দেওয়া", "Reviewed")}</Link>
+                  <Link href={`${productHref}#ratings`} className="bg-green-100 text-green-700 font-black text-xs sm:text-sm px-3 min-h-10 rounded-full shrink-0 inline-flex items-center gap-1.5"><Check size={14} aria-hidden="true" />{L("রিভিউ দেওয়া", "Reviewed")}</Link>
                 )}
               </div>
             );
@@ -76,9 +77,9 @@ function OrderCard({ o, i, onCancel, onSlip }: { o: any; i: number; onCancel?: (
         <div className="flex flex-wrap gap-2 mt-3">
           {onCancel && CANCELLABLE.includes(o.status) && (
             <button onClick={onCancel} disabled={o.canCustomerCancel === false}
-              className="bg-red-600 text-white font-black text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5 disabled:opacity-40"><X size={15} aria-hidden="true" />{t("cancelOrder")}</button>
+              className="bg-red-600 text-white font-black text-sm px-4 min-h-10 rounded-full inline-flex items-center gap-1.5 disabled:opacity-40"><X size={15} aria-hidden="true" />{t("cancelOrder")}</button>
           )}
-          <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 py-1.5 rounded-full inline-flex items-center gap-1.5"><Receipt size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
+          <button onClick={() => onSlip?.(o)} className="grad text-white font-bold text-sm px-4 min-h-10 rounded-full inline-flex items-center gap-1.5"><Receipt size={15} aria-hidden="true" />{L("স্লিপ", "Slip")} / {t("invoicePrint")}</button>
         </div>
       </div>
     </Reveal>
@@ -111,8 +112,10 @@ export default function Orders() {
 
   const [cancelMsg, setCancelMsg] = useState("");
   const [cancelTarget, setCancelTarget] = useState<any>(null);
+  const cancelDialogRef = useRef<HTMLDivElement>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
+  useDialog(!!cancelTarget, () => { if (!cancelBusy) setCancelTarget(null); }, cancelDialogRef);
   function cancelOrder(o: any) { setCancelReason(""); setCancelTarget(o); }
   async function confirmCancel() {
     const o = cancelTarget; if (!o || !cancelReason.trim()) return;
@@ -176,9 +179,9 @@ export default function Orders() {
           <p className="text-sm text-slate-500 mt-1">{t("trackHelp")}</p>
           <form className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 mt-4"
             onSubmit={e => { e.preventDefault(); track(trackForm.orderNumber, trackForm.phone); }}>
-            <input required placeholder={t("orderNumber")} value={trackForm.orderNumber}
+            <input required placeholder={t("orderNumber")} aria-label={t("orderNumber")} value={trackForm.orderNumber}
               onChange={e => setTrackForm({ ...trackForm, orderNumber: e.target.value })} className={input} />
-            <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={trackForm.phone}
+            <input required type="tel" inputMode="tel" placeholder={t("mobileNumber")} aria-label={t("mobileNumber")} value={trackForm.phone}
               onChange={e => setTrackForm({ ...trackForm, phone: e.target.value })} className={input} />
             <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40">
               {busy ? t("checking") : t("track")}
@@ -220,22 +223,22 @@ export default function Orders() {
         ))}
       </div>
       {cancelTarget && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true">
+        <div ref={cancelDialogRef} className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={L("অর্ডার বাতিল করবেন?", "Cancel this order?")}>
           <div className="w-full max-w-md rounded-3xl bg-white p-5">
             <h3 className="text-lg font-black">{L("অর্ডার বাতিল করবেন?", "Cancel this order?")} {cancelTarget.orderNumber}</h3>
             <p className="text-sm text-slate-500 mt-1">{L("কারণ বেছে নিন বা লিখুন। টাকা দেওয়া থাকলে refund request তৈরি হবে।", "Choose or write a reason. If you already paid, a refund request will be created.")}</p>
             <div className="flex flex-wrap gap-2 mt-3">
               {[L("ভুল অর্ডার", "Ordered by mistake"), L("দাম বেশি", "Price too high"), L("দেরি হচ্ছে", "Taking too long"), L("আর লাগবে না", "No longer needed")].map(r => (
-                <button key={r} type="button" onClick={() => setCancelReason(r)}
+                <button key={r} type="button" aria-pressed={cancelReason === r} onClick={() => setCancelReason(r)}
                   className={`rounded-full px-3 py-1.5 text-sm font-bold ${cancelReason === r ? "bg-red-600 text-white" : "bg-slate-100"}`}>{r}</button>
               ))}
             </div>
             <textarea value={cancelReason} onChange={e => setCancelReason(e.target.value)} rows={2}
-              placeholder={L("বাতিলের কারণ", "Cancellation reason")} className="mt-3 w-full rounded-xl border p-3 outline-none focus:border-red-400" />
+              placeholder={L("বাতিলের কারণ", "Cancellation reason")} aria-label={L("বাতিলের কারণ", "Cancellation reason")} className="mt-3 w-full rounded-xl border p-3 outline-none focus:border-red-400" />
             <div className="mt-4 flex gap-2">
               <button type="button" disabled={cancelBusy || !cancelReason.trim()} onClick={confirmCancel}
                 className="flex-1 rounded-full bg-red-600 py-2.5 font-black text-white disabled:opacity-40">{cancelBusy ? L("বাতিল হচ্ছে…", "Cancelling…") : t("cancelOrder")}</button>
-              <button type="button" disabled={cancelBusy} onClick={() => setCancelTarget(null)}
+              <button type="button" data-dialog-initial disabled={cancelBusy} onClick={() => setCancelTarget(null)}
                 className="flex-1 rounded-full bg-slate-100 py-2.5 font-black">{L("ফিরে যান", "Keep order")}</button>
             </div>
           </div>

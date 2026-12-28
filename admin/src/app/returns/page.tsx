@@ -37,7 +37,7 @@ export default function AdminReturns() {
     unknown: L("জানা নেই", "Unknown"), resalable: L("আবার বিক্রি করা যাবে", "Resalable"),
     damaged: L("নষ্ট", "Damaged"),
   } as Record<string, string>)[s] || s;
-  const field = "w-full min-w-0 rounded-full border border-purple-200 bg-white px-4 py-2.5 text-sm font-bold outline-none focus:border-purple-500";
+  const field = "w-full min-h-[44px] min-w-0 rounded-full border border-purple-200 bg-white px-4 py-2.5 text-sm font-bold outline-none focus:border-purple-500";
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl sm:text-3xl font-black mb-1"><Undo2 size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("রিটার্নসমূহ", "Returns")}</h1>
@@ -62,7 +62,7 @@ export default function AdminReturns() {
             {r.images?.length > 0 && (
               <div className="flex gap-2 overflow-x-auto">
                 {r.images.map((src: string, i: number) => (
-                  <a key={i} href={src} target="_blank" rel="noreferrer" className="shrink-0">
+                  <a key={i} href={src} target="_blank" rel="noreferrer" aria-label={L("ছবি বড় করে দেখুন", "View photo full size")} className="shrink-0 rounded-xl">
                     <img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-20 h-20 object-cover rounded-xl border" /></a>
                   ))}
               </div>
@@ -80,7 +80,7 @@ export default function AdminReturns() {
                 <span className="flex gap-2">
                   <input type="number" min="0" value={refund[r._id] ?? (r.refundAmount ?? "")}
                     onChange={e => setRefund({ ...refund, [r._id]: e.target.value })} className={field} />
-                  <button type="button" className="grad shrink-0 rounded-full px-4 text-sm font-black text-white"
+                  <button type="button" aria-label={L("ফেরতের টাকা সেভ করুন", "Save refund amount")} className="grad grid min-h-[44px] w-11 shrink-0 place-items-center rounded-full text-sm font-black text-white"
                     onClick={() => {
                       const v = Number(refund[r._id] ?? r.refundAmount ?? 0);
                       if (!Number.isFinite(v) || v < 0) { setMsg(L("সঠিক টাকার পরিমাণ দিন", "Enter a valid amount")); return; }

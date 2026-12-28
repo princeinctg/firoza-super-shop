@@ -61,7 +61,7 @@ export default function InstallApp() {
         <div aria-hidden className="absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/20" />
         <div aria-hidden className="absolute right-16 -bottom-14 w-28 h-28 rounded-full bg-white/10" />
         <button onClick={dismiss} aria-label={L("বন্ধ করুন", "Dismiss")}
-          className="absolute top-2.5 right-3 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/20 font-black"><AppIcon kind="x" size={16} /></button>
+          className="absolute top-1.5 right-2 z-10 w-11 h-11 grid place-items-center rounded-full bg-white/20 font-black"><AppIcon kind="x" size={16} /></button>
         <div className="relative flex items-center gap-3">
           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-white shadow-lg"><ColorIcon kind="orders" size={44} /></span>
           <span className="min-w-0 pr-6">

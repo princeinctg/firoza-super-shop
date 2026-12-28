@@ -223,7 +223,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   return (
     <div className="mt-3">
       <button type="button" disabled={busy} onClick={start}
-        className={`grad text-white font-black rounded-full disabled:opacity-40 inline-flex items-center justify-center gap-2 ${fullWidth ? "w-full px-5 py-3.5 text-base" : "px-5 py-2"}`}>
+        className={`grad text-white font-black rounded-full disabled:opacity-40 inline-flex items-center justify-center gap-2 ${fullWidth ? "w-full px-5 py-3.5 text-base" : "px-5 min-h-10"}`}>
         <ScanFace size={fullWidth ? 20 : 17} aria-hidden="true" />{label || (mode === "enroll" ? L("Face সেট করুন", "Set up Face")
           : mode === "forgot" ? L("Face যাচাই", "Verify Face")
           : L("Face যাচাই", "Verify Face"))}

@@ -113,7 +113,7 @@ export default function AdminOrders() {
     <div className="mx-auto max-w-4xl">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-3xl font-black leading-tight"><AppIcon kind="cart" size={29} className="text-purple-600" />{t("orders.title")}</h1>
+          <h1 className="flex items-center gap-2 text-2xl sm:text-3xl font-black leading-tight"><AppIcon kind="cart" size={29} className="text-purple-600" />{t("orders.title")}</h1>
           <p className="mt-1 text-sm text-slate-500">{L("সব অর্ডার পরিচালনা ও ট্র্যাক করুন", "Manage and track all orders")}</p>
         </div>
         <span className="hidden shrink-0 sm:block" aria-hidden="true"><ColorIcon kind="orders" size={54} /></span>
@@ -122,7 +122,7 @@ export default function AdminOrders() {
       <div className="mb-3 flex items-center gap-2">
         <label className="relative min-w-0 flex-1">
           <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"><AppIcon kind="search" size={17} /></span>
-          <input value={search} onChange={e => setSearch(e.target.value)}
+          <input type="search" aria-label={L("অর্ডার নম্বর বা কাস্টমারের নাম খুঁজুন", "Search order no. or customer name")} value={search} onChange={e => setSearch(e.target.value)}
             placeholder={L("অর্ডার নম্বর বা কাস্টমারের নাম খুঁজুন…", "Search order no. or customer name…")}
             className={`${field} pl-11`} />
         </label>

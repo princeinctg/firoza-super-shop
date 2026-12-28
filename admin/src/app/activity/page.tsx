@@ -28,9 +28,9 @@ export default function AdminActivity() {
         {[["", L("সবাই", "Everyone")], ["admin", L("অ্যাডমিন", "Admin")], ["manager", L("ম্যানেজার", "Manager")], ["operator", L("অপারেটর", "Operator")]].map(([v, label]) => (
           <button key={v || "all"} type="button" aria-pressed={role === v}
             onClick={() => { setRole(v); load(v); }}
-            className={`px-4 py-2 rounded-full text-sm font-black ${role === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}>{label}</button>
+            className={`min-h-[44px] px-4 py-2 rounded-full text-sm font-black ${role === v ? "grad text-white shadow" : "bg-white text-purple-700 border-2 border-purple-200"}`}>{label}</button>
         ))}
-        <button type="button" onClick={() => load()} className="ml-auto bg-purple-50 text-purple-700 font-black px-4 py-2 rounded-full text-sm"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার লোড", "Reload")}</button>
+        <button type="button" onClick={() => load()} className="ml-auto inline-flex min-h-[44px] items-center bg-purple-50 text-purple-700 font-black px-4 py-2 rounded-full text-sm"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার লোড", "Reload")}</button>
       </div>
       {rows === null && <div className="bg-white rounded-3xl h-40 animate-pulse" />}
       {rows?.length === 0 && <p className="bg-white rounded-3xl p-8 text-center text-slate-400">{L("কোনো রেকর্ড নেই", "No records")}</p>}

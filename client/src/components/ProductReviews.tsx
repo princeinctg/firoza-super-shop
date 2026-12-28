@@ -166,7 +166,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl sm:text-2xl font-black">{L("ক্রেতাদের মতামত", "Customer Reviews")}</h2>
         <select value={sort} onChange={e => { setSort(e.target.value); load(e.target.value); }}
-          className="border-2 border-purple-100 rounded-full px-3 py-2 text-sm font-bold bg-white" aria-label={L("সাজান", "Sort")}>
+          className="min-h-10 border-2 border-purple-100 rounded-full px-3 py-2 text-sm font-bold bg-white" aria-label={L("সাজান", "Sort")}>
           <option value="latest">{L("সর্বশেষ আগে", "Latest first")}</option>
           <option value="highest">{L("বেশি রেটিং আগে", "Highest rating")}</option>
           <option value="lowest">{L("কম রেটিং আগে", "Lowest rating")}</option>
@@ -206,7 +206,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
           <div className="mt-3 flex items-center gap-1">
             {[1, 2, 3, 4, 5].map(s => (
               <button key={s} type="button" onClick={() => setRating(s)} aria-label={L(`${s} স্টার`, `${s} star`)}
-                className={`leading-none transition active:scale-90 ${s <= rating ? "text-amber-400" : "text-slate-300"}`}><Star size={36} fill="currentColor" aria-hidden="true" /></button>
+                className={`grid h-11 w-11 place-items-center leading-none transition active:scale-90 ${s <= rating ? "text-amber-400" : "text-slate-300"}`}><Star size={36} fill="currentColor" aria-hidden="true" /></button>
             ))}
             <span className="ml-2 font-bold text-purple-700">{(lang === "en" ? STAR_LABELS_EN : STAR_LABELS_BN)[rating]}</span>
           </div>
@@ -238,7 +238,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                     {options.map((o, idx) => (
                       <button key={o.v} type="button" role="option" aria-selected={nameChoice === o.v}
                         onClick={() => { setNameChoice(o.v); setNameOpen(false); }}
-                        className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm min-h-11 ${nameChoice === o.v ? "bg-purple-400 text-white" : "bg-white text-slate-800"}`}>
+                        className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm min-h-11 ${nameChoice === o.v ? "bg-purple-600 text-white" : "bg-white text-slate-800"}`}>
                         <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-black ${nameChoice === o.v ? "bg-white text-purple-700" : "bg-purple-600 text-white"}`}>{idx + 1}</span>
                         <span className="min-w-0 flex-1 truncate"><b>{o.label}</b> - {o.nm || "—"}</span>
                         {nameChoice === o.v && <Check size={16} aria-hidden="true" className="shrink-0" />}
@@ -251,14 +251,14 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
             );
           })()}
           <textarea value={comment} onChange={e => setComment(e.target.value)} rows={3} maxLength={1000}
-            placeholder={L("পণ্যটি কেমন লাগলো লিখুন…", "How was the product?")}
+            placeholder={L("পণ্যটি কেমন লাগলো লিখুন…", "How was the product?")} aria-label={L("পণ্যটি কেমন লাগলো লিখুন…", "How was the product?")}
             className="mt-3 w-full border-2 border-purple-100 rounded-xl px-3 py-2.5 outline-none focus:border-purple-400" />
           <div className="mt-3 flex flex-wrap items-center gap-2">
             {images.map((src, i) => (
               <span key={i} className="relative">
                 <img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-16 h-16 object-cover rounded-xl" />
                 <button type="button" onClick={() => setImages(images.filter((_, j) => j !== i))}
-                  className="absolute -top-2 -right-2 bg-red-600 text-white w-6 h-6 rounded-full grid place-items-center" aria-label={L("ছবি বাদ দিন", "Remove photo")}><X size={13} aria-hidden="true" /></button>
+                  className="absolute -top-3 -right-3 grid h-10 w-10 place-items-center" aria-label={L("ছবি বাদ দিন", "Remove photo")}><span className="grid h-6 w-6 place-items-center rounded-full bg-red-600 text-white shadow"><X size={13} aria-hidden="true" /></span></button>
               </span>
             ))}
             {images.length < 3 && (
@@ -297,7 +297,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
       {!guest && !token() && (
         <p className="mt-4 text-sm text-slate-500 bg-slate-50 rounded-2xl p-3">
           {L("শুধু যাদের পেমেন্ট Paid হয়েছে, তারাই রিভিউ দিতে পারবেন।", "Only verified buyers whose payment is Paid can review.")}{" "}
-          <a href="/login" className="text-purple-700 font-black">{L("লগইন করুন", "Login")}</a>
+          <a href="/login" className="inline-flex min-h-10 items-center px-1 text-purple-700 font-black">{L("লগইন করুন", "Login")}</a>
         </p>
       )}
       {!guest && token() && eligible.length === 0 && myReviews.length === 0 && (
@@ -334,7 +334,7 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                 {r.reply?.text && (
                   <div className="mt-3 ml-3 sm:ml-8 bg-purple-50 border border-purple-100 rounded-2xl p-3 min-w-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-6 h-6 rounded-md object-cover shrink-0" />
+                      <img decoding="async" loading="lazy" src="/logo-mark.svg" alt="Firoza Super Shop logo" className="w-6 h-6 rounded-md object-cover shrink-0" />
                       <b className="text-sm break-words">Firoza Super Shop</b>
                       <span className="bg-blue-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full inline-flex items-center gap-1"><BadgeCheck size={12} aria-hidden="true" />{L("যাচাইকৃত দোকান", "Verified Shop")}</span>
                       <span className="text-xs text-slate-400 ml-auto">{r.reply.at ? fmtDate(r.reply.at) : ""}{r.reply.editedAt ? ` • ${L("বদলানো", "Edited")}` : ""}</span>
@@ -344,10 +344,10 @@ export default function ProductReviews({ productId, initialReviews, initialSumma
                 )}
                 <div className="mt-3 flex flex-wrap gap-2 text-sm font-bold">
                   {mine && !guest && <>
-                    <button onClick={() => startEdit(r)} className="text-purple-700 bg-purple-50 px-3 py-1.5 rounded-full inline-flex items-center gap-1.5"><Pencil size={14} aria-hidden="true" />{L("বদলান", "Edit")}</button>
-                    <button onClick={() => remove(r)} className="text-red-600 bg-red-50 px-3 py-1.5 rounded-full inline-flex items-center gap-1.5"><Trash2 size={14} aria-hidden="true" />{L("মুছুন", "Delete")}</button>
+                    <button onClick={() => startEdit(r)} className="text-purple-700 bg-purple-50 px-3 min-h-10 rounded-full inline-flex items-center gap-1.5"><Pencil size={14} aria-hidden="true" />{L("বদলান", "Edit")}</button>
+                    <button onClick={() => remove(r)} className="text-red-600 bg-red-50 px-3 min-h-10 rounded-full inline-flex items-center gap-1.5"><Trash2 size={14} aria-hidden="true" />{L("মুছুন", "Delete")}</button>
                   </>}
-                  {!mine && !guest && <button onClick={() => report(r)} className="text-slate-500 bg-slate-50 px-3 py-1.5 rounded-full inline-flex items-center gap-1.5"><Flag size={14} aria-hidden="true" />{L("রিপোর্ট", "Report")}</button>}
+                  {!mine && !guest && <button onClick={() => report(r)} className="text-slate-500 bg-slate-50 px-3 min-h-10 rounded-full inline-flex items-center gap-1.5"><Flag size={14} aria-hidden="true" />{L("রিপোর্ট", "Report")}</button>}
                 </div>
               </article>
             );

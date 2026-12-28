@@ -67,14 +67,14 @@ export default function GoogleCallback() {
           : "ইমেইল/অথেনটিকেটর অ্যাপের কোড অথবা রিকভারি কোড দিন।"}</p>
         <input required autoComplete="one-time-code" value={code}
           onChange={e => setCode(e.target.value.slice(0, 20))}
-          placeholder={lang === "en" ? "Verification / recovery code" : "যাচাই কোড / রিকভারি কোড"}
+          placeholder={lang === "en" ? "Verification / recovery code" : "যাচাই কোড / রিকভারি কোড"} aria-label={lang === "en" ? "Verification / recovery code" : "যাচাই কোড / রিকভারি কোড"}
           className="w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500" />
         {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
         <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">
           {lang === "en" ? "Verify & Login" : "যাচাই করে লগইন করুন"}
         </button>
         {challenge.methods.includes("email") && (
-          <button type="button" disabled={busy} className="text-sm text-purple-700 font-black"
+          <button type="button" disabled={busy} className="inline-flex min-h-10 items-center px-1 text-sm text-purple-700 font-black"
             onClick={async () => { try { await api("/api/auth/2fa/resend", { method: "POST", body: JSON.stringify({ challengeToken: challenge.token }) }); setMsg(lang === "en" ? "A new code was emailed to you." : "নতুন কোড ইমেইলে পাঠানো হয়েছে।"); } catch (err: any) { setMsg(err.message); } }}>
             {lang === "en" ? "Resend code" : "আবার কোড পাঠান"}
           </button>

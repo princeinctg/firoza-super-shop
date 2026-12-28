@@ -134,14 +134,14 @@ export default function OperatorPanel() {
           {!(me?.phones || []).length && <span className="text-sm text-slate-400">{L("এখনো নম্বর নেই", "No number yet")}</span>}
         </div>
         <div className="flex gap-2">
-          <input value={newPhone} onChange={e => setNewPhone(e.target.value)} inputMode="tel"
+          <input type="tel" autoComplete="tel" aria-label={L("নতুন মোবাইল নম্বর", "New mobile number")} value={newPhone} onChange={e => setNewPhone(e.target.value)} inputMode="tel"
             placeholder={L("নতুন মোবাইল নম্বর", "New mobile number")}
             className="border-2 border-purple-200 rounded-full px-4 py-2.5 flex-1 min-w-0 outline-none focus:border-purple-500" />
           <button type="button" onClick={addPhone} className="grad inline-flex items-center gap-1.5 text-white font-black px-5 py-2.5 rounded-full shrink-0">
             <AppIcon kind="plus" size={16} /> {L("যোগ করুন", "Add")}
           </button>
         </div>
-        {phoneMsg && <p className="text-sm font-bold mt-2">{phoneMsg}</p>}
+        {phoneMsg && <p role="status" className="text-sm font-bold mt-2 break-words">{phoneMsg}</p>}
       </div>
       <div className="bg-amber-50 border border-amber-200 rounded-3xl p-5 text-sm font-bold text-amber-900 space-y-1.5">
         <p className="flex items-start gap-1.5"><AppIcon kind="lock" size={15} className="mt-0.5" /> {L("ড্যাশবোর্ড, স্টেটমেন্ট, সেটিংস ও কুপন শুধু অ্যাডমিনের জন্য।", "Dashboard, Statement, Settings and Coupons are admin-only.")}</p>

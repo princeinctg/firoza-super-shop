@@ -93,9 +93,9 @@ export default function AdminMarketing() {
     } catch (err: any) { setMsg(err.message); }
   };
 
-  const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500 bg-white";
+  const input = "w-full min-h-[48px] border rounded-xl px-4 py-3 outline-none focus:border-purple-500 bg-white";
   const badge = (ok: boolean, yes: string, no: string) => (
-    <span className={`font-black text-sm px-3 py-1 rounded-full ${ok ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
+    <span className={`inline-flex items-center font-black text-sm px-3 py-1.5 rounded-full ${ok ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-800"}`}>
       {ok ? <><Check size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{yes}</> : <><TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{no}</>}
     </span>
   );
@@ -103,7 +103,7 @@ export default function AdminMarketing() {
   return (
     <div className="max-w-3xl">
       <h1 className="text-2xl sm:text-3xl font-black mb-4"><Target size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("মার্কেটিং", "Marketing")}</h1>
-      {msg && <p className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold">{msg}</p>}
+      {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold">{msg}</p>}
 
       <div className="bg-white rounded-3xl shadow-sm p-5 mb-4 space-y-3">
         <h2 className="font-black text-lg">{L("অবস্থা", "Status")}</h2>
@@ -127,7 +127,7 @@ export default function AdminMarketing() {
         <label className="block text-sm font-bold">Meta Pixel ID
           <input disabled={isOperator()} value={form.pixelId} inputMode="numeric"
             onChange={e => setForm({ ...form, pixelId: e.target.value })}
-            placeholder={L("যেমন 123456789012345", "e.g. 123456789012345")} className={input} />
+            aria-label={L("যেমন 123456789012345", "e.g. 123456789012345")} placeholder={L("যেমন 123456789012345", "e.g. 123456789012345")} className={input} />
         </label>
         <label className="block text-sm font-bold">{L("Facebook Page লিংক", "Facebook Page link")}
           <input disabled={isOperator()} value={form.facebookPageUrl}
@@ -143,16 +143,16 @@ export default function AdminMarketing() {
           <label className="block text-sm font-bold">{L("Facebook Page ID (ঐচ্ছিক)", "Facebook Page ID (optional)")}
             <input disabled={isOperator()} value={form.facebookPageId} inputMode="numeric"
               onChange={e => setForm({ ...form, facebookPageId: e.target.value })}
-              placeholder={L("সংখ্যা", "Number")} className={input} />
+              aria-label={L("সংখ্যা", "Number")} placeholder={L("সংখ্যা", "Number")} className={input} />
           </label>
         </div>
-        <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
+        <label className="flex min-h-[44px] items-center gap-2 text-sm font-bold cursor-pointer">
           <input disabled={isOperator()} type="checkbox" checked={!!form.chatEnabled}
             onChange={e => setForm({ ...form, chatEnabled: e.target.checked })}
             className="w-4 h-4 accent-purple-700" />
           {L("ওয়েবসাইটে Facebook Page + Messenger চ্যাট বাটন দেখাও", "Show Facebook Page + Messenger chat button on the website")}
         </label>
-        <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
+        <label className="flex min-h-[44px] items-center gap-2 text-sm font-bold cursor-pointer">
           <input disabled={isOperator()} type="checkbox" checked={!!form.consentBanner}
             onChange={e => setForm({ ...form, consentBanner: e.target.checked })}
             className="w-4 h-4 accent-purple-700" />
@@ -171,23 +171,23 @@ export default function AdminMarketing() {
         <p className="text-sm text-slate-600">{L("চালু ক্যাম্পেইন কাস্টমার ও গেস্ট — দুই হোম পেজের একদম উপরে বড় অফার ব্যানার হিসেবে দেখাবে: বড় শিরোনাম, ছাড় %, Shop Now বাটন আর মেয়াদ থাকলে লাইভ কাউন্টডাউন টাইমার (দিন/ঘণ্টা/মিনিট/সেকেন্ড)। মেয়াদ শেষ হলেই ব্যানার নিজে থেকে সরে যাবে। নতুন কাস্টমার পুরোনো নোটিফিকেশন পাবে না; “সবার জন্য চালু” টিক দিলে মেয়াদ থাকা পর্যন্ত নতুন সাইনআপও এই ক্যাম্পেইন দেখবে।", "The active campaign shows as the big offer banner at the very top of both the customer and guest home pages: big title, discount %, Shop Now button and — when an expiry is set — a live countdown timer (Days/Hours/Mins/Secs). The banner removes itself when the expiry passes. New customers never receive old notifications; tick “active for everyone” and new signups also see this campaign while it is valid.")}</p>
         <form onSubmit={saveCampaign} className="space-y-3">
           <input required value={camp.title} onChange={e => setCamp({ ...camp, title: e.target.value })}
-            placeholder={L("শিরোনাম — যেমন ধামাকা অফার!", "Title — e.g. Dhamaka offer!")} className={input} />
+            aria-label={L("শিরোনাম — যেমন ধামাকা অফার!", "Title — e.g. Dhamaka offer!")} placeholder={L("শিরোনাম — যেমন ধামাকা অফার!", "Title — e.g. Dhamaka offer!")} className={input} />
           <textarea value={camp.message} onChange={e => setCamp({ ...camp, message: e.target.value })}
-            placeholder={L("বিস্তারিত লিখুন", "Write details")} className={input} rows={2} />
+            aria-label={L("বিস্তারিত লিখুন", "Write details")} placeholder={L("বিস্তারিত লিখুন", "Write details")} className={input} rows={2} />
           <div className="grid sm:grid-cols-3 gap-3">
-            <select value={camp.category} onChange={e => setCamp({ ...camp, category: e.target.value })} className={input}>
+            <select aria-label={L("ক্যাম্পেইনের ধরন", "Campaign type")} value={camp.category} onChange={e => setCamp({ ...camp, category: e.target.value })} className={input}>
               <option value="mega">{L("ধামাকা / মেগা অফার", "Mega / Dhamaka")}</option>
               <option value="offers">{L("অফার", "Offer")}</option>
               <option value="products">{L("পণ্য", "Product")}</option>
             </select>
             <input type="number" min={0} max={100} value={camp.discountPercent}
               onChange={e => setCamp({ ...camp, discountPercent: e.target.value })}
-              placeholder={L("ছাড় %", "Discount %")} className={input} />
+              aria-label={L("ছাড় %", "Discount %")} placeholder={L("ছাড় %", "Discount %")} className={input} />
             <input value={camp.link} onChange={e => setCamp({ ...camp, link: e.target.value })}
-              placeholder={L("Shop Now লিংক — /shop", "Shop Now link — /shop")} className={input} />
+              aria-label={L("Shop Now লিংক — /shop", "Shop Now link — /shop")} placeholder={L("Shop Now লিংক — /shop", "Shop Now link — /shop")} className={input} />
           </div>
           <input value={camp.image} onChange={e => setCamp({ ...camp, image: e.target.value })}
-            placeholder={L("ব্যানার ছবির লিংক (ঐচ্ছিক) — https://…", "Banner image URL (optional) — https://…")} className={input} />
+            aria-label={L("ব্যানার ছবির লিংক (ঐচ্ছিক) — https://…", "Banner image URL (optional) — https://…")} placeholder={L("ব্যানার ছবির লিংক (ঐচ্ছিক) — https://…", "Banner image URL (optional) — https://…")} className={input} />
           <div className="grid sm:grid-cols-2 gap-3">
             <label className="block text-sm font-bold">{L("প্রকাশের সময় (খালি = এখনই)", "Publish time (empty = now)")}
               <input type="datetime-local" value={camp.publishAt}
@@ -197,17 +197,17 @@ export default function AdminMarketing() {
                 onChange={e => setCamp({ ...camp, expiresAt: e.target.value })} className={input} /></label>
           </div>
           <p className="text-xs font-bold text-amber-700 bg-amber-50 rounded-xl p-3">{L("কাউন্টডাউন টাইমার চাইলে মেয়াদ শেষের তারিখ-সময় অবশ্যই দিন — ওই সময় পর্যন্ত ব্যানারে দিন/ঘণ্টা/মিনিট/সেকেন্ড গুনতে থাকবে, তারপর ব্যানার সরে যাবে। মেয়াদ খালি রাখলে টাইমার ছাড়া শুধু “সীমিত সময়” লেখা দেখাবে।", "For the countdown timer you must set the expiry date & time — the banner counts down Days/Hours/Mins/Secs until then, then removes itself. Leave expiry empty and it shows only “Limited time” with no timer.")}</p>
-          <label className="flex items-center gap-2 text-sm font-bold cursor-pointer">
+          <label className="flex min-h-[44px] items-center gap-2 text-sm font-bold cursor-pointer">
             <input type="checkbox" checked={!!camp.activeCampaign}
               onChange={e => setCamp({ ...camp, activeCampaign: e.target.checked })}
               className="w-4 h-4 accent-purple-700" />
             {L("সবার জন্য চালু (নতুন সাইনআপও দেখবে, মেয়াদ পর্যন্ত)", "Active for everyone (new signups too, until expiry)")}
           </label>
           <div className="flex gap-2">
-            <button className="grad text-white font-black px-6 py-3 rounded-full">
+            <button className="inline-flex min-h-[48px] items-center grad text-white font-black px-6 py-3 rounded-full">
               {camp._id ? L("ক্যাম্পেইন আপডেট", "Update campaign") : L("ক্যাম্পেইন প্রকাশ করুন", "Publish campaign")}</button>
             {camp._id && <button type="button" onClick={() => setCamp(emptyCamp)}
-              className="bg-slate-100 font-black px-5 py-3 rounded-full">{L("বাতিল", "Cancel")}</button>}
+              className="inline-flex min-h-[48px] items-center bg-slate-100 font-black px-5 py-3 rounded-full">{L("বাতিল", "Cancel")}</button>}
           </div>
         </form>
         {campaigns.length > 0 && (

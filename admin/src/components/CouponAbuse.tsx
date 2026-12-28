@@ -187,7 +187,7 @@ export default function CouponAbuse({ collapsible = false }: { collapsible?: boo
                     </Link>
                     {s.isBlocked ? (
                       <button type="button" disabled={!!busyId} onClick={() => toggleBlock(s)}
-                        className="inline-flex items-center justify-center gap-2 px-4 min-h-[48px] rounded-xl text-sm font-bold bg-green-600 text-white disabled:opacity-50">
+                        className="inline-flex items-center justify-center gap-2 px-4 min-h-[48px] rounded-xl text-sm font-bold bg-green-700 text-white disabled:opacity-50">
                         {busyId === String(s.id)
                           ? <LoaderCircle size={16} strokeWidth={2.2} aria-hidden="true" className="animate-spin shrink-0" />
                           : <LockOpen size={16} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />}
@@ -214,23 +214,23 @@ export default function CouponAbuse({ collapsible = false }: { collapsible?: boo
             </h3>
             {coupons.length === 0
               ? <p className="bg-slate-50 rounded-2xl p-5 text-center text-slate-400 font-bold">{L("কুপন ব্যবহারের তথ্য নেই", "No coupon usage yet")}</p>
-              : <div className="overflow-x-auto rounded-2xl border border-slate-200/70">
+              : <div className="overflow-x-auto rounded-2xl border border-slate-200/70" tabIndex={0} role="region" aria-label={L("কুপন অনুযায়ী ব্যবহার", "Usage by coupon")}>
                   <table className="w-full text-sm min-w-[640px]">
                     <thead>
                       <tr className="bg-purple-50 text-left text-purple-900">
-                        <th className="px-3 py-2.5 font-black">{L("কোড", "Code")}</th>
-                        <th className="px-3 py-2.5 font-black text-right">{L("ব্যবহৃত", "Used")}</th>
-                        <th className="px-3 py-2.5 font-black text-right">
+                        <th scope="col" className="px-3 py-2.5 font-black">{L("কোড", "Code")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">{L("ব্যবহৃত", "Used")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">
                           <Users size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />{L("আলাদা কাস্টমার", "Unique users")}
                         </th>
-                        <th className="px-3 py-2.5 font-black text-right">
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">
                           <Phone size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />{L("আলাদা নম্বর", "Unique phones")}
                         </th>
-                        <th className="px-3 py-2.5 font-black text-right">{L("মোট ছাড়", "Discount total")}</th>
-                        <th className="px-3 py-2.5 font-black text-right">
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">{L("মোট ছাড়", "Discount total")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">
                           <ShoppingBag size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />{L("অর্ডার", "Orders")}
                         </th>
-                        <th className="px-3 py-2.5 font-black text-right">{L("বাতিল", "Cancelled")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">{L("বাতিল", "Cancelled")}</th>
                       </tr>
                     </thead>
                     <tbody>

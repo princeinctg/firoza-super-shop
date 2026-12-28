@@ -218,19 +218,19 @@ export default function CouponAbuse({ collapsible = false }: { collapsible?: boo
                   <table className="w-full text-sm min-w-[640px]">
                     <thead>
                       <tr className="bg-purple-50 text-left text-purple-900">
-                        <th className="px-3 py-2.5 font-black">{L("কোড", "Code")}</th>
-                        <th className="px-3 py-2.5 font-black text-right">{L("ব্যবহৃত", "Used")}</th>
-                        <th className="px-3 py-2.5 font-black text-right">
+                        <th scope="col" className="px-3 py-2.5 font-black">{L("কোড", "Code")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">{L("ব্যবহৃত", "Used")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">
                           <Users size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />{L("আলাদা কাস্টমার", "Unique users")}
                         </th>
-                        <th className="px-3 py-2.5 font-black text-right">
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">
                           <Phone size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />{L("আলাদা নম্বর", "Unique phones")}
                         </th>
-                        <th className="px-3 py-2.5 font-black text-right">{L("মোট ছাড়", "Discount total")}</th>
-                        <th className="px-3 py-2.5 font-black text-right">
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">{L("মোট ছাড়", "Discount total")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">
                           <ShoppingBag size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />{L("অর্ডার", "Orders")}
                         </th>
-                        <th className="px-3 py-2.5 font-black text-right">{L("বাতিল", "Cancelled")}</th>
+                        <th scope="col" className="px-3 py-2.5 font-black text-right">{L("বাতিল", "Cancelled")}</th>
                       </tr>
                     </thead>
                     <tbody>

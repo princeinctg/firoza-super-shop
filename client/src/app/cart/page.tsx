@@ -23,7 +23,7 @@ export default function CartPage() {
         <h1 className="text-3xl font-black">{t("shoppingCart")} <span className="text-base text-purple-700">({cart.reduce((s, i) => s + i.quantity, 0)})</span></h1>
         {cart.length > 0 && (
           <button onClick={() => { if (confirm(L("কার্টের সব পণ্য মুছে ফেলবেন?", "Clear all cart items?"))) save([]); }}
-            className="bg-red-600 text-white font-black px-4 py-2 rounded-full text-sm shadow inline-flex items-center gap-1.5"><Trash2 size={15} aria-hidden="true" />{L("সব মুছুন", "Clear All")}</button>
+            className="bg-red-600 text-white font-black px-4 min-h-10 rounded-full text-sm shadow inline-flex items-center gap-1.5"><Trash2 size={15} aria-hidden="true" />{L("সব মুছুন", "Clear All")}</button>
         )}
       </div>
       {!loaded ? <div className="bg-white rounded-3xl p-10 text-center animate-pulse text-slate-500">{t("loading")}</div>
@@ -57,7 +57,7 @@ export default function CartPage() {
                 <p className="flex justify-between text-lg border-t pt-2"><span>{t("total")}</span><b className="text-purple-700">{taka(subtotal + delivery)}</b></p>
               </div>
               <Link href={token() ? "/checkout" : "/login?next=/checkout"} className="grad text-white font-bold flex items-center justify-center gap-1.5 py-3 rounded-full mt-4">{t("checkout")}<ArrowRight size={17} aria-hidden="true" /></Link>
-              <Link href="/shop" className="block text-center text-purple-700 font-bold py-2 text-sm">{t("continueShopping")}</Link>
+              <Link href="/shop" className="flex min-h-10 items-center justify-center text-center text-purple-700 font-bold text-sm">{t("continueShopping")}</Link>
             </div>
           </Reveal>
         </div>

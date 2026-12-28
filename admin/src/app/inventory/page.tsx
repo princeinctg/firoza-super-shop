@@ -33,10 +33,10 @@ export default function AdminInventory() {
       <p className="text-sm text-slate-500 mb-4">{L("সর্বশেষ ২০০টি মজুদ ঢোকা/বের হওয়ার রেকর্ড।", "Latest 200 stock movements.")}</p>
       {msg && <p role="status" className="mb-3 rounded-2xl bg-red-50 p-3 text-sm font-bold text-red-600">{msg}</p>}
       <div className="flex flex-wrap gap-2 mb-4">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("পণ্য / অর্ডার খুঁজুন…", "Search product / order…")}
-          className="flex-1 min-w-[180px] border-2 border-purple-200 rounded-full px-5 py-2.5 bg-white outline-none focus:border-purple-500" />
-        <select value={type} onChange={e => setType(e.target.value)}
-          className="border-2 border-purple-200 rounded-full px-4 py-2.5 bg-white font-bold text-sm max-w-full">
+        <input value={q} onChange={e => setQ(e.target.value)} aria-label={L("পণ্য / অর্ডার খুঁজুন…", "Search product / order…")} placeholder={L("পণ্য / অর্ডার খুঁজুন…", "Search product / order…")}
+          className="flex-1 min-h-[44px] min-w-[180px] border-2 border-purple-200 rounded-full px-5 py-2.5 bg-white outline-none focus:border-purple-500" />
+        <select aria-label={L("ধরন দিয়ে খুঁজুন", "Filter by type")} value={type} onChange={e => setType(e.target.value)}
+          className="min-h-[44px] border-2 border-purple-200 rounded-full px-4 py-2.5 bg-white font-bold text-sm max-w-full">
           <option value="">{L("সব ধরন", "All types")}</option>
           {types.map(s => <option key={s} value={s}>{typeLabel(s)}</option>)}
         </select>

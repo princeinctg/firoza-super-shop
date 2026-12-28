@@ -116,22 +116,22 @@ export default function AdminLogin() {
     } catch (err: any) { setMsg(err.message); }
     finally { busyRef.current = false; setBusy(false); }
   }
-  const input = "w-full border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
+  const input = "w-full min-h-[48px] border rounded-xl px-4 py-3 outline-none focus:border-purple-500";
   return (
     <div className="min-h-screen grid place-items-center p-4 bg-gradient-to-br from-purple-100 via-pink-50 to-cyan-50">
       <form onSubmit={submit} className="bg-white rounded-3xl shadow-xl p-7 w-full max-w-md space-y-3">
         <img decoding="async" src="/logo.svg" alt="Firoza Super Shop Admin" className="mx-auto w-64 max-w-full h-auto" /><h1 className="sr-only">FIROZA</h1>
         <p className="text-center text-slate-500 text-sm">{mode === "login" ? t("login.subtitle") : mode === "twofa" ? L("টু-স্টেপ যাচাই — ইমেইল/অথেনটিকেটর কোড বা রিকভারি কোড দিন", "Two-step verification — enter your email/authenticator or recovery code") : L("পাসওয়ার্ড ফিরে পান — ইমেইলে OTP যাবে", "Recover password — OTP will go to your email")}</p>
-        <input required type="email" value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} className={input} placeholder={t("login.email")} autoComplete="email" />
+        <input required type="email" aria-label={t("login.email")} value={email} onChange={e => { setEmail(e.target.value); setFaceChallenge(null); }} className={input} placeholder={t("login.email")} autoComplete="email" />
         {mode === "login" && <>
-          <input required type="password" value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} autoComplete="current-password" />
+          <input required type="password" aria-label={t("login.password")} value={password} onChange={e => setPassword(e.target.value)} className={input} placeholder={t("login.password")} autoComplete="current-password" />
           <p className="text-right"><button type="button" onClick={() => { setMode("forgot"); setMsg(""); setOk(""); }}
-            className="text-sm text-purple-700 font-bold">{L("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}</button></p>
+            className="inline-flex min-h-[44px] items-center px-2 -mr-2 text-sm text-purple-700 font-bold">{L("পাসওয়ার্ড ভুলে গেছেন?", "Forgot password?")}</button></p>
         </>}
         {mode === "twofa" && <>
           <input required autoComplete="one-time-code" value={twofaCode}
             onChange={e => setTwofaCode(e.target.value.slice(0, 20))}
-            placeholder={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} className={input} />
+            aria-label={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} placeholder={L("যাচাই কোড / রিকভারি কোড", "Verification / recovery code")} className={input} />
           <p className="text-center text-sm text-slate-500">
             {[
               twofaMethods.includes("email") ? (emailDelivered ? L("ইমেইল কোড", "Email code") : L("ইমেইল কোড পাঠানো যায়নি", "Email code not sent")) : "",
@@ -155,7 +155,7 @@ export default function AdminLogin() {
           )}
           {twofaMethods.includes("email") && (
             <p className="text-center text-sm text-slate-500">
-              <button type="button" disabled={busy} className="text-purple-700 font-black disabled:text-slate-400"
+              <button type="button" disabled={busy} className="inline-flex min-h-[44px] items-center px-2 text-purple-700 font-black disabled:text-slate-400"
                 onClick={async () => { try { await api("/api/auth/2fa/resend", { method: "POST", body: JSON.stringify({ challengeToken }) }); setOk(L("নতুন কোড ইমেইলে পাঠানো হয়েছে।", "A new code was emailed to you.")); } catch (err: any) { setMsg(err.message); } }}>
                 {L("আবার কোড পাঠান", "Resend code")}
               </button></p>
@@ -163,12 +163,12 @@ export default function AdminLogin() {
         </>}
         {mode === "reset" && <>
           <input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
-            onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} onPaste={pasteOtp(setCode)} placeholder={L("৬ সংখ্যার OTP কোড", "6-digit OTP code")} className={input} />
+            onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} onPaste={pasteOtp(setCode)} aria-label={L("৬ সংখ্যার OTP কোড", "6-digit OTP code")} placeholder={L("৬ সংখ্যার OTP কোড", "6-digit OTP code")} className={input} />
           <input required type="password" minLength={6} value={newPassword} onChange={e => setNewPassword(e.target.value)}
-            placeholder={L("নতুন পাসওয়ার্ড", "New password")} className={input} autoComplete="new-password" />
+            aria-label={L("নতুন পাসওয়ার্ড", "New password")} placeholder={L("নতুন পাসওয়ার্ড", "New password")} className={input} autoComplete="new-password" />
         </>}
         {mode === "reset" && <p className="text-center text-sm text-slate-500">{L("কোড পাননি? Spam/Promotions ফোল্ডার দেখুন।", "Didn't get the code? Check Spam/Promotions.")}{" "}
-          <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="text-purple-700 font-black disabled:text-slate-400">
+          <button type="button" disabled={cooldown > 0 || busy} onClick={resend} className="inline-flex min-h-[44px] items-center px-2 text-purple-700 font-black disabled:text-slate-400">
             {cooldown > 0 ? L(`${cooldown} সেকেন্ড পর আবার পাঠান`, `Resend in ${cooldown}s`) : L("আবার OTP পাঠান", "Resend OTP")}
           </button></p>}
         {(mode === "forgot" || mode === "reset") && faceChallenge && (
@@ -184,9 +184,9 @@ export default function AdminLogin() {
               }} />
           </div>
         )}
-        {ok && <p className="bg-green-50 text-green-700 text-sm rounded-xl p-3">{ok}</p>}
-        {msg && <p className="bg-red-50 text-red-600 text-sm rounded-xl p-3">{msg}</p>}
-        <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">
+        {ok && <p role="status" className="bg-green-50 text-green-700 text-sm font-bold rounded-xl p-3">{ok}</p>}
+        {msg && <p role="alert" className="bg-red-50 text-red-600 text-sm font-bold rounded-xl p-3">{msg}</p>}
+        <button disabled={busy} className="grad text-white font-black w-full min-h-[48px] py-3 rounded-full disabled:opacity-60">
           {mode === "login" ? t("login.button") : mode === "twofa" ? L("যাচাই করে লগইন করুন", "Verify & Login") : mode === "forgot" ? L("OTP পাঠান", "Send OTP") : L("পাসওয়ার্ড বদলান", "Reset password")}
         </button>
         {mode === "login" && <>

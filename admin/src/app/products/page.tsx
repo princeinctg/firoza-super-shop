@@ -1063,7 +1063,7 @@ export default function AdminProducts() {
             </h2>
             {editingId && (
               <button type="button" onClick={cancelEdit}
-                className="ml-auto shrink-0 whitespace-nowrap flex items-center gap-1 text-sm font-bold text-red-600 bg-red-50 px-3 py-1.5 rounded-full">
+                className="ml-auto shrink-0 whitespace-nowrap flex min-h-[40px] items-center gap-1 text-sm font-bold text-red-600 bg-red-50 px-4 py-1.5 rounded-full">
                 <X size={15} /> {t("products.cancelEdit")}
               </button>
             )}
@@ -1071,80 +1071,80 @@ export default function AdminProducts() {
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 [&>*]:min-w-0">
             <div className="sm:col-span-2">
-              <label className={label}>{t("products.name")}</label>
-              <input required placeholder={t("products.namePlaceholder")} value={form.name}
+              <label className={label} htmlFor="product-name">{t("products.name")}</label>
+              <input id="product-name" aria-label={t("products.name")} required placeholder={t("products.namePlaceholder")} value={form.name}
                 onChange={e => set({ name: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.category")}</label>
-              <select required value={form.category} onChange={e => set({ category: e.target.value })} className={input}>
+              <label className={label} htmlFor="product-category">{t("products.category")}</label>
+              <select id="product-category" aria-label={t("products.category")} required value={form.category} onChange={e => set({ category: e.target.value })} className={input}>
                 <option value="">{t("products.chooseCategory")}</option>
                 {cats.map(c => <option key={idOf(c)} value={idOf(c)}>{c.name}</option>)}
               </select>
             </div>
             <div>
-              <label className={label}>{t("products.brand")}</label>
-              <select value={form.brand} onChange={e => set({ brand: e.target.value })} className={input}>
+              <label className={label} htmlFor="product-brand">{t("products.brand")}</label>
+              <select id="product-brand" aria-label={t("products.brand")} value={form.brand} onChange={e => set({ brand: e.target.value })} className={input}>
                 <option value="">{t("products.noBrand")}</option>
                 {brandOptions.map(b => <option key={idOf(b)} value={idOf(b)}>{b.name}</option>)}
               </select>
             </div>
 
             <div>
-              <label className={label}>{t("products.price")}</label>
-              <input required type="number" min="0" step="any" placeholder={t("products.pricePlaceholder")} value={form.price}
+              <label className={label} htmlFor="product-price">{t("products.price")}</label>
+              <input id="product-price" aria-label={t("products.price")} required type="number" min="0" step="any" placeholder={t("products.pricePlaceholder")} value={form.price}
                 onChange={e => set({ price: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.discountPrice")}</label>
-              <input type="number" min="0" step="any" placeholder={t("products.discountPlaceholder")} value={form.discountPrice}
+              <label className={label} htmlFor="product-discountPrice">{t("products.discountPrice")}</label>
+              <input id="product-discountPrice" aria-label={t("products.discountPrice")} type="number" min="0" step="any" placeholder={t("products.discountPlaceholder")} value={form.discountPrice}
                 onChange={e => set({ discountPrice: e.target.value })} className={input} />
             </div>
             {!isOperator() && <div>
-              <label className={label}>{t("products.purchasePrice")}</label>
-              <input type="number" min="0" step="any" placeholder={t("products.purchasePlaceholder")} value={form.purchasePrice}
+              <label className={label} htmlFor="product-purchasePrice">{t("products.purchasePrice")}</label>
+              <input id="product-purchasePrice" aria-label={t("products.purchasePrice")} type="number" min="0" step="any" placeholder={t("products.purchasePlaceholder")} value={form.purchasePrice}
                 onChange={e => set({ purchasePrice: e.target.value })} className={input} />
             </div>}
             <div>
-              <label className={label}>{t("products.physicalStock")}</label>
-              <input type="number" min="0" placeholder={t("products.stockPlaceholder")} value={form.physicalStock}
+              <label className={label} htmlFor="product-physicalStock">{t("products.physicalStock")}</label>
+              <input id="product-physicalStock" aria-label={t("products.physicalStock")} type="number" min="0" placeholder={t("products.stockPlaceholder")} value={form.physicalStock}
                 onChange={e => set({ physicalStock: e.target.value })} className={input} />
             </div>
 
             <div>
-              <label className={label}>{t("products.lowStockThreshold")}</label>
-              <input type="number" min="0" placeholder="5" value={form.lowStockThreshold}
+              <label className={label} htmlFor="product-lowStockThreshold">{t("products.lowStockThreshold")}</label>
+              <input id="product-lowStockThreshold" aria-label={t("products.lowStockThreshold")} type="number" min="0" placeholder="5" value={form.lowStockThreshold}
                 onChange={e => set({ lowStockThreshold: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.packageSize")}</label>
-              <input placeholder={t("products.packagePlaceholder")} value={form.packageSize}
+              <label className={label} htmlFor="product-packageSize">{t("products.packageSize")}</label>
+              <input id="product-packageSize" aria-label={t("products.packageSize")} placeholder={t("products.packagePlaceholder")} value={form.packageSize}
                 onChange={e => set({ packageSize: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.unit")}</label>
-              <input placeholder={t("products.unitPlaceholder")} value={form.unit}
+              <label className={label} htmlFor="product-unit">{t("products.unit")}</label>
+              <input id="product-unit" aria-label={t("products.unit")} placeholder={t("products.unitPlaceholder")} value={form.unit}
                 onChange={e => set({ unit: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.sku")}</label>
-              <input placeholder="SKU" value={form.sku}
+              <label className={label} htmlFor="product-sku">{t("products.sku")}</label>
+              <input id="product-sku" aria-label={t("products.sku")} placeholder="SKU" value={form.sku}
                 onChange={e => set({ sku: e.target.value })} className={input} />
             </div>
 
             <div>
-              <label className={label}>{t("products.barcode")}</label>
-              <input placeholder={t("products.barcode")} value={form.barcode}
+              <label className={label} htmlFor="product-barcode">{t("products.barcode")}</label>
+              <input id="product-barcode" aria-label={t("products.barcode")} placeholder={t("products.barcode")} value={form.barcode}
                 onChange={e => set({ barcode: e.target.value })} className={input} />
             </div>
             <div className="sm:col-span-2">
-              <label className={label}>{t("products.tags")}</label>
-              <input placeholder={t("products.tagsPlaceholder")} value={form.tags}
+              <label className={label} htmlFor="product-tags">{t("products.tags")}</label>
+              <input id="product-tags" aria-label={t("products.tags")} placeholder={t("products.tagsPlaceholder")} value={form.tags}
                 onChange={e => set({ tags: e.target.value })} className={input} />
             </div>
             <div>
-              <label className={label}>{t("products.description")}</label>
-              <input placeholder={t("products.description")} value={form.description}
+              <label className={label} htmlFor="product-description">{t("products.description")}</label>
+              <input id="product-description" aria-label={t("products.description")} placeholder={t("products.description")} value={form.description}
                 onChange={e => set({ description: e.target.value })} className={input} />
             </div>
           </div>
@@ -1168,7 +1168,7 @@ export default function AdminProducts() {
 
           {/* images */}
           <div className="mt-5 border-t pt-4">
-            <label className={label}>{t("products.images", { count: form.images.length })} <span className="text-red-600">*</span></label>
+            <p className={label}>{t("products.images", { count: form.images.length })} <span className="text-red-600" aria-hidden="true">*</span></p>
             {form.images.length > 0 && (
               <div className="flex flex-wrap gap-3 mb-3">
                 {form.images.map((src, i) => (
@@ -1176,25 +1176,25 @@ export default function AdminProducts() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img decoding="async" loading="lazy" src={optimizedImage(src, 320)} alt="" className="w-24 h-24 object-cover rounded-2xl border bg-purple-50" />
                     {i === 0 && (
-                      <span className="absolute top-1 left-1 bg-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full">{t("products.main")}</span>
+                      <span className="absolute top-1 left-1 bg-purple-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{t("products.main")}</span>
                     )}
                     <button type="button" aria-label={t("products.removeImage")}
                       onClick={() => setForm(f => ({ ...f, images: f.images.filter((_, j) => j !== i) }))}
-                      className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1 shadow">
-                      <X size={13} />
+                      className="absolute -top-2 -right-2 grid h-9 w-9 place-items-center bg-red-600 text-white rounded-full shadow">
+                      <X size={16} aria-hidden="true" />
                     </button>
                     <div className="flex gap-1 mt-1">
                       <button type="button" aria-label={L("ছবি বামে সরান", "Move image left")} disabled={i === 0}
                         onClick={() => setForm(f => { const next=[...f.images]; [next[i-1],next[i]]=[next[i],next[i-1]]; return {...f,images:next}; })}
-                        className="flex-1 bg-slate-100 rounded-full py-1 text-[11px] font-black disabled:opacity-30">←</button>
+                        className="flex-1 min-h-[36px] bg-slate-100 rounded-full py-1 text-xs font-black disabled:opacity-30">←</button>
                       <button type="button" aria-label={L("ছবি ডানে সরান", "Move image right")} disabled={i === form.images.length - 1}
                         onClick={() => setForm(f => { const next=[...f.images]; [next[i+1],next[i]]=[next[i],next[i+1]]; return {...f,images:next}; })}
-                        className="flex-1 bg-slate-100 rounded-full py-1 text-[11px] font-black disabled:opacity-30">→</button>
+                        className="flex-1 min-h-[36px] bg-slate-100 rounded-full py-1 text-xs font-black disabled:opacity-30">→</button>
                     </div>
                     {i !== 0 && (
                       <button type="button" title={t("products.makeMainTitle")}
                         onClick={() => setForm(f => ({ ...f, images: [f.images[i], ...f.images.filter((_, j) => j !== i)] }))}
-                        className="mt-1 w-full flex items-center justify-center gap-1 text-[11px] font-bold text-purple-700 bg-purple-50 rounded-full py-1">
+                        className="mt-1 w-full flex min-h-[36px] items-center justify-center gap-1 text-xs font-bold text-purple-700 bg-purple-50 rounded-full py-1">
                         <Star size={11} /> {t("products.makeMain")}
                       </button>
                     )}
@@ -1213,7 +1213,7 @@ export default function AdminProducts() {
                   onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onGalleryFiles(f); }} />
                 {/* King: product photo straight from phone camera */}
                 <button type="button" onClick={() => { preloadAiModel(); cameraRef.current?.click(); }}
-                  className="flex min-w-0 items-center gap-1.5 bg-emerald-600 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
+                  className="flex min-w-0 items-center gap-1.5 bg-emerald-700 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
                   <Camera size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : "AI Camera"}</span>
                 </button>
                 <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
@@ -1221,19 +1221,19 @@ export default function AdminProducts() {
                 </div>
 
                 <button type="button" onClick={onPastePic}
-                  className="mt-2 flex w-full min-w-0 items-center gap-1.5 bg-sky-600 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
+                  className="mt-2 flex w-full min-w-0 items-center gap-1.5 bg-sky-700 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
                   <ImagePlus size={18} className="shrink-0" /> <span className="truncate">{L("Paste pic (onek gulao hobe)", "Paste photos (multiple OK)")}</span>
                 </button>
                 <p className="text-[11px] text-slate-500 mt-1">{L("Website theke pic copy kore Paste chapao — browser e Ctrl+V o cholbe.", "Copy a photo from a website, then press Paste — Ctrl+V works in a browser too.")}</p>
                 <p className="text-[11px] font-bold text-sky-700 mt-2">{L("Keyboard clipboard pic: niche box-e tap kore ekta ekta kore onek pic select koro — sob add hobe, detail auto ashbe ↓", "Keyboard clipboard: tap the box below and pick photos one by one — all are added, details auto-fill ↓")}</p>
-                <div data-paste-box="1" contentEditable suppressContentEditableWarning role="textbox"
+                <div data-paste-box="1" contentEditable suppressContentEditableWarning role="textbox" tabIndex={0}
                   aria-label={L("Paste box — ekhane pic paste koro", "Paste box — paste photo here")}
                   onPaste={onPasteBoxPaste} onInput={onPasteBoxInput}
                   onDragOver={e => e.preventDefault()} onDrop={onPasteBoxDrop}
                   className="mt-1 min-h-[48px] rounded-xl border-2 border-dashed border-sky-300 bg-sky-50 px-3 py-3 text-sm font-bold text-sky-800 outline-none focus:border-sky-500" />
                 {upload && (
                   <div className="mt-2">
-                    <div className="h-2.5 bg-purple-50 rounded-full overflow-hidden">
+                    <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((upload.done / upload.total) * 100)} className="h-2.5 bg-purple-50 rounded-full overflow-hidden">
                       <div className="h-full grad transition-all"
                         style={{ width: `${Math.round((upload.done / upload.total) * 100)}%` }} />
                     </div>
@@ -1248,14 +1248,14 @@ export default function AdminProducts() {
                       <div key={x.url} className="relative w-24">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={x.url} alt={x.name} className="w-24 h-24 object-cover rounded-2xl border bg-purple-50 opacity-70" />
-                        <span className="absolute inset-x-1 bottom-1 bg-purple-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full text-center">{t("products.uploading")}</span>
+                        <span className="absolute inset-x-1 bottom-1 bg-purple-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full text-center">{t("products.uploading")}</span>
                       </div>
                     ))}
                   </div>
                 )}
                 {aiPhotos.length > 0 && (
                   <div className="mt-3 border-2 border-purple-200 rounded-2xl p-3 bg-purple-50/60">
-                    <div className="flex items-center gap-2 mb-1"><p className="font-black text-sm">AI Camera — {aiPhotos.length} {L("ta pic", "photos")}</p><button type="button" onClick={closeAiCamera} className="ml-auto bg-white border border-red-200 text-red-600 rounded-full px-3 py-1.5 text-xs font-black">← {L("Back / Bondho", "Back / Close")}</button></div>
+                    <div className="flex items-center gap-2 mb-1"><p className="font-black text-sm">AI Camera — {aiPhotos.length} {L("ta pic", "photos")}</p><button type="button" onClick={closeAiCamera} className="ml-auto inline-flex min-h-[40px] items-center bg-white border border-red-200 text-red-600 rounded-full px-4 py-1.5 text-xs font-black">← {L("Back / Bondho", "Back / Close")}</button></div>
                     <p className="text-xs text-slate-500 mb-2">{AI_WHITE_BG_AUTO ? L("Front/back/side — prottekta white bg + high scale. Order sajao, cover select koro, tarpor Use all.", "Front/back/side — each white bg + high scale. Reorder, set cover, then Use all.") : L("Front/back/side — product detail porbe, original pic use hobe (white bg OFF). Order sajao, cover select koro, tarpor Use all.", "Front/back/side — reads product details, original photo is used (white bg OFF). Reorder, set cover, then Use all.")}</p>
                     <div className="grid gap-3">
                       {aiPhotos.map((p, idx) => (
@@ -1264,17 +1264,17 @@ export default function AdminProducts() {
                             <b className="text-sm">#{idx + 1}</b>
                             <select value={p.side} aria-label={L("ছবির দিক", "Photo side")}
                               onChange={e => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, side: e.target.value } : x))}
-                              className="border rounded-full px-2 py-1 text-xs font-bold">
+                              className="min-h-[40px] border rounded-full px-3 py-1 text-xs font-bold bg-white">
                               {["Front","Back","Side","Other"].map(s => <option key={s}>{s}</option>)}
                             </select>
                             {aiCoverId === p.id
-                              ? <span className="bg-purple-600 text-white text-[11px] font-black px-2 py-1 rounded-full">★ Cover</span>
-                              : <button type="button" onClick={() => setAiCoverId(p.id)} className="bg-purple-50 text-purple-700 text-[11px] font-black px-2 py-1 rounded-full">{L("Cover koro","Set cover")}</button>}
+                              ? <span className="inline-flex min-h-[36px] items-center bg-purple-600 text-white text-xs font-black px-3 py-1 rounded-full">★ Cover</span>
+                              : <button type="button" onClick={() => setAiCoverId(p.id)} className="min-h-[36px] bg-purple-50 text-purple-700 text-xs font-black px-3 py-1 rounded-full">{L("Cover koro","Set cover")}</button>}
                             <span className="ml-auto flex gap-1">
-                              <button type="button" aria-label={L("বামে সরান", "Move left")} disabled={idx === 0} onClick={() => moveAiPhoto(p.id, -1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">←</button>
-                              <button type="button" aria-label={L("ডানে সরান", "Move right")} disabled={idx === aiPhotos.length - 1} onClick={() => moveAiPhoto(p.id, 1)} className="bg-slate-100 rounded-full px-2 py-1 text-xs font-black disabled:opacity-30">→</button>
-                              <button type="button" onClick={() => { removeAiPhoto(p.id); cameraRef.current?.click(); }} className="bg-emerald-50 text-emerald-700 rounded-full px-2 py-1 text-xs font-black">{L("Abar pic","Retake")}</button>
-                              <button type="button" onClick={() => removeAiPhoto(p.id)} className="bg-red-50 text-red-600 rounded-full px-2 py-1 text-xs font-black">{L("Bad","Remove")}</button>
+                              <button type="button" aria-label={L("বামে সরান", "Move left")} disabled={idx === 0} onClick={() => moveAiPhoto(p.id, -1)} className="grid h-9 w-9 place-items-center bg-slate-100 rounded-full text-xs font-black disabled:opacity-30">←</button>
+                              <button type="button" aria-label={L("ডানে সরান", "Move right")} disabled={idx === aiPhotos.length - 1} onClick={() => moveAiPhoto(p.id, 1)} className="grid h-9 w-9 place-items-center bg-slate-100 rounded-full text-xs font-black disabled:opacity-30">→</button>
+                              <button type="button" onClick={() => { removeAiPhoto(p.id); cameraRef.current?.click(); }} className="min-h-[36px] bg-emerald-50 text-emerald-700 rounded-full px-3 py-1 text-xs font-black">{L("Abar pic","Retake")}</button>
+                              <button type="button" onClick={() => removeAiPhoto(p.id)} className="min-h-[36px] bg-red-50 text-red-600 rounded-full px-3 py-1 text-xs font-black">{L("Bad","Remove")}</button>
                             </span>
                           </div>
                           <div className={`grid gap-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
@@ -1285,9 +1285,9 @@ export default function AdminProducts() {
                           {p.error && <p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-2 font-bold">{p.error} — {L("original use kora jabe","original can be used")}</p>}
                           <div className={`grid gap-2 mt-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
                             {AI_WHITE_BG_AUTO && <button type="button" disabled={p.busy || !p.processed} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "processed" } : x))}
-                              className={`font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "processed" ? "grad text-white" : "bg-white border"}`}>{p.choice === "processed" ? "✓ " : ""}{L("Sada bg","White-bg")}</button>}
+                              className={`min-h-[44px] font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "processed" ? "grad text-white" : "bg-white border"}`}>{p.choice === "processed" ? "✓ " : ""}{L("Sada bg","White-bg")}</button>}
                             <button type="button" disabled={p.busy || !p.original} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "original" } : x))}
-                              className={`font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "original" ? "grad text-white" : "bg-white border"}`}>{p.choice === "original" ? "✓ " : ""}{L("Original","Original")}</button>
+                              className={`min-h-[44px] font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "original" ? "grad text-white" : "bg-white border"}`}>{p.choice === "original" ? "✓ " : ""}{L("Original","Original")}</button>
                           </div>
                         </div>
                       ))}
@@ -1340,24 +1340,23 @@ export default function AdminProducts() {
                     </button>
                   </div>
                 )}
-                {uploadOk && <p className="text-sm text-emerald-700 bg-emerald-50 rounded-xl p-2.5 mt-2 font-bold">{uploadOk}</p>}
-                {uploadError && <p className="text-sm text-red-600 bg-red-50 rounded-xl p-2.5 mt-2">{uploadError}</p>}
+                {uploadOk && <p role="status" className="text-sm text-emerald-700 bg-emerald-50 rounded-xl p-2.5 mt-2 font-bold">{uploadOk}</p>}
+                {uploadError && <p role="alert" className="text-sm text-red-600 bg-red-50 rounded-xl p-2.5 mt-2">{uploadError}</p>}
               </div>
               <div className="flex gap-2 items-start">
-                <input data-paste-url="1" placeholder={t("products.imageUrlPlaceholder")} value={imageUrl}
+                <input data-paste-url="1" aria-label={t("products.imageUrlPlaceholder")} placeholder={t("products.imageUrlPlaceholder")} value={imageUrl}
                   onPaste={onUrlPaste}
                   onChange={e => setImageUrl(e.target.value)}
                   onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addImageUrl(); } }}
                   className={input} />
                 <button type="button" onClick={addImageUrl}
-                  className="shrink-0 whitespace-nowrap flex items-center gap-1 bg-purple-50 text-purple-700 font-black rounded-xl px-4 py-2.5">
+                  className="shrink-0 whitespace-nowrap flex min-h-[44px] items-center gap-1 bg-purple-50 text-purple-700 font-black rounded-xl px-4 py-2.5">
                   <ImagePlus size={17} /> {t("products.add")}
                 </button>
               </div>
             </div>
           </div>
 
-          <p className="text-[11px] font-bold text-slate-400 mt-3">Add fix 26-12 · slow-net ready</p>
           {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mt-5 text-sm font-bold break-words">{msg}</p>}
           <div className="flex flex-wrap gap-2 mt-3">
             <button disabled={saving}
@@ -1372,7 +1371,7 @@ export default function AdminProducts() {
         </form>
       </Reveal>
 
-      <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("products.searchPlaceholder")}
+      <input value={search} aria-label={t("products.searchPlaceholder")} onChange={e => setSearch(e.target.value)} placeholder={t("products.searchPlaceholder")}
         className={input + " mb-3 max-w-md"} />
       {loading && <div className="bg-white rounded-3xl h-40 animate-pulse mb-3" />}
       <div className="md:hidden space-y-2.5 mb-3">
@@ -1380,10 +1379,10 @@ export default function AdminProducts() {
           const thumb = imageUrls(p.images?.length ? p.images : p.image)[0];
           return (
             <article key={p._id} className={`bg-white rounded-3xl shadow-sm p-3.5 ${editingId === p._id ? "ring-2 ring-purple-500" : ""}`}>
-              <div className="flex gap-3 items-start min-w-0 cursor-pointer" role="button" title={t("products.edit")} onClick={() => startEdit(p)}>
+              <button type="button" aria-label={`${t("products.edit")}: ${p.name}`} className="flex w-full gap-3 items-start min-w-0 text-left" onClick={() => startEdit(p)}>
                 {thumb ? <img decoding="async" loading="lazy" src={optimizedImage(thumb, 192)} alt="" className="w-14 h-14 object-cover rounded-xl border bg-purple-50 shrink-0" />
                   : <span className="w-14 h-14 grid place-items-center rounded-xl bg-purple-50 text-xl shrink-0"><Package size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>}
-                <div className="min-w-0 flex-1">
+                <span className="block min-w-0 flex-1">
                   <b className="block break-words leading-snug">{p.name}</b>
                   <span className="block text-xs text-slate-400 break-words">{[p.sku, p.brand?.name, p.packageSize, p.category?.name].filter(Boolean).join(" • ")}</span>
                   <span className="block mt-1 font-black">{taka(p.discountPrice || p.price)}
@@ -1392,14 +1391,14 @@ export default function AdminProducts() {
                       {t("products.colStock")}: {p.availableStock}</span>
                   </span>
                   <span className="block text-xs text-slate-400">{t("products.colReserved")}: {p.reservedStock} • {t("products.colSold")}: {p.soldCount} • {p.isActive ? <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500 align-middle" />{t("products.active")}</> : <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-slate-300 align-middle" />{t("products.inactive")}</>}</span>
-                </div>
-              </div>
+                </span>
+              </button>
               <div className="flex flex-wrap gap-1.5 mt-3">
                 <button type="button" onClick={() => startEdit(p)} className="inline-flex items-center gap-1 grad text-white font-bold px-4 py-2 min-h-[44px] rounded-full text-sm"><Pencil size={13} /> {t("products.edit")}</button>
-                <button onClick={() => stock(p._id, "StockIn")} className="bg-green-50 text-green-700 font-bold px-3 py-2 rounded-full text-sm"><PackagePlus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockIn")}</button>
-                <button onClick={() => stock(p._id, "StockOut")} className="bg-red-50 text-red-600 font-bold px-3 py-2 rounded-full text-sm"><PackageMinus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockOut")}</button>
+                <button onClick={() => stock(p._id, "StockIn")} className="inline-flex min-h-[44px] items-center bg-green-50 text-green-700 font-bold px-3.5 py-2 rounded-full text-sm"><PackagePlus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockIn")}</button>
+                <button onClick={() => stock(p._id, "StockOut")} className="inline-flex min-h-[44px] items-center bg-red-50 text-red-600 font-bold px-3.5 py-2 rounded-full text-sm"><PackageMinus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockOut")}</button>
                 <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
-                  className="bg-purple-50 text-purple-700 font-bold px-3 py-2 rounded-full text-sm"><Power size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+                  className="inline-flex min-h-[44px] items-center bg-purple-50 text-purple-700 font-bold px-3.5 py-2 rounded-full text-sm"><Power size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
               </div>
             </article>
           );
@@ -1407,12 +1406,12 @@ export default function AdminProducts() {
         {!loading && items.length === 0 && <p className="bg-white rounded-3xl p-6 text-center text-slate-400">{t("products.empty")}</p>}
       </div>
       <Reveal>
-        <div className="hidden md:block bg-white rounded-3xl shadow-sm overflow-x-auto max-w-full">
+        <div className="hidden md:block bg-white rounded-3xl shadow-sm overflow-x-auto max-w-full" tabIndex={0} role="region" aria-label={t("products.title")}>
           <table className="w-full text-sm min-w-[820px]">
             <thead>
               <tr className="text-left text-slate-500 border-b">
-                <th className="p-3">{t("products.colImage")}</th><th>{t("products.colProduct")}</th><th>{t("products.colCategory")}</th><th>{t("products.colPrice")}</th>
-                <th>{t("products.colStock")}</th><th>{t("products.colReserved")}</th><th>{t("products.colSold")}</th><th>{t("products.colStatus")}</th><th>{t("products.colActions")}</th>
+                <th scope="col" className="px-3 py-3">{t("products.colImage")}</th><th scope="col" className="px-3 py-3">{t("products.colProduct")}</th><th scope="col" className="px-3 py-3">{t("products.colCategory")}</th><th scope="col" className="px-3 py-3">{t("products.colPrice")}</th>
+                <th scope="col" className="px-3 py-3">{t("products.colStock")}</th><th scope="col" className="px-3 py-3">{t("products.colReserved")}</th><th scope="col" className="px-3 py-3">{t("products.colSold")}</th><th scope="col" className="px-3 py-3">{t("products.colStatus")}</th><th scope="col" className="px-3 py-3">{t("products.colActions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -1420,7 +1419,7 @@ export default function AdminProducts() {
                 const thumb = imageUrls(p.images?.length ? p.images : p.image)[0];
                 return (
                   <tr key={p._id} className={`border-b last:border-0 hover:bg-purple-50/50 ${editingId === p._id ? "bg-purple-50" : ""}`}>
-                    <td className="p-3">
+                    <td className="px-3 py-3">
                       {thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img decoding="async" loading="lazy" src={optimizedImage(thumb, 192)} alt="" className="w-12 h-12 object-cover rounded-xl border bg-purple-50" />
@@ -1428,7 +1427,7 @@ export default function AdminProducts() {
                         <span className="w-12 h-12 grid place-items-center rounded-xl bg-purple-50 text-xl"><Package size={20} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></span>
                       )}
                     </td>
-                    <td className="font-medium max-w-[200px] break-words cursor-pointer" title={t("products.edit")} onClick={() => startEdit(p)}>
+                    <td className="px-3 py-3 font-medium max-w-[220px] break-words"><button type="button" aria-label={`${t("products.edit")}: ${p.name}`} className="text-left font-medium break-words hover:text-purple-700 hover:underline" onClick={() => startEdit(p)}>
                       {p.name}
                       <span className="block text-xs text-slate-400">
                         {p.sku}{p.brand?.name ? ` • ${p.brand.name}` : ""}{p.packageSize ? ` • ${p.packageSize}` : ""}
@@ -1436,21 +1435,22 @@ export default function AdminProducts() {
                       <span className="text-xs">
                         {p.isFlashSale && <Zap size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-amber-500" />}{p.isBestSeller && <Trophy size={14} strokeWidth={2.2} aria-hidden="true" className="mr-1 inline-block shrink-0 align-[-2px] text-amber-500" />}{p.isImported && <Globe size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 align-[-2px] text-sky-600" />}
                       </span>
+                      </button>
                     </td>
-                    <td>{p.category?.name}</td>
-                    <td>{taka(p.discountPrice || p.price)}{p.discountPrice ? <span className="text-slate-400 line-through ml-1">{taka(p.price)}</span> : ""}</td>
-                    <td><b className={p.availableStock === 0 ? "text-red-600" : p.availableStock <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : ""}>{p.availableStock}</b></td>
-                    <td>{p.reservedStock}</td><td>{p.soldCount}</td>
-                    <td>{p.isActive ? <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500 align-middle" />{t("products.active")}</> : <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-slate-300 align-middle" />{t("products.inactive")}</>}</td>
-                    <td className="whitespace-nowrap">
+                    <td className="px-3 py-3">{p.category?.name}</td>
+                    <td className="px-3 py-3 whitespace-nowrap tabular-nums">{taka(p.discountPrice || p.price)}{p.discountPrice ? <span className="text-slate-400 line-through ml-1">{taka(p.price)}</span> : ""}</td>
+                    <td className="px-3 py-3 tabular-nums"><b className={p.availableStock === 0 ? "text-red-600" : p.availableStock <= (p.lowStockThreshold ?? 5) ? "text-amber-600" : ""}>{p.availableStock}</b></td>
+                    <td className="px-3 py-3 tabular-nums">{p.reservedStock}</td><td className="px-3 py-3 tabular-nums">{p.soldCount}</td>
+                    <td className="px-3 py-3 whitespace-nowrap">{p.isActive ? <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-green-500 align-middle" />{t("products.active")}</> : <><span className="mr-1 inline-block h-2 w-2 rounded-full bg-slate-300 align-middle" />{t("products.inactive")}</>}</td>
+                    <td className="px-3 py-3 whitespace-nowrap">
                       <button onClick={() => startEdit(p)}
-                        className="inline-flex items-center gap-1 grad text-white font-bold px-3 py-1.5 rounded-full mr-1">
+                        className="inline-flex min-h-[40px] items-center gap-1 grad text-white font-bold px-4 py-1.5 rounded-full mr-1">
                         <Pencil size={13} /> {t("products.edit")}
                       </button>
-                      <button onClick={() => stock(p._id, "StockIn")} className="text-green-700 font-bold px-2"><PackagePlus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockIn")}</button>
-                      <button onClick={() => stock(p._id, "StockOut")} className="text-red-600 font-bold px-2"><PackageMinus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockOut")}</button>
+                      <button onClick={() => stock(p._id, "StockIn")} className="inline-flex min-h-[40px] items-center rounded-full bg-green-50 px-3 text-green-700 font-bold mr-1"><PackagePlus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockIn")}</button>
+                      <button onClick={() => stock(p._id, "StockOut")} className="inline-flex min-h-[40px] items-center rounded-full bg-red-50 px-3 text-red-600 font-bold mr-1"><PackageMinus size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("products.stockOut")}</button>
                       <button onClick={() => api(`/api/admin/products/${p._id}`, { method: "PATCH", body: JSON.stringify({ isActive: !p.isActive }) }).then(load).catch(e => setMsg(e.message))}
-                        className="text-purple-700 font-bold px-2"><Power size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
+                        className="inline-flex min-h-[40px] items-center rounded-full bg-purple-50 px-3 text-purple-700 font-bold"><Power size={15} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{p.isActive ? t("products.deactivate") : t("products.activate")}</button>
                     </td>
                   </tr>
                 );

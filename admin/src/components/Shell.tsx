@@ -149,7 +149,7 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
       <input value={q} onChange={e => setQ(e.target.value)} onFocus={() => res && setOpenDrop(true)}
         onKeyDown={e => { if (e.key === "Escape") setOpenDrop(false); }} aria-label={bn ? "খুঁজুন" : "Search"}
         placeholder={bn ? "প্রোডাক্ট / অর্ডার / কাস্টমার খুঁজুন…" : "Search product / order / customer…"}
-        className="w-full border-2 border-purple-200 rounded-full pl-9 pr-9 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
+        className="w-full min-h-[44px] border-2 border-purple-200 rounded-full pl-9 pr-9 py-2.5 text-sm outline-none focus:border-purple-500 bg-white min-w-0" />
       {searching && <span aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin rounded-full border-2 border-purple-200 border-t-purple-600" />}
       {openDrop && (searching || searchErr) && !res && (
         <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border w-full">
@@ -162,7 +162,7 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpenDrop(false)} />
           <div aria-busy={searching} className={`absolute z-50 left-0 right-0 top-full mt-1 bg-white rounded-2xl shadow-xl border max-h-[65vh] overflow-y-auto w-full ${searching ? "opacity-60" : ""}`}>
-            {res.products?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400"><Package size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {bn ? "প্রোডাক্ট — চাপলেই এডিট" : "PRODUCTS — tap to edit"}</p>}
+            {res.products?.length > 0 && <p className="px-3 pt-2.5 text-xs font-black text-slate-500"><Package size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {bn ? "প্রোডাক্ট — চাপলেই এডিট" : "PRODUCTS — tap to edit"}</p>}
             {res.products?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/products?edit=${x.id}&search=${encodeURIComponent(x.name)}`)}>
                 <span className="flex items-center gap-2 min-w-0">
@@ -175,14 +175,14 @@ function GlobalSearch({ onNavigate, compact = false }: { onNavigate: (href: stri
                 </span>
               </button>
             ))}
-            {res.orders?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400"><ShoppingBag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {bn ? "অর্ডার" : "ORDERS"}</p>}
+            {res.orders?.length > 0 && <p className="px-3 pt-2.5 text-xs font-black text-slate-500"><ShoppingBag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {bn ? "অর্ডার" : "ORDERS"}</p>}
             {res.orders?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/orders?search=${encodeURIComponent(x.orderNumber)}`)}>
                 <b className="text-sm">{x.orderNumber}</b>
                 <span className="block text-xs text-slate-500">{x.customer} {x.phone} • {taka(x.total)} • {["Pending","Confirmed","Processing","Packed","Shipped","Delivered","Cancelled","ReturnRequested","Returned","Refunded"].includes(x.status) ? t(`status.${x.status}`as TKey) : x.status} • {["Paid","Due","Unpaid","Pending","Failed","Refunded"].includes(x.paymentStatus) ? t(`pay.${x.paymentStatus}`as TKey) : x.paymentStatus}</span>
               </button>
             ))}
-            {res.customers?.length > 0 && <p className="px-3 pt-2.5 text-[11px] font-black text-slate-400"><Users size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {bn ? "কাস্টমার" : "CUSTOMERS"}</p>}
+            {res.customers?.length > 0 && <p className="px-3 pt-2.5 text-xs font-black text-slate-500"><Users size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {bn ? "কাস্টমার" : "CUSTOMERS"}</p>}
             {res.customers?.map((x: any) => (
               <button key={x.id} className={row} onClick={() => go(`/customers/${x.id}`)}>
                 <b className="text-sm">{x.name}</b>
@@ -862,7 +862,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   const themeBtn = (withLabel: boolean) => (
     <button onClick={toggleTheme} aria-label={t("shell.toggleTheme")} title={dark ? t("shell.lightMode") : t("shell.darkMode")}
-      className={`flex items-center gap-3 rounded-xl font-medium hover:bg-purple-50 shrink-0 ${withLabel ? "w-full px-3 py-2.5" : "px-2 py-2"}`}>
+      className={`flex items-center gap-3 rounded-xl font-medium hover:bg-purple-50 shrink-0 ${withLabel ? "w-full px-3 min-h-[44px]" : "h-11 w-11 justify-center"}`}>
       {dark ? <Sun size={18} /> : <Moon size={18} />}
       {withLabel && (dark ? t("shell.lightMode") : t("shell.darkMode"))}
     </button>
@@ -880,7 +880,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center gap-2.5 leading-none">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl grad text-white shadow-sm"><Store size={24} strokeWidth={2.1} aria-hidden="true" /></span>
           <span><span className="text-2xl font-black grad-text">FIROZA</span>
-          <span className="block text-[10px] tracking-[0.2em] font-bold text-slate-500">{t("shell.tagline")}</span></span>
+          <span className="block text-[11px] tracking-[0.18em] font-bold text-slate-500">{t("shell.tagline")}</span></span>
         </div>
         {bell("left")}
       </div>
@@ -899,17 +899,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity", "/security"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
+            aria-current={(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "page" : undefined}
             className={`flex items-center gap-3 px-3 py-3 rounded-xl font-bold text-[15px] ${(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "grad text-white shadow" : "hover:bg-purple-50"}`}>
             <span className="grid place-items-center w-9 h-9 rounded-xl bg-white shadow-sm shrink-0"><ColorIcon kind={iconKindForHref(href)} size={30} /></span> {t(labelKey)}
             {href === "/orders" && unread > 0 && (
-              <span className="ml-auto bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{unread}</span>
+              <span className="ml-auto bg-red-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{unread}</span>
             )}
           </Link>
         ))}
       </nav>
       <div className="mt-auto pt-6 space-y-2">
         {me && (me.role === "operator" ? (
-          <label className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50 cursor-pointer" title={L("প্রোফাইল ছবি বদলাতে চাপুন", "Tap to change profile picture")}>
+          <label className="flex items-center gap-3 px-3 min-h-[44px] rounded-xl hover:bg-purple-50 cursor-pointer" title={L("প্রোফাইল ছবি বদলাতে চাপুন", "Tap to change profile picture")}>
             {me.avatar
               ? <img decoding="async" loading="lazy" src={optimizedImage(me.avatar, 192)} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
               : <span className="w-10 h-10 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(me.name || "A")[0]?.toUpperCase()}</span>}
@@ -921,7 +922,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </label>
         ) : (
           <Link href="/profile" onClick={() => setOpen(false)} title={L("আমার প্রোফাইল", "My Profile")}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50">
+            className="flex items-center gap-3 px-3 min-h-[44px] rounded-xl hover:bg-purple-50">
             {me.avatar
               ? <img decoding="async" loading="lazy" src={optimizedImage(me.avatar, 192)} alt="" className="w-10 h-10 shrink-0 rounded-full object-cover" />
               : <span className="w-10 h-10 shrink-0 rounded-full grad text-white font-black flex items-center justify-center">{String(me.name || "A")[0]?.toUpperCase()}</span>}
@@ -934,7 +935,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         <LangToggle full />
         {themeBtn(true)}
         <button onClick={async () => { await logoutCurrentDevice(); router.push("/login"); }}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-red-600 hover:bg-red-50 w-full"><LogOut size={18} /> {t("nav.logout")}</button>
+          className="flex items-center gap-3 px-3 min-h-[44px] rounded-xl font-medium text-red-600 hover:bg-red-50 w-full"><LogOut size={18} /> {t("nav.logout")}</button>
       </div>
     </div>
   );
@@ -945,7 +946,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       <div className="min-w-0">
         <header className="lg:hidden sticky top-0 z-50 bg-white shadow-md px-3 sm:px-4 h-[116px] transform-gpu">
           <div className="h-[60px] flex items-center gap-1 sm:gap-2">
-            <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="shrink-0 p-2 -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
+            <button onClick={() => setOpen(!open)} aria-label={t("shell.menu")} aria-expanded={open} className="grid h-11 w-11 shrink-0 place-items-center -ml-1 rounded-full hover:bg-purple-50 active:bg-purple-100">{open ? <X /> : <Menu />}</button>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg grad text-white shadow-sm"><Store size={20} strokeWidth={2.1} aria-hidden="true" /></span><b className="grad-text text-base sm:text-xl whitespace-nowrap truncate min-w-0">{L("FIROZA অ্যাডমিন", "FIROZA ADMIN")}</b>
             <div className="ml-auto flex items-center gap-0.5 sm:gap-1 shrink-0">
               <LangToggle />
@@ -1038,20 +1039,20 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <div className="flex flex-wrap gap-2 mt-3">
               {!audioUnlocked && (
                 <button onClick={async () => { const ok = await unlockAudio(false); setAudioUnlocked(ok); try { localStorage.setItem("firoza-sound-enabled", "1"); } catch {} if (ok && pendingOrders.length > 0) { ringingForFreshOrder.current = true; stopOrderAlarm(); startOrderAlarm(); } }}
-                  className="bg-yellow-300 text-red-800 font-black px-5 py-2.5 rounded-full animate-pulse">
+                  className="bg-yellow-300 text-red-800 font-black px-5 min-h-[44px] py-2.5 rounded-full animate-pulse">
                   <Volume2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("শব্দ চালু করুন — জোরে অ্যালার্ম বাজবে", "Enable sound — loud alarm will ring")}
                 </button>
               )}
               <button disabled={accepting} onClick={acceptPendingOrders}
-                className="bg-white text-red-700 font-black px-5 py-2.5 rounded-full disabled:opacity-50">
+                className="bg-white text-red-700 font-black px-5 min-h-[44px] py-2.5 rounded-full disabled:opacity-50">
                 <Check size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {accepting ? L("গ্রহণ হচ্ছে…", "Accepting…") : L(`অর্ডার গ্রহণ/নিশ্চিত করুন (${pendingOrders.length}) — অ্যালার্ম বন্ধ হবে`, `Accept/Confirm order (${pendingOrders.length}) — alarm will stop`)}
               </button>
               <button onClick={() => router.push("/orders")}
-                className="bg-red-800 text-white font-black px-5 py-2.5 rounded-full border-2 border-white/60">
+                className="bg-red-800 text-white font-black px-5 min-h-[44px] py-2.5 rounded-full border-2 border-white/60">
                 <ShoppingBag size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {t("shell.view")}{alarmRinging ? L("(অ্যালার্ম বাজতেই থাকবে)", "(alarm keeps ringing)") : ""}
               </button>
               {!alarmRinging && <button onClick={() => setPendingBannerDismissed(pendingOrders.map((o: any) => o._id).join(","))}
-                className="bg-white/20 text-white font-black px-4 py-2.5 rounded-full">{L("বন্ধ করুন", "Dismiss")}</button>}
+                className="bg-white/20 text-white font-black px-4 min-h-[44px] py-2.5 rounded-full">{L("বন্ধ করুন", "Dismiss")}</button>}
             </div>
           </div>
         </div>
@@ -1078,11 +1079,11 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               {items.map(([icon, label, href, badge]) => {
                 const active = href === "/" || href === "/operator" ? path === href : path.startsWith(href);
                 return (
-                  <Link key={href} href={href} onClick={() => setOpen(false)}
+                  <Link key={href} href={href} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined}
                     className={`relative flex flex-col items-center justify-center gap-0.5 py-3 min-h-[64px] text-xs font-black ${active ? "text-purple-700" : "text-slate-500"}`}>
                     <ColorIcon kind={icon} size={30} className={active ? "scale-110" : "opacity-90"} />
                     {label}
-                    {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center animate-pulse">{badge > 99 ? "99+" : badge}</span>}
+                    {badge > 0 && <span className="absolute top-1 right-[22%] bg-red-600 text-white text-[11px] font-black min-w-[20px] h-[20px] px-1 rounded-full grid place-items-center animate-pulse">{badge > 99 ? "99+" : badge}</span>}
                     {active && <span className="absolute top-0 h-1 w-10 rounded-full grad" />}
                   </Link>
                 );
@@ -1091,7 +1092,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 className={`relative flex flex-col items-center justify-center gap-0.5 py-3 min-h-[64px] text-xs font-black ${open ? "text-purple-700" : "text-slate-500"}`}>
                 <ColorIcon kind="menu" size={30} className={open ? "scale-110" : "opacity-90"} />
                 {L("সব মেনু", "Menu")}
-                {unread > 0 && <span className="absolute top-1 right-[22%] bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center">{unread > 99 ? "99+" : unread}</span>}
+                {unread > 0 && <span className="absolute top-1 right-[22%] bg-red-600 text-white text-[11px] font-black min-w-[20px] h-[20px] px-1 rounded-full grid place-items-center">{unread > 99 ? "99+" : unread}</span>}
               </button>
             </>;
           })()}
@@ -1113,7 +1114,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 )}
             </div>
             <button aria-label={t("shell.dismiss")} onClick={() => setToasts(prev => prev.filter(x => x.id !== toast.id))}
-              className="text-slate-400 shrink-0"><X size={16} /></button>
+              className="grid h-10 w-10 shrink-0 place-items-center -mr-1.5 -mt-1.5 rounded-full text-slate-500 hover:bg-purple-50"><X size={16} /></button>
           </div>
         ))}
       </div>
@@ -1138,12 +1139,12 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
   return (
     <div className="relative">
       <button onClick={() => setOpenDrop(o => !o)} aria-label={t("notif.title")} aria-expanded={openDrop} aria-haspopup="true"
-        className="relative p-2 rounded-xl hover:bg-purple-50 shrink-0">
+        className="relative grid h-11 w-11 place-items-center rounded-xl hover:bg-purple-50 shrink-0">
         <span key={shakeKey} className={shakeKey ? "bell-shake inline-block" : "inline-block"}>
           <Bell size={20} />
         </span>
         {unread > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[10px] font-black min-w-[18px] h-[18px] px-1 rounded-full grid place-items-center">
+          <span className="absolute -top-0.5 -right-0.5 bg-red-600 text-white text-[11px] font-black min-w-[20px] h-[20px] px-1 rounded-full grid place-items-center">
             {unread > 99 ? "99+" : unread}
           </span>
         )}
@@ -1156,9 +1157,9 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
           <div className={`fixed z-[58] left-3 right-3 max-h-[calc(100dvh-9rem)] flex flex-col top-[7.5rem] lg:top-[4.25rem] sm:left-auto sm:right-4 sm:w-80 bg-white rounded-2xl shadow-xl border overflow-hidden ${align === "left" ? "lg:left-[15.5rem] lg:right-auto lg:top-4" : ""}`}>
             <div className="flex items-center gap-2 px-4 py-3 border-b">
               <b>{t("notif.title")}</b>
-              {unread > 0 && <span className="bg-red-500 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{t("notif.new", { count: unread })}</span>}
+              {unread > 0 && <span className="bg-red-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full">{t("notif.new", { count: unread })}</span>}
               {unread > 0 && (
-                <button onClick={onMarkAll} className="ml-auto text-xs font-bold text-purple-700 flex items-center gap-1">
+                <button onClick={onMarkAll} className="ml-auto -mr-2 inline-flex min-h-[40px] items-center gap-1 px-2 text-xs font-bold text-purple-700">
                   <Check size={13} /> {t("notif.markAllRead")}
                 </button>
               )}
@@ -1166,10 +1167,10 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
             <div className="overflow-y-auto min-h-0">
               {notifs.length === 0 && <p className="p-5 text-center text-sm text-slate-400">{t("notif.empty")}</p>}
               {notifs.slice(0, visible).map(n => (
-                <div key={n.id} role="button" tabIndex={0}
-                  onClick={() => { onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); }}
-                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); } }}
-                  className={`w-full text-left px-4 py-3 border-b last:border-0 hover:bg-purple-50 cursor-pointer ${n.isRead ? "opacity-60" : ""}`}>
+                <div key={n.id}
+                  className={`flex w-full items-start gap-1 px-2 py-1.5 border-b last:border-0 hover:bg-purple-50 ${n.isRead ? "opacity-60" : ""}`}>
+                  <button type="button" onClick={() => { onMarkRead(n.id); setOpenDrop(false); onNavigate(n.href); }}
+                    className="min-w-0 flex-1 rounded-xl px-2 py-1.5 text-left">
                   <span className="flex items-start gap-2">
                     <span className="text-base leading-none mt-0.5">
                       {n.type.includes("security") ? <Siren size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-red-600" /> : n.type.includes("order") ? <BellRing size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-purple-700" /> : isStockType(n.type) ? <TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-amber-600" /> : <Bell size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-purple-700" />}
@@ -1187,28 +1188,29 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                         </span>
                       )}
                     </span>
-                    <span className="flex flex-col items-center gap-1 shrink-0">
+                  </span>
+                  </button>
+                    <span className="flex flex-col items-center gap-1 shrink-0 pt-1.5">
                       {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-red-500 mt-1.5" />}
                       <button type="button" aria-label={n.isRead ? (lang === "en" ? "Mark unread" : "অপঠিত করুন") : (lang === "en" ? "Mark read" : "পঠিত করুন")}
                         onClick={(e) => { e.stopPropagation(); onMarkRead(n.id, !n.isRead); }}
-                        className="text-[11px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-bold">{n.isRead ? <Undo2 size={13} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : <Check size={13} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />}</button>
+                        className="grid h-9 w-9 place-items-center rounded-full bg-purple-50 text-purple-700 font-bold">{n.isRead ? <Undo2 size={13} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /> : <Check size={13} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />}</button>
                       <button type="button" aria-label={lang === "en" ? "Delete notification" : "বিজ্ঞপ্তি মুছুন"}
                         onClick={(e) => { e.stopPropagation(); onDelete(n.id); }}
-                        className="text-[11px] px-1.5 py-0.5 rounded bg-red-50 text-red-600 font-bold"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
+                        className="grid h-9 w-9 place-items-center rounded-full bg-red-50 text-red-600 font-bold"><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
                     </span>
-                  </span>
                 </div>
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 border-t text-xs font-bold">
               {notifs.length > visible && (
-                <button onClick={() => setVisible(v => v + 30)} className="text-purple-700">
+                <button onClick={() => setVisible(v => v + 30)} className="inline-flex min-h-[44px] items-center px-2 -ml-2 text-purple-700">
                   {lang === "en" ? "Show more" : "আরো দেখুন"} ({notifs.length - visible})
                 </button>)}
-              <button onClick={() => { setOpenDrop(false); onNavigate("/support"); }} className="text-purple-700">
+              <button onClick={() => { setOpenDrop(false); onNavigate("/support"); }} className="inline-flex min-h-[44px] items-center px-2 -ml-2 text-purple-700">
                 <LifeBuoy size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {lang === "en" ? "Support" : "অভিযোগ"}
               </button>
-              <button onClick={() => { setOpenDrop(false); onNavigate("/settings"); }} className="ml-auto text-purple-700">
+              <button onClick={() => { setOpenDrop(false); onNavigate("/settings"); }} className="ml-auto inline-flex min-h-[44px] items-center px-2 -mr-2 text-purple-700">
                 <Settings size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {lang === "en" ? "Alert settings" : "অ্যালার্ট সেটিংস"}
               </button>
             </div>

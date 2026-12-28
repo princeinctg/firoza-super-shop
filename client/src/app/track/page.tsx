@@ -74,9 +74,9 @@ export default function TrackOrder() {
           <p className="text-sm text-slate-500 mt-1">{L("অর্ডার কোড (FSS-...) আর অর্ডারের মোবাইল নম্বর দিন। লগইন করা থাকলে শুধু কোড দিলেই হবে।", "Enter your order code (FSS-...) and the mobile number used in the order. Logged in? Order code alone is enough.")}</p>
           <form className="grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-3 mt-4"
             onSubmit={e => { e.preventDefault(); track(form.orderNumber, form.phone); }}>
-            <input required placeholder={L("অর্ডার কোড (FSS-...)", "Order code (FSS-...)")} value={form.orderNumber}
+            <input required placeholder={L("অর্ডার কোড (FSS-...)", "Order code (FSS-...)")} aria-label={L("অর্ডার কোড (FSS-...)", "Order code (FSS-...)")} value={form.orderNumber}
               onChange={e => setForm({ ...form, orderNumber: e.target.value })} className={input} />
-            <input type="tel" inputMode="tel" placeholder={t("mobileNumber")} value={form.phone}
+            <input type="tel" inputMode="tel" placeholder={t("mobileNumber")} aria-label={t("mobileNumber")} value={form.phone}
               onChange={e => setForm({ ...form, phone: e.target.value })} className={input} />
             <button disabled={busy} className="grad text-white font-black px-6 py-2.5 rounded-full disabled:opacity-40 inline-flex items-center justify-center gap-1.5">
               <Search size={16} aria-hidden="true" />{busy ? t("checking") : t("track")}
@@ -131,9 +131,9 @@ export default function TrackOrder() {
               </p>
             )}
             <div className="flex flex-wrap gap-2 mt-4">
-              {WA && <a href={`https://wa.me/${WA}?text=${encodeURIComponent(`Assalamu Alaikum! Order ${order.orderNumber} somporke jante chai.`)}`} target="_blank" rel="noopener noreferrer" className="bg-[#25D366] text-white font-black text-sm px-4 py-2 rounded-full">WhatsApp</a>}
-              {CALL && <a href={`tel:${CALL}`} className="grad text-white font-black text-sm px-4 py-2 rounded-full inline-flex items-center gap-1.5"><Phone size={15} aria-hidden="true" />{t("callNow")}</a>}
-              <Link href="/orders" className="border-2 border-purple-200 text-purple-700 font-bold text-sm px-4 py-2 rounded-full">{L("আমার অর্ডার", "My Orders")}</Link>
+              {WA && <a href={`https://wa.me/${WA}?text=${encodeURIComponent(`Assalamu Alaikum! Order ${order.orderNumber} somporke jante chai.`)}`} target="_blank" rel="noopener noreferrer" className="bg-[#15803d] text-white font-black text-sm px-4 min-h-10 inline-flex items-center rounded-full">WhatsApp</a>}
+              {CALL && <a href={`tel:${CALL}`} className="grad text-white font-black text-sm px-4 min-h-10 rounded-full inline-flex items-center gap-1.5"><Phone size={15} aria-hidden="true" />{t("callNow")}</a>}
+              <Link href="/orders" className="border-2 border-purple-200 text-purple-700 font-bold text-sm px-4 min-h-10 inline-flex items-center rounded-full">{L("আমার অর্ডার", "My Orders")}</Link>
             </div>
           </div>
         </Reveal>

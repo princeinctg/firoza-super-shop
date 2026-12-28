@@ -50,8 +50,8 @@ function CopyValue({ value: raw, compact = false, kind }: { value?: string | nul
       aria-label={kind === "email" ? L(`ইমেইল কপি করুন ${value}`, `Copy email ${value}`) : L(`নম্বর কপি করুন ${value}`, `Copy number ${value}`)}
       title={kind === "email" ? L("এক চাপে ইমেইল কপি", "Tap to copy email") : L("এক চাপে নম্বর কপি", "Tap to copy number")}
       className={`inline-flex shrink-0 items-center gap-1 rounded-full font-black transition active:scale-95 ${
-        compact ? "px-2.5 py-1 text-[11px]" : "px-3.5 py-2 text-xs"
-      } ${state === "done" ? "bg-green-600 text-white" : state === "fail" ? "bg-red-600 text-white" : "bg-purple-100 text-purple-700 hover:bg-purple-200"}`}>
+        compact ? "min-h-[36px] px-3 py-1.5 text-xs" : "min-h-[40px] px-3.5 py-2 text-xs"
+      } ${state === "done" ? "bg-green-700 text-white" : state === "fail" ? "bg-red-600 text-white" : "bg-purple-100 text-purple-700 hover:bg-purple-200"}`}>
       {state === "done" ? <><Check size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />{L("কপি হয়েছে", "Copied")}</> : state === "fail" ? <><TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />{L("আবার চাপুন", "Tap again")}</> : <><Copy size={14} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" />{label}</>}
     </button>
   );

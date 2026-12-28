@@ -195,23 +195,23 @@ export default function AdminReminders() {
           <h2 className="font-black text-lg mb-4 flex items-center gap-2"><AlarmClock size={20} /> {t("reminders.new")}</h2>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 [&>*]:min-w-0">
             <div>
-              <label className={label}>{t("reminders.fieldTitle")}</label>
-              <input required placeholder={t("reminders.titlePlaceholder")} value={title}
+              <label className={label} htmlFor="op-reminder-title">{t("reminders.fieldTitle")}</label>
+              <input id="op-reminder-title" required placeholder={t("reminders.titlePlaceholder")} value={title}
                 onChange={e => setTitle(e.target.value)} className={input} />
             </div>
             <div>
-              <label className={label}>{t("reminders.fieldMessage")}</label>
-              <input placeholder={t("reminders.messagePlaceholder")} value={message}
+              <label className={label} htmlFor="op-reminder-message">{t("reminders.fieldMessage")}</label>
+              <input id="op-reminder-message" placeholder={t("reminders.messagePlaceholder")} value={message}
                 onChange={e => setMessage(e.target.value)} className={input} />
             </div>
             <div>
-              <label className={label}>{t("reminders.fieldInterval")}</label>
-              <input required type="number" min="1" value={value}
+              <label className={label} htmlFor="op-reminder-interval">{t("reminders.fieldInterval")}</label>
+              <input id="op-reminder-interval" required type="number" min="1" value={value}
                 onChange={e => setValue(e.target.value)} className={input} />
             </div>
             <div>
-              <label className={label}>{t("reminders.fieldUnit")}</label>
-              <select value={unit} onChange={e => setUnit(e.target.value as "minutes" | "hours")} className={input}>
+              <label className={label} htmlFor="op-reminder-unit">{t("reminders.fieldUnit")}</label>
+              <select id="op-reminder-unit" value={unit} onChange={e => setUnit(e.target.value as "minutes" | "hours")} className={input}>
                 <option value="minutes">{t("reminders.minutes")}</option>
                 <option value="hours">{t("reminders.hours")}</option>
               </select>
@@ -230,8 +230,8 @@ export default function AdminReminders() {
           <p className="text-sm text-slate-500 mb-3">{t("reminders.stockHint")}</p>
           <div className="flex flex-wrap items-end gap-2">
             <div className="w-36 min-w-0">
-              <label className={label}>{t("reminders.stockInterval")}</label>
-              <input type="number" min="1" value={stockMinutes}
+              <label className={label} htmlFor="op-reminder-stock-interval">{t("reminders.stockInterval")}</label>
+              <input id="op-reminder-stock-interval" type="number" min="1" value={stockMinutes}
                 onChange={e => setStockMinutes(e.target.value)} className={input} />
             </div>
             <button onClick={saveStockInterval}

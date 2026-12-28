@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { useDialog } from "@/lib/use-dialog";
 import { taka, fmtDate, fmtDateTime } from "@/lib/api";
 import { paymentMethodLabel, statusLabel, useLang } from "@/lib/i18n";
 import { Check, Printer, ArrowLeft, Wallet, CircleCheck, Clock } from "lucide-react";
@@ -13,6 +14,8 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
   // One tap = one slip download (same lock as admin): double/triple
   // taps cannot queue duplicate print/PDF sheets.
   const [downloading, setDownloading] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialog(!!order, onClose, dialogRef);
   const lastDownloadAt = useRef(0);
   const downloadSlip = () => {
     const now = Date.now();
@@ -45,13 +48,14 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
     [L("পেমেন্ট", "Payment"), `${paymentMethodLabel(order.paymentMethod, lang)} • ${statusLabel(order.paymentStatus, lang)}`],
   ];
   return (
-    <div className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4 print:bg-white print:p-0"
+    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={L("অর্ডার স্লিপ", "Order Slip")}
+      className="fixed inset-0 z-[80] flex items-start sm:items-center justify-center overflow-y-auto p-3 sm:p-4 print:bg-white print:p-0"
       style={{ background: "linear-gradient(135deg, rgba(243,232,255,.96) 0%, rgba(252,231,243,.96) 100%)" }}>
       <div id="firoza-slip" className="my-4 w-full max-w-[680px] min-w-0 overflow-hidden rounded-[18px] border border-pink-600/10 bg-white text-[#1E1B4B] shadow-[0_12px_32px_rgba(109,40,217,0.14)] print:my-0 print:shadow-none">
         {/* Header */}
         <div className="px-5 py-6 text-center text-white print:[print-color-adjust:exact]"
           style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-wide">FIROZA SUPER SHOP</h1>
+          <h2 className="text-xl sm:text-2xl font-extrabold tracking-wide">FIROZA SUPER SHOP</h2>
           <p className="mt-1 text-[13px] opacity-95">{L("অর্ডার স্লিপ", "Order Slip")}</p>
           <p className="text-xs opacity-80">{L("মালিক", "Owner")}: Zakaria Islam Farhan</p>
         </div>
@@ -107,7 +111,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
           <div className="mt-4 flex flex-wrap gap-2.5 print:hidden">
             <button type="button" disabled={downloading} onClick={downloadSlip} className="min-w-[140px] flex-1 rounded-full px-4 py-3 text-sm font-bold text-white shadow-[0_4px_14px_rgba(219,39,119,0.28)] transition active:scale-[0.98] inline-flex items-center justify-center gap-2"
               style={{ background: "linear-gradient(135deg, #6D28D9 0%, #9333EA 50%, #DB2777 100%)" }}><Printer size={16} aria-hidden="true" />{L("ডাউনলোড", "Download")}</button>
-            <button onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98] inline-flex items-center justify-center gap-2"><ArrowLeft size={16} aria-hidden="true" />{L("ফিরে যান", "Go Back")}</button>
+            <button type="button" onClick={onClose} className="min-w-[140px] flex-1 rounded-full border border-[#E2E8F0] bg-white px-4 py-3 text-sm font-bold transition active:scale-[0.98] inline-flex items-center justify-center gap-2"><ArrowLeft size={16} aria-hidden="true" />{L("ফিরে যান", "Go Back")}</button>
           </div>
         </div>
         <div className="border-t border-[#E2E8F0] bg-[#FAFAFA] px-5 py-3.5 text-center text-xs text-[#64748B]">

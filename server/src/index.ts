@@ -15,7 +15,10 @@ if (process.env.NODE_ENV === "production"
   console.error("MONGODB_URI and JWT_SECRET are required in production");
   process.exit(1);
 }
-mongoose.connect(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/firoza-super-shop")
+// Small pool: Atlas M0 connection limit (King alert 2026-12-28).
+// Default maxPoolSize 100 is far more than this shop needs.
+mongoose.connect(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/firoza-super-shop",
+  { maxPoolSize: 10, minPoolSize: 0, maxIdleTimeMS: 60_000 })
   .then(() => {
     console.log("MongoDB connected");
     createApp().listen(port, () => console.log(`Firoza API on :${port}`));

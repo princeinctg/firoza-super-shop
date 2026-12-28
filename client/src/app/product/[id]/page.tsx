@@ -139,9 +139,9 @@ export default function ProductPage() {
       <div className="flex items-center gap-2 pt-3 pb-2">
         <button onClick={() => (window.history.length > 1 ? router.back() : router.push("/shop"))} aria-label={L("পেছনে", "Back")} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white shadow-sm border border-purple-100"><ArrowLeft size={20} /></button>
         <form className="flex-1 min-w-0" onSubmit={e => { e.preventDefault(); router.push("/shop" + (q.trim() ? `?search=${encodeURIComponent(q.trim())}` : "")); }}>
-          <label className="flex items-center gap-2 rounded-full border-2 border-purple-200 bg-white px-4 h-11">
+          <label className="flex items-center gap-2 rounded-full border-2 border-purple-200 bg-white px-4 h-11 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/30">
             <Search size={18} className="shrink-0 text-purple-600" />
-            <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("ফিরোজা সুপার শপে খুঁজুন", "Search in Firoza Super Shop")} className="w-full min-w-0 bg-transparent outline-none text-sm font-medium" />
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("ফিরোজা সুপার শপে খুঁজুন", "Search in Firoza Super Shop")} aria-label={L("ফিরোজা সুপার শপে খুঁজুন", "Search in Firoza Super Shop")} className="w-full min-w-0 bg-transparent outline-none focus-visible:outline-none text-sm font-medium" />
           </label>
         </form>
         <a href="/cart" aria-label={t("cart")} className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white shadow-sm border border-purple-100">
@@ -182,10 +182,10 @@ export default function ProductPage() {
                   {images.map((src, i) => <img key={src + i} src={optimizedImage(src, 900)} onError={onImageError(src)} alt={p.name} loading={i < 2 ? "eager" : "lazy"} decoding="async" fetchPriority={i === 0 ? "high" : "low"} draggable={false} className="h-full w-full shrink-0 object-contain bg-white" />)}
                 </div>
               ) : <span className="text-purple-300"><ShoppingBag size={110} strokeWidth={1.2} aria-hidden="true" /></span>}
-              <div className={`absolute left-3 flex flex-wrap gap-1.5 ${images.length > 1 ? "bottom-12" : "bottom-3"}`}>
-                {freeArea && <span className="bg-green-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><Truck size={14} aria-hidden="true" />{L("ফ্রি ডেলিভারি", "FREE DELIVERY")} · {freeArea.name}</span>}
-                {p.isImported && <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg">{L("আমদানি করা", "IMPORTED")}</span>}
-                {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1.5"><TicketPercent size={14} aria-hidden="true" />{L("ভাউচার আছে", "VOUCHER")}</span>}
+              <div className={`absolute left-3 flex flex-wrap gap-1.5 ${images.length > 1 ? "bottom-16" : "bottom-3"}`}>
+                {freeArea && <span className="bg-green-600 text-white text-xs font-black px-2.5 py-1.5 rounded-full inline-flex items-center gap-1.5"><Truck size={14} aria-hidden="true" />{L("ফ্রি ডেলিভারি", "FREE DELIVERY")} · {freeArea.name}</span>}
+                {p.isImported && <span className="bg-blue-600 text-white text-xs font-black px-2.5 py-1.5 rounded-full">{L("আমদানি করা", "IMPORTED")}</span>}
+                {coupons.length > 0 && <span className="bg-pink-600 text-white text-xs font-black px-2.5 py-1.5 rounded-full inline-flex items-center gap-1.5"><TicketPercent size={14} aria-hidden="true" />{L("ভাউচার আছে", "VOUCHER")}</span>}
               </div>
               {p.discountPercent > 0 && <span className="absolute top-3 left-3 grad text-white font-black px-3 py-1 rounded-full text-sm">-{p.discountPercent}% {L("ছাড়", "OFF")}</span>}
               {out && <span className="absolute left-3 top-14 bg-red-600 text-white font-black px-3 py-1 rounded-full text-sm">{t("outOfStock")}</span>}
@@ -194,13 +194,13 @@ export default function ProductPage() {
                 <ShareButton floating {...shareProps} />
                 <WishlistButton p={p} />
               </span>
-              {images.length > 1 && <span className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/35 px-2 py-1.5">
-                {images.map((_, i) => <button key={i} type="button" aria-label={`${L("ছবি", "Photo")} ${i + 1}`} aria-current={i === img ? "true" : undefined} onClick={() => { setImg(i); pauseGallery(); }} className={`h-2 rounded-full transition-all ${i === img ? "w-5 bg-white" : "w-2 bg-white/55"}`} />)}
+              {images.length > 1 && <span className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center rounded-full bg-black/35 px-1">
+                {images.map((_, i) => <button key={i} type="button" aria-label={`${L("ছবি", "Photo")} ${i + 1}`} aria-current={i === img ? "true" : undefined} onClick={() => { setImg(i); pauseGallery(); }} className="grid h-10 min-w-8 place-items-center px-1"><span aria-hidden="true" className={`h-2 rounded-full transition-all ${i === img ? "w-5 bg-white" : "w-2 bg-white/55"}`} /></button>)}
               </span>}
               {images.length > 0 && <span className="absolute right-3 bottom-3 bg-black/60 text-white text-xs font-black px-2 py-1 rounded-md">{img + 1}/{images.length}</span>}
             </div>
             {images.length > 1 && <div className="flex gap-2 p-3 overflow-x-auto no-scrollbar">{images.map((src, i) => (
-              <button key={i} onClick={() => { setImg(i); pauseGallery(); }} aria-label={`${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={optimizedImage(src, 320)} onError={onImageError(src)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /></button>
+              <button key={i} onClick={() => { setImg(i); pauseGallery(); }} aria-label={`${L("ছবি", "Photo")} ${i + 1}`} className={`w-16 h-16 shrink-0 rounded-xl overflow-hidden border-2 bg-white ${i === img ? "border-purple-600" : "border-slate-200"}`}><img src={optimizedImage(src, 320)} onError={onImageError(src)} alt="" loading="lazy" decoding="async" className="w-full h-full object-cover" /></button>
             ))}</div>}
           </div>
 
@@ -236,7 +236,7 @@ export default function ProductPage() {
 
             <div className="mt-2.5 flex items-center gap-3 min-w-0">
               <span className="inline-flex items-center gap-1 font-black text-amber-500"><Star size={18} fill="currentColor" />{Number(summary?.average ?? p.rating ?? 0).toFixed(1)}</span>
-              <a href="#ratings" onClick={e => { e.preventDefault(); goTab("ratings"); }} className="font-bold text-purple-700">({summary?.total ?? p.reviewCount ?? 0})</a>
+              <a href="#ratings" onClick={e => { e.preventDefault(); goTab("ratings"); }} className="inline-flex min-h-10 items-center px-1 font-bold text-purple-700" aria-label={L("রিভিউ দেখুন", "See reviews")}>({summary?.total ?? p.reviewCount ?? 0})</a>
               {p.soldCount > 0 && <span className="text-slate-500 font-bold">| {p.soldCount} {L("টি বিক্রি", "sold")}</span>}
               <span className="ml-auto flex items-center gap-2 shrink-0">
                 <WishlistButton p={p} />
@@ -294,7 +294,7 @@ export default function ProductPage() {
               <button key={c.code} disabled={out} onClick={() => applyCoupon(c)}
                 className="border-2 border-dashed border-pink-300 bg-pink-50 text-pink-700 font-black px-4 py-3 rounded-2xl hover:bg-pink-100 disabled:opacity-40 text-left">
                 <span className="inline-flex items-center gap-1.5"><TicketPercent size={17} aria-hidden="true" />{c.code} • {couponLabel(c)}</span>
-                {c.minOrder > 0 && <span className="block text-xs font-bold text-pink-500">{L("সর্বনিম্ন অর্ডার", "Min order")} {taka(c.minOrder)}</span>}
+                {c.minOrder > 0 && <span className="block text-xs font-bold text-pink-700">{L("সর্বনিম্ন অর্ডার", "Min order")} {taka(c.minOrder)}</span>}
               </button>
             ))}
           </div>

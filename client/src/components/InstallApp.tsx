@@ -61,9 +61,9 @@ export default function InstallApp() {
         <div aria-hidden className="absolute -right-8 -top-10 w-36 h-36 rounded-full bg-white/20" />
         <div aria-hidden className="absolute right-16 -bottom-14 w-28 h-28 rounded-full bg-white/10" />
         <button onClick={dismiss} aria-label={L("বন্ধ করুন", "Dismiss")}
-          className="absolute top-2.5 right-3 z-10 w-8 h-8 grid place-items-center rounded-full bg-white/20 font-black"><X size={16} aria-hidden="true" /></button>
+          className="absolute top-2.5 right-3 z-10 w-10 h-10 grid place-items-center rounded-full bg-white/20 font-black"><X size={16} aria-hidden="true" /></button>
         <div className="relative flex items-center gap-3">
-          <img decoding="async" src={APP_ICON} alt="Firoza Super Shop logo" className="shrink-0 w-14 h-14 rounded-2xl bg-white object-cover shadow-lg" />
+          <img decoding="async" loading="lazy" src={APP_ICON} alt="Firoza Super Shop logo" className="shrink-0 w-14 h-14 rounded-2xl bg-white object-cover shadow-lg" />
           <span className="min-w-0 pr-6">
             <b className="flex items-center gap-1.5 text-base leading-snug">{L(APP_BN, APP_EN)}<Smartphone size={17} aria-hidden="true" /></b>
             <span className="block text-[13px] opacity-95 leading-snug">

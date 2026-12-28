@@ -31,7 +31,7 @@ export default function ApkInstallSection() {
         <div aria-hidden className="absolute -left-16 bottom-0 w-40 h-40 rounded-full bg-black/10" />
         <div className="relative flex flex-col items-center text-center gap-5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img decoding="async" src="/logo-mark.svg" alt="Firoza Super Shop app logo"
+          <img decoding="async" loading="lazy" src="/logo-mark.svg" alt="Firoza Super Shop app logo"
             className="w-24 h-24 sm:w-28 sm:h-28 rounded-[1.75rem] bg-white object-cover shadow-2xl ring-4 ring-white/40" />
           <div className="min-w-0 max-w-2xl">
             <p className="text-xs sm:text-sm font-black uppercase tracking-[0.25em] text-white/85 inline-flex items-center gap-2">

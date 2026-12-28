@@ -6,11 +6,11 @@ html, body { overflow-x: clip; max-width: 100%; }
 body { overflow-wrap: break-word; }
 img, video { max-width: 100%; }
 body { @apply bg-[#fbfaff] text-slate-800 antialiased; }
-.grad { background: linear-gradient(92deg, #6d28d9, #2563eb 45%, #ec4899); }
+.grad { background: linear-gradient(92deg, #6d28d9, #2563eb 45%, #db2777); }
 /* Product sticky bar: Buy Now uses .grad (site purple-pink CTA); Add to Cart
    uses the same purple/pink stops reversed so the two stay distinguishable. */
-.grad-pink { background: linear-gradient(92deg, #ec4899, #9333ea 55%, #6d28d9); }
-.grad-text { background: linear-gradient(92deg, #6d28d9, #ec4899); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.grad-pink { background: linear-gradient(92deg, #db2777, #9333ea 55%, #6d28d9); }
+.grad-text { background: linear-gradient(92deg, #6d28d9, #db2777); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -125,3 +125,11 @@ body { line-height: 1.55; text-rendering: optimizeLegibility; }
 .dark .text-purple-400 { color: #c4b5fd; }
 input::placeholder, textarea::placeholder { color: #64748b; opacity: 1; }
 .dark input::placeholder, .dark textarea::placeholder { color: #9d94bd; }
+
+/* audit 2026-12-28: gradient CTA hover feedback (was hover-silent on most
+   .grad buttons/links); filter only, no layout/transform shift. */
+a.grad, button.grad, a.grad-pink, button.grad-pink { transition: filter .15s ease; }
+@media (hover: hover) {
+  a.grad:hover, button.grad:hover:not(:disabled),
+  a.grad-pink:hover, button.grad-pink:hover:not(:disabled) { filter: brightness(1.07); }
+}

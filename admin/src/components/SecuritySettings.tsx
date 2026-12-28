@@ -185,17 +185,17 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
 
   if (hidden) return null;
   if (!data) return <div className="bg-white rounded-3xl shadow-sm p-6 mt-6 animate-pulse h-32" />;
-  const input = "w-full border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0";
+  const input = "w-full min-h-[44px] border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white min-w-0";
   const row = (title: string, sub: string, on: boolean, onChange: (v: boolean) => void, disabled = false) => (
     <div className="flex items-start justify-between gap-3 py-3 border-b border-slate-100 last:border-0">
       <div className="min-w-0">
         <p className="font-black">{title}</p>
         <p className="text-sm text-slate-500">{sub}</p>
       </div>
-      <button type="button" role="switch" aria-checked={on} disabled={busy || disabled}
+      <button type="button" role="switch" aria-checked={on} aria-label={title} disabled={busy || disabled}
         onClick={() => onChange(!on)}
-        className={`shrink-0 w-14 h-8 rounded-full p-1 transition disabled:opacity-40 ${on ? "bg-green-500" : "bg-slate-300"}`}>
-        <span className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-6" : ""}`} />
+        className={`flex shrink-0 w-14 h-11 items-center rounded-full p-1 transition disabled:opacity-40 ${on ? "bg-green-600" : "bg-slate-300"}`}>
+        <span aria-hidden="true" className={`block w-6 h-6 rounded-full bg-white shadow transition-transform ${on ? "translate-x-6" : ""}`} />
       </button>
     </div>
   );
@@ -228,7 +228,7 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
             {recoveryCodes.map(c => <button type="button" key={c} title={L("কপি করতে ট্যাপ করুন", "Tap to copy")} onClick={() => navigator.clipboard?.writeText(c).then(() => setMsg(L("কোড কপি হয়েছে", "Code copied"))).catch(() => {})} className="bg-white rounded-lg px-2 py-2 text-center select-all font-mono font-bold break-all">{c}</button>)}
           </div>
           <div className="flex flex-wrap gap-2 mt-3">
-            <button type="button" className="grad text-white text-sm font-black px-4 py-2 rounded-full inline-flex items-center gap-1.5"
+            <button type="button" className="grad text-white text-sm font-black min-h-[44px] px-4 py-2 rounded-full inline-flex items-center gap-1.5"
               onClick={() => {
                 const text = `Firoza Super Shop — Recovery Codes
 ${recoveryCodes.join("\n")}
@@ -239,11 +239,11 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
                 setTimeout(() => URL.revokeObjectURL(a.href), 4000);
                 setMsg(L("ডাউনলোড হয়েছে", "Downloaded"));
               }}>{L("ডাউনলোড", "Download")}</button>
-            <button type="button" className="border-2 border-purple-300 text-purple-700 text-sm font-black px-4 py-2 rounded-full inline-flex items-center gap-1.5"
+            <button type="button" className="border-2 border-purple-300 text-purple-700 text-sm font-black min-h-[44px] px-4 py-2 rounded-full inline-flex items-center gap-1.5"
               onClick={() => navigator.clipboard?.writeText(recoveryCodes.join("\n")).then(() => setMsg(L("সব কপি হয়েছে", "All copied"))).catch(() => {})}>
               <Copy size={15} aria-hidden="true" />{L("সব কপি", "Copy all")}
             </button>
-            <button type="button" className="border-2 border-purple-300 text-purple-700 text-sm font-black px-4 py-2 rounded-full"
+            <button type="button" className="border-2 border-purple-300 text-purple-700 text-sm font-black min-h-[44px] px-4 py-2 rounded-full"
               onClick={() => { const text = recoveryCodes.join("\n");
                 if (navigator.share) navigator.share({ title: "Firoza Recovery Codes", text }).catch(() => {});
                 else navigator.clipboard?.writeText(text).then(() => setMsg(L("কপি হয়েছে", "Copied"))).catch(() => {}); }}>
@@ -261,14 +261,14 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
         <div className="space-y-2.5 mt-3">
           <input type={showPass ? "text" : "password"} autoComplete="current-password" value={curPass}
             onChange={e => setCurPass(e.target.value)} className={input}
-            placeholder={L("১. এখনকার পাসওয়ার্ড", "1. Current password")} />
+            aria-label={L("১. এখনকার পাসওয়ার্ড", "1. Current password")} placeholder={L("১. এখনকার পাসওয়ার্ড", "1. Current password")} />
           <input type={showPass ? "text" : "password"} autoComplete="new-password" value={newPass}
             onChange={e => setNewPass(e.target.value)} className={input}
-            placeholder={L("২. নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)", "2. New password (at least 8 characters)")} />
+            aria-label={L("২. নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)", "2. New password (at least 8 characters)")} placeholder={L("২. নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)", "2. New password (at least 8 characters)")} />
           <input type={showPass ? "text" : "password"} autoComplete="new-password" value={confirmPass}
             onChange={e => setConfirmPass(e.target.value)} className={input}
-            placeholder={L("আবার নতুন পাসওয়ার্ড দিন", "Type new password again")} />
-          <label className="flex items-center gap-2 text-sm font-bold text-slate-600">
+            aria-label={L("আবার নতুন পাসওয়ার্ড দিন", "Type new password again")} placeholder={L("আবার নতুন পাসওয়ার্ড দিন", "Type new password again")} />
+          <label className="flex min-h-[44px] items-center gap-2 text-sm font-bold text-slate-600 cursor-pointer">
             <input type="checkbox" checked={showPass} onChange={e => setShowPass(e.target.checked)} className="w-4 h-4 accent-purple-600" />
             {L("পাসওয়ার্ড দেখান", "Show password")}
           </label>
@@ -341,7 +341,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
           {data.hasPassword && (
             <input type="password" autoComplete="current-password" value={totpPassword}
               onChange={e => setTotpPassword(e.target.value)} className={`${input} mt-3 max-w-sm mx-auto block`}
-              placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
+              aria-label={L("বর্তমান পাসওয়ার্ড", "Current password")} placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
           )}
           <div className="flex gap-2 mt-3 max-w-sm mx-auto">
             <input value={totpCode} onChange={e => setTotpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -384,31 +384,31 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
             <p className="font-black text-sm">{pending.label}</p>
             <input type="password" autoComplete="current-password" value={confirmPassword}
               onChange={e => setConfirmPassword(e.target.value)} className={input}
-              placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
+              aria-label={L("বর্তমান পাসওয়ার্ড", "Current password")} placeholder={L("বর্তমান পাসওয়ার্ড", "Current password")} />
             {!confirmationToken ? (
               <div className="flex gap-2 flex-wrap">
                 <button type="button" disabled={busy || (data.hasPassword && !confirmPassword)}
-                  className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40"
+                  className="grad text-white font-black min-h-[44px] px-5 py-2 rounded-full disabled:opacity-40"
                   onClick={requestEmailCode}>
                   {pending.enable && data.hasPassword
                     ? L("পাসওয়ার্ড দিয়ে চালু করুন", "Turn on with password")
                     : data.hasEmail ? L("ইমেইলে কোড পাঠান", "Email me the code") : L("পাসওয়ার্ড দিয়ে নিশ্চিত করুন", "Confirm with password")}
                 </button>
-                <button type="button" disabled={busy} className="border-2 border-slate-200 font-black px-5 py-2 rounded-full"
+                <button type="button" disabled={busy} className="border-2 border-slate-200 font-black min-h-[44px] px-5 py-2 rounded-full"
                   onClick={() => setPending(null)}>{L("বাতিল", "Cancel")}</button>
               </div>
             ) : (
               <>
                 <input value={confirmCode} inputMode="numeric" autoComplete="one-time-code"
                   onChange={e => setConfirmCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  className={input} placeholder={L("ইমেইলের ৬ সংখ্যার কোড", "6-digit code from email")} />
+                  className={input} aria-label={L("ইমেইলের ৬ সংখ্যার কোড", "6-digit code from email")} placeholder={L("ইমেইলের ৬ সংখ্যার কোড", "6-digit code from email")} />
                 <div className="flex gap-2 flex-wrap">
                   <button type="button" disabled={busy || confirmCode.length !== 6}
-                    className="grad text-white font-black px-5 py-2 rounded-full disabled:opacity-40"
+                    className="grad text-white font-black min-h-[44px] px-5 py-2 rounded-full disabled:opacity-40"
                     onClick={confirmPending}>{L("নিশ্চিত করুন", "Confirm")}</button>
-                  <button type="button" disabled={busy} className="border-2 border-purple-200 text-purple-700 font-black px-5 py-2 rounded-full"
+                  <button type="button" disabled={busy} className="border-2 border-purple-200 text-purple-700 font-black min-h-[44px] px-5 py-2 rounded-full"
                     onClick={requestEmailCode}>{L("আবার কোড পাঠান", "Resend code")}</button>
-                  <button type="button" disabled={busy} className="border-2 border-slate-200 font-black px-5 py-2 rounded-full"
+                  <button type="button" disabled={busy} className="border-2 border-slate-200 font-black min-h-[44px] px-5 py-2 rounded-full"
                     onClick={() => setPending(null)}>{L("বাতিল", "Cancel")}</button>
                 </div>
               </>
@@ -448,13 +448,13 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
           {data.hasPassword ? (
             <input type="password" autoComplete="current-password" value={facePassword}
               onChange={e => setFacePassword(e.target.value)} className={`${input} mt-3`}
-              placeholder={L("বর্তমান পাসওয়ার্ড (Face চালু করতে লাগবে)", "Current password (required to turn on Face)")} />
+              aria-label={L("বর্তমান পাসওয়ার্ড (Face চালু করতে লাগবে)", "Current password (required to turn on Face)")} placeholder={L("বর্তমান পাসওয়ার্ড (Face চালু করতে লাগবে)", "Current password (required to turn on Face)")} />
           ) : (
             <div className="mt-3 space-y-2">
               <p className="text-sm text-slate-500">{L("পাসওয়ার্ড নেই — ইমেইলের কোড দিয়ে নিশ্চিত করুন।", "No password on this account — confirm with an emailed code.")}</p>
               <div className="flex gap-2 flex-wrap">
                 <button type="button" disabled={busy}
-                  className="border-2 border-purple-300 text-purple-700 font-black px-4 py-2 rounded-full disabled:opacity-40"
+                  className="border-2 border-purple-300 text-purple-700 font-black min-h-[44px] px-4 py-2 rounded-full disabled:opacity-40"
                   onClick={async () => {
                     const d = await run(() => api("/api/auth/security/confirm-code",
                       { method: "POST", body: JSON.stringify({ action: "face-enroll" }) }),
@@ -463,7 +463,7 @@ ${L("নিরাপদ জায়গায় রাখুন। প্রত
                   }}>{L("ইমেইলে কোড পাঠান", "Email me the code")}</button>
                 <input value={faceConfirmCode} inputMode="numeric" autoComplete="one-time-code"
                   onChange={e => setFaceConfirmCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  className={`${input} max-w-[180px]`} placeholder={L("ইমেইলের কোড", "Email code")} />
+                  className={`${input} max-w-[180px]`} aria-label={L("ইমেইলের কোড", "Email code")} placeholder={L("ইমেইলের কোড", "Email code")} />
               </div>
             </div>
           )}

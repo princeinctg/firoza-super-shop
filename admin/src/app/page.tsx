@@ -45,11 +45,11 @@ export default function Dashboard() {
   };
   useEffect(loadStats, [days]); // eslint-disable-line
   if (msg) return (
-    <div className="bg-white rounded-3xl p-8 text-center text-red-600">
+    <div role="alert" className="bg-white rounded-3xl p-8 text-center text-red-600">
       <p className="break-words">{msg} {t("dash.backendError")}</p>
-      <button onClick={loadStats} className="mt-4 bg-white border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার চেষ্টা", "Retry")}</button>
+      <button onClick={loadStats} className="mt-4 inline-flex min-h-[44px] items-center bg-white border-2 border-red-200 text-red-600 font-black px-5 py-2 rounded-full"><RefreshCw size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আবার চেষ্টা", "Retry")}</button>
     </div>);
-  if (!s) return (<div><p className="font-black text-purple-800 mb-3">{L("লোড হচ্ছে…", "Loading…")}</p><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-purple-200 rounded-3xl h-28 animate-pulse" />)}</div></div>);
+  if (!s) return (<div role="status" aria-busy="true"><p className="font-black text-purple-800 mb-3">{L("লোড হচ্ছে…", "Loading…")}</p><div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[...Array(8)].map((_, i) => <div key={i} className="bg-purple-200 rounded-3xl h-28 animate-pulse" />)}</div></div>);
   const kpis: [TKey, any, LucideIcon][] = [
     ["dash.totalSales", taka(s.totalSales), Banknote], ["dash.todaySales", taka(s.todaySales), CalendarDays],
     ["dash.totalOrders", s.totalOrders, ReceiptText], ["dash.pendingOrders", s.pendingOrders, Hourglass],
@@ -73,16 +73,16 @@ export default function Dashboard() {
           <p className="mt-2 text-sm sm:text-base font-medium opacity-95 max-w-xl">
             {L("আসসালামু আলাইকুম! আজকের দোকানের সব হিসাব, অর্ডার আর স্টক এক জায়গায়।", "Assalamu Alaikum! Today's sales, orders and stock — all in one place.")}
           </p>
-          <Link href="/profile" className="inline-flex items-center gap-2.5 mt-3 bg-white/20 hover:bg-white/30 rounded-full pl-1.5 pr-4 py-1.5 font-black text-sm max-w-full">
+          <Link href="/profile" className="inline-flex min-h-[44px] items-center gap-2.5 mt-3 bg-white/20 hover:bg-white/30 rounded-full pl-1.5 pr-4 py-1.5 font-black text-sm max-w-full">
             {me?.avatar
               ? <img decoding="async" loading="lazy" src={optimizedImage(me.avatar, 192)} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
               : <span className="w-8 h-8 rounded-full bg-white/30 flex items-center justify-center shrink-0">{String(me?.name || "A")[0]?.toUpperCase()}</span>}
             <span className="truncate">{me?.title || L("আমার প্রোফাইল সাজান", "Set up my profile")} <Pencil size={13} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-1px]" /></span>
           </Link>
           <div className="flex flex-wrap gap-2 mt-4">
-            <Link href="/orders" className="bg-white text-purple-800 font-black px-4 py-2 rounded-full text-sm shadow"><Bell size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L(`অপেক্ষমাণ অর্ডার: ${s.pendingOrders}`, `Pending orders: ${s.pendingOrders}`)}</Link>
-            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm"><Wallet size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আজকের বিক্রি", "Today's sales")}: {taka(s.todaySales)}</span>
-            <span className="bg-white/20 font-black px-4 py-2 rounded-full text-sm"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("স্টক কম", "Low stock")}: {s.lowStock}</span>
+            <Link href="/orders" className="inline-flex min-h-[44px] items-center bg-white text-purple-800 font-black px-4 py-2 rounded-full text-sm shadow"><Bell size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L(`অপেক্ষমাণ অর্ডার: ${s.pendingOrders}`, `Pending orders: ${s.pendingOrders}`)}</Link>
+            <span className="inline-flex min-h-[44px] items-center bg-white/20 font-black px-4 py-2 rounded-full text-sm"><Wallet size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("আজকের বিক্রি", "Today's sales")}: {taka(s.todaySales)}</span>
+            <span className="inline-flex min-h-[44px] items-center bg-white/20 font-black px-4 py-2 rounded-full text-sm"><TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("স্টক কম", "Low stock")}: {s.lowStock}</span>
           </div>
         </div>
       </div></Reveal>
@@ -93,21 +93,21 @@ export default function Dashboard() {
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <Link href="/orders" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${s.pendingOrders > 0 ? "bg-red-50 border border-red-200" : "bg-green-50 border border-green-200"}`}>
             <ColorIcon kind={s.pendingOrders > 0 ? "reminders" : "check"} size={34} />
-            <b className="block mt-1">{s.pendingOrders > 0
+            <b className="block mt-1 text-[15px] leading-snug sm:text-base">{s.pendingOrders > 0
               ? L(`${s.pendingOrders}টা নতুন অর্ডার অপেক্ষা করছে`, `${s.pendingOrders} new order(s) waiting`)
               : L("নতুন অর্ডার নেই", "No new orders")}</b>
             <span className="text-sm text-purple-700 font-black">{L("অর্ডার খুলুন", "Open orders")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
           </Link>
           <Link href="/products" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${(s.lowStock + s.outOfStock) > 0 ? "bg-amber-50 border border-amber-200" : "bg-green-50 border border-green-200"}`}>
             <ColorIcon kind={(s.lowStock + s.outOfStock) > 0 ? "warning" : "check"} size={34} />
-            <b className="block mt-1">{(s.lowStock + s.outOfStock) > 0
+            <b className="block mt-1 text-[15px] leading-snug sm:text-base">{(s.lowStock + s.outOfStock) > 0
               ? L(`স্টক কম ${s.lowStock}টা • শেষ ${s.outOfStock}টা`, `Low stock ${s.lowStock} • Out ${s.outOfStock}`)
               : L("স্টক ঠিক আছে", "Stock is fine")}</b>
             <span className="text-sm text-purple-700 font-black">{L("প্রোডাক্ট খুলুন", "Open products")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
           </Link>
           <Link href="/ledger" className={`rounded-2xl p-3 sm:p-5 min-h-[118px] block shadow-sm ${(s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0) > 0 ? "bg-rose-50 border border-rose-200" : "bg-green-50 border border-green-200"}`}>
             <ColorIcon kind="receipt" size={34} />
-            <b className="block mt-1">{L("বাকি + অপরিশোধিত", "Due + Unpaid")}: {taka((s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0))}</b>
+            <b className="block mt-1 text-[15px] leading-snug sm:text-base">{L("বাকি + অপরিশোধিত", "Due + Unpaid")}: {taka((s.paymentSummary?.due || 0) + (s.paymentSummary?.unpaid || 0))}</b>
             <span className="text-sm text-purple-700 font-black">{L("হিসাব খুলুন", "Open ledger")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
           </Link>
         </div>
@@ -120,7 +120,7 @@ export default function Dashboard() {
           <div className="mt-4 bg-purple-50/70 rounded-3xl p-4 text-sm leading-relaxed">
             <div className="flex items-start gap-2">
               <b><Lightbulb size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("সহজে কাজ করুন — ৩ ধাপ", "Work easily — 3 steps")}</b>
-              <button className="ml-auto shrink-0 font-black text-slate-400 px-2" aria-label={L("বন্ধ করুন", "Dismiss")}
+              <button className="ml-auto -mr-2 -mt-1 grid h-10 w-10 shrink-0 place-items-center rounded-full font-black text-slate-500 hover:bg-white/70" aria-label={L("বন্ধ করুন", "Dismiss")}
                 onClick={() => { setShowHelp(false); try { localStorage.setItem("firoza-admin-help", "0"); } catch {} }}><X size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0" /></button>
             </div>
             <p className="mt-1 text-slate-600">
@@ -152,11 +152,11 @@ export default function Dashboard() {
           [L("প্রোফাইল", "Profile"), L("নিজের প্রোফাইল ও পাসওয়ার্ড", "Your profile & password"), "/profile", "from-pink-600 to-purple-500"],
         ] as [string, string, string, string][]).filter((_, i) => showAllOptions || i < 4).map(([title, sub, href, grad], i) => (
           <Reveal key={href} delay={(i % 4) * 0.05}>
-            <Link href={href} className="flex items-center gap-2.5 sm:gap-3 bg-white rounded-2xl border border-slate-100 shadow-[0_3px_14px_rgba(76,29,149,0.07)] hover:shadow-lg hover:-translate-y-0.5 transition p-3 sm:p-4 h-full min-w-0">
+            <Link href={href} className="flex items-center gap-2.5 sm:gap-3 bg-white rounded-2xl border border-slate-100 shadow-[0_3px_14px_rgba(76,29,149,0.07)] hover:shadow-lg hover:-translate-y-0.5 active:scale-[0.99] transition p-3 sm:p-4 h-full min-w-0">
               <ColorIcon kind={iconKindForHref(href)} size={50} className="w-11 h-11 sm:w-[52px] sm:h-[52px]" />
               <span className="min-w-0">
                 <b className="block text-sm sm:text-lg leading-snug break-words">{title}</b>
-                <span className="block text-[11px] sm:text-sm text-slate-500 mt-0.5 leading-snug">{sub}</span>
+                <span className="block text-xs sm:text-sm text-slate-500 mt-0.5 leading-snug">{sub}</span>
                 <span className="block mt-1 text-xs sm:text-sm font-black text-purple-700">{L("খুলুন", "Open")} <ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" className="ml-1 inline-block shrink-0 align-[-2px]" /></span>
               </span>
             </Link>
@@ -168,8 +168,8 @@ export default function Dashboard() {
         {showAllOptions ? <><ChevronUp size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("কম অপশন দেখুন", "Show fewer options")}</> : <><ChevronDown size={18} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("সব অপশন দেখুন", "Show all options")}</>}
       </button>
       <div className="flex flex-wrap gap-3 items-center mb-5">
-        <h1 className="text-2xl sm:text-3xl font-black"><BarChart3 size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{t("dash.title")}</h1>
-        <select value={days} onChange={e => { setDays(Number(e.target.value)); daysRef.current = Number(e.target.value); }} className="ml-auto border rounded-full px-3 py-2 bg-white max-w-full min-w-0">
+        <h2 className="text-2xl sm:text-3xl font-black"><BarChart3 size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{t("dash.title")}</h2>
+        <select value={days} aria-label={L("সময়কাল", "Time period")} onChange={e => { setDays(Number(e.target.value)); daysRef.current = Number(e.target.value); }} className="ml-auto min-h-[44px] border rounded-full px-4 py-2 bg-white max-w-full min-w-0 font-bold">
           <option value={1}>{t("dash.today")}</option><option value={7}>{t("dash.last7")}</option><option value={30}>{t("dash.last30")}</option><option value={365}>{t("dash.thisYear")}</option>
         </select>
       </div>
@@ -196,7 +196,7 @@ export default function Dashboard() {
             <div><p className="text-xs text-slate-500 font-bold">{L("বাকি", "Due")} {s.paymentSummary.duePercent}%</p><p className="text-lg sm:text-2xl font-black text-red-600">{taka(s.paymentSummary.due)}</p></div>
             <div><p className="text-xs text-slate-500 font-bold">{L("অপরিশোধিত", "Unpaid")} {s.paymentSummary.unpaidPercent}%</p><p className="text-lg sm:text-2xl font-black text-amber-600">{taka(s.paymentSummary.unpaid)}</p></div>
           </div>
-          <div className="flex h-4 rounded-full overflow-hidden bg-slate-100 mt-4">
+          <div role="img" aria-label={`${L("পরিশোধিত", "Paid")} ${s.paymentSummary.paidPercent}% • ${L("বাকি", "Due")} ${s.paymentSummary.duePercent}% • ${L("অপরিশোধিত", "Unpaid")} ${s.paymentSummary.unpaidPercent}%`} className="flex h-4 rounded-full overflow-hidden bg-slate-100 mt-4">
             <div className="bg-green-600" style={{ width: `${s.paymentSummary.paidPercent}%` }} />
             <div className="bg-red-600" style={{ width: `${s.paymentSummary.duePercent}%` }} />
             <div className="bg-amber-500" style={{ width: `${s.paymentSummary.unpaidPercent}%` }} />
@@ -218,7 +218,7 @@ export default function Dashboard() {
             <h2 className="font-black text-lg">{t("dash.salesAnalytics")}</h2>
             <div className="ml-auto flex gap-1">
               {(["line", "bar", "area"] as const).map(kind => (
-                <button key={kind} onClick={() => setChart(kind)} className={`px-3 py-1.5 rounded-full text-sm font-bold ${chart === kind ? "grad text-white" : "bg-purple-50"}`}>{t(kind === "line" ? "dash.chartLine" : kind === "bar" ? "dash.chartBar" : "dash.chartArea")}</button>
+                <button key={kind} type="button" aria-pressed={chart === kind} onClick={() => setChart(kind)} className={`min-h-[40px] px-4 py-1.5 rounded-full text-sm font-bold ${chart === kind ? "grad text-white" : "bg-purple-50 text-purple-800"}`}>{t(kind === "line" ? "dash.chartLine" : kind === "bar" ? "dash.chartBar" : "dash.chartArea")}</button>
               ))}
             </div>
           </div>
@@ -272,10 +272,12 @@ export default function Dashboard() {
       </div>
 
       <Reveal className="mt-4">
-        <div className="bg-white rounded-3xl shadow-sm p-5 overflow-x-auto max-w-full">
+        <div className="bg-white rounded-3xl shadow-sm p-5 max-w-full">
           <h2 className="font-black text-lg mb-3">{t("dash.topProducts")}</h2>
-          <table className="w-full text-sm min-w-[420px]"><thead><tr className="text-left text-slate-500"><th className="py-2">{t("dash.colProduct")}</th><th>{t("dash.colSold")}</th><th>{t("dash.colStock")}</th></tr></thead>
-            <tbody>{(s.topProducts || []).map((p: any) => <tr key={p.name} className="border-t"><td className="py-2 font-medium">{p.name}</td><td>{p.sold}</td><td>{p.stock}</td></tr>)}</tbody></table>
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("dash.topProducts")}>
+          <table className="w-full text-sm min-w-[420px]"><thead><tr className="text-left text-slate-500 border-b"><th scope="col" className="py-2.5 pr-3">{t("dash.colProduct")}</th><th scope="col" className="py-2.5 px-3 text-right">{t("dash.colSold")}</th><th scope="col" className="py-2.5 pl-3 text-right">{t("dash.colStock")}</th></tr></thead>
+            <tbody>{(s.topProducts || []).map((p: any) => <tr key={p.name} className="border-t last:border-0 hover:bg-purple-50/50"><td className="py-2.5 pr-3 font-medium break-words">{p.name}</td><td className="py-2.5 px-3 text-right tabular-nums">{p.sold}</td><td className="py-2.5 pl-3 text-right tabular-nums">{p.stock}</td></tr>)}</tbody></table>
+          </div>
         </div>
       </Reveal>
       </>)}

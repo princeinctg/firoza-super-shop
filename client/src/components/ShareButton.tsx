@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Share2, Link2, Check, X } from "lucide-react";
 import { useLang } from "@/lib/i18n";
+import { useDialog } from "@/lib/use-dialog";
 
 // King: product/shop link public share — name, price, picture preview (OG
 // metadata) so nobody thinks scam. Canonical URL = current origin (Vercel
@@ -26,14 +27,8 @@ export default function ShareButton({ title, text, path, big = false, compact = 
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
-  useEffect(() => {
-    if (!open) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("keydown", esc);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", esc); document.body.style.overflow = prevOverflow; };
-  }, [open]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialog(open, () => setOpen(false), dialogRef);
   const url = shareUrl(path);
   const fullText = `${text}\n${url}`;
   async function copy() {
@@ -58,8 +53,8 @@ export default function ShareButton({ title, text, path, big = false, compact = 
         <Share2 size={big ? 18 : 16} /> {!compact && !floating && L("শেয়ার", "Share")}
       </button>
       {open && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[120]" role="dialog" aria-modal="true" aria-label={L("পণ্য শেয়ার করুন", "Share Product")}>
-          <button type="button" aria-label={L("বন্ধ করুন", "Close")} onClick={() => setOpen(false)}
+        <div ref={dialogRef} className="fixed inset-0 z-[120]" role="dialog" aria-modal="true" aria-label={L("পণ্য শেয়ার করুন", "Share Product")}>
+          <button type="button" data-dialog-backdrop aria-label={L("বন্ধ করুন", "Close")} onClick={() => setOpen(false)}
             className="absolute inset-0 h-full w-full bg-black/50 backdrop-blur-[2px]" />
           <div className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-neutral-900 sm:bottom-6 sm:rounded-3xl">
             <div aria-hidden="true" className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-300 dark:bg-slate-600" />
@@ -68,7 +63,7 @@ export default function ShareButton({ title, text, path, big = false, compact = 
                 <h3 className="text-base font-extrabold">{L("পণ্য শেয়ার করুন", "Share Product")}</h3>
                 <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{title}</p>
               </div>
-              <button type="button" autoFocus onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")}
+              <button type="button" data-dialog-initial onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")}
                 className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-neutral-100 dark:bg-neutral-800">
                 <X size={18} />
               </button>
@@ -98,7 +93,7 @@ export default function ShareButton({ title, text, path, big = false, compact = 
             )}
             <div className="flex items-center gap-2 rounded-xl border border-slate-200/70 bg-slate-100 p-2.5 dark:border-slate-700 dark:bg-slate-800/70">
               <span className="min-w-0 flex-1 truncate text-xs font-medium text-slate-600 dark:text-slate-300">{url}</span>
-              <button type="button" onClick={copy} className="shrink-0 rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-purple-700">
+              <button type="button" onClick={copy} className="min-h-10 shrink-0 rounded-full bg-purple-600 px-4 text-xs font-bold text-white transition hover:bg-purple-700">
                 {copied ? L("হয়েছে", "Copied") : L("কপি", "Copy")}
               </button>
             </div>

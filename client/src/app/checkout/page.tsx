@@ -273,10 +273,10 @@ export default function Checkout() {
             <SavedAddressPicker addresses={addresses} selectedId={selectedAddressId}
               onSelect={selectAddress} onNew={newAddress} onDelete={deleteAddress} onMakeDefault={makeDefaultAddress} />
             <div className="grid sm:grid-cols-2 gap-3">
-              <input required minLength={2} placeholder={t("fullName") + " *"} value={form.fullName} onChange={set("fullName")} className={input} />
-              <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} value={form.phone} onChange={set("phone")} className={input} />
-              <input type="email" inputMode="email" placeholder={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
-              <input placeholder={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
+              <input required minLength={2} placeholder={t("fullName") + " *"} aria-label={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
+              <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} aria-label={t("mobileNumber")} value={form.phone} onChange={set("phone")} className={input} />
+              <input type="email" inputMode="email" placeholder={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} aria-label={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
+              <input placeholder={t("instructions")} aria-label={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={useMyLocation} disabled={locBusy}
@@ -286,16 +286,16 @@ export default function Checkout() {
               <span className="text-xs text-slate-500">{L("শুধু চাপ দিলেই লোকেশন নেওয়া হবে, ব্যাকগ্রাউন্ডে নয়।", "Location is taken only when you tap — never in the background.")}</span>
             </div>
             {locMsg && <p role="status" className="text-sm font-bold text-purple-800 bg-purple-50 rounded-2xl px-4 py-2.5">{locMsg}</p>}
-            <textarea required minLength={5} placeholder={t("addressDetails") + " *"} value={form.details} onChange={set("details")} className={input} rows={2} />
+            <textarea required minLength={5} placeholder={t("addressDetails") + " *"} aria-label={t("addressDetails")} value={form.details} onChange={set("details")} className={input} rows={2} />
             <div className="grid sm:grid-cols-2 gap-3 items-center">
               <LabelChips value={addressLabel} onChange={setAddressLabel} />
               <div className="space-y-1.5">
                 <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="checkbox" checked={saveAddress} onChange={e => setSaveAddress(e.target.checked)} className="w-4 h-4 accent-purple-700" />
+                  <input type="checkbox" checked={saveAddress} onChange={e => setSaveAddress(e.target.checked)} className="h-5 w-5 shrink-0 accent-purple-700" />
                   <Save size={15} className="shrink-0 text-purple-700" aria-hidden="true" />{L("এই তথ্য save থাকবে (পরের অর্ডারে আবার লিখতে হবে না)", "Save this info (no typing again next order)")}
                 </label>
                 <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="checkbox" checked={addressIsDefault} onChange={e => setAddressIsDefault(e.target.checked)} className="w-4 h-4 accent-purple-700" />
+                  <input type="checkbox" checked={addressIsDefault} onChange={e => setAddressIsDefault(e.target.checked)} className="h-5 w-5 shrink-0 accent-purple-700" />
                   {L("এটাই ডিফল্ট তথ্য", "Make this the default")}
                 </label>
               </div>
@@ -337,13 +337,13 @@ export default function Checkout() {
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {visibleCoupons.filter((c: any) => cart.some((i: any) => !(i.discountPrice && i.discountPrice < (i.basePrice ?? i.price)) && (!(c.productIds || []).length || (c.productIds || []).some((id: string) => String(i._id) === String(id))))).map((c: any) => (
                   <button type="button" key={c.code} onClick={() => applyCoupon(c.code)}
-                    className={`border-2 border-dashed text-xs font-black px-2.5 py-1.5 rounded-full hover:bg-purple-100 ${coupon === c.code && discount > 0 ? "bg-green-100 border-green-400 text-green-700" : "bg-white border-purple-300 text-purple-700"}`}><TicketPercent size={13} className="inline-block align-text-bottom mr-1" aria-hidden="true" />{c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} {L("ছাড়", "OFF")}{c.productNames?.length ? ` — ${c.productNames.join(", ")}` : ""}{coupon === c.code && discount > 0 ? <Check size={13} className="inline-block align-text-bottom ml-1" aria-hidden="true" /> : null}</button>
+                    className={`border-2 border-dashed text-xs font-black px-3 min-h-10 inline-flex items-center rounded-full hover:bg-purple-100 ${coupon === c.code && discount > 0 ? "bg-green-100 border-green-400 text-green-700" : "bg-white border-purple-300 text-purple-700"}`}><TicketPercent size={13} className="inline-block align-text-bottom mr-1" aria-hidden="true" />{c.code} • {c.discountType === "percent" ? `${c.discountValue}%` : `৳${c.discountValue}`} {L("ছাড়", "OFF")}{c.productNames?.length ? ` — ${c.productNames.join(", ")}` : ""}{coupon === c.code && discount > 0 ? <Check size={13} className="inline-block align-text-bottom ml-1" aria-hidden="true" /> : null}</button>
                 ))}
               </div><p className="text-[11px] text-slate-500 mt-1.5">{L("কুপন শুধু নির্দিষ্ট ছাড়বিহীন পণ্যে প্রযোজ্য।", "Coupons apply only to eligible non-discounted products.")}</p>
             </div>)}
             <div className="flex gap-2 mt-3">
-              <input value={coupon} onChange={e => { setCoupon(e.target.value); setDiscount(0); }} placeholder={t("couponCode")} className="border rounded-full px-3 py-2 flex-1 min-w-0 outline-none" />
-              <button type="button" onClick={() => applyCoupon()} className="bg-purple-100 text-purple-700 font-bold px-4 rounded-full shrink-0">{t("apply")}</button>
+              <input value={coupon} onChange={e => { setCoupon(e.target.value); setDiscount(0); }} placeholder={t("couponCode")} aria-label={t("couponCode")} className="min-h-11 border rounded-full px-3 py-2 flex-1 min-w-0 outline-none focus:border-purple-500" />
+              <button type="button" onClick={() => applyCoupon()} className="min-h-11 bg-purple-100 text-purple-700 font-bold px-4 rounded-full shrink-0">{t("apply")}</button>
             </div>
             <div className="space-y-2 text-sm mt-4 border-t pt-3">
               <p className="flex justify-between"><span>{t("subtotal")}</span><b>{taka(subtotal)}</b></p>
@@ -353,11 +353,11 @@ export default function Checkout() {
             </div>
             {msg && <p role="alert" className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 mt-3">{msg}</p>}
             <label className="flex items-start gap-2 text-sm mt-4 cursor-pointer">
-              <input type="checkbox" required checked={updateConsent} onChange={e => setUpdateConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <input type="checkbox" required checked={updateConsent} onChange={e => setUpdateConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-purple-700" />
               <span>{L("অর্ডার আপডেট (কনফার্মেশন, ডেলিভারি ও পেমেন্টের খবর) পেতে ও শর্তে সম্মতি দিচ্ছি *", "I agree to receive order updates (confirmation, delivery and payment news) and accept the terms *")}</span>
             </label>
             <label className="flex items-start gap-2 text-sm mt-3 cursor-pointer">
-              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 w-4 h-4 accent-purple-700" />
+              <input type="checkbox" checked={marketingConsent} onChange={e => setMarketingConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-purple-700" />
               <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি (ঐচ্ছিক)", "I consent to receive attractive offers and ads based on my preferences (optional)")}</span>
             </label>
             <button disabled={busy || cart.length === 0} className="grad text-white font-black w-full py-3.5 rounded-full mt-4 disabled:opacity-40">

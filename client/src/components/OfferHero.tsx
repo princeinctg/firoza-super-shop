@@ -65,7 +65,7 @@ function OfferCountdown({ expiresAt, lang, onExpire }: {
           <div key={p.en} aria-hidden="true"
             className="min-w-0 rounded-2xl border border-white/25 bg-white/15 px-1 py-2 sm:py-2.5 text-center shadow-inner backdrop-blur-sm">
             <span className="block text-xl sm:text-3xl font-black leading-none tabular-nums text-white">{pad(p.v)}</span>
-            <span className="mt-1 block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white/80">{L(p.bn, p.en)}</span>
+            <span className="mt-1 block text-[11px] font-bold uppercase tracking-wider text-white/80">{L(p.bn, p.en)}</span>
           </div>
         ))}
       </div>
@@ -149,7 +149,7 @@ export default function OfferHero() {
         {image && (
           <div className="relative order-1 h-44 sm:h-60 md:order-2 md:h-auto md:min-h-[360px]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={optimizedImage(image, 1080)} alt={title} loading="eager" onError={() => setImgOk(false)}
+            <img src={optimizedImage(image, 1080)} alt={title} loading="eager" decoding="async" fetchPriority="high" onError={() => setImgOk(false)}
               className="absolute inset-0 h-full w-full object-cover" />
             <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#2e1065]/55 via-transparent to-transparent md:bg-gradient-to-r md:from-[#6d28d9]/45 md:via-transparent md:to-transparent" />
             {discount > 0 && (

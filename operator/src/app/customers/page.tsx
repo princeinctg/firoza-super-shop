@@ -32,7 +32,7 @@ export default function Customers() {
         <span className="bg-green-100 text-green-700 font-black px-3.5 py-1.5 rounded-full text-[13px]">{L("অতিথি", "Guests")}: {allRows.filter((c: any) => c.isGuest).length}</span>
         {q.trim() && rows && <span className="bg-purple-100 text-purple-700 font-black px-3.5 py-1.5 rounded-full text-[13px]">{L("খুঁজে পাওয়া", "Found")}: {rows.length}</span>}
       </div>}
-      <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / এলাকা খুঁজুন", "Search name / area")}
+      <input type="search" aria-label={L("নাম / এলাকা খুঁজুন", "Search name / area")} value={q} onChange={e => setQ(e.target.value)} placeholder={L("নাম / এলাকা খুঁজুন", "Search name / area")}
         className="w-full border-2 border-purple-200 rounded-full px-4 py-2 mb-3 text-sm bg-white outline-none focus:border-purple-500" />
       {msg && <p className="bg-red-50 text-red-600 rounded-xl p-3 mb-3 text-sm">{msg}</p>}
       {!rows && !msg && <div className="bg-white rounded-3xl h-40 animate-pulse" />}

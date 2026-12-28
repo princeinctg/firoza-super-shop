@@ -97,7 +97,7 @@ export default function CustomerFixTools({ id, customer, onBlockedChange }: {
       <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2.5 mt-4">
         {blocked ? (
           <button type="button" disabled={!!busy} onClick={() => run("unblock")}
-            className={`${btn} bg-green-600 text-white shadow-sm hover:bg-green-700`}>
+            className={`${btn} bg-green-700 text-white shadow-sm hover:bg-green-800`}>
             {busy === "unblock" ? spin : <LockOpen size={17} strokeWidth={2.2} aria-hidden="true" className="shrink-0" />}
             {L("অ্যাকাউন্ট আনব্লক করুন", "Unblock account")}
           </button>

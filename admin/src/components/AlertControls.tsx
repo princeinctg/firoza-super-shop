@@ -60,30 +60,30 @@ export default function AlertControls() {
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={enableSound}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm ${soundOn ? "bg-purple-50 text-purple-700" : "grad text-white shadow"}`}>
+          className={`flex min-h-[44px] items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm ${soundOn ? "bg-purple-50 text-purple-700" : "grad text-white shadow"}`}>
           <Volume2 size={18} /> {soundOn ? L("শব্দ চালু আছে — পরীক্ষা করুন", "Sound on — test it") : L("শব্দ চালু করুন", "Enable sound")}
         </button>
         <button type="button" onClick={async () => { await unlockAudio(true); playCrimeAlarm(); }}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm bg-red-50 text-red-700 border-2 border-red-200">
+          className="flex min-h-[44px] items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm bg-red-50 text-red-700 border-2 border-red-200">
           <Siren size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ক্রাইম অ্যালার্ম পরীক্ষা (ক্রিমিনাল পাওয়া গেছে)", "Test crime alarm (Criminal found)")}
         </button>
         <button type="button" onClick={onPush}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm ${pushOn ? "bg-green-50 text-green-700" : "bg-red-600 text-white shadow"}`}>
+          className={`flex min-h-[44px] items-center gap-2 px-4 py-2.5 rounded-full font-bold text-sm ${pushOn ? "bg-green-50 text-green-700" : "bg-red-600 text-white shadow"}`}>
           <Smartphone size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {pushOn ? L("পুশ চালু আছে — পরীক্ষা পাঠান", "Push is on — send a test") : L("পুশ চালু করুন (ওয়েবসাইটের বাইরেও অ্যালার্ম)", "Enable Push (alarm outside the website too)")}
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-3 bg-purple-50 rounded-2xl p-3">
-        <button type="button" onClick={() => { const v = !prefOn; setPrefOn(v); setAlertSoundEnabled(v); setMsg(v ? L("শব্দ চালু — টেস্টে জোরে বাজবে", "Sound on — test will ring loudly") : L("শব্দ বন্ধ — বিজ্ঞপ্তি আসবে, শব্দ হবে না", "Sound off — notifications arrive silently")); }}
-          className={`px-4 py-2 rounded-full font-bold text-sm ${prefOn ? "bg-green-100 text-green-700" : "bg-white text-slate-600 border-2 border-slate-200"}`}>
+        <button type="button" aria-pressed={prefOn} onClick={() => { const v = !prefOn; setPrefOn(v); setAlertSoundEnabled(v); setMsg(v ? L("শব্দ চালু — টেস্টে জোরে বাজবে", "Sound on — test will ring loudly") : L("শব্দ বন্ধ — বিজ্ঞপ্তি আসবে, শব্দ হবে না", "Sound off — notifications arrive silently")); }}
+          className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm ${prefOn ? "bg-green-100 text-green-700" : "bg-white text-slate-600 border-2 border-slate-200"}`}>
           {prefOn ? L("🔊 শব্দ চালু", "🔊 Sound on") : L("🔇 শব্দ বন্ধ", "🔇 Sound off")}
         </button>
-        <label className="flex items-center gap-2 text-sm font-bold">{L("ভলিউম", "Volume")}
+        <label className="flex min-h-[44px] items-center gap-2 text-sm font-bold">{L("ভলিউম", "Volume")}
           <input type="range" min={10} max={100} step={10} value={volume} aria-label={L("অ্যালার্টের ভলিউম", "Alert volume")}
-            onChange={e => { const v = Number(e.target.value); setVolume(v); setAlertVolume(v / 100); }} className="w-28 accent-purple-600" />
+            onChange={e => { const v = Number(e.target.value); setVolume(v); setAlertVolume(v / 100); }} className="h-11 w-28 accent-purple-600" />
           {volume}%
         </label>
         <button type="button" onClick={async () => { const heard = await playTestAlertSound(); setMsg(heard ? L("🔊 টেস্ট শব্দ বাজলো — শুনতে পেলে ঠিক আছে", "🔊 Test sound played — if you heard it, sound is working") : L("শব্দ শোনা যায়নি — ফোন silent/DND বন্ধ করে ভলিউম বাড়ান, শব্দ চালু আছে কিনা দেখুন", "No sound heard — turn off phone silent/DND, raise volume, check sound is on")); }}
-          className="px-4 py-2 rounded-full font-bold text-sm grad text-white">{L("জোরে টেস্ট শব্দ", "Loud test sound")}</button>
+          className="min-h-[44px] px-4 py-2 rounded-full font-bold text-sm grad text-white">{L("জোরে টেস্ট শব্দ", "Loud test sound")}</button>
       </div>
       <p className="text-xs text-slate-500">{L("শব্দ না শুনলে: ফোন silent / Do Not Disturb বন্ধ করুন, মিডিয়া ভলিউম বাড়ান।", "No sound? Turn off phone silent / Do Not Disturb and raise media volume.")}</p>
       <p className="text-xs text-slate-500">{L("বিজ্ঞপ্তির ধরন: নতুন অর্ডার, বাতিল, পেমেন্ট, স্টক ও নিরাপত্তা — প্রতিটির আলাদা শব্দ/কম্পন channel আছে। অনুমতি বন্ধ থাকলে ফোনের Settings থেকে চালু করুন; বারবার অনুমতি চাওয়া হবে না।",
@@ -94,10 +94,9 @@ export default function AlertControls() {
         <li><ImagePlus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ছবি/ভিডিও — প্রতিবার বেছে দিতে হবে", "Photos/videos — you pick each time")}</li>
       </ul>
       {!!nativeBridge() && <button type="button" onClick={openNativeNotificationSettings}
-        className="px-4 py-2.5 rounded-full font-bold text-sm bg-purple-50 text-purple-700 border-2 border-purple-200">
+        className="inline-flex min-h-[44px] items-center px-4 py-2.5 rounded-full font-bold text-sm bg-purple-50 text-purple-700 border-2 border-purple-200">
         <Settings size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("বিজ্ঞপ্তি Settings খুলুন", "Open notification Settings")}</button>}
-      <p className="text-xs font-bold text-purple-700">Notification fix 26-12 · background alerts v2.7</p>
-      {msg && <p className="text-sm bg-purple-50 text-purple-800 rounded-xl p-3 break-words">{msg}</p>}
+      {msg && <p role="status" className="text-sm font-bold bg-purple-50 text-purple-800 rounded-xl p-3 break-words">{msg}</p>}
     </div>
   );
 }

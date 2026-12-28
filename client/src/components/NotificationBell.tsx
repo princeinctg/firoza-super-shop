@@ -177,11 +177,11 @@ export default function NotificationBell() {
     <div ref={wrapRef} className="relative">
       <button type="button" onClick={() => { setOpen(!open); if (!open) { setLoading(true); poll().finally(() => setLoading(false)); } }}
         aria-label={`${t("notifications")}${unread ? ` (${unread} ${t("unread")})` : ""}`} aria-expanded={open}
-        className="relative flex flex-col items-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
+        className="relative flex min-h-10 min-w-10 flex-col items-center justify-center px-1.5 sm:px-2 py-1 text-lg leading-none hover:text-purple-700">
         <Bell size={20} aria-hidden="true" />
         <span className="hidden md:inline text-xs mt-0.5">{t("alerts")}</span>
         {unread > 0 && (
-          <span className="absolute -top-1 right-0 grad text-white text-[10px] font-bold rounded-full px-1.5 py-0.5">
+          <span className="absolute -top-1 right-0 grad text-white text-[11px] font-bold rounded-full px-1.5 py-0.5">
             {unread > 99 ? "99+" : unread}
           </span>
         )}
@@ -193,14 +193,14 @@ export default function NotificationBell() {
             <b className="text-sm">{t("notifications")}{unread ? ` (${unread})` : ""}</b>
             <span className="flex items-center gap-2">
               {unread > 0 && <button type="button" onClick={markAll}
-                className="text-xs font-bold text-purple-700">{L("সব পড়া হয়েছে", "Mark all read")}</button>}
-              <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="text-slate-500 font-bold px-1"><X size={17} aria-hidden="true" /></button>
+                className="inline-flex min-h-10 items-center px-1 text-xs font-bold text-purple-700">{L("সব পড়া হয়েছে", "Mark all read")}</button>}
+              <button type="button" onClick={() => setOpen(false)} aria-label={t("close")} className="grid h-10 w-10 place-items-center rounded-full text-slate-500 font-bold hover:bg-slate-100"><X size={17} aria-hidden="true" /></button>
             </span>
           </div>
           <div className="flex gap-1.5 px-3 py-2 border-b overflow-x-auto">
             {CATS.map(c => (
               <button key={c} type="button" onClick={() => setCat(c)}
-                className={`shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-full inline-flex items-center gap-1.5 ${cat === c ? "grad text-white" : "bg-purple-50 text-purple-800"}`}>
+                className={`shrink-0 text-xs font-bold px-3 min-h-10 rounded-full inline-flex items-center gap-1.5 ${cat === c ? "grad text-white" : "bg-purple-50 text-purple-800"}`}>
                 <CatIcon c={c} />{catLabel(c)}
               </button>
             ))}
@@ -227,7 +227,7 @@ export default function NotificationBell() {
                     )}
                     {n.expiresAt && <span className="block text-[11px] text-pink-600 font-bold mt-0.5">
                       {L("মেয়াদ", "Valid until")}: {fmtDate(n.expiresAt)}</span>}
-                    {n.createdAt && <span className="block text-[11px] text-slate-400 mt-1">
+                    {n.createdAt && <span className="block text-[11px] text-slate-500 mt-1">
                       {fmtDateTime(n.createdAt)}</span>}
                   </span>
                   {!n.isRead && <span className="w-2.5 h-2.5 rounded-full bg-pink-500 shrink-0 mt-1.5" aria-label={t("unread")} />}
@@ -239,10 +239,10 @@ export default function NotificationBell() {
                     ? <Link href={n.link} onClick={() => { setRead(n, true); setOpen(false); }} className="flex gap-3 px-4 py-3">{body}</Link>
                     : <div className="flex gap-3 px-4 py-3">{body}</div>}
                   <div className="flex gap-3 px-4 pb-2.5 -mt-1">
-                    <button type="button" onClick={() => setRead(n, !n.isRead)} className="text-[11px] font-bold text-purple-700">
+                    <button type="button" onClick={() => setRead(n, !n.isRead)} className="inline-flex min-h-10 items-center pr-2 text-xs font-bold text-purple-700">
                       {n.isRead ? L("অপঠিত করুন", "Mark unread") : L("পড়া হয়েছে", "Mark read")}
                     </button>
-                    <button type="button" onClick={() => remove(n)} className="text-[11px] font-bold text-red-600">
+                    <button type="button" onClick={() => remove(n)} className="inline-flex min-h-10 items-center px-2 text-xs font-bold text-red-600">
                       {L("মুছে ফেলুন", "Delete")}
                     </button>
                   </div>
