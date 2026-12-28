@@ -10,10 +10,14 @@ import android.app.job.JobService;
 public class PollJobService extends JobService {
     @Override public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
-            try { AlertService.createChannels(this); } catch (Exception ignored) {}
-            try { AlertService.pollOnce(this); } catch (Exception ignored) {}
-            AlertService.start(this);
-            jobFinished(params, false);
+            try {
+                try { AlertService.createChannels(this); } catch (Throwable ignored) {}
+                try { AlertService.pollOnce(this); } catch (Throwable ignored) {}
+                try { AlertService.start(this); } catch (Throwable ignored) {}
+            } catch (Throwable ignored) {
+            } finally {
+                try { jobFinished(params, false); } catch (Throwable ignored) {}
+            }
         }, "firoza-poll-job").start();
         return true;
     }

@@ -9,7 +9,7 @@ import android.content.Intent;
 // job still polls within ~15 min.
 public class RestartReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
-        AlertService.scheduleWatchdog(context);
-        AlertService.start(context);
+        try { AlertService.scheduleWatchdog(context); } catch (Throwable ignored) {}
+        try { AlertService.start(context); } catch (Throwable ignored) {}
     }
 }

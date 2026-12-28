@@ -45,9 +45,11 @@ public class MainActivity extends Activity {
     private final Handler heartbeatHandler = new Handler(Looper.getMainLooper());
     private final Runnable foregroundHeartbeat = new Runnable() {
         @Override public void run() {
+          try {
             getSharedPreferences("firoza", MODE_PRIVATE).edit()
                 .putBoolean("app_foreground", true)
                 .putLong("app_foreground_at", System.currentTimeMillis()).apply();
+          } catch (Throwable ignored) {}
             heartbeatHandler.postDelayed(this, 20_000);
         }
     };
@@ -80,19 +82,45 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // Record any fatal crash reason for diagnosis (King delayed-crash
+        // reports); delegate to the system handler afterwards.
+        try {
+            final Thread.UncaughtExceptionHandler prev =
+                Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+                try {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append(e == null ? "?" : e.toString());
+                    if (e != null) for (StackTraceElement el : e.getStackTrace()) {
+                        sb.append("\n").append(el.toString());
+                        if (sb.length() > 3000) break;
+                    }
+                    getSharedPreferences("firoza", MODE_PRIVATE).edit()
+                        .putString("last_crash", sb.toString())
+                        .putLong("last_crash_at", System.currentTimeMillis()).commit();
+                } catch (Throwable ignored) {}
+                if (prev != null) prev.uncaughtException(t, e);
+            });
+        } catch (Throwable ignored) {}
         // FCM closed-app push token (King 2026-12-28): fetch on every open
         // and store for the WebView bridge; web registers it to the server
         // after login (POST /api/notifications/devices). onNewToken covers
         // rotation while the app process is alive.
-        try {
-            initFirebaseAndToken()
+        // King 2026-12-28 delayed crash: app opened, closed after a few
+        // seconds. Firebase/token work now runs on a guarded background
+        // thread AFTER the WebView is up; any Firebase failure (sync or
+        // async) must never kill the shop app.
+        new Thread(() -> { try {
+            com.google.android.gms.tasks.Task<String> fcmTask = initFirebaseAndToken();
+            if (fcmTask == null) return;
+            fcmTask.addOnFailureListener(e -> {})
                 .addOnSuccessListener(token -> {
                     if (token != null && !token.isEmpty())
                         getSharedPreferences("firoza", MODE_PRIVATE).edit()
                             .putString("fcm_token", token)
                             .putLong("fcm_token_at", System.currentTimeMillis()).apply();
                 });
-        } catch (Throwable ignored) {}
+        } catch (Throwable ignored) {} }, "firoza-fcm-init").start();
 
         // FLAG_SECURE: screenshots, screen recording, casting and the
         // recent-apps preview all show black / no protected content.
@@ -143,8 +171,8 @@ public class MainActivity extends Activity {
         root.addView(firozaSplash, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
-        createNotificationChannels();
-        requireNotificationAccess();
+        try { createNotificationChannels(); } catch (Throwable ignored) {}
+        try { requireNotificationAccess(); } catch (Throwable ignored) {}
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -169,7 +197,7 @@ public class MainActivity extends Activity {
                     // Leaving to call/WhatsApp is normal work, not a screenshot.
                     suppressFocusAlertUntil = System.currentTimeMillis() + 60_000;
                     focusLostAt = 0;
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Throwable ignored) {}
                     return true;
                 }
 
@@ -188,6 +216,12 @@ public class MainActivity extends Activity {
                 }
                 if ("accounts.google.com".equals(u.getHost())) { openInBrowser(u); return true; }
                 return !ALLOWED_HOST.equals(u.getHost());
+            }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
+                // Renderer died (OOM/old WebView): keep the app alive.
+                try { if (firozaSplash != null) firozaSplash.setVisibility(android.view.View.VISIBLE); } catch (Throwable ignored) {}
+                try { v.loadUrl(OPERATOR_URL); } catch (Throwable ignored) {}
+                return true;
             }
             @Override public void onPageFinished(WebView v, String url) {
                 if (firozaSplash != null) firozaSplash.setVisibility(android.view.View.GONE);
@@ -295,10 +329,10 @@ public class MainActivity extends Activity {
                             }
                             chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS,
                                 new Intent[]{ cam });
-                        } catch (Exception ignored) { cameraPhotoUri = null; }
+                        } catch (Throwable ignored) { cameraPhotoUri = null; }
                         startActivityForResult(chooser, FILE_CHOOSER);
                     }
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     // Camera app missing/blocked: fall back to gallery so
                     // the tap never does nothing.
                     try {
@@ -308,7 +342,7 @@ public class MainActivity extends Activity {
                         pick.addCategory(Intent.CATEGORY_OPENABLE);
                         startActivityForResult(
                             Intent.createChooser(pick, "Choose photo"), FILE_CHOOSER);
-                    } catch (Exception e2) {
+                    } catch (Throwable e2) {
                         if (fileCallback != null) fileCallback.onReceiveValue(null);
                         fileCallback = null;
                         return false;
@@ -394,7 +428,7 @@ public class MainActivity extends Activity {
                 if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
             }
             return true;
-        } catch (Exception e) { return false; }
+        } catch (Throwable e) { return false; }
     }
     private void requireNotificationAccess() {
         if (notificationsEnabled()) return;
@@ -414,7 +448,7 @@ public class MainActivity extends Activity {
                         Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
                         i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
                         startActivity(i);
-                    } catch (Exception ignored) {}
+                    } catch (Throwable ignored) {}
                 }
             })
             .setNegativeButton("Open Settings", (d, w) -> {
@@ -423,7 +457,7 @@ public class MainActivity extends Activity {
                     Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
                     i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
                     startActivity(i);
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             })
             .show();
     }
@@ -488,13 +522,17 @@ public class MainActivity extends Activity {
             if (channel.contains("order") || channel.contains("security"))
                 alert.flags |= Notification.FLAG_INSISTENT;
             if (nm != null) nm.notify((int) (System.currentTimeMillis() % 100000), alert);
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
     public class NativeBridge {
         @JavascriptInterface public String getAppRole() { return APP_ROLE; }
         @JavascriptInterface public String getDeviceName() { return Build.MANUFACTURER + " " + Build.MODEL; }
         // Filled by FirebaseMessagingService once owner google-services.json
         // is added (see FIREBASE-SETUP.md); empty until then — never faked.
+        @JavascriptInterface public String getLastCrash() {
+            try { return getSharedPreferences("firoza", MODE_PRIVATE).getString("last_crash", ""); }
+            catch (Throwable ignored) { return ""; }
+        }
         @JavascriptInterface public String getFcmToken() {
             return getSharedPreferences("firoza", MODE_PRIVATE).getString("fcm_token", "");
         }
@@ -521,7 +559,7 @@ public class MainActivity extends Activity {
                 e.apply();
                 runOnUiThread(() -> AlertService.start(MainActivity.this));
                 return AlertService.hasSession(MainActivity.this);
-            } catch (Exception e) { return false; }
+            } catch (Throwable e) { return false; }
         }
         @JavascriptInterface public String getStaffSession() {
             try {
@@ -533,7 +571,7 @@ public class MainActivity extends Activity {
                 o.put("userKey", p.getString("staff_user_key", ""));
                 o.put("updatedAt", p.getLong("staff_session_updated", 0));
                 return o.toString();
-            } catch (Exception e) { return "{}"; }
+            } catch (Throwable e) { return "{}"; }
         }
         @JavascriptInterface public void clearStaffSession() {
             try {
@@ -543,7 +581,7 @@ public class MainActivity extends Activity {
                     .remove("alert_seen_ids").putBoolean("alert_baseline_done", false)
                     .apply();
                 runOnUiThread(() -> AlertService.stop(MainActivity.this));
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {}
         }
         @JavascriptInterface public boolean startAlertService() {
             runOnUiThread(() -> AlertService.start(MainActivity.this));
@@ -556,10 +594,10 @@ public class MainActivity extends Activity {
                 o.put("hasSession", AlertService.hasSession(MainActivity.this));
                 o.put("notificationsEnabled", notificationsEnabled());
                 o.put("lastOk", p.getLong("alert_last_ok", 0));
-                o.put("version", "3.2");
+                o.put("version", "3.6");
                 o.put("batteryUnrestricted", AlertService.batteryUnrestricted(MainActivity.this));
                 return o.toString();
-            } catch (Exception e) { return "{}"; }
+            } catch (Throwable e) { return "{}"; }
         }
         @JavascriptInterface public void showNotification(String title, String body, String url, String category) {
             runOnUiThread(() -> showNativeNotification(title, body, url, category));
@@ -589,7 +627,7 @@ public class MainActivity extends Activity {
                         if (d != null) return d;
                     }
                 }
-            } catch (Exception ignored) {}
+            } catch (Throwable ignored) {}
             return "";
         }
         @JavascriptInterface public void requestCameraPermission() {
@@ -618,9 +656,9 @@ public class MainActivity extends Activity {
                     Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
                     i.setData(Uri.parse("package:" + getPackageName()));
                     startActivity(i);
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
-                    catch (Exception ignored) {}
+                    catch (Throwable ignored) {}
                 }
             });
         }
@@ -630,7 +668,7 @@ public class MainActivity extends Activity {
                     Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
                     i.setData(Uri.parse("package:" + getPackageName()));
                     startActivity(i);
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             });
         }
         @JavascriptInterface public void openNotificationSettings() {
@@ -639,7 +677,7 @@ public class MainActivity extends Activity {
                     Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
                     i.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
                     startActivity(i);
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             });
         }
     }
@@ -649,8 +687,8 @@ public class MainActivity extends Activity {
             Intent i = new Intent(Intent.ACTION_VIEW, u);
             i.setPackage("com.android.chrome");
             startActivity(i);
-        } catch (Exception e) {
-            try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception ignored) {}
+        } catch (Throwable e) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Throwable ignored) {}
         }
     }
     // Deep link back from browser Google login:
@@ -679,7 +717,7 @@ public class MainActivity extends Activity {
         try {
             Uri u = Uri.parse(url);
             if ("https".equals(u.getScheme()) && ALLOWED_HOST.equals(u.getHost())) return url;
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         return null;
     }
     @Override protected void onNewIntent(Intent intent) {
@@ -703,7 +741,7 @@ public class MainActivity extends Activity {
                     java.io.File cf = new java.io.File(getCacheDir(),
                         "camera/" + cameraPhotoUri.getLastPathSegment());
                     cameraWrote = cf.exists() && cf.length() > 0;
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             }
             if (cameraWrote) {
                 result = new Uri[]{ cameraPhotoUri };
@@ -748,11 +786,11 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        heartbeatHandler.removeCallbacks(foregroundHeartbeat);
-        foregroundHeartbeat.run();
-        AlertService.start(this);
-        requireNotificationAccess();
-        checkForWebUpdate();
+        try { heartbeatHandler.removeCallbacks(foregroundHeartbeat); } catch (Throwable ignored) {}
+        try { foregroundHeartbeat.run(); } catch (Throwable ignored) {}
+        try { AlertService.start(this); } catch (Throwable ignored) {}
+        try { requireNotificationAccess(); } catch (Throwable ignored) {}
+        try { checkForWebUpdate(); } catch (Throwable ignored) {}
     }
 
     @Override protected void onPause() {
@@ -792,6 +830,7 @@ public class MainActivity extends Activity {
     // guarded: push may fail, the shop app must always open.
     private com.google.android.gms.tasks.Task<String> initFirebaseAndToken() {
         try { com.google.firebase.FirebaseApp.initializeApp(this); } catch (Throwable ignored) {}
-        return com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken();
+        try { return com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken(); }
+        catch (Throwable ignored) { return null; }
     }
 }

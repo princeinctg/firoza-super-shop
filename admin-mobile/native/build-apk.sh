@@ -8,7 +8,7 @@ rm -rf build && mkdir -p build/gen build/classes build/dex
 export PATH="$HOME/jdk17/bin:$PATH"
 source ../../scripts/fcm-android-deps.sh com.firoza.supershop.admin build
 $BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link -o build/unsigned.apk -I $AJ --manifest AndroidManifest.xml --java build/gen --extra-packages "$FCM_EXTRA_PKGS" --auto-add-overlay --min-sdk-version 23 --target-sdk-version 34 --version-code 26 --version-name 3.5 build/res.zip $FCM_RES_ZIPS
+$BT/aapt2 link -o build/unsigned.apk -I $AJ --manifest AndroidManifest.xml --java build/gen --extra-packages "$FCM_EXTRA_PKGS" --auto-add-overlay --min-sdk-version 23 --target-sdk-version 34 --version-code 27 --version-name 3.6 build/res.zip $FCM_RES_ZIPS
 javac -encoding UTF-8 -source 17 -target 17 -cp $AJ:$FCM_CP -d build/classes $(find src build/gen -name '*.java')
 $BT/d8 --lib $AJ --min-api 23 --output build/dex $(find build/classes -name '*.class') $FCM_JARS
 cp build/dex/classes.dex build/classes.dex && cd build && zip -q unsigned.apk classes.dex && cd ..

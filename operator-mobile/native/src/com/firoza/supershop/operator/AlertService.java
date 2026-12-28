@@ -63,7 +63,7 @@ public class AlertService extends Service {
         } catch (Throwable ignored) {}
     }
     public static void stop(Context c) {
-        try { c.stopService(new Intent(c, AlertService.class)); } catch (Exception ignored) {}
+        try { c.stopService(new Intent(c, AlertService.class)); } catch (Throwable ignored) {}
     }
     // King 2026-12-28: app open thakle notification ashe, closed e ashe na.
     // Android/OEM (MIUI) kills the polling foreground service on swipe-away
@@ -81,28 +81,37 @@ public class AlertService extends Service {
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
                 .build();
             js.schedule(job);
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
     public static boolean batteryUnrestricted(Context c) {
         try {
             if (Build.VERSION.SDK_INT < 23) return true;
             PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
             return pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName());
-        } catch (Exception e) { return false; }
+        } catch (Throwable e) { return false; }
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
-        createChannels();
-        Notification n = serviceNotification();
+        // King 2026-12-28 delayed crash: started via startForegroundService,
+        // Android kills the whole process ~5s later if startForeground()
+        // never succeeds (ForegroundServiceDidNotStartInTime). Call it
+        // FIRST with a minimal notification; on any failure stopSelf()
+        // immediately so the shop app stays open without background alerts.
+        try { createChannels(); } catch (Throwable ignored) {}
+        boolean foreground = false;
         try {
+            Notification n = serviceNotification();
             if (Build.VERSION.SDK_INT >= 29)
                 startForeground(9001, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
             else startForeground(9001, n);
-        } catch (Exception e) {
-            try { startForeground(9001, n); } catch (Exception ignored) {}
+            foreground = true;
+        } catch (Throwable e) {
+            try { startForeground(9001, serviceNotification()); foreground = true; }
+            catch (Throwable ignored) {}
         }
+        if (!foreground) { running = false; stopSelf(); return START_NOT_STICKY; }
         if (!running) {
             running = true;
             worker = new Thread(this::loop, "firoza-alert-poll");
@@ -124,7 +133,7 @@ public class AlertService extends Service {
                 am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
                     SystemClock.elapsedRealtime() + 5_000, pi);
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         super.onTaskRemoved(rootIntent);
     }
     @Override public void onDestroy() {
@@ -135,7 +144,7 @@ public class AlertService extends Service {
 
     private void loop() {
         while (running) {
-            try { pollOnce(); } catch (Exception ignored) {}
+            try { pollOnce(); } catch (Throwable ignored) {}
             try { Thread.sleep(25_000); } catch (InterruptedException e) { return; }
         }
     }
@@ -154,7 +163,7 @@ public class AlertService extends Service {
         try {
             JSONArray old = new JSONArray(p.getString("alert_seen_ids", "[]"));
             for (int i = 0; i < old.length(); i++) seen.add(old.optString(i));
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
         boolean baselineDone = p.getBoolean("alert_baseline_done", false);
         boolean foreground = p.getBoolean("app_foreground", false)
             && System.currentTimeMillis() - p.getLong("app_foreground_at", 0) < 70_000;
@@ -233,7 +242,7 @@ public class AlertService extends Service {
                 e.putString("staff_role", user.optString("role"));
             e.apply();
             return true;
-        } catch (Exception e) { return false; }
+        } catch (Throwable e) { return false; }
     }
 
     private static String read(InputStream in) throws Exception {
@@ -348,7 +357,7 @@ public class AlertService extends Service {
             if (channel.contains("order") || channel.contains("security"))
                 alert.flags |= Notification.FLAG_INSISTENT;
             if (nm != null) { nm.notify(notifId, alert); speakVoice(ctx, channel); }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     // Category voice in background too (King: reminder voice
@@ -366,13 +375,13 @@ public class AlertService extends Service {
                 tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
                     ttsReady = status == TextToSpeech.SUCCESS;
                     if (ttsReady) {
-                        try { tts.setLanguage(new Locale("bn", "BD")); } catch (Exception ignored) {}
+                        try { tts.setLanguage(new Locale("bn", "BD")); } catch (Throwable ignored) {}
                         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "firoza-alert");
                     }
                 });
             } else if (ttsReady) {
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "firoza-alert");
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 }

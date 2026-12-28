@@ -27,16 +27,19 @@ public class FirozaMessagingService extends FirebaseMessagingService {
         // Lazy Firebase init (FirebaseInitProvider removed for crash-safe
         // launch); guarded so a push can never crash the process.
         try { com.google.firebase.FirebaseApp.initializeApp(this); } catch (Throwable ignored) {}
-        super.onCreate();
+        try { super.onCreate(); } catch (Throwable ignored) {}
     }
 
     @Override public void onNewToken(String token) {
+      try {
         SharedPreferences p = getSharedPreferences("firoza", MODE_PRIVATE);
         p.edit().putString("fcm_token", token)
             .putLong("fcm_token_at", System.currentTimeMillis()).apply();
+      } catch (Throwable ignored) {}
     }
 
     @Override public void onMessageReceived(RemoteMessage msg) {
+      try {
         Map<String, String> d = msg.getData();
         String title = first(d.get("title"),
             msg.getNotification() != null ? msg.getNotification().getTitle() : null,
@@ -45,6 +48,7 @@ public class FirozaMessagingService extends FirebaseMessagingService {
             msg.getNotification() != null ? msg.getNotification().getBody() : null, "");
         showPush(this, title, body, d.get("url"), d.get("category"),
             d.get("voice"), d.get("tag"));
+      } catch (Throwable ignored) {}
     }
 
     private static String first(String a, String b, String fallback) {
@@ -138,7 +142,7 @@ public class FirozaMessagingService extends FirebaseMessagingService {
                 nm.notify(notifId, alert);
                 if (voice != null && !voice.isEmpty()) speakVoice(ctx, voice);
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     private static TextToSpeech tts;
@@ -149,13 +153,13 @@ public class FirozaMessagingService extends FirebaseMessagingService {
                 tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
                     ttsReady = status == TextToSpeech.SUCCESS;
                     if (ttsReady) {
-                        try { tts.setLanguage(new Locale("bn", "BD")); } catch (Exception ignored) {}
+                        try { tts.setLanguage(new Locale("bn", "BD")); } catch (Throwable ignored) {}
                         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "firoza-push");
                     }
                 });
             } else if (ttsReady) {
                 tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "firoza-push");
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 }

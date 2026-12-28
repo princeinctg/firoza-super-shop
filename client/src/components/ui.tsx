@@ -453,13 +453,13 @@ export function Footer() {
             <a href="/downloads/firoza-admin.apk" download
               className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
               <ShieldCheck size={17} aria-hidden="true" />
-              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v3.5 · 2.8MB</span>
+              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v3.6 · 2.8MB</span>
               <Download size={15} aria-hidden="true" />
             </a>
             <a href="/downloads/firoza-operator.apk" download
               className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
               <Truck size={17} aria-hidden="true" />
-              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v3.5 · 2.8MB</span>
+              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v3.6 · 2.8MB</span>
               <Download size={15} aria-hidden="true" />
             </a>
           </div>
