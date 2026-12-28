@@ -34,7 +34,9 @@ export default function Register() {
     busyRef.current = true; setBusy(true);
     try {
       const d = await api("/api/auth/resend-otp", { method: "POST", body: JSON.stringify({ email: f.email || undefined, phone: f.email ? undefined : f.phone }) });
-      setCooldown(60);
+      // King 2026-12-28: mail na gele 60s wait na — server drops the
+      // undelivered code, so Resend stays tappable immediately.
+      setCooldown(d.otpDelivered || d.devOtp ? 60 : 0);
       setMsg(d.otpDelivered ? L("নতুন ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "New OTP sent. Check Spam/Promotions if it is not in your inbox.") : L("ওটিপি পাঠানো যায়নি, আবার চেষ্টা করুন।", "OTP could not be sent, please try again."));
     } catch (err: any) { setMsg(err.message); }
     finally { busyRef.current = false; setBusy(false); }
@@ -53,7 +55,7 @@ export default function Register() {
       if (f.email.trim()) payload.email = f.email.trim().toLowerCase();
       if (f.phone.trim()) payload.phone = f.phone.trim();
       const d = await api("/api/auth/register", { method: "POST", body: JSON.stringify(payload) });
-      setStep(2); setCooldown(60);
+      setStep(2); setCooldown(d.otpDelivered || d.devOtp ? 60 : 0);
       setMsg(d.otpDelivered ? L("আপনার ইমেইলে ওটিপি পাঠানো হয়েছে। ইনবক্সে না পেলে Spam/Promotions ফোল্ডার দেখুন।", "OTP sent to your email. Check Spam/Promotions if it is not in your inbox.") : d.devOtp ? L(`ডেভ ওটিপি (ইমেইল মাধ্যম চালু নেই): ${d.devOtp}`, `Dev OTP (email provider not configured): ${d.devOtp}`) : (d.otpWarning ? localizeMessage(d.otpWarning) : L("সাইন আপ হয়েছে। ওটিপি দিন।", "Signed up. Enter the OTP.")));
     } catch (err: any) { setMsg(err.message); }
     finally { busyRef.current = false; setBusy(false); }
