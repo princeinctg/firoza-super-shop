@@ -51,7 +51,8 @@ describe("app google deep-link flow", () => {
     };
     for (const [role, rel] of Object.entries(files)) {
       const java = fs.readFileSync(path.join(root, rel), "utf8");
-      expect(java).toContain('API_HOST.equals(host)');
+      // operator shell inlines u.getHost(); customer/admin hoist it to `host`
+      expect(java).toMatch(/API_HOST\.equals\((host|u\.getHost\(\))\)/);
       expect(java).toContain('"/api/auth/google"');
       expect(java).toContain("openInBrowser");
       expect(java).toContain(`firoza-${role}`);
@@ -62,11 +63,17 @@ describe("app google deep-link flow", () => {
     }
   });
 
-  it("product images bypass slow Next optimizer (fast app)", () => {
+  it("product images via Vercel CDN optimizer, width-bucketed (fast app)", () => {
+    // King CDN 2026-12-24: direct MongoDB pics measured ~1.0-1.3s each;
+    // /api/images/ now routes through the owner Vercel optimizer (edge
+    // HIT + 1y cache), NOT returned raw and NOT a second local optimizer.
     const root = path.join(__dirname, "..", "..");
     for (const panel of ["client", "guest", "admin", "operator"]) {
       const src = fs.readFileSync(path.join(root, panel, "src/lib/image.ts"), "utf8");
-      expect(src).toContain('if (s.includes("/api/images/")) return s;');
+      expect(src, panel).toContain('if (s.includes("/api/images/")) {');
+      expect(src, panel).toContain("const bw = width <= 480 ? 480 : width <= 750 ? 750 : 1080;");
+      expect(src, panel).toContain("https://firoza-super-shop-wv57.vercel.app/_next/image?url=${encodeURIComponent(s)}&w=${bw}&q=72");
+      expect(src, panel).not.toContain('if (s.includes("/api/images/")) return s;');
     }
   });
 });

@@ -47,9 +47,15 @@ describe("AI Camera product image", () => {
       expect(page).toContain("mergeAiDetails");
       expect(page).toContain("moveAiPhoto");
       expect(page).toContain("Set cover");
-      expect(page).toContain("Remove / Retake");
+      // King 2026-12-27: separate Retake + Remove, plus Back/Close.
+      expect(page).toContain('L("Abar pic","Retake")');
+      expect(page).toContain('L("Bad","Remove")');
+      expect(page).toContain('L("Back / Bondho", "Back / Close")');
+      expect(page).toContain("closeAiCamera");
+      // White-bg AUTO OFF: detail + original; kept path gated by the flag.
+      expect(page).toContain("!AI_WHITE_BG_AUTO");
+      expect(page).toContain("aiCameraDetailOnly(original, statusCb, detailCb)");
       expect(page).toContain('["Front","Back","Side","Other"]');
-      expect(page).toContain("upscaleWhite(raw, 1600)");
       const lib = fs.readFileSync(path.join(__dirname, `../../${panel}/src/lib/image.ts`), "utf8");
       expect(lib).toContain("upscaleWhite");
     }
@@ -111,10 +117,16 @@ describe("AI Camera product image", () => {
     const big = "data:image/png;base64," + "A".repeat(6_000_001);
     expect((await extractProductDetails(big)).status).toBe(413);
   });
-  it("audit fixes: 120s client timeout, error details kept, new brand name resolvable", () => {
+  it("audit fixes: 300s enhance timeout, error details kept, new brand name resolvable", () => {
     for (const panel of ["admin", "operator"]) {
       const page = fs.readFileSync(path.join(__dirname, `../../${panel}/src/app/products/page.tsx`), "utf8");
-      expect(page).toContain("timeoutSignal(120_000)");
+      // Kept white-bg enhance path: Nano Banana is slow, 300s budget.
+      expect(page).toContain("timeoutSignal(300_000)");
+      // Detail-only path (white-bg OFF): bounded retry read, 60s/attempt.
+      const cam = fs.readFileSync(path.join(__dirname, `../../${panel}/src/lib/ai-camera.ts`), "utf8");
+      expect(cam).toContain("export const AI_WHITE_BG_AUTO = false;");
+      expect(cam).toContain("attempt <= 3");
+      expect(cam).toContain("setTimeout(() => ctrl.abort(), 60_000)");
       const api = fs.readFileSync(path.join(__dirname, `../../${panel}/src/lib/api.ts`), "utf8");
       expect(api).toContain("err.details = data.details");
     }
@@ -122,7 +134,11 @@ describe("AI Camera product image", () => {
     expect(app).toContain("resolveBrandName");
   });
   it("pending 10 seed: exact names/prices, webp pics, existing skipped not clobbered", () => {
-    const seed = fs.readFileSync(path.join(__dirname, "../src/product-seed-20261224.ts"), "utf8");
+    // Seed items split into part1-8 (build size); main file keeps the
+    // skip-existing logic. Assert against all of them together.
+    const seedMain = fs.readFileSync(path.join(__dirname, "../src/product-seed-20261224.ts"), "utf8");
+    const seed = seedMain + [1,2,3,4,5,6,7,8].map(n =>
+      fs.readFileSync(path.join(__dirname, `../src/product-seed-20261224-part${n}.ts`), "utf8")).join("\n");
     const pending = fs.readFileSync(path.join(__dirname, "../../PENDING-PRODUCTS.md"), "utf8");
     const want: [string, number][] = [
       ["Kinder Joy Blue Edition with Surprise", 120], ["Bounty Coconut Chocolate Bar 57gm", 150],
@@ -132,8 +148,9 @@ describe("AI Camera product image", () => {
       ["Kodomo Hair & Body Wash Mild Original 200ml", 590], ["Johnson's Baby Cream 50gm", 250]];
     for (const [name, price] of want) {
       expect(pending).toContain(name);
-      const i = seed.indexOf(`name: "${name}"`); expect(i).toBeGreaterThan(-1);
-      expect(seed.slice(i, i + 300)).toMatch(new RegExp(`price: ${price},( discountPrice: \\d+,)? stock: 10`));
+      const i = seed.indexOf(`name: "${name}"`); expect(i, name).toBeGreaterThan(-1);
+      const seg = seed.slice(i, seed.indexOf("imageBase64", i)); // this item only
+      expect(seg, name).toMatch(new RegExp(`price: ${price},( discountPrice: \\d+,)? stock: 10`));
     }
     expect(seed).toContain("if (await Product.exists({ name: item.name })) { skipped++; continue; }");
     expect(seed).not.toContain("existing.price = item.price");

@@ -304,8 +304,8 @@ describe("King: verified purchase reviews only", () => {
     expect(guestTrack).toContain("See Reviews");
     for (const panel of ["client", "guest"]) {
       const comp = readFileSync(`../${panel}/src/components/ProductReviews.tsx`, "utf8");
-      expect(comp).toContain('q.get("reviewOrder")');
-      expect(comp).toContain('q.get("reviewItem")');
+      expect(comp).toContain('q?.get("reviewOrder")'); // deep-link preselect
+      expect(comp).toContain('q?.get("reviewItem")');
     }
   });
 

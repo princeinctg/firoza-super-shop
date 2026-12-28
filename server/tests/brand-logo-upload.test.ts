@@ -116,7 +116,7 @@ describe("Brand logo picture upload", () => {
     }
     for (const panel of ["client", "guest"]) {
       const lib = fs.readFileSync(`../${panel}/src/lib/brand-logo.ts`, "utf8");
-      expect(lib, panel).toContain('aci: "/brands/aci.svg?v=2"');
+      expect(lib, panel).toContain('"aci": "/brands/aci.svg?v=4"'); // cache-bust bumped
       expect(lib, panel).toContain("brandMonogram");
       const home = fs.readFileSync(`../${panel}/src/app/page.tsx`, "utf8");
       expect(home, panel).toContain("brandMonogram(b.name)");

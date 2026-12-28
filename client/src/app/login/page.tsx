@@ -173,7 +173,8 @@ export default function Login() {
           <button type="button" onClick={() => {
               const n = new URLSearchParams(location.search).get("next");
               const next = n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders";
-              location.href = `${API}/api/auth/google?return_to=${encodeURIComponent(location.origin)}&next=${encodeURIComponent(next)}`;
+              const app = (window as any).FirozaNative ? "&app=customer" : "";
+              location.href = `${API}/api/auth/google?return_to=${encodeURIComponent(location.origin)}&next=${encodeURIComponent(next)}${app}`;
             }}
             className="w-full border-2 font-bold py-3 rounded-full flex items-center justify-center gap-3 bg-white hover:bg-slate-50">
             <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">

@@ -1,10 +1,28 @@
 // King 2026-12-27: Vercel only. This serverless entry runs the same
-// Express app + same MongoDB on Vercel. Schedulers
-// (statements/reminders/guest-expiry) do not run in serverless.
-// Mongo connection is cached across warm invocations.
+// Express app + same MongoDB on Vercel. Mongo connection is cached
+// across warm invocations.
+//
+// Schedulers (statements/reminders/guest-expiry) have no long-lived
+// process on Vercel, so they run two ways here:
+//  1. Opportunistic throttled tick on normal requests (fire-and-forget
+//     after DB connect): reminders + guest expiry at most once per
+//     60s per warm instance, statements at most once per hour.
+//  2. GET /api/cron/tick — Vercel Cron (server/vercel.json, daily,
+//     Hobby-safe) runs all three and returns counts. When CRON_SECRET
+//     is set in the Vercel project env, Vercel Cron sends it as
+//     "Authorization: Bearer <CRON_SECRET>" and anything else is 401.
+// All three jobs are idempotent / atomically claimed in MongoDB, so
+// concurrent instances or an opportunistic+cron overlap cannot
+// double-fire a reminder, double-expire an order, or resend a
+// statement. Note: a fire-and-forget tick can be frozen when the
+// response finishes; the daily cron + next request are the backstop.
+import { timingSafeEqual } from "node:crypto";
 import mongoose from "mongoose";
 import { createApp } from "../src/app";
 import { ensureIndexes } from "../src/models";
+import { runStatementScheduler } from "../src/email";
+import { fireDueReminders } from "../src/reminder-scheduler";
+import { expireStaleGuestOrders } from "../src/guest-expiry";
 
 const app = createApp();
 let connecting: Promise<unknown> | null = null;
@@ -20,10 +38,82 @@ function ensureDb(): Promise<unknown> {
   return connecting;
 }
 
+// --- Scheduler tick (serverless replacement for setInterval) ---
+export const FAST_TICK_INTERVAL_MS = 60_000; // reminders + guest expiry
+export const STATEMENT_TICK_INTERVAL_MS = 60 * 60_000; // statements: 1/hour
+let lastFastTickAt = 0;
+let lastStatementTickAt = 0;
+let fastTickRunning = false;
+let statementTickRunning = false;
+
+function maybeOpportunisticTick(): void {
+  if (mongoose.connection.readyState !== 1) return;
+  const now = Date.now();
+  if (!fastTickRunning && now - lastFastTickAt >= FAST_TICK_INTERVAL_MS) {
+    lastFastTickAt = now;
+    fastTickRunning = true;
+    // Fire-and-forget: never delay or fail the customer's request.
+    void (async () => {
+      try { await fireDueReminders(); } catch (e: any) { console.error("Reminder tick:", e?.message); }
+      try { await expireStaleGuestOrders(); } catch (e: any) { console.error("Guest expiry tick:", e?.message); }
+    })().finally(() => { fastTickRunning = false; });
+  }
+  if (!statementTickRunning && now - lastStatementTickAt >= STATEMENT_TICK_INTERVAL_MS) {
+    lastStatementTickAt = now;
+    statementTickRunning = true;
+    void runStatementScheduler()
+      .catch((e: any) => console.error("Statement tick:", e?.message))
+      .finally(() => { statementTickRunning = false; });
+  }
+}
+
+function cronAuthorized(req: any): boolean {
+  const secret = process.env.CRON_SECRET || "";
+  if (!secret) return true; // not configured yet: endpoint still idempotent
+  const given = String(req.headers?.authorization || "");
+  const expected = `Bearer ${secret}`;
+  const a = Buffer.from(given), b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+async function handleCronTick(req: any, res: any) {
+  if (String(req.method || "GET").toUpperCase() !== "GET")
+    return res.status(405).json({ success: false, message: "Method not allowed" });
+  if (!cronAuthorized(req))
+    return res.status(401).json({ success: false, message: "Unauthorized" });
+  try {
+    await ensureDb();
+  } catch {
+    return res.status(503).json({ success: false, message: "Database connection failed, try again" });
+  }
+  const [reminders, guestExpired, statements] = await Promise.allSettled([
+    fireDueReminders(),
+    expireStaleGuestOrders(),
+    runStatementScheduler(),
+  ]);
+  // A full cron run also resets the opportunistic throttles.
+  lastFastTickAt = Date.now();
+  lastStatementTickAt = Date.now();
+  const errors: Record<string, string> = {};
+  if (reminders.status === "rejected") errors.reminders = String(reminders.reason?.message || reminders.reason);
+  if (guestExpired.status === "rejected") errors.guestExpired = String(guestExpired.reason?.message || guestExpired.reason);
+  if (statements.status === "rejected") errors.statements = String(statements.reason?.message || statements.reason);
+  const sent = statements.status === "fulfilled" ? statements.value : [];
+  return res.status(200).json({
+    success: Object.keys(errors).length === 0,
+    reminders: reminders.status === "fulfilled" ? reminders.value : 0,
+    guestExpired: guestExpired.status === "fulfilled" ? guestExpired.value : 0,
+    statements: sent.length,
+    statementKeys: sent,
+    ...(Object.keys(errors).length ? { errors } : {}),
+  });
+}
+
 export default async function handler(req: any, res: any) {
+  const path = String(req.url || "").split("?")[0];
+  if (path === "/api/cron/tick") return handleCronTick(req, res);
   // Health must answer even if the DB is unreachable, so a deploy can be
   // verified (build marker + db state) instead of masking as a 503/500.
-  const path = String(req.url || "").split("?")[0];
   if (path === "/api/health") {
     // Wait briefly for the lazy connection so health does not falsely
     // report db:"disconnected" on a cold instance while products work
@@ -33,6 +123,7 @@ export default async function handler(req: any, res: any) {
       ensureDb().catch(() => null),
       new Promise((r) => setTimeout(r, 10_000)),
     ]);
+    maybeOpportunisticTick();
     return app(req, res);
   }
   try {
@@ -41,5 +132,6 @@ export default async function handler(req: any, res: any) {
     res.status(503).json({ success: false, message: "Database connection failed, try again" });
     return;
   }
+  maybeOpportunisticTick();
   return app(req, res);
 }

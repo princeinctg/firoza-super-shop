@@ -116,12 +116,14 @@ describe("order transition races", () => {
     expect(after.reservedStock).toBe(0);
     expect(after.soldCount).toBe(3);
     expect(await InventoryTx.countDocuments({ orderNumber: placed.body.data.orderNumber, type: "Sale" })).toBe(1);
-    // refund cap on returns for this delivered order
+    // Return flow guard (2026-12-24): Requested -> Refunded jump is a
+    // 409 conflict (cumulative refund cap itself is covered in
+    // audit-remaining-20261224, where the flow is walked properly).
     const cust: any = await User.findOne({ email: "customer@firoza.shop" });
     const ret: any = await ReturnRequest.create({ order: id, user: cust._id, product: p._id, quantity: 1 });
     const bad = await request(app).patch(`/api/admin/returns/${ret._id}`)
       .set(auth(adminToken)).send({ status: "Refunded", refundAmount: 999999 });
-    expect(bad.status).toBe(400);
+    expect(bad.status).toBe(409);
   });
 
   it("concurrent payment edits: one wins, other gets 409, one history entry", async () => {
@@ -129,8 +131,10 @@ describe("order transition races", () => {
     const placed = await guestOrder({ address: addr("01712345008"), items: [{ productId: String(p._id), quantity: 1 }] });
     const id = placed.body.data._id;
     const before: any = await Order.findById(id);
+    // Both staff screens saw the same order version; expectedVersion
+    // makes exactly one win even if requests reach the DB sequentially.
     const patch = (paymentStatus: string) => request(app).patch(`/api/admin/orders/${id}/payment`)
-      .set(auth(adminToken)).send({ paymentStatus, paidAmount: 0 });
+      .set(auth(adminToken)).send({ paymentStatus, paidAmount: 0, expectedVersion: before.__v });
     const [a, b] = await Promise.all([patch("Paid"), patch("Due")]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const after: any = await Order.findById(id);

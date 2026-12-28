@@ -134,14 +134,22 @@ describe("King: saved delivery info multiple, update, default", () => {
     expect(comp).toMatch(/method: "PATCH"/); expect(comp).toMatch(/method: "DELETE"/);
     const guest = readFileSync("../guest/src/app/checkout/page.tsx", "utf8");
     expect(guest).toMatch(/firoza-guest-addresses/);
-    // King: label/area chips, no datalist overlay, no free-text area
+    // King: label chips only, no datalist overlay. Area selector
+    // REMOVED (intentional): delivery charge auto-detected from the
+    // written address text (Halishahar / L Block / other), no buttons.
     const guestPickers = readFileSync("../guest/src/components/SavedInfoPickers.tsx", "utf8");
-    for (const src of [checkout, comp, guest, guestPickers]) expect(src).not.toMatch(/<datalist/);
-    for (const src of [comp, guestPickers]) {
-      expect(src).toMatch(/LabelChips/); expect(src).toMatch(/AreaChips/);
-      expect(src).toMatch(/Halishahar L Block/); expect(src).toMatch(/Other Area/);
+    for (const src of [checkout, comp, guest, guestPickers]) {
+      expect(src).not.toMatch(/<datalist/);
+      expect(src).not.toMatch(/AreaChips/);
     }
-    expect(checkout).toMatch(/<LabelChips/); expect(checkout).toMatch(/<AreaChips/);
-    expect(guest).toMatch(/<LabelChips/); expect(guest).toMatch(/<AreaChips/);
+    for (const src of [comp, guestPickers]) expect(src).toMatch(/LabelChips/);
+    expect(checkout).toMatch(/<LabelChips/);
+    expect(guest).toMatch(/<LabelChips/);
+    for (const src of [checkout, guest]) {
+      expect(src).toContain("no area buttons, charge auto from address");
+      expect(src).toMatch(/isHalishaharL/);
+      expect(src).toMatch(/areaCharge/);
+      expect(src).toMatch(/Halishahar L Block/);
+    }
   });
 });

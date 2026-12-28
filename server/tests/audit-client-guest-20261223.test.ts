@@ -89,7 +89,7 @@ describe("audit 2026-12-23: client + guest UI fixes", () => {
       const product = read(`${panel}/src/app/product/[id]/page.tsx`);
       expect(product).toContain("?search=${encodeURIComponent(q.trim())}");
       expect(product).not.toContain("?q=${encodeURIComponent");
-      expect(product).toContain("top-[100px] sm:top-[112px] md:top-[161px]");
+      expect(product).toContain("top-[112px] sm:top-[112px] md:top-[161px]"); // clears current sticky header
       const vs = read(`${panel}/src/components/VisualSearch.tsx`);
       expect(vs).toContain("createPortal");
       expect(vs).toContain("z-[110]");

@@ -11,7 +11,7 @@ describe("customer slip/info-sheet: one tap = one download", () => {
 
   it("central guard dedupes in-flight + cooldown taps per sheet", () => {
     expect(sheet).toContain("export function onceSheet");
-    expect(sheet).toContain("sheetJobs.get(key)");
+    expect(sheet).toContain("sheetJobs?.get(key)"); // in-flight dedupe lookup
     expect(sheet).toContain("SHEET_COOLDOWN_MS = 2500");
     expect(sheet).toContain("onceSheet(`csv:${path}`");
     expect(sheet).toContain("onceSheet(`pdf:${key}`");

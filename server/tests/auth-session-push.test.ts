@@ -146,7 +146,7 @@ describe("King: notification devices + FCM preparation", () => {
     expect(m.message.data).toMatchObject({ url: "/orders", orderNumber: "FS-1", category: "orders" });
   });
 
-  it("native shells: permission dialog once, channels, bridge, deep link", () => {
+  it("native shells: mandatory notification gate, channels, bridge, deep link", () => {
     for (const p of [
       "mobile/native/src/com/firoza/supershop/MainActivity.java",
       "admin-mobile/native/src/com/firoza/supershop/admin/MainActivity.java",
@@ -154,23 +154,31 @@ describe("King: notification devices + FCM preparation", () => {
     ]) {
       const s = read(p);
       expect(s).toContain("FirozaNative");
-      expect(s).toContain("notif_permission_asked");
+      // King 2026-12-24 "access must deta hbe": not ask-once — a
+      // non-cancelable gate on every open until granted, re-shown on deny.
+      expect(s).toContain("requireNotificationAccess");
+      expect(s).toContain("notifGateShowing");
+      expect(s).toContain(".setCancelable(false)");
+      expect(s).toContain("denied -> gate again");
+      expect(s).not.toContain("notif_permission_asked");
       expect(s).toContain("firoza_orders");
       expect(s).toContain("deepLinkUrl");
       expect(s).toContain("openNotificationSettings");
     }
-    // King clarification: Daraz permission set (incl. location) is for the
-    // CUSTOMER app; staff apps keep notifications/camera/photos only.
+    // Daraz permission set: location for CUSTOMER (checkout address) and
+    // OPERATOR (delivery, on user tap only — manifest comment, no
+    // background tracking); ADMIN keeps notifications/camera/photos only.
     for (const m of ["mobile/native/AndroidManifest.xml","admin-mobile/native/AndroidManifest.xml","operator-mobile/native/AndroidManifest.xml"]) {
       const manifest = read(m);
       for (const ok of ["POST_NOTIFICATIONS","CAMERA","READ_MEDIA_VISUAL_USER_SELECTED"])
         expect(manifest).toContain(ok);
-      if (m.startsWith("mobile/")) {
-        expect(manifest).toContain("ACCESS_COARSE_LOCATION");
-        expect(manifest).toContain("ACCESS_FINE_LOCATION");
-      } else {
+      expect(manifest).not.toContain("ACCESS_BACKGROUND_LOCATION");
+      if (m.startsWith("admin-mobile/")) {
         expect(manifest).not.toContain("ACCESS_COARSE_LOCATION");
         expect(manifest).not.toContain("ACCESS_FINE_LOCATION");
+      } else {
+        expect(manifest).toContain("ACCESS_COARSE_LOCATION");
+        expect(manifest).toContain("ACCESS_FINE_LOCATION");
       }
       for (const no of ["READ_CALENDAR","READ_CONTACTS","RECORD_AUDIO","READ_PHONE_STATE","NEARBY_WIFI_DEVICES","READ_MEDIA_AUDIO","BLUETOOTH"])
         expect(manifest).not.toContain(no);

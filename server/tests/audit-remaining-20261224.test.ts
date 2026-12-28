@@ -80,7 +80,7 @@ describe("audit remaining 2026-12-24", () => {
     expect((await request(app).patch(`/api/admin/returns/${r._id}`).set(auth(admin))
       .send({ condition: "damaged" })).status).toBe(409);
     expect((await request(app).patch(`/api/admin/returns/${r._id}`).set(auth(admin))
-      .send({ status: "Refunded" })).status).toBe(200);
+      .send({ status: "Refunded", refundReference: "TRX-RETURN1" })).status).toBe(200); // weekly audit: reference required
     const ord: any = await Order.findById(o._id);
     expect(ord.status).toBe("Refunded");
     expect(ord.paymentStatus).toBe("Refunded");

@@ -102,7 +102,7 @@ export default function AdminOrders() {
       return;
     }
     void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH",
-      body: JSON.stringify({ paymentStatus: v >= o.total ? "Paid" : "Due", paidAmount: v, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod }) })
+      body: JSON.stringify({ paymentStatus: v >= o.total ? "Paid" : "Due", paidAmount: v, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod, expectedVersion: o.__v }) })
       .then(() => { showMsg(L("পেমেন্ট সেভ হয়েছে", "Payment saved"), true); load(); })
       .catch((e: any) => showMsg(e.message)));
   };
@@ -272,7 +272,7 @@ export default function AdminOrders() {
                   <label className="block min-w-0">
                     <span className="mb-1.5 block text-sm font-bold text-slate-500">{L("পেমেন্টের অবস্থা", "Payment Status")}</span>
                     <select value={o.paymentStatus} disabled={!!busyOrders[o._id]}
-                      onChange={e => { const nextPay = e.target.value; void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: nextPay, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod }) })
+                      onChange={e => { const nextPay = e.target.value; void runOrderAction(o, () => api(`/api/admin/orders/${o._id}/payment`, { method: "PATCH", body: JSON.stringify({ paymentStatus: nextPay, paidAmount: paidInputs[o._id] !== undefined ? Number(paidInputs[o._id]) : undefined, paidMethod: paidMethods[o._id] || o.paidMethod || o.paymentMethod, expectedVersion: o.__v }) })
                         .then(d => { setSlip(d.slip); load(); }).catch(err => setMsg(err.message))); }}
                       className={`${field} ${o.paymentStatus === "Paid" ? "border-green-400 text-green-700" : "border-red-300 text-red-600"}`}>
                       {!["Due", "Paid"].includes(o.paymentStatus) && <option value={o.paymentStatus}>{payLabel(o.paymentStatus)}</option>}

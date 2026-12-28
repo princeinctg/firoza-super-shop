@@ -13,8 +13,18 @@ import { User, EmailLog, FaceAttempt, PasswordResetRequest } from "../src/models
 // pic. Customer + admin both.
 let mongo: MongoMemoryServer, app: any;
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
-const login = async (email: string, password: string) =>
-  (await request(app).post("/api/auth/login").send({ email, password })).body.token;
+// Face is a login 2FA method (King 2026-12-24): after enrolling,
+// password login returns requires2fa and the face proof completes it
+// (same helper as forgot-face-order-accept.test.ts).
+const login = async (email: string, password: string) => {
+  const r = await request(app).post("/api/auth/login").send({ email, password });
+  if (!r.body.requires2fa) return r.body.token;
+  const ch = (await request(app).post("/api/auth/2fa/face/challenge")
+    .send({ twoFactorToken: r.body.challengeToken })).body.data;
+  const v = await request(app).post("/api/auth/2fa/face/verify")
+    .send({ twoFactorToken: r.body.challengeToken, ...proof(ch) });
+  return v.body.token;
+};
 const DESC = Array.from({ length: 128 }, () => 0.01);
 const WRONG = Array.from({ length: 128 }, () => 0.9);
 const IMG = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";

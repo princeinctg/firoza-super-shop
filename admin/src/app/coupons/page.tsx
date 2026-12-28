@@ -6,6 +6,16 @@ import { useLang } from "@/lib/i18n";
 import CouponAbuse from "@/components/CouponAbuse";
 
 const EMPTY: any = { code: "", discountType: "percent", discountValue: 10, minOrder: 0, maxDiscount: "", expiresAt: "", usageLimit: "", isActive: true, isVisible: false, isSpecial: false, products: [] };
+// Expiry DISPLAY is DD-MM-YY via fmtDate (King rule). This helper only
+// builds the <input type="date"> value, which must be YYYY-MM-DD, in
+// Asia/Dhaka — deterministic parts, no locale-dependent date string.
+const dhakaDateInputValue = (v: any): string => {
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return "";
+  const p = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", day: "2-digit", month: "2-digit", year: "numeric" }).formatToParts(d);
+  const g = (t: string) => p.find(x => x.type === t)?.value || "";
+  return `${g("year")}-${g("month")}-${g("day")}`;
+};
 
 export default function AdminCoupons() {
   const { lang } = useLang();
@@ -58,7 +68,7 @@ export default function AdminCoupons() {
   const edit = (c: any) => {
     setEditing(c._id);
     setForm({ code: c.code, discountType: c.discountType, discountValue: c.discountValue, minOrder: c.minOrder || 0,
-      maxDiscount: c.maxDiscount || "", expiresAt: c.expiresAt ? new Date(c.expiresAt).toLocaleDateString("en-CA", { timeZone: "Asia/Dhaka" }) : "", usageLimit: c.usageLimit || "",
+      maxDiscount: c.maxDiscount || "", expiresAt: c.expiresAt ? dhakaDateInputValue(c.expiresAt) : "", usageLimit: c.usageLimit || "",
       isActive: c.isActive !== false, isVisible: !!c.isVisible, isSpecial: !!c.isSpecial,
       products: (c.products || []).map((p: any) => String(p._id || p)) });
     window.scrollTo({ top: 0, behavior: "smooth" });

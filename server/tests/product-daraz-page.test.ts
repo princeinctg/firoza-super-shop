@@ -18,7 +18,7 @@ describe("daraz-style product page", () => {
       expect(page, app).toContain("cartCount()");
       for (const tab of ['"overview"', '"ratings"', '"details"', '"recommendations"'])
         expect(page, app).toContain(tab);
-      expect(page, app).toContain("sticky top-[100px] sm:top-[112px] md:top-[161px]"); // clears sticky header
+      expect(page, app).toContain("sticky top-[112px] sm:top-[112px] md:top-[161px]"); // clears sticky header
       // gallery counter + badges from real data
       expect(page, app).toContain("{img + 1}/{images.length}");
       expect(page, app).toContain("FREE DELIVERY");
@@ -38,7 +38,7 @@ describe("daraz-style product page", () => {
       expect(page, app).toContain('id="vouchers"');
       expect(page, app).toContain("firoza-pending-coupon");
       // sticky bottom Chat | Buy Now | Add to Cart
-      expect(page, app).toContain("fixed inset-x-0 bottom-16");
+      expect(page, app).toContain("fixed inset-x-0 bottom-[calc(46px+env(safe-area-inset-bottom))] md:bottom-0"); // above bottom nav, safe-area aware
       expect(page, app).toContain("firoza-open-chat");
       expect(page, app).toContain('t("buyNow")');
       expect(page, app).toContain('t("addToCart")');

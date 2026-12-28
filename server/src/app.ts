@@ -4686,18 +4686,21 @@ export function createApp() {
     delete row.cancellation; delete row.paymentHistory;
     return row;
   };
-  const trackByCodeMobile = async (req: any, res: any) => {
+  // guestOnly: the /api/guest/* surface must never reveal a registered
+  // customer's order (same rule as guest slip/cancel/history below);
+  // /api/orders/track is the customer code+mobile tracker and may.
+  const trackByCodeMobile = (guestOnly: boolean) => async (req: any, res: any) => {
     const orderNumber = String(req.body?.orderNumber || req.body?.orderCode || "").trim().toUpperCase();
     const phone = normalizeBdPhone(req.body?.phone || req.body?.mobile);
     if (!orderNumber || !phone) return res.status(400).json({ success: false, message: "Enter your order code and mobile number" });
     const o: any = await Order.findOne({ orderNumber });
     const orderPhone = o ? (normalizeBdPhone(o.guestPhone) || normalizeBdPhone(o.address?.phone)) : "";
-    if (!o || orderPhone !== phone)
+    if (!o || (guestOnly && o.user) || orderPhone !== phone)
       return res.status(404).json({ success: false, message: "Order not found. Check the order code and mobile number." });
     res.json({ success: true, data: await trackedOrderView(o) });
   };
-  app.post("/api/orders/track", guestTrackLimiter, trackByCodeMobile);
-  app.post("/api/guest/orders/track", guestTrackLimiter, trackByCodeMobile);
+  app.post("/api/orders/track", guestTrackLimiter, trackByCodeMobile(false));
+  app.post("/api/guest/orders/track", guestTrackLimiter, trackByCodeMobile(true));
   // Logged-in customer: own order by code, no mobile re-entry.
   app.get("/api/orders/track/:orderNumber", auth, async (req, res) => {
     const orderNumber = String(req.params.orderNumber || "").trim().toUpperCase();
@@ -6431,6 +6434,18 @@ export function createApp() {
       return res.status(400).json({ success: false, message: "Select Due or Paid" });
     const o: any = mongoose.isValidObjectId(req.params.id) ? await Order.findById(req.params.id) : null;
     if (!o) return res.status(404).json({ success: false, message: "Order not found" });
+    // Optimistic concurrency for two staff screens showing the same
+    // order version: the loser gets 409 instead of silently overwriting
+    // the winner, even if its request only reaches the DB after the
+    // winner committed. Optional for back-compat; the __v claim below
+    // still guards clients that do not send it.
+    if (req.body?.expectedVersion !== undefined) {
+      const expected = Number(req.body.expectedVersion);
+      if (!Number.isInteger(expected) || expected < 0)
+        return res.status(400).json({ success: false, message: "Invalid expectedVersion" });
+      if (expected !== o.__v)
+        return res.status(409).json({ success: false, message: "পেমেন্ট এরই মধ্যে বদলে গেছে — আবার দেখুন / Payment changed meanwhile — please refresh" });
+    }
     if (status === "Refunded" && o.paymentStatus !== "Refunded"
       && !String(req.body?.refundReference || req.body?.transactionId || "").trim()
       && !o.cancellation?.refundReference)

@@ -46,11 +46,21 @@ describe("audit part 3 fixes", () => {
     expect(app).toContain("paymentStatus: effStatus");
   });
 
-  it("AI camera canvas fallback only when white-bg verifies (no fake)", () => {
+  it("AI camera white-bg AUTO OFF (King order): detail + original only, no fake", () => {
     for (const app of ["admin", "operator"]) {
       const cam = read(`${app}/src/lib/ai-camera.ts`);
-      expect(cam, app).toContain("canvasWhiteBg(dataUrl)");
-      expect(cam, app).toContain("score >= 0.85");
+      // King 2026-12-25 "Off korte bollam": auto white-bg stays OFF,
+      // code kept for future; detail read + original pic only.
+      expect(cam, app).toContain("export const AI_WHITE_BG_AUTO = false;");
+      expect(cam, app).toContain("aiCameraDetailOnly");
+      expect(cam, app).toContain('processed: "", details, score: 0,'); // never a fake processed pic
+      expect(cam, app).toContain("if (!AI_WHITE_BG_AUTO) return;"); // AI server not woken
+      expect(cam, app).not.toContain("canvasWhiteBg(dataUrl)"); // phone canvas fallback gone
+      // Kept white-bg path still verifies raw corners strictly before padding.
+      expect(cam, app).toContain("v.score >= 0.95 && v.min >= 0.8");
+      const page = read(`${app}/src/app/products/page.tsx`);
+      expect(page, app).toContain("!AI_WHITE_BG_AUTO");
+      expect(page, app).toContain("aiCameraDetailOnly(original, statusCb, detailCb)");
     }
   });
 

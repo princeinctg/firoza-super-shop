@@ -44,16 +44,16 @@ describe("shop template UI (client + guest)", () => {
       expect(ui, app).toContain("badge: wishCount");
       expect(ui, app).not.toContain("grid-cols-4 text-slate-700");
       const chat = read(`${app}/src/components/ChatWidget.tsx`);
-      expect(chat, app).toContain("bottom-20 md:bottom-5 right-3.5");
-      expect(chat, app).toContain("w-11 h-11");
+      expect(chat, app).toContain("bottom-24 md:bottom-5 right-3.5 sm:right-5"); // above 5-item bottom nav
+      expect(chat, app).toContain("h-12 px-4"); // labelled Chat pill, 48px touch target
     });
 
     it(`${app}: compact card floating share/wishlist + qty/Add row`, () => {
       const ui = read(`${app}/src/components/ui.tsx`);
       expect(ui, app).toContain("absolute top-2.5 right-2.5 z-10 flex flex-col gap-1.5");
       expect(ui, app).toContain("<WishlistButton p={p} floating />");
-      expect(ui, app).toContain("h-8 w-[68px] shrink-0");
-      expect(ui, app).toContain("flex-1 min-w-0 h-8 whitespace-nowrap grad");
+      expect(ui, app).toContain("h-11 w-[112px] shrink-0"); // 44px qty stepper (design P0/P1)
+      expect(ui, app).toContain("flex-1 min-w-[76px] h-11 whitespace-nowrap grad"); // 44px Add, wraps not truncates
       expect(ui, app).toContain('role="status"'); // added toast
     });
 

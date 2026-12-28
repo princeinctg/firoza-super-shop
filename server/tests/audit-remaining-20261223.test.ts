@@ -191,7 +191,7 @@ describe("6 payment/status race guards", () => {
     // Refunded payment stores paid=0
     const o5: any = await mkOrder({ status: "Delivered", paymentStatus: "Paid", paidAmount: 100 });
     const rf = await request(app).patch(`/api/admin/orders/${o5._id}/payment`)
-      .set(auth(adminToken)).send({ paymentStatus: "Refunded", paidAmount: 100 });
+      .set(auth(adminToken)).send({ paymentStatus: "Refunded", paidAmount: 100, refundReference: "TRX-AUDIT2" }); // weekly audit: reference required
     expect(rf.status).toBe(200);
     expect((await Order.findById(o5._id) as any).paidAmount).toBe(0);
   });

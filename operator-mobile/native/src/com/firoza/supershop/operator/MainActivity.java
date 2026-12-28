@@ -492,7 +492,7 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.CAMERA}, 2002);
             });
         }
-        // Staff apps do not request location permission.
+        // Operator app: delivery location only, asked on user tap. No background tracking.
         @JavascriptInterface public void requestLocationPermission() {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
@@ -503,7 +503,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getPermissionStatus() {
             return "{\"notifications\":" + notificationsEnabled()
                 + ",\"camera\":" + (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
-                + ",\"location\":" + (false)
+                + ",\"location\":" + (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
                 + ",\"photos\":\"ask-every-time\"}";
         }
         @JavascriptInterface public void openAppSettings() {

@@ -29,7 +29,7 @@ describe("biggest discount hero product (King)", () => {
     const a: any = await mk({ name: "Hero A 20pct", price: 1000, discountPrice: 800, physicalStock: 5, images: ["https://example.com/a.jpg"] });
     const b: any = await mk({ name: "Hero B 50pct", price: 600, discountPrice: 300, physicalStock: 5, images: ["https://example.com/b.jpg"] });
     // bigger % but out of stock -> skipped
-    await mk({ name: "Hero C 90pct OOS", price: 1000, discountPrice: 100, physicalStock: 0 });
+    await mk({ name: "Hero C 90pct OOS", price: 1000, discountPrice: 100, physicalStock: 0, images: ["https://example.com/c.jpg"] }); // picture mandatory on create (King 2026-12-23)
     const r = await request(app).get("/api/products/biggest-discount");
     expect(r.body.data.name).toBe("Hero B 50pct");
     expect(r.body.data.discountPercent).toBe(50);
