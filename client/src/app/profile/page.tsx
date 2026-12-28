@@ -71,6 +71,7 @@ export default function Profile() {
     ["twofa", L("ইমেইল কোড", "Email Code"), L("লগইনে কোড লাগবে", "Code needed at login"), "/profile/twofa"],
   ];
   const logout = async () => {
+    await import("@/lib/push").then(m => m.unregisterNativeDevice()).catch(() => {});
     await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {});
     clearSession(); location.href = "/login";
   };

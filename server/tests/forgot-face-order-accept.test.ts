@@ -186,8 +186,8 @@ describe("order accept claim: one accepts, other alarm off", () => {
     const msg: any = buildFcmMessage("tok", { title: "t", body: "b", tag: "new-order:x",
       category: "orders", type: "order-accepted", alarmState: "accepted", silent: true });
     expect(msg.message.data.alarmState).toBe("accepted");
-    expect(msg.message.android.notification.sound).toBeUndefined();
-    expect(msg.message.android.notification.tag).toBe("new-order:x");
+    expect(msg.message.notification).toBeUndefined(); // data-only push
+    expect(msg.message.data.tag).toBe("new-order:x");
     for (const panel of ["admin", "operator"]) {
       const sw = fs.readFileSync(path.join(__dirname, `../../${panel}/public/sw.js`), "utf8");
       expect(sw).toContain("firoza-order-resolved");

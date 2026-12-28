@@ -20,7 +20,9 @@ describe("closed-app notification hardening + FCM readiness", () => {
     const m: any = buildFcmMessage("tok", { title: "t", body: "b", category: "reminder" });
     expect(m.message.data.voice).toBe("পণ্য যুক্ত করতে হবে");
     expect(m.message.android.priority).toBe("HIGH");
-    expect(m.message.android.notification.channel_id).toBe("firoza_reminder_v4");
+    expect(m.message.notification).toBeUndefined(); // data-only: service builds it + voice
+    expect(m.message.data.channel).toBe("firoza_reminder_v4");
+    expect(m.message.data.title).toBe("t");
     expect(voiceForCategory("security")).toBe("ক্রিমিনাল পাওয়া গেছে");
   });
   for (const [mob, pkg] of [["admin-mobile", "admin"], ["operator-mobile", "operator"]] as const) {
@@ -39,8 +41,13 @@ describe("closed-app notification hardening + FCM readiness", () => {
       const manifest = read(`${mob}/native/AndroidManifest.xml`);
       expect(manifest).toContain("PollJobService");
       expect(manifest).toContain("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
-      expect(read(`${mob}/native/build-apk.sh`)).toContain("3.2");
-      expect(read(`${mob}/native/fcm/FirozaMessagingService.java.txt`)).toContain("onNewToken");
+      expect(read(`${mob}/native/build-apk.sh`)).toContain("3.3");
+      const fcmSvc = read(`${base}/FirozaMessagingService.java`);
+      expect(fcmSvc).toContain("onNewToken");
+      expect(fcmSvc).toContain("onMessageReceived");
+      expect(manifest).toContain("FirozaMessagingService");
+      expect(manifest).toContain("com.google.firebase.MESSAGING_EVENT");
+      expect(read(`${mob}/native/build-apk.sh`)).toContain("fcm-android-deps");
     });
     it(`${pkg}: web battery guidance in Notification settings`, () => {
       const panel = pkg;

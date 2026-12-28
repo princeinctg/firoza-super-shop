@@ -52,14 +52,23 @@ export const voiceForCategory = (category = "orders") => {
 
 export function buildFcmMessage(token: string, payload: NativePushPayload) {
   const category = payload.category || "orders";
+  // DATA-only high-priority message (King 2026-12-28): with a notification
+  // payload Android displays it itself when the app is background/killed
+  // and onMessageReceived never runs, so the Bangla category voice and
+  // insistent alarm would be lost. Data-only wakes FirozaMessagingService
+  // in every app state; it builds the notification on the category
+  // channel (channelForCategory ids) with sound+vibration+voice.
   return {
     message: {
       token,
-      notification: { title: payload.title, body: payload.body, ...(payload.image ? { image: payload.image } : {}) },
       data: {
+        title: payload.title,
+        body: payload.body,
         category,
+        channel: channelForCategory(category),
         url: payload.url || "/orders",
         tag: payload.tag || "firoza-alert",
+        ...(payload.image ? { image: payload.image } : {}),
         ...(payload.orderNumber ? { orderNumber: payload.orderNumber } : {}),
         ...(payload.type ? { type: payload.type } : {}),
         ...(payload.alarmState ? { alarmState: payload.alarmState } : {}),
@@ -69,13 +78,6 @@ export function buildFcmMessage(token: string, payload: NativePushPayload) {
         priority: payload.silent ? "NORMAL" : "HIGH",
         ttl: "3600s",
         collapse_key: (payload.tag || "firoza-alert").slice(0, 64),
-        notification: {
-          channel_id: channelForCategory(category),
-          ...(payload.silent ? {} : { sound: "default", default_vibrate_timings: true }),
-          notification_priority: payload.silent ? "PRIORITY_LOW" : "PRIORITY_HIGH",
-          visibility: "PUBLIC",
-          tag: payload.tag || "firoza-alert",
-        },
       },
     },
   };

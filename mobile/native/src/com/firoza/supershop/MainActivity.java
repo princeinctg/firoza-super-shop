@@ -55,6 +55,20 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // FCM closed-app push token (King 2026-12-28): fetch on every open
+        // and store for the WebView bridge; web registers it to the server
+        // after login (POST /api/notifications/devices). onNewToken covers
+        // rotation while the app process is alive.
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+                .addOnSuccessListener(token -> {
+                    if (token != null && !token.isEmpty())
+                        getSharedPreferences("firoza", MODE_PRIVATE).edit()
+                            .putString("fcm_token", token)
+                            .putLong("fcm_token_at", System.currentTimeMillis()).apply();
+                });
+        } catch (Exception ignored) {}
+
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(76, 29, 149));

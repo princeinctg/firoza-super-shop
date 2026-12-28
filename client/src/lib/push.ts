@@ -10,13 +10,27 @@ export async function registerNativeDevice(categories = ["orders", "delivery", "
   const bridge = nativeBridge();
   if (!bridge?.getFcmToken) return false;
   try {
-    const token = String(bridge.getFcmToken() || "");
+    let token = String(bridge.getFcmToken() || "");
+    for (let i = 0; !token && i < 6; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      token = String(bridge.getFcmToken() || "");
+    }
     if (!token) return false;
     await api("/api/notifications/devices", { method: "POST", body: JSON.stringify({
       token, platform: "android", app: String(bridge.getAppRole?.() || "customer"),
       deviceName: String(bridge.getDeviceName?.() || ""), categories }) });
     return true;
   } catch { return false; }
+}
+/** Logout: remove this device's FCM token so the next user on this phone
+ *  does not receive the previous account's order/security push. */
+export async function unregisterNativeDevice(): Promise<void> {
+  const bridge = nativeBridge();
+  if (!bridge?.getFcmToken) return;
+  try {
+    const token = String(bridge.getFcmToken() || "");
+    if (token) await api("/api/notifications/devices", { method: "DELETE", body: JSON.stringify({ token }) });
+  } catch {}
 }
 export function requestNativePermission() { try { nativeBridge()?.requestNotificationPermission?.(); } catch {} }
 export function openNativeNotificationSettings() { try { nativeBridge()?.openNotificationSettings?.(); } catch {} }

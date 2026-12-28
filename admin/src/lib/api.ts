@@ -280,6 +280,7 @@ export async function logoutCurrentDevice() {
   await refreshStaffSessionDetailed().catch(() => "transient" as RefreshOutcome);
   let rt = "";
   try { rt = localStorage.getItem("firoza-admin-refresh-token") || ""; } catch {}
+  await import("./push").then(m => m.unregisterNativeDevice()).catch(() => {});
   await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: rt }) }).catch(() => {});
   clearStaffSession();
 }

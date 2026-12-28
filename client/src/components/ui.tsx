@@ -308,7 +308,7 @@ export function Header() {
           {user ? (
             <div className="p-4 border-t border-slate-100 shrink-0">
               <button type="button" className="w-full h-10 rounded-full border border-red-300 text-red-600 text-xs font-bold hover:bg-red-50 transition inline-flex items-center justify-center gap-1.5"
-                onClick={async () => { await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); setOpen(false); location.href = "/login"; }}>
+                onClick={async () => { await import("@/lib/push").then(m => m.unregisterNativeDevice()).catch(() => {}); await api("/api/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: localStorage.getItem("firoza-refresh-token") || "" }) }).catch(() => {}); clearSession(); setOpen(false); location.href = "/login"; }}>
                 <LogOut size={14} aria-hidden="true" />{L("লগআউট", "Logout")}
               </button>
             </div>

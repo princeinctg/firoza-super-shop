@@ -5,14 +5,16 @@ Why Messenger/Facebook notifications arrive with the app closed: they use
 Google, and Google's always-on Play Services connection wakes the phone
 and shows the notification even when the app process is dead/swiped away.
 
-Our app today has NO Firebase project yet, so it relies on a polling
-foreground service (AlertService, 25s) + a 15-minute watchdog job.
-Android/OEM battery savers (MIUI etc.) can kill that service, which is
-why notifications may only arrive while the app is open. Polling is NOT
-Messenger-style push. FCM is the proper fix; server sender, device-token
-registration, category channels and the native service template are
-ready in code. Only the owner Firebase assets below are missing.
-Nothing is faked: the server reports `fcmConfigured:false` until then.
+STATUS 2026-12-28: King created Firebase project `firoza-super-shop-6e309`
+(Spark) with all 3 Android apps and supplied google-services.json. It is
+stored OUTSIDE this public repo (`~/workspace/firoza-secrets/`) and only
+generated values land in local APK builds. FirozaMessagingService is now
+compiled into Admin v3.3 / Operator v3.3 / Customer v2.7 (same signing
+keys); server sends DATA-only high-priority messages so the service
+builds the category notification + Bangla voice in every app state.
+REMAINING: server credential env (step 3 below). Until then the server
+reports `fcmConfigured:false` and sends nothing; nothing is faked.
+Polling AlertService + watchdog remain as fallback.
 
 ## King/owner — exact smallest steps (one time)
 
@@ -30,13 +32,14 @@ Nothing is faked: the server reports `fcmConfigured:false` until then.
    Settings -> Environment Variables add
    `FIREBASE_SERVICE_ACCOUNT_JSON` = whole JSON content (or base64),
    Production. Never paste it in chat/screenshot. Redeploy API.
-4. Muse then: puts google-services.json into each app build, activates
-   `FirozaMessagingService` (template in `admin-mobile/native/fcm/` and
-   `operator-mobile/native/fcm/`), adds Firebase Messaging AARs,
-   rebuilds Admin+Operator APKs (same signing key), verifies
-   `GET /api/notifications/push/status` shows `fcmConfigured:true`,
-   King installs once, logs in, Allow notifications, closes/swipes app,
-   test order must arrive with category sound+vibration+voice.
+4. DONE 2026-12-28: google-services values generated per package at
+   build time (`scripts/fcm-android-deps.sh`, deps downloaded from
+   Google Maven, nothing binary/config committed), FirozaMessagingService
+   active in all 3 shells, APKs rebuilt same signing keys. After step 3,
+   verify `GET /api/notifications/push/status` shows
+   `fcmConfigured:true`, King installs once, logs in, Allow
+   notifications, closes/swipes app, test order must arrive with
+   category sound+vibration+voice.
 
 ## Already ready in code
 
