@@ -50,12 +50,37 @@ function applyMasterGain() { if (master) master.gain.value = alertSoundEnabled()
 export function setAlertSoundEnabled(on: boolean) {
   try { localStorage.setItem(ALERT_SOUND_KEY, on ? "1" : "0"); } catch {}
   applyMasterGain();
-  if (!on) { try { navigator.vibrate?.(0); } catch {} }
+  if (!on) { try { vibrateNow(0); } catch {} }
 }
 export function setAlertVolume(v: number) {
   const vol = Math.min(1, Math.max(0.1, v));
   try { localStorage.setItem(ALERT_VOLUME_KEY, String(vol)); } catch {}
   applyMasterGain();
+}
+// King 2026-12-28: "Notification sound add korbo option daw" +
+// "Notification ashle vibration hoie" — per-device choices in Settings.
+export const ALERT_VIBRATION_KEY = "firoza-alert-vibration-enabled";
+export function alertVibrationEnabled(): boolean {
+  try { return localStorage.getItem(ALERT_VIBRATION_KEY) !== "0"; } catch { return true; }
+}
+export function setAlertVibrationEnabled(on: boolean) {
+  try { localStorage.setItem(ALERT_VIBRATION_KEY, on ? "1" : "0"); } catch {}
+  if (!on) { try { vibrateNow(0); } catch {} }
+}
+export function vibrateNow(pattern: number | number[]) {
+  if (pattern !== 0 && !alertVibrationEnabled()) return;
+  try { navigator.vibrate?.(pattern); } catch {}
+}
+export type AlertSoundChoice = "alarm" | "bell" | "siren";
+export const ALERT_SOUND_CHOICE_KEY = "firoza-alert-sound-choice";
+export function alertSoundChoice(): AlertSoundChoice {
+  try {
+    const v = localStorage.getItem(ALERT_SOUND_CHOICE_KEY);
+    return v === "bell" || v === "siren" ? v : "alarm";
+  } catch { return "alarm"; }
+}
+export function setAlertSoundChoice(c: AlertSoundChoice) {
+  try { localStorage.setItem(ALERT_SOUND_CHOICE_KEY, c); } catch {}
 }
 /** Test tap (user gesture): unlock + LOUD alarm burst + vibration now.
  *  Returns false if sound pref off or browser still blocks audio. */
@@ -114,7 +139,7 @@ export async function unlockAudio(silent = false): Promise<boolean> {
     // Audible confirmation blip at real volume so admin HEARS it worked.
     beep(c, 1175, 0.18, 0.9, 0);
     beep(c, 1568, 0.22, 0.9, 0.22);
-    try { navigator.vibrate?.(120); } catch {}
+    try { vibrateNow(120); } catch {}
   }
   emitAudioState();
   return c.state === "running";
@@ -197,12 +222,35 @@ function orderAlarmBurst() {
   const c = audioCtx();
   if (!c) return;
   emitAudioState();
-  for (let i = 0; i < 6; i++) {
-    const f = i % 2 === 0 ? 1175 : 1568;
-    beep(c, f, 0.42, 1.0, i * 0.46);
-    beep(c, f * 2, 0.42, 0.55, i * 0.46); // octave layer = noticeably louder
+  const choice = alertSoundChoice();
+  if (choice === "bell") {
+    // Built-in bell/chime: bright repeated ding-dong, still loud.
+    for (let i = 0; i < 4; i++) {
+      beep(c, 1568, 0.5, 1.0, i * 0.62, "triangle");
+      beep(c, 1175, 0.5, 1.0, i * 0.62 + 0.31, "triangle");
+    }
+  } else if (choice === "siren") {
+    const t0 = c.currentTime;
+    const osc = c.createOscillator(); const gain = c.createGain();
+    osc.type = "sawtooth"; osc.frequency.setValueAtTime(700, t0);
+    for (let i = 0; i < 3; i++) {
+      osc.frequency.exponentialRampToValueAtTime(1400, t0 + i * 0.9 + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(700, t0 + i * 0.9 + 0.9);
+    }
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(0.95, t0 + 0.05);
+    gain.gain.setValueAtTime(0.95, t0 + 2.55);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.75);
+    osc.connect(gain).connect(master || c.destination);
+    osc.start(t0); osc.stop(t0 + 2.8);
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const f = i % 2 === 0 ? 1175 : 1568;
+      beep(c, f, 0.42, 1.0, i * 0.46);
+      beep(c, f * 2, 0.42, 0.55, i * 0.46); // octave layer = noticeably louder
+    }
   }
-  try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
+  vibrateNow([400, 120, 400, 120, 600]);
 }
 
 /**
@@ -226,7 +274,7 @@ export function startOrderAlarm() {
     if (a) {
       customAudio = a;
       a.play().catch(() => { if (customAudio === a) customAudio = null; ringDefault(); });
-      try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
+      try { vibrateNow([400, 120, 400, 120, 600]); } catch {}
       return;
     }
   }
@@ -236,7 +284,7 @@ export function stopOrderAlarm() {
   if (orderAlarmTimer) clearInterval(orderAlarmTimer);
   orderAlarmTimer = null;
   stopCustomAlarm();
-  try { navigator.vibrate?.(0); } catch {}
+  try { vibrateNow(0); } catch {}
   if (typeof window !== "undefined")
     window.dispatchEvent(new CustomEvent("firoza-order-alarm", { detail: { ringing: false } }));
 }
@@ -300,7 +348,7 @@ export function playProductAddAlarm(productNames?: string, force = false) {
   if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
   if (customSelected()) playCustomOnce().then(ok => { if (!ok) playProductAddAlarmDefault(); });
   else playProductAddAlarmDefault();
-  try { navigator.vibrate?.([200, 100, 200, 100, 400]); } catch {}
+  try { vibrateNow([200, 100, 200, 100, 400]); } catch {}
   if (force || productVoiceEnabled()) {
     const names = (productNames || "").trim();
     setTimeout(() => {
@@ -327,7 +375,7 @@ export function playStockOutAlarm(productNames?: string, force = false) {
   if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
   if (customSelected()) playCustomOnce().then(ok => { if (!ok) playStockOutAlarmDefault(); });
   else playStockOutAlarmDefault();
-  try { navigator.vibrate?.([400, 120, 400, 120, 600]); } catch {}
+  try { vibrateNow([400, 120, 400, 120, 600]); } catch {}
   if (force || productVoiceEnabled()) {
     const names = (productNames || "").trim();
     setTimeout(() => {
@@ -371,7 +419,7 @@ export function notifyBrowser(title: string, body?: string, href?: string) {
     const bridge = (window as any).FirozaNative;
     if (bridge?.showNotification) {
       bridge.showNotification(title, body || "", href || "/orders", "orders");
-      try { navigator.vibrate?.([300, 120, 300]); } catch {}
+      try { vibrateNow([300, 120, 300]); } catch {}
       return;
     }
   } catch {}

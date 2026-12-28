@@ -24,6 +24,13 @@ export default {
         { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(self), payment=()" },
       ]},
       { source: "/:dir(hero|brands|payment)/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000, stale-while-revalidate=604800" }] },
+      // King 2026-12-28: Admin CDN measure fetches optimizer pics
+      // cross-origin; without CORS every row showed fail though pics
+      // loaded. Allow read-only image fetch + cache header exposure.
+      { source: "/_next/image", headers: [
+        { key: "Access-Control-Allow-Origin", value: "*" },
+        { key: "Access-Control-Expose-Headers", value: "x-vercel-cache, content-length" },
+      ]},
       { source: "/sw.js", headers: [
         { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
         { key: "Content-Type", value: "application/javascript; charset=utf-8" },

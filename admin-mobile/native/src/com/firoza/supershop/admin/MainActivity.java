@@ -208,7 +208,28 @@ public class MainActivity extends Activity {
                     // Same fix as customer app (2026-12-24): handle capture
                     // ourselves via the camera app + CameraFileProvider
                     // (no CAMERA permission needed for ACTION_IMAGE_CAPTURE).
-                    if (params.isCaptureEnabled()) {
+                    // King 2026-12-28: "Upload sound dela pic Gallery
+                    // show kore" — chooser ignored accept types and always
+                    // opened image gallery. Audio inputs (notification
+                    // sound upload) must open the audio/file picker.
+                    String[] acceptTypes = params.getAcceptTypes();
+                    boolean wantsAudio = false;
+                    if (acceptTypes != null) for (String t : acceptTypes) {
+                        if (t == null) continue;
+                        String lt = t.trim().toLowerCase();
+                        if (lt.startsWith("audio/") || lt.equals(".mp3") || lt.equals(".wav")
+                            || lt.equals(".ogg") || lt.equals(".m4a") || lt.equals(".aac")
+                            || lt.equals(".webm")) wantsAudio = true;
+                    }
+                    if (wantsAudio) {
+                        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                        pick.setType("audio/*");
+                        pick.addCategory(Intent.CATEGORY_OPENABLE);
+                        pick.putExtra(Intent.EXTRA_MIME_TYPES,
+                            new String[]{ "audio/*" });
+                        startActivityForResult(
+                            Intent.createChooser(pick, "Choose sound"), FILE_CHOOSER);
+                    } else if (params.isCaptureEnabled()) {
                         java.io.File dir = new java.io.File(getCacheDir(), "camera");
                         if (!dir.exists()) dir.mkdirs();
                         String name = "photo-" + System.currentTimeMillis() + ".jpg";
@@ -298,17 +319,18 @@ public class MainActivity extends Activity {
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         String[][] channels = {
-            {"firoza_orders_v2", "Orders"}, {"firoza_delivery_v2", "Delivery"},
-            {"firoza_offers_v2", "Offers"}, {"firoza_mega_v2", "Mega Deals"},
-            {"firoza_products_v2", "New Products"},
-            {"firoza_admin_v2", "Shop Alerts"},
-            {"firoza_security_v2", "Security"}};
+            {"firoza_orders_v3", "Orders"}, {"firoza_delivery_v3", "Delivery"},
+            {"firoza_offers_v3", "Offers"}, {"firoza_mega_v3", "Mega Deals"},
+            {"firoza_products_v3", "New Products"},
+            {"firoza_admin_v3", "Shop Alerts"},
+            {"firoza_security_v3", "Security"}};
         for (String[] c : channels) {
             NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
-            ch.setVibrationPattern(new long[]{0, 500, 150, 500, 150, 800});
-            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            ch.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
+            boolean loud = c[0].contains("orders") || c[0].contains("security");
+            ch.setSound(RingtoneManager.getDefaultUri(loud ? RingtoneManager.TYPE_ALARM : RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder().setUsage(loud ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
     }
@@ -329,7 +351,7 @@ public class MainActivity extends Activity {
             if (nm == null) return false;
             if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false;
             if (Build.VERSION.SDK_INT >= 26) {
-                NotificationChannel ch = nm.getNotificationChannel("firoza_orders_v2");
+                NotificationChannel ch = nm.getNotificationChannel("firoza_orders_v3");
                 if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
             }
             return true;
@@ -384,9 +406,9 @@ public class MainActivity extends Activity {
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-            String channel = "firoza_orders_v2";
+            String channel = "firoza_orders_v3";
             if (category != null && category.matches("orders|delivery|offers|mega|products|admin|security"))
-                channel = "firoza_" + category + "_v2";
+                channel = "firoza_" + category + "_v3";
             Intent intent = new Intent(this, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (url != null && url.startsWith("/") && !url.startsWith("//")) intent.putExtra("url", url);
@@ -405,7 +427,10 @@ public class MainActivity extends Activity {
              .setContentIntent(pi);
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
+            Notification alert = b.build();
+            if ("orders".equals(category) || "security".equals(category))
+                alert.flags |= Notification.FLAG_INSISTENT;
+            if (nm != null) nm.notify((int) (System.currentTimeMillis() % 100000), alert);
         } catch (Exception ignored) {}
     }
     public class NativeBridge {
@@ -474,7 +499,7 @@ public class MainActivity extends Activity {
                 o.put("hasSession", AlertService.hasSession(MainActivity.this));
                 o.put("notificationsEnabled", notificationsEnabled());
                 o.put("lastOk", p.getLong("alert_last_ok", 0));
-                o.put("version", "2.9");
+                o.put("version", "3.0");
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }

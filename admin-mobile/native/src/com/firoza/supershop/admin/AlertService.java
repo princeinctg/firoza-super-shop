@@ -205,17 +205,18 @@ public class AlertService extends Service {
         service.setDescription("Keeps Firoza order alerts running in the background");
         nm.createNotificationChannel(service);
         String[][] channels = {
-            {"firoza_orders_v2", "Orders"}, {"firoza_delivery_v2", "Delivery"},
-            {"firoza_offers_v2", "Offers"}, {"firoza_mega_v2", "Mega Deals"},
-            {"firoza_products_v2", "New Products"},
-            {"firoza_admin_v2", "Shop Alerts"},
-            {"firoza_security_v2", "Security"}};
+            {"firoza_orders_v3", "Orders"}, {"firoza_delivery_v3", "Delivery"},
+            {"firoza_offers_v3", "Offers"}, {"firoza_mega_v3", "Mega Deals"},
+            {"firoza_products_v3", "New Products"},
+            {"firoza_admin_v3", "Shop Alerts"},
+            {"firoza_security_v3", "Security"}};
         for (String[] c : channels) {
             NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
-            ch.setVibrationPattern(new long[]{0, 500, 150, 500, 150, 800});
-            ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+            ch.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
+            boolean loud = c[0].contains("orders") || c[0].contains("security");
+            ch.setSound(RingtoneManager.getDefaultUri(loud ? RingtoneManager.TYPE_ALARM : RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder().setUsage(loud ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
@@ -242,9 +243,9 @@ public class AlertService extends Service {
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             String category = n.optString("category", "orders");
-            String channel = "firoza_admin_v2";
+            String channel = "firoza_admin_v3";
             if (category.matches("orders|delivery|offers|mega|products|admin|security"))
-                channel = "firoza_" + category + "_v2";
+                channel = "firoza_" + category + "_v3";
             String title = n.optString("title", "Firoza Super Shop");
             String body = n.optString("message", "");
             String url = n.optString("link", "/orders");
@@ -268,7 +269,12 @@ public class AlertService extends Service {
                 .setContentIntent(pi);
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null) nm.notify(notifId, b.build());
+            Notification alert = b.build();
+            // King: new order sound+vibration must be noticed — alarm repeats
+            // until the notification is dismissed/opened.
+            if ("orders".equals(category) || "security".equals(category))
+                alert.flags |= Notification.FLAG_INSISTENT;
+            if (nm != null) nm.notify(notifId, alert);
         } catch (Exception ignored) {}
     }
 }

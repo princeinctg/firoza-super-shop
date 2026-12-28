@@ -6,7 +6,7 @@ AJ=$SDK/platforms/android-34/android.jar
 cd "$(dirname "$0")"
 rm -rf build && mkdir -p build/gen build/classes build/dex
 $BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link -o build/unsigned.apk -I $AJ --manifest AndroidManifest.xml --java build/gen --min-sdk-version 24 --target-sdk-version 34 --version-code 19 --version-name 2.9 build/res.zip
+$BT/aapt2 link -o build/unsigned.apk -I $AJ --manifest AndroidManifest.xml --java build/gen --min-sdk-version 24 --target-sdk-version 34 --version-code 20 --version-name 3.0 build/res.zip
 javac -encoding UTF-8 -source 17 -target 17 -cp $AJ -d build/classes $(find src build/gen -name '*.java')
 $BT/d8 --lib $AJ --min-api 24 --output build/dex $(find build/classes -name '*.class')
 cp build/dex/classes.dex build/classes.dex && cd build && zip -q unsigned.apk classes.dex && cd ..

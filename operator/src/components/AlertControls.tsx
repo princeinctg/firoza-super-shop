@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import AppIcon from "@/components/AppIcon";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast, playTestAlertSound, alertSoundEnabled, setAlertSoundEnabled, alertVolume, setAlertVolume } from "@/lib/alerts";
+import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast, playTestAlertSound, alertSoundEnabled, setAlertSoundEnabled, alertVolume, setAlertVolume, alertVibrationEnabled, setAlertVibrationEnabled, alertSoundChoice, setAlertSoundChoice, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, type AlertSoundChoice } from "@/lib/alerts";
 import { enablePush, currentPushSubscription, nativeBridge, notificationGranted, openNativeNotificationSettings, sendBrowserTestNotification } from "@/lib/push";
 
 export default function AlertControls() {
@@ -17,10 +17,14 @@ export default function AlertControls() {
   const [msg, setMsg] = useState("");
   const [prefOn, setPrefOn] = useState(true);
   const [volume, setVolume] = useState(100);
+  const [vibOn, setVibOn] = useState(true);
+  const [choice, setChoice] = useState<AlertSoundChoice>("alarm");
+  const [customName, setCustomName] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     setSoundOn(isAudioUnlocked() || localStorage.getItem("firoza-sound-enabled") === "1");
-    setPrefOn(alertSoundEnabled()); setVolume(Math.round(alertVolume() * 100));
+    setPrefOn(alertSoundEnabled()); setVolume(Math.round(alertVolume() * 100)); setVibOn(alertVibrationEnabled()); setChoice(alertSoundChoice()); refreshAlarmSound().then(a => setCustomName(a.hasCustom ? a.customName : "")).catch(() => {});
     if (nativeBridge()) {
       try {
         const st = JSON.parse(nativeBridge()?.getAlertServiceStatus?.() || "{}");
@@ -47,6 +51,23 @@ export default function AlertControls() {
     fireToast({ kind: "info", title: r.ok ? L("পুশ চালু", "Push on") : "Push", body: r.message });
     if (r.ok && nativeBridge()) void sendBrowserTestNotification();
     else if (r.ok) api("/api/notifications/push/test", { method: "POST" }).catch(() => {});
+  };
+
+  const uploadSound = async (file: File) => {
+    if (!/\.(mp3|wav|ogg|m4a|aac|webm)$/i.test(file.name) && !file.type.startsWith("audio/"))
+      return setMsg(L("Sound file dao (mp3/wav/ogg/m4a)", "Give a sound file (mp3/wav/ogg/m4a)"));
+    if (file.size > 5 * 1024 * 1024) return setMsg(L("Sound file 5MB er boro hobe na", "Sound file must be under 5MB"));
+    setUploading(true);
+    try {
+      const dataUrl: string = await new Promise((resolve, reject) => {
+        const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(file);
+      });
+      const res = await api("/api/admin/settings/alarm-sound", { method: "POST", body: JSON.stringify({ dataUrl, name: file.name, mode: "custom" }) });
+      setAlarmSoundLocal(res.data); setCustomName(res.data.customName || file.name);
+      setMsg(L("✅ Nijer sound add hoise — order ashle ei sound bajbe", "✅ Your sound added — it will play on new orders"));
+      await unlockAudio(true); previewAlarmSound("custom");
+    } catch (err: any) { setMsg(err.message); }
+    finally { setUploading(false); }
   };
 
   return (
@@ -78,6 +99,23 @@ export default function AlertControls() {
         </label>
         <button type="button" onClick={async () => { const heard = await playTestAlertSound(); setMsg(heard ? L("🔊 টেস্ট শব্দ বাজলো — শুনতে পেলে ঠিক আছে", "🔊 Test sound played — if you heard it, sound is working") : L("শব্দ শোনা যায়নি — ফোন silent/DND বন্ধ করে ভলিউম বাড়ান, শব্দ চালু আছে কিনা দেখুন", "No sound heard — turn off phone silent/DND, raise volume, check sound is on")); }}
           className="px-4 py-2 rounded-full font-bold text-sm grad text-white">{L("জোরে টেস্ট শব্দ", "Loud test sound")}</button>
+      </div>
+
+      <div className="bg-purple-50 rounded-2xl p-3 space-y-2">
+        <p className="text-sm font-black">{L("🔔 Notification sound add / change koro", "🔔 Add / change notification sound")}</p>
+        <div className="flex flex-wrap gap-2">
+          {([["alarm", L("🚨 Alarm", "🚨 Alarm")], ["bell", L("🔔 Bell", "🔔 Bell")], ["siren", L("📢 Siren", "📢 Siren")]] as [AlertSoundChoice, string][]).map(([v, label]) => (
+            <button key={v} type="button" aria-pressed={choice === v && !customName}
+              onClick={async () => { setChoice(v); setAlertSoundChoice(v); if (customName) { try { const res = await api("/api/admin/settings/alarm-sound", { method: "POST", body: JSON.stringify({ mode: "default" }) }); setAlarmSoundLocal(res.data); setCustomName(""); } catch {} } await unlockAudio(true); playTestAlertSound(); }}
+              className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm ${choice === v && !customName ? "bg-green-100 text-green-700" : "bg-white text-slate-600 border-2 border-slate-200"}`}>{label}</button>
+          ))}
+          <span className="inline-flex min-h-[44px] items-center px-3 text-xs font-bold text-slate-500">{L("Nijer sound Admin theke add hobe", "Custom sound is added from Admin")}</span>
+          <button type="button" aria-pressed={vibOn} onClick={() => { const v = !vibOn; setVibOn(v); setAlertVibrationEnabled(v); if (v) { try { navigator.vibrate?.([300, 100, 300]); } catch {} } setMsg(v ? L("📳 Vibration chalu — notification ashle kapbe", "📳 Vibration on — phone will vibrate on notifications") : L("Vibration bondho", "Vibration off")); }}
+            className={`min-h-[44px] px-4 py-2 rounded-full font-bold text-sm ${vibOn ? "bg-green-100 text-green-700" : "bg-white text-slate-600 border-2 border-slate-200"}`}>
+            {vibOn ? L("📳 Vibration chalu", "📳 Vibration on") : L("Vibration bondho", "Vibration off")}
+          </button>
+        </div>
+        {customName && <p className="text-xs font-bold text-purple-800 break-words">{L("Ekhon bajbe nijer sound:", "Now playing your sound:")} {customName}</p>}
       </div>
       <p className="text-xs text-slate-500">{L("শব্দ না শুনলে: ফোন silent / Do Not Disturb বন্ধ করুন, মিডিয়া ভলিউম বাড়ান।", "No sound? Turn off phone silent / Do Not Disturb and raise media volume.")}</p>
       <p className="text-xs text-slate-500">{L("বিজ্ঞপ্তির ধরন: নতুন অর্ডার, বাতিল, পেমেন্ট, স্টক ও নিরাপত্তা — প্রতিটির আলাদা শব্দ/কম্পন channel আছে। অনুমতি বন্ধ থাকলে ফোনের Settings থেকে চালু করুন; বারবার অনুমতি চাওয়া হবে না।",

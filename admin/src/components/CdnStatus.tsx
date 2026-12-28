@@ -14,9 +14,26 @@ export default function CdnStatus() {
 
   async function measure(url: string) {
     const t0 = performance.now();
-    const r = await fetch(url, { cache: "no-store" });
-    const buf = await r.arrayBuffer();
-    return { ok: r.ok, ms: Math.round(performance.now() - t0), kb: Math.round(buf.byteLength / 102.4) / 10, cache: r.headers.get("x-vercel-cache") || "—" };
+    try {
+      const r = await fetch(url, { cache: "no-store" });
+      const buf = await r.arrayBuffer();
+      return { ok: r.ok, ms: Math.round(performance.now() - t0), kb: Math.round(buf.byteLength / 102.4) / 10, cache: r.headers.get("x-vercel-cache") || "—" };
+    } catch {
+      // King 2026-12-28: CDN pic returns 200 but the customer-origin
+      // optimizer sends no CORS header, so cross-origin fetch() from the
+      // Admin origin is blocked and every CDN row showed ❌ fail while
+      // <img> pics loaded fine. Fall back to a real Image() load timing
+      // (the way customers actually load pics); size/cache headers are
+      // not readable cross-origin, so kb stays 0 = not measured.
+      const t1 = performance.now();
+      const ok = await new Promise<boolean>((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+        img.src = url + (url.includes("?") ? "&" : "?") + "measure=" + Date.now();
+      });
+      return { ok, ms: Math.round(performance.now() - t1), kb: 0, cache: "img-load" };
+    }
   }
 
   async function run() {
@@ -34,7 +51,7 @@ export default function CdnStatus() {
       const okRows = out.filter((r) => r.cdn.ok && r.direct.ok);
       if (okRows.length) {
         const avg = (f: (r: any) => number) => Math.round(okRows.reduce((a, r) => a + f(r), 0) / okRows.length);
-        setMsg(`Sample avg (${okRows.length} pics, this device): CDN ${avg((r) => r.cdn.ms)}ms / ${avg((r) => r.cdn.kb * 10) / 10}KB vs Direct ${avg((r) => r.direct.ms)}ms / ${avg((r) => r.direct.kb * 10) / 10}KB. Provider total bandwidth/cache ratio app theke paoa jay na — eta measured sample, estimate na.`);
+        setMsg(`Sample avg (${okRows.length} pics, this device): CDN ${avg((r) => r.cdn.ms)}ms vs Direct ${avg((r) => r.direct.ms)}ms / ${avg((r) => r.direct.kb * 10) / 10}KB. Provider total bandwidth/cache ratio app theke paoa jay na — eta measured sample, estimate na.`);
       } else setMsg("❌ Sample measure fail — net check kore abar try koro.");
     } catch (e: any) { setMsg("❌ " + (e?.message || "measure failed")); }
     setBusy(false);
@@ -54,7 +71,7 @@ export default function CdnStatus() {
       {rows.length > 0 && (
         <div className="text-xs space-y-1">
           {rows.map((r, i) => (
-            <p key={i}>Pic {i + 1}: CDN {r.cdn.ok ? `${r.cdn.ms}ms • ${r.cdn.kb}KB • cache ${r.cdn.cache}` : "❌ fail"} | Direct {r.direct.ok ? `${r.direct.ms}ms • ${r.direct.kb}KB` : "❌ fail"}</p>
+            <p key={i}>Pic {i + 1}: CDN {r.cdn.ok ? `${r.cdn.ms}ms${r.cdn.kb ? ` • ${r.cdn.kb}KB` : ""} • cache ${r.cdn.cache}` : "❌ fail"} | Direct {r.direct.ok ? `${r.direct.ms}ms • ${r.direct.kb}KB` : "❌ fail"}</p>
           ))}
         </div>
       )}
