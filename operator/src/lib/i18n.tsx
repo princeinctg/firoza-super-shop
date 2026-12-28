@@ -16,7 +16,7 @@ const bn = {
   "nav.customers": "কাস্টমারসমূহ",
   "nav.categories": "বিভাগসমূহ",
   "nav.coupons": "কুপনসমূহ",
-  "nav.reminders": "রিমাইন্ডার",
+  "nav.reminders": "নোটিফিকেশন",
   "nav.settings": "সেটিংস",
   "nav.marketing": "মার্কেটিং",
   "nav.operators": "অপারেটর কন্ট্রোল",
@@ -215,7 +215,7 @@ const bn = {
   "products.stockOutType": "মজুদ বের করা",
 
   // Reminders
-  "reminders.title": "রিমাইন্ডার",
+  "reminders.title": "নোটিফিকেশন",
   "reminders.serverDown": "সার্ভারের রিমাইন্ডার সেবা এখনো পাওয়া যাচ্ছে না — রিমাইন্ডারগুলো এই যন্ত্রেই সংরক্ষিত হবে ও বাজবে।",
   "reminders.new": "নতুন রিমাইন্ডার",
   "reminders.fieldTitle": "শিরোনাম *",
@@ -289,7 +289,7 @@ const en: Record<TKey, string> = {
   "nav.customers": "Customers",
   "nav.categories": "Categories",
   "nav.coupons": "Coupons",
-  "nav.reminders": "Reminders",
+  "nav.reminders": "Notification",
   "nav.settings": "Settings",
   "nav.marketing": "Marketing",
   "nav.operators": "Operator Control",
@@ -481,7 +481,7 @@ const en: Record<TKey, string> = {
   "products.stockInType": "Stock In",
   "products.stockOutType": "Stock Out",
 
-  "reminders.title": "Reminders",
+  "reminders.title": "Notification",
   "reminders.serverDown": "The server reminders API is not available yet — reminders are saved and will ring on this device.",
   "reminders.new": "New Reminder",
   "reminders.fieldTitle": "Title *",

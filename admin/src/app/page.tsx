@@ -140,7 +140,7 @@ export default function Dashboard() {
           [L("স্টেটমেন্ট", "Statement"), L("মাসিক ও বার্ষিক হিসাব", "Monthly & yearly accounts"), "/statement", "from-indigo-600 to-purple-500"],
           [L("ক্যাটাগরি", "Categories"), L("প্রোডাক্টের বিভাগ", "Product categories"), "/categories", "from-amber-500 to-orange-500"],
           [L("কুপন", "Coupons"), L("ছাড়ের কুপন সাজান", "Manage discount coupons"), "/coupons", "from-fuchsia-600 to-pink-500"],
-          [L("রিমাইন্ডার", "Reminders"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders", "from-red-500 to-orange-500"],
+          [L("নোটিফিকেশন", "Notification"), L("স্টক ও অ্যালার্ম সেটিং", "Stock & alarm settings"), "/reminders", "from-red-500 to-orange-500"],
           [L("মার্কেটিং", "Marketing"), L("Facebook ও বিজ্ঞাপন", "Facebook & ads"), "/marketing", "from-sky-600 to-blue-500"],
           [L("অপারেটর কন্ট্রোল", "Operator Control"), L("অপারেটর যোগ ও ব্লক", "Add & block operators"), "/operators", "from-violet-600 to-indigo-500"],
           [L("সেটিংস", "Settings"), L("পেমেন্ট, QR ও ইমেইল", "Payments, QR & email"), "/settings", "from-slate-600 to-slate-800"],

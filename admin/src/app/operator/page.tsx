@@ -33,7 +33,7 @@ export default function OperatorPanel() {
     [L("কাস্টমার", "Customers"), "/customers"],
     [L("কাস্টমার হিসাব", "Customer Ledger"), "/ledger"],
     [L("ক্যাটাগরি", "Categories"), "/categories"],
-    [L("রিমাইন্ডার", "Reminders"), "/reminders"],
+    [L("নোটিফিকেশন", "Notification"), "/reminders"],
     [L("মার্কেটিং", "Marketing"), "/marketing"],
     [L("সাপোর্ট", "Support"), "/support"],
   ];

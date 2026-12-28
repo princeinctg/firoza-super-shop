@@ -428,7 +428,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       ["/orders", "অর্ডার", "Orders"], ["/customers", "কাস্টমার", "Customers"],
       ["/ledger", "কাস্টমার হিসাব", "Customer Ledger"], ["/marketing", "মার্কেটিং", "Marketing"],
       ["/products", "প্রোডাক্ট", "Products"], ["/categories", "ক্যাটাগরি", "Categories"],
-      ["/reminders", "রিমাইন্ডার", "Reminders"], ["/statement", "স্টেটমেন্ট", "Statement"],
+      ["/reminders", "নোটিফিকেশন", "Notification"], ["/statement", "স্টেটমেন্ট", "Statement"],
       ["/settings", "সেটিংস", "Settings"], ["/coupons", "কুপন", "Coupons"],
       ["/operators", "অপারেটর কন্ট্রোল", "Operator Control"], ["/profile", "প্রোফাইল", "Profile"],
     ];

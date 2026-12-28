@@ -76,3 +76,14 @@ describe("sound upload opens audio picker, not pic gallery", () => {
     expect(read("admin/src/components/AlertControls.tsx")).toContain('accept="audio/*,.mp3,.wav,.ogg,.m4a"');
   });
 });
+
+describe("menu label Notification (King: Notification nam dela vlo hoto)", () => {
+  it("nav + page title read Notification in both panels", () => {
+    for (const panel of ["admin", "operator"]) {
+      const s = read(`${panel}/src/lib/i18n.tsx`);
+      expect(s).toContain('"nav.reminders": "Notification"');
+      expect(s).toContain('"nav.reminders": "নোটিফিকেশন"');
+      expect(s).toContain('"reminders.title": "Notification"');
+    }
+  });
+});

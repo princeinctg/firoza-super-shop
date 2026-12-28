@@ -353,7 +353,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       ["/orders", "অর্ডার", "Orders"], ["/customers", "কাস্টমার", "Customers"],
       ["/ledger", "কাস্টমার হিসাব", "Customer Ledger"], ["/marketing", "মার্কেটিং", "Marketing"],
       ["/products", "প্রোডাক্ট", "Products"], ["/categories", "ক্যাটাগরি", "Categories"],
-      ["/reminders", "রিমাইন্ডার", "Reminders"],
+      ["/reminders", "নোটিফিকেশন", "Notification"],
     ];
     if (path === "/") return L("অপারেটর হোম", "Operator Home");
     const hit = names.find(([p]) => path === p || path.startsWith(p + "/"));
