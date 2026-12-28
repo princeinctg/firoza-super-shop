@@ -1,31 +1,20 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { QrCode, Upload, Trash2, Save,
-  ArrowRight, Banknote, BarChart3, Bike, Camera, Check, CreditCard, Download, Hourglass, Landmark, LockKeyhole, Mail, Mailbox, MessageCircle, Phone, Plus, ReceiptText, Smartphone, X,
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Trash2, Save, Settings as SettingsIcon,
+  ArrowRight, BarChart3, Bike, Check, CreditCard, Download, Hourglass, LockKeyhole, Mail, Mailbox, MessageCircle, Phone, Plus, ReceiptText, X,
 } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import { api, API, fetchApi, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { PaymentLogo } from "@/components/PaymentLogo";
 import AlertControls from "@/components/AlertControls";
 import CdnStatus from "@/components/CdnStatus";
 import OperatorControl from "@/components/OperatorControl";
-import { optimizedImage } from "@/lib/image";
 
 export default function AdminSettings() {
   const { lang } = useLang();
   const bn = lang === "bn";
   const L = (b: string, e: string) => (bn ? b : e);
-  const [qr, setQr] = useState<any>(null);
-  const [preview, setPreview] = useState("");
-  const [dataUrl, setDataUrl] = useState("");
-  const [instructions, setInstructions] = useState("");
-  const [accountName, setAccountName] = useState("");
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [methods, setMethods] = useState<Record<string, boolean>>({});
-  const [methodMsg, setMethodMsg] = useState("");
-  const [methodBusy, setMethodBusy] = useState("");
   const [areas, setAreas] = useState<any[]>([]);
   const [areaMsg, setAreaMsg] = useState("");
   const [notif, setNotif] = useState<any>(null);
@@ -51,71 +40,15 @@ export default function AdminSettings() {
     } catch (e: any) { setPassMsg(e.message); }
     setPassBusy(false);
   }
-  const fileRef = useRef<HTMLInputElement>(null);
-  async function load() {
-    try {
-      const d = await api("/api/admin/settings/payment-qr");
-      setQr(d.data); setInstructions(d.data.instructions || ""); setAccountName(d.data.accountName || "");
-    } catch (e: any) { setMsg(e.message); }
-  }
   useEffect(() => {
-    load();
-    api("/api/admin/settings/payment-methods").then(d => setMethods(d.data)).catch(() => {});
     api("/api/admin/settings/delivery-areas").then(d => setAreas(d.data)).catch(() => {});
     api("/api/admin/settings/notifications").then(d => { setNotif(d.data); setNotifEmail(d.data.notificationEmail || ""); }).catch(() => {});
     api("/api/admin/email-logs").then(d => setEmailLogs(d.data)).catch(() => {});
   }, []);
 
-  async function toggleMethod(name: string) {
-    if (methodBusy) return;
-    const next = { ...methods, [name]: methods[name] === false ? true : false };
-    if (!Object.values(next).some(Boolean)) {
-      setMethodMsg(L("অন্তত একটি পেমেন্ট মাধ্যম চালু রাখতে হবে", "At least one payment method must stay active"));
-      return;
-    }
-    const prev = methods; setMethods(next); setMethodMsg(""); setMethodBusy(name);
-    try {
-      const d = await api("/api/admin/settings/payment-methods", { method: "POST", body: JSON.stringify({ methods: next }) });
-      setMethods(d.data);
-      setMethodMsg(L("সেভ হয়েছে — বন্ধ মাধ্যম চেকআউটে দেখা যাবে না", "Saved — inactive methods are hidden from checkout"));
-    } catch (e: any) { setMethods(prev); setMethodMsg(e.message); }
-    setMethodBusy("");
-  }
 
-  function onFile(files: FileList | null) {
-    const file = files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) { setMsg(L("শুধু ছবি আপলোড করুন", "Upload an image only")); return; }
-    if (file.size > 4 * 1024 * 1024) { setMsg(L("ছবি ৪MB-এর বেশি", "Image larger than 4MB")); return; }
-    const reader = new FileReader();
-    reader.onload = () => { setDataUrl(String(reader.result)); setPreview(String(reader.result)); setMsg(""); };
-    reader.onerror = () => setMsg(L("ছবি পড়া যায়নি — আবার চেষ্টা করুন", "Could not read the image — try again"));
-    reader.readAsDataURL(file);
-  }
 
-  async function save() {
-    setBusy(true); setMsg("");
-    try {
-      const d = await api("/api/admin/settings/payment-qr", {
-        method: "POST",
-        body: JSON.stringify({ dataUrl: dataUrl || undefined, instructions, accountName }),
-      });
-      setQr(d.data); setDataUrl(""); setPreview("");
-      setMsg(L("Bangla QR সেভ হয়েছে — চেকআউটে এখন দেখা যাবে", "Bangla QR saved — now shown in checkout") + (d.provider ? ` (${d.provider})` : ""));
-    } catch (e: any) { setMsg(e.message); }
-    setBusy(false);
-  }
 
-  async function remove() {
-    if (!confirm(L("QR ছবি মুছে ফেলবেন?", "Remove the QR image?"))) return;
-    setBusy(true);
-    try {
-      const d = await api("/api/admin/settings/payment-qr", { method: "DELETE" });
-      setQr(d.data); setInstructions(""); setAccountName(""); setPreview(""); setDataUrl("");
-      setMsg(L("QR মুছে ফেলা হয়েছে", "QR removed"));
-    } catch (e: any) { setMsg(e.message); }
-    setBusy(false);
-  }
 
   const [backupMsg, setBackupMsg] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
@@ -165,15 +98,10 @@ export default function AdminSettings() {
     setCleanBusy(false);
   }
   const input = "w-full min-h-[44px] border rounded-xl px-4 py-2.5 outline-none focus:border-purple-500 bg-white";
-  const shown = preview || qr?.imageUrl || "";
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <Reveal>
-        <h1 className="text-2xl sm:text-3xl font-black flex items-center gap-2"><QrCode aria-hidden="true" /> {L("সেটিংস — Bangla QR পেমেন্ট", "Settings — Bangla QR Payment")}</h1>
-        <p className="text-sm text-slate-500 mt-2">
-          {L("দোকানের Bangla QR ছবি আপলোড করুন। কাস্টমার চেকআউটে bKash / Bangla QR বেছে নিলে এই QR দেখবে, স্ক্যান করে পরিশোধ করবে। অর্ডার অপেক্ষমাণ/অপরিশোধিত থাকবে — টাকা পেয়েছেন কিনা যাচাই করে অর্ডার থেকে পরিশোধিত করবেন। অটোমেটিক পরিশোধিত হবে না।",
-             "Upload the shop Bangla QR image. Customers choosing bKash / Bangla QR in checkout see this QR and pay by scanning. Orders stay Pending/Unpaid — verify the money arrived, then mark Paid from Orders. Never auto-Paid.")}
-        </p>
+        <h1 className="text-2xl sm:text-3xl font-black flex items-center gap-2"><SettingsIcon aria-hidden="true" /> {L("সেটিংস", "Settings")}</h1>
       </Reveal>
       <Reveal><CdnStatus /></Reveal>
       <Reveal>
@@ -226,66 +154,10 @@ export default function AdminSettings() {
       </div></Reveal>}
       {adminRole() === "admin" && <Reveal><OperatorControl /></Reveal>}
       <Reveal>
-        <div className="bg-white rounded-3xl shadow-sm p-5 space-y-4">
-          {shown ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img decoding="async" src={optimizedImage(shown, 640)} alt="Bangla QR" className="w-64 max-w-full mx-auto rounded-2xl border p-2" />
-          ) : (
-            <p className="text-center text-slate-400 bg-slate-50 rounded-2xl py-10 px-4"><Camera size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("এখনো QR যোগ করা হয়নি — চেকআউটে কাস্টমার দেখবে অ্যাডমিন শীঘ্রই যোগ করবেন", "No QR added yet — checkout shows admin will add it soon")}</p>
-          )}
-          <input ref={fileRef} type="file" accept="image/*" className="sr-only absolute opacity-0 pointer-events-none" onChange={e => { const f = e.target.files; e.target.value = ""; onFile(f); }} />
-          <button type="button" onClick={() => fileRef.current?.click()}
-            className="w-full border-2 border-dashed border-purple-300 text-purple-700 font-bold py-3 rounded-2xl flex items-center justify-center gap-2">
-            <Upload size={18} /> {L("QR ছবি আপলোড করুন", "Upload QR image")}
-          </button>
-          <input value={accountName} onChange={e => setAccountName(e.target.value)} className={input}
-            aria-label={L("অ্যাকাউন্টের নাম (ঐচ্ছিক) — যেমন Firoza Super Shop", "Account name (optional) — e.g. Firoza Super Shop")} placeholder={L("অ্যাকাউন্টের নাম (ঐচ্ছিক) — যেমন Firoza Super Shop", "Account name (optional) — e.g. Firoza Super Shop")} />
-          <textarea value={instructions} onChange={e => setInstructions(e.target.value)} className={input} rows={3}
-            aria-label={L("কাস্টমারের জন্য নির্দেশনা (ঐচ্ছিক)", "Instructions for customers (optional)")} placeholder={L("কাস্টমারের জন্য নির্দেশনা (ঐচ্ছিক)", "Instructions for customers (optional)")} />
-          {msg && <p role="status" className="text-sm font-bold bg-purple-50 text-purple-800 rounded-xl p-3">{msg}</p>}
-          <div className="flex flex-wrap gap-3">
-            <button disabled={busy} onClick={save} className="grad text-white font-black px-6 py-3 rounded-full disabled:opacity-40 flex items-center gap-2">
-              <Save size={18} /> {busy ? L("সেভ হচ্ছে…", "Saving…") : L("সেভ করুন", "Save")}
-            </button>
-            {qr?.configured && (
-              <button disabled={busy} onClick={remove} className="border-2 border-red-200 text-red-600 font-bold px-6 py-3 rounded-full flex items-center gap-2">
-                <Trash2 size={18} /> {L("QR মুছুন", "Remove QR")}
-              </button>
-            )}
-          </div>
-        </div>
-      </Reveal>
-      <Reveal>
-        <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
-          <h2 className="font-black text-lg"><CreditCard size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("পেমেন্ট মাধ্যম চালু / বন্ধ", "Payment Methods On / Off")}</h2>
-          <p className="text-sm text-slate-500">{L("বন্ধ করা মাধ্যম কাস্টমার ও অতিথি চেকআউটে দেখা যাবে না।", "Inactive methods are hidden from customer and guest checkout.")}</p>
-          {[
-            { icon: Banknote, title: L("ক্যাশ", "Cash"), items: [["COD", L("ক্যাশ অন ডেলিভারি", "Cash on Delivery")]] },
-            { icon: Smartphone, title: L("মোবাইল ব্যাংকিং", "Mobile Banking"), items: [["bKash", "bKash"], ["Nagad", "Nagad"], ["Rocket", "Rocket"], ["Upay", "Upay"], ["OKWallet", "OK Wallet"], ["BanglaQR", "Bangla QR"]] },
-            { icon: Landmark, title: L("ব্যাংক", "Bank"), items: [["Bank", L("ব্যাংক", "Bank")]] },
-            { icon: CreditCard, title: L("কার্ড পেমেন্ট", "Card Payment"), items: [["Visa", L("Visa কার্ড", "Visa Card")], ["Mastercard", "Mastercard"]] },
-          ].map(group => (
-            <div key={group.title} className="space-y-2">
-              <h3 className="font-black text-sm pt-2"><group.icon size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px] text-purple-700" />{group.title}</h3>
-              {group.items.map(([name, label]) => {
-                const on = methods[name] !== false;
-                return (
-                  <div key={name} className="flex items-center justify-between border rounded-2xl px-4 py-3">
-                    <span className="font-bold flex items-center gap-3"><PaymentLogo method={name} /><span>{label}</span></span>
-                    <button type="button" disabled={!!methodBusy} onClick={() => toggleMethod(name)} aria-pressed={on} aria-label={label}
-                      className={`relative w-14 h-11 shrink-0 rounded-full transition-colors ${on ? "bg-green-600" : "bg-slate-300"}`}>
-                      <span aria-hidden="true" className={`absolute top-1/2 -translate-y-1/2 w-6 h-6 bg-white rounded-full shadow transition-all ${on ? "left-7" : "left-1"}`} />
-                    </button>
-                    <span className={`text-sm font-black w-16 text-right ${on ? "text-green-600" : "text-slate-400"}`}>
-                      {on ? L("চালু", "Active") : L("বন্ধ", "Inactive")}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-          {methodMsg && <p role="status" className="text-sm font-bold bg-purple-50 text-purple-800 rounded-xl p-3">{methodMsg}</p>}
-        </div>
+        <Link href="/payment" className="flex min-h-[56px] items-center justify-between gap-3 bg-white rounded-3xl shadow-sm p-5 font-black active:scale-[0.99]">
+          <span className="flex items-center gap-2"><CreditCard size={24} strokeWidth={2.2} aria-hidden="true" className="text-purple-700" /> {L("পেমেন্ট — Bangla QR ও মাধ্যম চালু/বন্ধ", "Payment — Bangla QR & methods on/off")}</span>
+          <ArrowRight size={20} aria-hidden="true" className="shrink-0 text-purple-700" />
+        </Link>
       </Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">

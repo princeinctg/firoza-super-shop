@@ -19,7 +19,7 @@ export async function fireDueReminders(now = new Date()): Promise<number> {
     if (!claimed) continue;
     fired++;
     await Notification.create({
-      audience: "admin", title: claimed.title, message: claimed.message, type: "reminder",
+      audience: "admin", title: claimed.title, message: claimed.message, type: "reminder", category: "reminder", link: "/reminders",
     }).catch(() => {});
     await alertAdminEverywhere("reminder", `⏰ ${claimed.title}`, claimed.message || "রিমাইন্ডার", "/reminders")
       .catch(() => {});

@@ -132,7 +132,7 @@ export async function whatsappOwnerAlert(
  *  closed/terminated-app route; without owner Firebase credentials it
  *  honestly reports configured:false and sends nothing. */
 export async function alertAdminEverywhere(type: WhatsAppAlertType, title: string, body: string, url = "/orders") {
-  const category = type === "order" || type === "cancelled" ? "orders" : "admin";
+  const category = type === "order" || type === "cancelled" ? "orders" : type === "reminder" ? "reminder" : type === "stock-out" || type === "low-stock" ? "stock" : "admin";
   const [push, fcm, wa] = await Promise.allSettled([
     sendAdminPush({ title, body, url, tag: `firoza-${type}`, category }),
     sendFcmToRoles(["admin", "manager", "operator"], { title, body, url, tag: `firoza-${type}`, category }),

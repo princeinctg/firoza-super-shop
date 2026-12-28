@@ -4915,7 +4915,7 @@ export function createApp() {
   // only gets broadcasts published at/after their registration timestamp,
   // plus explicitly active (unexpired) campaigns. Personal order rows are
   // user-scoped and never leak to anyone else.
-  const NOTIF_CATEGORIES = ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support"];
+  const NOTIF_CATEGORIES = ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support", "reminder"];
   const publishedNow = (now: Date) => ({
     $and: [
       { $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }] },
@@ -4944,7 +4944,7 @@ export function createApp() {
     return { deletedBy: { $ne: req.user._id },
       $or: [{ user: req.user._id }, broadcastEligible(registeredAt, now)] };
   };
-  const STAFF_CATEGORIES = ["orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support"];
+  const STAFF_CATEGORIES = ["orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support", "reminder"];
   const notificationScope = (req: Request) => {
     if (req.user.role === "customer") return customerNotificationScope(req);
     if (!["admin", "manager", "operator"].includes(req.user.role))
@@ -4985,6 +4985,9 @@ export function createApp() {
           || (!!o.isRead && !(o.readBy || []).length); // legacy pre-readBy rows
       if (!o.category)
         o.category = o.type === "offer" ? "offers"
+          : o.type === "reminder" ? "reminder"
+          : String(o.type || "").includes("stock") ? "stock"
+          : String(o.type || "").includes("security") || String(o.type || "").includes("login") ? "security"
           : o.type === "order" || o.type === "payment" ? "orders"
           : o.audience === "admin" ? "admin" : "products";
       delete o.readBy; delete o.deletedBy; delete o.dedupeKey;
@@ -5651,7 +5654,7 @@ export function createApp() {
     if (!reminder)
       return res.status(409).json({ success: false, message: "Reminder already fired — please refresh" });
     const notification = await Notification.create({
-      audience: "admin", title: reminder.title, message: reminder.message, type: "reminder",
+      audience: "admin", title: reminder.title, message: reminder.message, type: "reminder", category: "reminder", link: "/reminders",
     });
     // King: reminder also on WhatsApp + push.
     await alertAdminEverywhere("reminder", `⏰ ${reminder.title}`, reminder.message || "রিমাইন্ডার", "/reminders");

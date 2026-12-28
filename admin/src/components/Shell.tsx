@@ -5,13 +5,13 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, Package, ShoppingBag, LogOut, Menu, X,
   Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog, UserRound, Star,
-  ArrowRight, BellRing, Camera, FileText, Headset, History, LayoutGrid, LifeBuoy, Lock, Megaphone, NotebookText, Pencil, ShieldCheck, Siren, Store, TicketPercent, TriangleAlert, Undo2, Volume2,
+  ArrowRight, BellRing, Camera, CreditCard, FileText, Headset, History, LayoutGrid, LifeBuoy, Lock, Megaphone, NotebookText, Pencil, ShieldCheck, Siren, Store, TicketPercent, TriangleAlert, Undo2, Volume2,
 } from "lucide-react";
 import { api, taka, pickServerMessage, logoutCurrentDevice, fmtDate, fmtDateTime } from "@/lib/api";
 import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -32,6 +32,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.dashboard", "/", LayoutDashboard],
   ["nav.products", "/products", Package],
   ["nav.orders", "/orders", ShoppingBag],
+  ["nav.payment", "/payment", CreditCard],
   ["nav.customers", "/customers", Users],
   ["nav.ledger", "/ledger", NotebookText],
   ["nav.statement", "/statement", BarChart3],
@@ -54,7 +55,7 @@ const NAV: [TKey, string, any][] = [
 interface Notif {
   id: string; type: string; title: string; message: string;
   isRead: boolean; createdAt?: string; productName?: string;
-  orderNumber?: string; total?: number; href: string; resolved?: boolean;
+  orderNumber?: string; total?: number; href: string; resolved?: boolean; category: NotifCategory;
 }
 function normalizeNotif(n: any, t: TFunc): Notif {
   const type = String(n.type || n.kind || n.category || "").toLowerCase();
@@ -71,6 +72,7 @@ function normalizeNotif(n: any, t: TFunc): Notif {
   return {
     id: String(n._id || n.id),
     type,
+    category: categoryForNotification(type, n.category),
     title: isStock ? (isStockOutType(type) ? t("notif.stockOutTitle") : t("notif.stockWarning"))
       : pickServerMessage(n.title || "") || (isOrder ? t("notif.newOrder") : t("notif.title")),
     message: pickServerMessage(n.message || n.body || n.description || ""),
@@ -319,7 +321,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // Operator typing a blocked URL goes back to Orders (server also blocks).
     try {
       if (localStorage.getItem("firoza-admin-role") === "operator"
-        && ["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity", "/security"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
+        && ["/", "/statement", "/settings", "/payment", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity", "/security"].some(h => h === "/" ? path === "/" : path.startsWith(h)))
         router.push("/operator");
     } catch {}
   }, [path, router]);
@@ -429,7 +431,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       ["/ledger", "কাস্টমার হিসাব", "Customer Ledger"], ["/marketing", "মার্কেটিং", "Marketing"],
       ["/products", "প্রোডাক্ট", "Products"], ["/categories", "ক্যাটাগরি", "Categories"],
       ["/reminders", "নোটিফিকেশন", "Notification"], ["/statement", "স্টেটমেন্ট", "Statement"],
-      ["/settings", "সেটিংস", "Settings"], ["/coupons", "কুপন", "Coupons"],
+      ["/settings", "সেটিংস", "Settings"], ["/payment", "পেমেন্ট", "Payment"], ["/coupons", "কুপন", "Coupons"],
       ["/operators", "অপারেটর কন্ট্রোল", "Operator Control"], ["/profile", "প্রোফাইল", "Profile"],
     ];
     if (path === "/operator") return L("অপারেটর হোম", "Operator Home");
@@ -579,7 +581,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           : t("notif.stockUnread", { count: unreadStock.length });
       if (outNames) playStockOutAlarm(outNames); else playProductAddAlarm(names || undefined);
       pushToast({ kind: "stock", title: outNames ? t("notif.stockOutTitle") : t("notif.stockReminder"), body, href: "/products" });
-      notifyBrowser(outNames ? t("notif.stockOutTitle") : t("notif.stockReminderBrowser"), body, "/products");
+      notifyBrowser(outNames ? t("notif.stockOutTitle") : t("notif.stockReminderBrowser"), body, "/products", "stock");
     }
   }, [pushToast, t]);
 
@@ -690,13 +692,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     let stockAlarmed = false;
     let crimeAlarmed = false;
     freshUnread.slice(0, 5).forEach(n => {
-      if (n.type.includes("security")) {
-        // King: operator crime (screenshot/download attempt) — distinct
-        // siren + "ক্রিমিনাল পাওয়া গেছে" voice, sticky red toast.
-        if (!crimeAlarmed) { playCrimeAlarm(); crimeAlarmed = true; }
-        const title = L("ক্রিমিনাল পাওয়া গেছে!", "Criminal found!");
+      if (n.category === "security") {
+        // King: criminal/security alada — crime hole police siren +
+        // "ক্রিমিনাল পাওয়া গেছে" voice, onno security hole choto siren.
+        const crime = /crime|criminal|screenshot|download|face-failure|operator-call/.test(n.type) || /ক্রিমিনাল|গোপন|download|screenshot/i.test(n.title + n.message);
+        if (!crimeAlarmed) { if (crime) playCrimeAlarm(); else playSecurityAlarm(); crimeAlarmed = true; }
+        const title = crime ? L("🚨 ক্রিমিনাল পাওয়া গেছে!", "🚨 Criminal found!") : `🚨 ${n.title}`;
         pushToast({ kind: "security", title, body: n.message || n.title, href: "/operators", ttl: 0 });
-        notifyBrowser(title, n.message || n.title, "/operators");
+        notifyBrowser(title, n.message || n.title, "/operators", "security");
       } else if (n.type.includes("order")) {
         // Sound is handled by the pending-order check above (only for orders
         // never alarmed on this device) — ringing here too would re-ring on
@@ -711,8 +714,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         // notification alone must still ring until accepted.
         ringingForFreshOrder.current = true;
         if (!isOrderAlarmRinging()) startOrderAlarm();
-        pushToast({ kind: "order", title: t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0, orderNumber: n.orderNumber });
-        notifyBrowser(t("notif.newOrderBrowser"), bits || n.title, "/orders");
+        pushToast({ kind: "order", title: "🛒 " + t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0, orderNumber: n.orderNumber });
+        notifyBrowser("🛒 " + t("notif.newOrderBrowser"), bits || n.title, "/orders", "order");
       } else if (isStockType(n.type)) {
         const body = n.productName
           ? `${n.productName}${n.message ? " — " + n.message : ""}`
@@ -726,10 +729,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         const title = out ? t("notif.stockOutTitle") : n.title;
         const outBody = out && n.productName ? t("notif.stockOutBody", { names: n.productName }) : body;
         pushToast({ kind: "stock", title, body: outBody, href: "/products" });
-        notifyBrowser(title, outBody, "/products");
+        notifyBrowser("📦 " + title, outBody, "/products", "stock");
+      } else if (n.category === "reminder") {
+        playReminderAlarm(n.title);
+        pushToast({ kind: "reminder", title: `⏰ ${n.title}`, body: n.message, href: "/reminders" });
+        notifyBrowser(`⏰ ${n.title}`, n.message || "পণ্য যুক্ত করতে হবে", "/reminders", "reminder");
       } else {
+        playInfoBeep();
         pushToast({ kind: "info", title: n.title, body: n.message, href: n.href });
-        notifyBrowser(n.title, n.message, n.href);
+        notifyBrowser(n.title, n.message, n.href, "info");
       }
     });
   }, [pushToast, checkStockReminder, t]);
@@ -807,9 +815,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (now < due) continue;
       firedAt.current.set(r.id, now);
       if (/product|stock|প্রোডাক্ট|পণ্য|মজুদ/i.test(`${r.title} ${r.message}`)) playProductAddAlarm();
-      else playReminderBeep();
-      pushToast({ kind: "reminder", title: r.title, body: r.message || undefined, href: "/reminders" });
-      notifyBrowser(r.title, r.message || t("notif.reminderFallback"), "/reminders");
+      else playReminderAlarm(r.title);
+      pushToast({ kind: "reminder", title: `⏰ ${r.title}`, body: r.message || undefined, href: "/reminders" });
+      notifyBrowser(`⏰ ${r.title}`, r.message || "পণ্য যুক্ত করতে হবে", "/reminders", "reminder");
       if (r.local) {
         saveLocalReminders(loadLocalReminders().map(x =>
           x.id === r.id ? { ...x, lastFiredAt: new Date(now).toISOString(), nextFireAt: null } : x));
@@ -896,7 +904,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           // King: operator power = everything except Dashboard/Statement/Settings/Coupons.
           let role = ""; try { role = localStorage.getItem("firoza-admin-role") || ""; } catch {}
           if (href === "/security") return role === "admin" || role === "manager"; // master security: admin+manager
-          return role !== "operator" || !["/", "/statement", "/settings", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity", "/security"].includes(href);
+          return role !== "operator" || !["/", "/statement", "/settings", "/payment", "/coupons", "/reviews", "/operators", "/profile", "/returns", "/inventory", "/activity", "/security"].includes(href);
         }).map(([labelKey, href, Icon]) => (
           <Link key={href} href={href} onClick={() => setOpen(false)}
             aria-current={(path === href || (href !== "/" && path.startsWith(href + "/"))) ? "page" : undefined}
@@ -1104,7 +1112,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {toasts.map(toast => (
           <div key={toast.id}
             className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3 flex gap-2.5 items-start ${
-              toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
+              toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "reminder" ? "border-blue-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
               {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words line-clamp-3">{toast.body}</p>}
@@ -1176,6 +1184,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                       {n.type.includes("security") ? <Siren size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-red-600" /> : n.type.includes("order") ? <BellRing size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-purple-700" /> : isStockType(n.type) ? <TriangleAlert size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-amber-600" /> : <Bell size={17} strokeWidth={2.2} aria-hidden="true" className="inline-block shrink-0 text-purple-700" />}
                     </span>
                     <span className="min-w-0 flex-1">
+                      <span className={`inline-block text-[11px] font-black px-2 py-0.5 rounded-full mb-1 ${NOTIF_CATEGORY_META[n.category].bg} ${NOTIF_CATEGORY_META[n.category].color}`}>{notifCategoryLabel(n.category, lang !== "en")}</span>
                       <span className={`block text-sm leading-snug ${n.isRead ? "" : "font-black"}`}>{n.title}</span>
                       {(n.productName || n.message) && (
                         <span className="block text-xs text-slate-500 mt-0.5 break-words">

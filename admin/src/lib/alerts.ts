@@ -250,7 +250,7 @@ function orderAlarmBurst() {
       beep(c, f * 2, 0.42, 0.55, i * 0.46); // octave layer = noticeably louder
     }
   }
-  vibrateNow([400, 120, 400, 120, 600]);
+  vibrateCategory("order");
 }
 
 /**
@@ -261,6 +261,7 @@ let orderAlarmTimer: ReturnType<typeof setInterval> | null = null;
 let orderAlarmStartedAt = 0;
 export function startOrderAlarm() {
   if (typeof window === "undefined") return;
+  if (!alertSoundEnabled() || !notifPref("order", "sound")) { vibrateCategory("order"); return; }
   if (orderAlarmTimer || customAudio) return; // already ringing — keep going
   orderAlarmStartedAt = Date.now();
   window.dispatchEvent(new CustomEvent("firoza-order-alarm", { detail: { ringing: true } }));
@@ -345,16 +346,16 @@ export function speakBengali(text: string) {
 * /reminders: alarm on/off, voice on/off.
 */
 export function playProductAddAlarm(productNames?: string, force = false) {
-  if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
+  if (typeof window === "undefined" || (!force && (!productAlarmEnabled() || !notifPref("stock", "sound")))) return;
   if (customSelected()) playCustomOnce().then(ok => { if (!ok) playProductAddAlarmDefault(); });
   else playProductAddAlarmDefault();
-  try { vibrateNow([200, 100, 200, 100, 400]); } catch {}
-  if (force || productVoiceEnabled()) {
+  try { vibrateCategory("stock"); } catch {}
+  if (force || (productVoiceEnabled() && notifPref("stock", "voice"))) {
     const names = (productNames || "").trim();
     setTimeout(() => {
       speakBengali(names
-        ? `প্রোডাক্ট যোগ করুন। ${names} — মজুদ কম বা শেষ। প্রোডাক্ট যোগ করুন।`
-        : "প্রোডাক্ট যোগ করুন। মজুদ কম বা শেষ। প্রোডাক্ট যোগ করুন।");
+        ? `পণ্য যুক্ত করতে হবে। ${names} — মজুদ কম বা শেষ। পণ্য যুক্ত করতে হবে।`
+        : "পণ্য যুক্ত করতে হবে। মজুদ কম বা শেষ। পণ্য যুক্ত করতে হবে।");
     }, 1300);
   }
 }
@@ -372,11 +373,11 @@ function playProductAddAlarmDefault() {
 * Same settings toggles as the product-add alarm.
 */
 export function playStockOutAlarm(productNames?: string, force = false) {
-  if (typeof window === "undefined" || (!force && !productAlarmEnabled())) return;
+  if (typeof window === "undefined" || (!force && (!productAlarmEnabled() || !notifPref("stock", "sound")))) return;
   if (customSelected()) playCustomOnce().then(ok => { if (!ok) playStockOutAlarmDefault(); });
   else playStockOutAlarmDefault();
   try { vibrateNow([400, 120, 400, 120, 600]); } catch {}
-  if (force || productVoiceEnabled()) {
+  if (force || (productVoiceEnabled() && notifPref("stock", "voice"))) {
     const names = (productNames || "").trim();
     setTimeout(() => {
       speakBengali(names
@@ -399,8 +400,9 @@ function playStockOutAlarmDefault() {
 * "ক্রিমিনাল পাওয়া গেছে!" Always the built-in siren, never the custom
 * alarm sound, so admin instantly knows it is a crime, not an order.
 */
-export function playCrimeAlarm() {
+export function playCrimeAlarm(force = false) {
   if (typeof window === "undefined") return;
+  if (!force && (!alertSoundEnabled() || !notifPref("security", "sound"))) { vibrateCategory("security"); return; }
   const c = audioCtx();
   if (c) {
     emitAudioState();
@@ -422,7 +424,7 @@ export function playCrimeAlarm() {
     osc.start(t0);
     osc.stop(t0 + 2.8);
   }
-  try { vibrateNow([500, 150, 500, 150, 500, 150, 800]); } catch {}
+  try { vibrateCategory("security"); } catch {}
   setTimeout(() => {
     speakBengali("ক্রিমিনাল পাওয়া গেছে! অপারেটর গোপন তথ্য নেওয়ার চেষ্টা করেছে। ক্রিমিনাল পাওয়া গেছে!");
   }, 2900);
@@ -433,6 +435,114 @@ export function playBeep() {
   const c = audioCtx();
   if (!c) return;
   beep(c, 880, 0.25, 0.5, 0);
+}
+
+
+// ---- King 2026-12-28: notification category alada koro -------------------
+// Konta order, konta reminder, konta stock-out, konta criminal/security —
+// prottek category-r alada naam, rong, sound, vibration ar voice, jate
+// shunlei/dekhlei bujha jai konta ki.
+export type NotifCategory = "order" | "reminder" | "stock" | "security" | "info";
+export const NOTIF_CATEGORIES: NotifCategory[] = ["order", "reminder", "stock", "security", "info"];
+export const NOTIF_CATEGORY_META: Record<NotifCategory, {
+  bn: string; en: string; icon: string; color: string; bg: string; border: string;
+  voiceBn: string; vibration: number[];
+}> = {
+  order:    { bn: "অর্ডার", en: "Order", icon: "🛒", color: "text-pink-700", bg: "bg-pink-100", border: "border-pink-500",
+              voiceBn: "নতুন অর্ডার এসেছে", vibration: [400, 120, 400, 120, 600] },
+  reminder: { bn: "রিমাইন্ডার", en: "Reminder", icon: "⏰", color: "text-blue-700", bg: "bg-blue-100", border: "border-blue-500",
+              voiceBn: "পণ্য যুক্ত করতে হবে", vibration: [200, 100, 200, 100, 200] },
+  stock:    { bn: "স্টক শেষ / কম", en: "Stock out / low", icon: "📦", color: "text-amber-700", bg: "bg-amber-100", border: "border-amber-500",
+              voiceBn: "পণ্য যুক্ত করতে হবে", vibration: [300, 100, 300, 100, 500] },
+  security: { bn: "নিরাপত্তা / ক্রিমিনাল", en: "Security / Criminal", icon: "🚨", color: "text-red-700", bg: "bg-red-100", border: "border-red-600",
+              voiceBn: "ক্রিমিনাল পাওয়া গেছে", vibration: [500, 150, 500, 150, 500, 150, 800] },
+  info:     { bn: "অন্যান্য", en: "Other", icon: "🔔", color: "text-purple-700", bg: "bg-purple-100", border: "border-purple-500",
+              voiceBn: "", vibration: [150] },
+};
+/** Map every server notification type/category into one King category. */
+export function categoryForNotification(type?: string, category?: string): NotifCategory {
+  const t = String(type || "").toLowerCase();
+  const c = String(category || "").toLowerCase();
+  if (c === "security" || /security|crime|criminal|login|logout|password|face-failure|operator-call|operator-new-device|unknown-staff|download/.test(t)) return "security";
+  if (c === "stock" || t.includes("stock")) return "stock";
+  if (c === "reminder" || t.includes("reminder")) return "reminder";
+  if (c === "orders" || c === "delivery" || c === "payments" || /order|payment|return|complaint/.test(t)) return "order";
+  return "info";
+}
+export function notifCategoryLabel(cat: NotifCategory, bn: boolean): string {
+  const m = NOTIF_CATEGORY_META[cat];
+  return `${m.icon} ${bn ? m.bn : m.en}`;
+}
+export type NotifPrefKind = "sound" | "voice" | "vibration";
+export function notifPref(cat: NotifCategory, kind: NotifPrefKind): boolean {
+  try { return localStorage.getItem(`firoza-notif-${cat}-${kind}`) !== "0"; } catch { return true; }
+}
+export function setNotifPref(cat: NotifCategory, kind: NotifPrefKind, on: boolean) {
+  try { localStorage.setItem(`firoza-notif-${cat}-${kind}`, on ? "1" : "0"); } catch {}
+}
+export function vibrateCategory(cat: NotifCategory) {
+  if (!notifPref(cat, "vibration")) return;
+  vibrateNow(NOTIF_CATEGORY_META[cat].vibration);
+}
+/** Reminder alarm: soft blue chime (order/stock/security theke alada),
+ *  tarpor King-er voice: "পণ্য যুক্ত করতে হবে". */
+export function playReminderAlarm(title?: string, force = false) {
+  if (typeof window === "undefined") return;
+  if (force || (alertSoundEnabled() && notifPref("reminder", "sound"))) {
+    if (customSelected()) playCustomOnce().then(ok => { if (!ok) playReminderAlarmDefault(); });
+    else playReminderAlarmDefault();
+  }
+  vibrateCategory("reminder");
+  if (force || notifPref("reminder", "voice")) {
+    setTimeout(() => speakBengali(title ? `পণ্য যুক্ত করতে হবে। ${title}` : "পণ্য যুক্ত করতে হবে"), 1100);
+  }
+}
+function playReminderAlarmDefault() {
+  const c = audioCtx();
+  if (!c) return;
+  [880, 1175, 880].forEach((f, i) => beep(c, f, 0.34, 0.85, i * 0.4, "sine"));
+}
+/** Security (non-crime) alert: short siren + voice. Crime = playCrimeAlarm. */
+export function playSecurityAlarm(force = false) {
+  if (typeof window === "undefined") return;
+  if (force || (alertSoundEnabled() && notifPref("security", "sound"))) {
+    const c = audioCtx();
+    if (c) {
+      const t0 = c.currentTime;
+      const osc = c.createOscillator(); const gain = c.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(650, t0);
+      osc.frequency.exponentialRampToValueAtTime(1450, t0 + 0.45);
+      osc.frequency.exponentialRampToValueAtTime(650, t0 + 0.9);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.9, t0 + 0.05);
+      gain.gain.setValueAtTime(0.9, t0 + 0.85);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.0);
+      osc.connect(gain).connect(master || c.destination);
+      osc.start(t0); osc.stop(t0 + 1.05);
+    }
+  }
+  vibrateCategory("security");
+  if (force || notifPref("security", "voice"))
+    setTimeout(() => speakBengali("নিরাপত্তা সতর্কতা। নিরাপত্তা সতর্কতা।"), 1100);
+}
+export function playInfoBeep() {
+  if (!alertSoundEnabled() || !notifPref("info", "sound")) { vibrateCategory("info"); return; }
+  const c = audioCtx();
+  if (c) { beep(c, 1047, 0.28, 0.6, 0, "triangle"); beep(c, 1319, 0.28, 0.6, 0.3, "triangle"); }
+  vibrateCategory("info");
+}
+/** Settings test button per category: sound + voice + vibration ekbare. */
+export async function playCategoryTest(cat: NotifCategory): Promise<boolean> {
+  const ok = await unlockAudio(true);
+  if (cat === "order") {
+    orderAlarmBurst();
+    setTimeout(() => speakBengali("নতুন অর্ডার এসেছে"), 2900);
+  } else if (cat === "reminder") playReminderAlarm(undefined, true);
+  else if (cat === "stock") playStockOutAlarm(undefined, true);
+  else if (cat === "security") playCrimeAlarm(true);
+  else playInfoBeep();
+  return ok;
 }
 
 // ---- Browser notifications -------------------------------------------------
@@ -446,15 +556,15 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 }
 
-export function notifyBrowser(title: string, body?: string, href?: string) {
+export function notifyBrowser(title: string, body?: string, href?: string, category: NotifCategory = "info") {
   if (typeof window === "undefined") return;
   // APK: real Android notification via native bridge (WebView has no
   // Web Push; FCM needs owner Firebase). Works while app process alive.
   try {
     const bridge = (window as any).FirozaNative;
     if (bridge?.showNotification) {
-      bridge.showNotification(title, body || "", href || "/orders", "orders");
-      try { vibrateNow([300, 120, 300]); } catch {}
+      bridge.showNotification(title, body || "", href || "/orders", category);
+      try { vibrateCategory(category); } catch {}
       return;
     }
   } catch {}

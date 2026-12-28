@@ -5,6 +5,7 @@ import { AlarmClock, Trash2, Plus,
 } from "lucide-react";
 import { Reveal } from "@/components/Shell";
 import AlertControls from "@/components/AlertControls";
+import NotificationCategories from "@/components/NotificationCategories";
 import { api, isOperator, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, stopCustomAlarm, type AlarmSoundSetting } from "@/lib/alerts";
@@ -184,6 +185,7 @@ export default function AdminReminders() {
     <div>
       <h1 className="text-2xl sm:text-3xl font-black mb-4"><AlarmClock size={26} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px] text-purple-700" />{t("reminders.title")}</h1>
       <div className="mb-5"><AlertControls /></div>
+      <NotificationCategories />
       {msg && <p role="status" className="bg-purple-50 text-purple-800 rounded-xl p-3 mb-3 text-sm font-bold break-words">{msg}</p>}
       {!serverOk && (
         <p role="alert" className="bg-amber-50 text-amber-800 rounded-xl p-3 mb-3 text-sm font-bold">

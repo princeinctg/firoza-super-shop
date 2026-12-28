@@ -11,7 +11,7 @@ import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/Col
 import AppIcon from "@/components/AppIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playBeep, playProductAddAlarm, playStockOutAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -44,7 +44,7 @@ const NAV: [TKey, string, any][] = [
 interface Notif {
   id: string; type: string; title: string; message: string;
   isRead: boolean; createdAt?: string; productName?: string;
-  orderNumber?: string; total?: number; href: string; resolved?: boolean;
+  orderNumber?: string; total?: number; href: string; resolved?: boolean; category: NotifCategory;
 }
 function normalizeNotif(n: any, t: TFunc): Notif {
   const type = String(n.type || n.kind || n.category || "").toLowerCase();
@@ -61,6 +61,7 @@ function normalizeNotif(n: any, t: TFunc): Notif {
   return {
     id: String(n._id || n.id),
     type,
+    category: categoryForNotification(type, n.category),
     title: isStock ? (isStockOutType(type) ? t("notif.stockOutTitle") : t("notif.stockWarning"))
       : pickServerMessage(n.title || "") || (isOrder ? t("notif.newOrder") : t("notif.title")),
     message: pickServerMessage(n.message || n.body || n.description || ""),
@@ -508,7 +509,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           : t("notif.stockUnread", { count: unreadStock.length });
       if (outNames) playStockOutAlarm(outNames); else playProductAddAlarm(names || undefined);
       pushToast({ kind: "stock", title: outNames ? t("notif.stockOutTitle") : t("notif.stockReminder"), body, href: "/products" });
-      notifyBrowser(outNames ? t("notif.stockOutTitle") : t("notif.stockReminderBrowser"), body, "/products");
+      notifyBrowser(outNames ? t("notif.stockOutTitle") : t("notif.stockReminderBrowser"), body, "/products", "stock");
     }
   }, [pushToast, t]);
 
@@ -617,8 +618,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     if (freshUnread.length === 0) return;
     setBellShake(s => s + 1);
     let stockAlarmed = false;
+    let crimeAlarmed = false;
     freshUnread.slice(0, 5).forEach(n => {
-      if (n.type.includes("order")) {
+      if (n.category === "security") {
+        const crime = /crime|criminal|screenshot|download|face-failure/.test(n.type);
+        if (!crimeAlarmed) { if (crime) playCrimeAlarm(); else playSecurityAlarm(); crimeAlarmed = true; }
+        const title = crime ? "🚨 ক্রিমিনাল পাওয়া গেছে!" : `🚨 ${n.title}`;
+        pushToast({ kind: "security", title, body: n.message || n.title, href: "/", ttl: 0 });
+        notifyBrowser(title, n.message || n.title, "/", "security");
+      } else if (n.type.includes("order")) {
         // Sound is handled by the pending-order check above (only for orders
         // never alarmed on this device) — ringing here too would re-ring on
         // refresh/old orders. Toast + browser notification still fire.
@@ -632,8 +640,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         // notification alone must still ring until accepted.
         ringingForFreshOrder.current = true;
         if (!isOrderAlarmRinging()) startOrderAlarm();
-        pushToast({ kind: "order", title: t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0, orderNumber: n.orderNumber });
-        notifyBrowser(t("notif.newOrderBrowser"), bits || n.title, "/orders");
+        pushToast({ kind: "order", title: "🛒 " + t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0, orderNumber: n.orderNumber });
+        notifyBrowser("🛒 " + t("notif.newOrderBrowser"), bits || n.title, "/orders", "order");
       } else if (isStockType(n.type)) {
         const body = n.productName
           ? `${n.productName}${n.message ? " — " + n.message : ""}`
@@ -647,10 +655,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         const title = out ? t("notif.stockOutTitle") : n.title;
         const outBody = out && n.productName ? t("notif.stockOutBody", { names: n.productName }) : body;
         pushToast({ kind: "stock", title, body: outBody, href: "/products" });
-        notifyBrowser(title, outBody, "/products");
+        notifyBrowser("📦 " + title, outBody, "/products", "stock");
+      } else if (n.category === "reminder") {
+        playReminderAlarm(n.title);
+        pushToast({ kind: "reminder", title: `⏰ ${n.title}`, body: n.message, href: "/reminders" });
+        notifyBrowser(`⏰ ${n.title}`, n.message || "পণ্য যুক্ত করতে হবে", "/reminders", "reminder");
       } else {
+        playInfoBeep();
         pushToast({ kind: "info", title: n.title, body: n.message, href: n.href });
-        notifyBrowser(n.title, n.message, n.href);
+        notifyBrowser(n.title, n.message, n.href, "info");
       }
     });
   }, [pushToast, checkStockReminder, t]);
@@ -728,9 +741,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (now < due) continue;
       firedAt.current.set(r.id, now);
       if (/product|stock|প্রোডাক্ট|পণ্য|মজুদ/i.test(`${r.title} ${r.message}`)) playProductAddAlarm();
-      else playReminderBeep();
-      pushToast({ kind: "reminder", title: r.title, body: r.message || undefined, href: "/reminders" });
-      notifyBrowser(r.title, r.message || t("notif.reminderFallback"), "/reminders");
+      else playReminderAlarm(r.title);
+      pushToast({ kind: "reminder", title: `⏰ ${r.title}`, body: r.message || undefined, href: "/reminders" });
+      notifyBrowser(`⏰ ${r.title}`, r.message || "পণ্য যুক্ত করতে হবে", "/reminders", "reminder");
       if (r.local) {
         saveLocalReminders(loadLocalReminders().map(x =>
           x.id === r.id ? { ...x, lastFiredAt: new Date(now).toISOString(), nextFireAt: null } : x));
@@ -975,7 +988,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {toasts.map(toast => (
           <div key={toast.id}
             className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3 flex gap-2.5 items-start ${
-              toast.kind === "order" ? "border-pink-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
+              toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "reminder" ? "border-blue-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
               {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words line-clamp-3">{toast.body}</p>}
@@ -1047,6 +1060,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                       <AppIcon kind={n.type.includes("order") ? "bellRing" : isStockType(n.type) ? "warning" : "bell"} size={16} />
                     </span>
                     <span className="min-w-0 flex-1">
+                      <span className={`inline-block text-[11px] font-black px-2 py-0.5 rounded-full mb-1 ${NOTIF_CATEGORY_META[n.category].bg} ${NOTIF_CATEGORY_META[n.category].color}`}>{notifCategoryLabel(n.category, lang !== "en")}</span>
                       <span className={`block text-sm leading-snug ${n.isRead ? "" : "font-black"}`}>{n.title}</span>
                       {(n.productName || n.message) && (
                         <span className="block text-xs text-slate-500 mt-0.5 break-words">
