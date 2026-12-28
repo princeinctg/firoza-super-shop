@@ -26,9 +26,9 @@
     "typescript": "^5"
   },
   "browserslist": [
-    "Chrome >= 80",
-    "Android >= 80",
-    "Safari >= 13",
+    "Chrome >= 49",
+    "Android >= 49",
+    "Safari >= 10",
     "not dead"
   ]
 }
