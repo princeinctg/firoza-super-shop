@@ -49,7 +49,13 @@ export async function notifyStaff(input: StaffNotificationInput) {
       tag: (input.dedupeKey || `firoza-${input.type}`).slice(0, 64),
       category, orderNumber: doc.orderNumber, type: input.type,
       ...(input.type === "new-order" ? { alarmState: "ringing" as const } : {}) };
-    await Promise.allSettled([sendPushToUsers(recipients, payload), sendFcmToUsers(recipients, payload)]);
+    const pushResults = await Promise.allSettled([sendPushToUsers(recipients, payload), sendFcmToUsers(recipients, payload)]);
+    const pushFailed = pushResults.find(r => r.status === "rejected") as PromiseRejectedResult | undefined;
+    if (pushFailed && input.type !== "bug-alert" && input.type !== "bug-recovered") {
+      const { reportBug } = await import("./bug-alerts");
+      void reportBug({ source: "server", kind: "provider",
+        message: "Push notification pathano fail", detail: String(pushFailed.reason?.message || pushFailed.reason || "") });
+    }
   }
   return { created, recipients: recipients.length };
 }

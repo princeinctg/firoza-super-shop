@@ -4,7 +4,7 @@ import { api } from "./api";
 // Toasts are rendered by Shell, which listens for the "firoza-toast" window event,
 // so any page can fire one without prop drilling.
 
-export type ToastKind = "order" | "stock" | "reminder" | "info" | "security";
+export type ToastKind = "order" | "stock" | "reminder" | "info" | "security" | "bug";
 export interface ToastPayload {
   title: string;
   body?: string;
@@ -442,8 +442,8 @@ export function playBeep() {
 // Konta order, konta reminder, konta stock-out, konta criminal/security —
 // prottek category-r alada naam, rong, sound, vibration ar voice, jate
 // shunlei/dekhlei bujha jai konta ki.
-export type NotifCategory = "order" | "reminder" | "stock" | "security" | "info";
-export const NOTIF_CATEGORIES: NotifCategory[] = ["order", "reminder", "stock", "security", "info"];
+export type NotifCategory = "order" | "reminder" | "stock" | "security" | "bug" | "info";
+export const NOTIF_CATEGORIES: NotifCategory[] = ["order", "reminder", "stock", "security", "bug", "info"];
 export const NOTIF_CATEGORY_META: Record<NotifCategory, {
   bn: string; en: string; icon: string; color: string; bg: string; border: string;
   voiceBn: string; vibration: number[];
@@ -456,6 +456,8 @@ export const NOTIF_CATEGORY_META: Record<NotifCategory, {
               voiceBn: "পণ্য যুক্ত করতে হবে", vibration: [300, 100, 300, 100, 500] },
   security: { bn: "নিরাপত্তা", en: "Security", icon: "🔐", color: "text-red-700", bg: "bg-red-100", border: "border-red-600",
               voiceBn: "ক্রিমিনাল পাওয়া গেছে", vibration: [500, 150, 500, 150, 500, 150, 800] },
+  bug:      { bn: "বাগ / সিস্টেম সমস্যা", en: "Bug / System problem", icon: "🐞", color: "text-orange-800", bg: "bg-orange-100", border: "border-orange-600",
+              voiceBn: "সিস্টেমে সমস্যা হয়েছে", vibration: [600, 150, 600, 150, 900] },
   info:     { bn: "অন্যান্য", en: "Other", icon: "🔔", color: "text-purple-700", bg: "bg-purple-100", border: "border-purple-500",
               voiceBn: "", vibration: [150] },
 };
@@ -463,6 +465,7 @@ export const NOTIF_CATEGORY_META: Record<NotifCategory, {
 export function categoryForNotification(type?: string, category?: string): NotifCategory {
   const t = String(type || "").toLowerCase();
   const c = String(category || "").toLowerCase();
+  if (c === "system" || /bug|system-error/.test(t)) return "bug";
   if (c === "security" || /security|crime|criminal|login|logout|password|face-failure|operator-call|operator-new-device|unknown-staff|download/.test(t)) return "security";
   if (c === "stock" || t.includes("stock")) return "stock";
   if (c === "reminder" || t.includes("reminder")) return "reminder";
@@ -539,6 +542,17 @@ export function playSecurityAlarm(force = false) {
   if (force || notifPref("security", "voice"))
     setTimeout(() => speakBengali("নিরাপত্তা সতর্কতা। নিরাপত্তা সতর্কতা।"), 1100);
 }
+/** Bug/System alert: distinct descending double-buzz + Bangla voice. */
+export function playBugAlarm(force = false) {
+  if (typeof window === "undefined") return;
+  if (force || (alertSoundEnabled() && notifPref("bug", "sound"))) {
+    const c = audioCtx();
+    if (c) { beep(c, 1568, 0.32, 0.9, 0, "square"); beep(c, 1047, 0.32, 0.9, 0.38, "square"); beep(c, 1568, 0.4, 0.9, 0.76, "square"); }
+  }
+  vibrateCategory("bug");
+  if (force || notifPref("bug", "voice"))
+    setTimeout(() => speakBengali("সিস্টেমে সমস্যা হয়েছে। সিস্টেমে সমস্যা হয়েছে।"), 1200);
+}
 export function playInfoBeep() {
   if (!alertSoundEnabled() || !notifPref("info", "sound")) { vibrateCategory("info"); return; }
   const c = audioCtx();
@@ -554,6 +568,7 @@ export async function playCategoryTest(cat: NotifCategory): Promise<boolean> {
   } else if (cat === "reminder") playReminderAlarm(undefined, true);
   else if (cat === "stock") playStockOutAlarm(undefined, true);
   else if (cat === "security") playCrimeAlarm(true);
+  else if (cat === "bug") playBugAlarm(true);
   else playInfoBeep();
   return ok;
 }

@@ -18,6 +18,7 @@ import { analyzeImage, rankProducts } from "./visual-search";
 import { enhanceProductImage, extractProductDetails } from "./product-image-ai";
 import { whiteBgWithModel, warmWhiteBgModel, type WhiteBgResult } from "./white-bg-model";
 import { notifyStaff, orderSummary } from "./staff-notifications";
+import { reportBug, bugAlertSettings } from "./bug-alerts";
 import { SecurityEvent, PasswordResetRequest, LoginConfirmRequest, OperatorInvite, TwoFactorChallenge, FaceTemplate, FaceChallenge, FaceAttempt } from "./models";
 import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
 import {
@@ -487,7 +488,8 @@ ${extra?.html || ""}
     }
     if (attempt < 3) await new Promise(res => setTimeout(res, attempt * 1500));
   }
-  console.error(`otp email send failed purpose=${purpose} to=${email} error=${lastError}`);
+  console.error(`otp email send failed purpose=${purpose} error=${lastError}`);
+  void reportBug({ source: "server", kind: "provider", message: `OTP email pathano jacche na (${purpose})`, detail: lastError });
   await logOtp("failed", lastError);
   return false;
 }
@@ -1608,6 +1610,37 @@ export function createApp() {
   }
 
   app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", build: "vercel-api-v4", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
+  // King 2026-12-28: kono option bug hole Admin notification + email.
+  // Public reporter (customer web too): rate-limited, sanitized+d deduped
+  // server-side (1/error/hour), Admin-only notification + admin email.
+  app.post("/api/bug-report", rateLimit({ windowMs: 60_000, max: 30, standardHeaders: true, legacyHeaders: false }), async (req, res) => {
+    const b = req.body || {};
+    const source = ["customer-web", "admin-web", "operator-web"].includes(b.source) ? b.source : "customer-web";
+    const kind = ["js-error", "unhandled-rejection", "react-boundary", "api-5xx", "api-network"].includes(b.kind) ? b.kind : "js-error";
+    const r = await reportBug({ source, kind, message: String(b.message || "Unknown error"),
+      detail: String(b.detail || ""), page: String(b.page || "/"),
+      userAgent: String(req.headers["user-agent"] || b.userAgent || "") });
+    res.json({ success: true, data: r });
+  });
+  app.get("/api/admin/bug-alert/settings", auth, managerOnly, async (_req, res) =>
+    res.json({ success: true, data: await bugAlertSettings() }));
+  app.patch("/api/admin/bug-alert/settings", auth, managerOnly, async (req, res) => {
+    const cur = await bugAlertSettings();
+    const next = {
+      emailEnabled: req.body?.emailEnabled !== undefined ? req.body.emailEnabled === true : cur.emailEnabled,
+      notificationEnabled: req.body?.notificationEnabled !== undefined ? req.body.notificationEnabled === true : cur.notificationEnabled,
+    };
+    await Setting.findOneAndUpdate({ key: "bugAlerts" },
+      { $set: { bugAlerts: next, updatedBy: req.user._id } }, { new: true, upsert: true });
+    res.json({ success: true, data: next });
+  });
+  app.post("/api/admin/bug-alert/test", auth, managerOnly,
+    rateLimit({ windowMs: 60_000, max: 5, standardHeaders: true, legacyHeaders: false }), async (req, res) => {
+    const r = await reportBug({ source: "admin-web", kind: "test",
+      message: "Bug alert test — Admin notification + email kaj kortese kina",
+      page: "/reminders", userAgent: String(req.headers["user-agent"] || "") });
+    res.json({ success: true, data: r });
+  });
 
   // ---------- AUTH ----------
   const registerSchema = z.object({
@@ -2113,6 +2146,7 @@ export function createApp() {
       return okRedirect(frag);
     } catch (e: any) {
       console.error("Google sign-in failed:", e?.message || e);
+      void reportBug({ source: "server", kind: "provider", message: "Google sign-in fail kortese", detail: e?.message || "" });
       return errRedirect("google_failed");
     }
   });
@@ -7729,16 +7763,13 @@ export function createApp() {
   }));
 
   app.use((_req, res) => res.status(404).json({ success: false, message: "Route not found" }));
-  let lastSystemAlert = 0;
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     console.error(err?.message);
-    if (!err?.status && err?.code !== 11000 && Date.now() - lastSystemAlert > 10 * 60_000) {
-      lastSystemAlert = Date.now();
-      void notifyStaff({ title: "⚠️ Server-e ekta problem hoyeche / A server problem happened", type: "system-error", category: "system",
-        message: "Shop server-e ekta technical problem hoyeche, kaj cholse. Customer order/payment-e problem hole janaben. / A technical problem happened on the shop server and it is being looked at.",
-        link: "/", roles: ["admin", "manager"], push: false,
-        dedupeKey: `system:${new Date().toISOString().slice(0, 13)}:${String(err?.message || "").slice(0, 80)}` }).catch(() => {});
-    }
+    // King: bug hole Admin notification + email (deduped 1/error/hour).
+    if (!err?.status && err?.code !== 11000 && err?.name !== "CastError" && err?.name !== "ValidationError")
+      void reportBug({ source: "server", kind: "server-error",
+        message: String(err?.message || "Server error"), page: req.path,
+        userAgent: String(req.headers["user-agent"] || "") });
     if (err?.status) return res.status(err.status).json({ success: false, message: err.message });
     if (err?.type === "entity.too.large") return res.status(413).json({ success: false, message: "Payload too large" });
     if (err?.type === "entity.parse.failed") return res.status(400).json({ success: false, message: "Invalid JSON" });

@@ -1,6 +1,7 @@
 import "./globals.css";
 import { LEGACY_POLYFILL } from "@/lib/legacy-polyfill";
 import AutoScrollClicked from "@/components/AutoScrollClicked";
+import BugReporter from "@/components/BugReporter";
 import type { Metadata, Viewport } from "next";
 import Shell from "@/components/Shell";
 import BootSplash from "@/components/BootSplash";
@@ -17,7 +18,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" /><link rel="preconnect" href="https://firoza-api-backup.vercel.app" crossOrigin="anonymous" /><link rel="preconnect" href="https://firoza-super-shop-wv57.vercel.app" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: LEGACY_POLYFILL }} /><script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
-      <body style={{ background: "#fbfaff" }}><BootSplash label="Admin Panel" /><noscript><div style={{ padding: 16, textAlign: "center", fontWeight: 700 }}>JavaScript off / old browser? <a href="/lite.html">Lite page — call / WhatsApp order</a></div></noscript><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /></LangProvider></body>
+      <body style={{ background: "#fbfaff" }}><BootSplash label="Admin Panel" /><noscript><div style={{ padding: 16, textAlign: "center", fontWeight: 700 }}>JavaScript off / old browser? <a href="/lite.html">Lite page — call / WhatsApp order</a></div></noscript><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /><BugReporter /></LangProvider></body>
     </html>
   );
 }

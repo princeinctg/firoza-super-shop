@@ -6,11 +6,13 @@
 // na bole Next raw application error dekhay. Ekhon: chunk error hole
 // ekbar auto-reload (loop guard shoho), onno error hole Retry button.
 import { useEffect } from "react";
+import { reportBug } from "@/lib/bug-report";
 
 export default function AdminError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const msg = String(error?.message || error?.name || "");
   const isChunk = /chunk|dynamically imported|loading css|failed to fetch/i.test(msg);
   useEffect(() => {
+    if (!isChunk) reportBug("react-boundary", msg || "Page crash");
     if (!isChunk) return;
     try {
       const last = Number(sessionStorage.getItem("firoza-admin-error-reloaded-at") || 0);

@@ -36,7 +36,7 @@ export const fcmConfigured = () => {
 // not exist on the phone makes Android drop/default the push silently.
 export const channelForCategory = (category = "orders") => {
   const c = String(category || "").toLowerCase();
-  if (c === "security") return "firoza_security_v4";
+  if (c === "security" || c === "system") return "firoza_security_v4"; // bug alert: distinct loud channel
   if (c === "stock" || c === "products") return "firoza_stock_v4";
   if (c === "reminder" || c === "tasks") return "firoza_reminder_v4";
   if (["orders", "delivery", "payments", "support"].includes(c)) return "firoza_order_v4";
@@ -45,6 +45,7 @@ export const channelForCategory = (category = "orders") => {
 export const voiceForCategory = (category = "orders") => {
   const c = String(category || "").toLowerCase();
   if (c === "reminder" || c === "stock" || c === "products") return "পণ্য যুক্ত করতে হবে";
+  if (c === "system") return "সিস্টেমে সমস্যা হয়েছে";
   if (c === "security") return "ক্রিমিনাল পাওয়া গেছে";
   if (["orders", "delivery", "payments"].includes(c)) return "নতুন অর্ডার এসেছে";
   return "";

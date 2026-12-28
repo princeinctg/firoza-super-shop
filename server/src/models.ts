@@ -354,6 +354,7 @@ export const Setting = mongoose.model("Setting", new Schema({
   marketing: { type: Object, default: undefined }, // pixelId, facebookPageUrl/Id, messenger, toggles (no tokens)
   newsletterEmails: { type: Array, default: undefined },
   alarm: { type: Object, default: undefined }, // { mode:"default"|"custom", url, name } custom admin alarm sound; default built-in alarm always fallback
+  bugAlerts: { type: Object, default: undefined }, // { emailEnabled, notificationEnabled } King bug alert toggles
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 

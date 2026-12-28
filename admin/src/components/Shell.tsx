@@ -11,7 +11,7 @@ import { api, taka, pickServerMessage, logoutCurrentDevice, fmtDate, fmtDateTime
 import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -730,6 +730,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         const outBody = out && n.productName ? t("notif.stockOutBody", { names: n.productName }) : body;
         pushToast({ kind: "stock", title, body: outBody, href: "/products" });
         notifyBrowser("📦 " + title, outBody, "/products", "stock");
+      } else if (n.category === "bug") {
+        playBugAlarm();
       } else if (n.category === "reminder") {
         playReminderAlarm(n.title);
         pushToast({ kind: "reminder", title: `⏰ ${n.title}`, body: n.message, href: "/reminders" });
@@ -1112,7 +1114,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {toasts.map(toast => (
           <div key={toast.id}
             className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3 flex gap-2.5 items-start ${
-              toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "reminder" ? "border-blue-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
+              toast.kind === "bug" ? "border-orange-600 bg-orange-50" : toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "reminder" ? "border-blue-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
               {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words line-clamp-3">{toast.body}</p>}

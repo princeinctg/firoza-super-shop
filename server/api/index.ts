@@ -23,6 +23,7 @@ import { ensureIndexes } from "../src/models";
 import { runStatementScheduler } from "../src/email";
 import { fireDueReminders } from "../src/reminder-scheduler";
 import { expireStaleGuestOrders } from "../src/guest-expiry";
+import { reportBug, runHealthWatchdog } from "../src/bug-alerts";
 
 const app = createApp();
 let connecting: Promise<unknown> | null = null;
@@ -66,15 +67,15 @@ function maybeOpportunisticTick(): void {
     fastTickRunning = true;
     // Fire-and-forget: never delay or fail the customer's request.
     void (async () => {
-      try { await fireDueReminders(); } catch (e: any) { console.error("Reminder tick:", e?.message); }
-      try { await expireStaleGuestOrders(); } catch (e: any) { console.error("Guest expiry tick:", e?.message); }
+      try { await fireDueReminders(); } catch (e: any) { console.error("Reminder tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Reminder scheduler fail", detail: e?.message }); }
+      try { await expireStaleGuestOrders(); } catch (e: any) { console.error("Guest expiry tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Guest expiry scheduler fail", detail: e?.message }); }
     })().finally(() => { fastTickRunning = false; });
   }
   if (!statementTickRunning && now - lastStatementTickAt >= STATEMENT_TICK_INTERVAL_MS) {
     lastStatementTickAt = now;
     statementTickRunning = true;
     void runStatementScheduler()
-      .catch((e: any) => console.error("Statement tick:", e?.message))
+      .catch((e: any) => { console.error("Statement tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Statement scheduler fail", detail: e?.message }); })
       .finally(() => { statementTickRunning = false; });
   }
 }
@@ -98,11 +99,15 @@ async function handleCronTick(req: any, res: any) {
   } catch {
     return res.status(503).json({ success: false, message: "Database connection failed, try again" });
   }
-  const [reminders, guestExpired, statements] = await Promise.allSettled([
+  const [reminders, guestExpired, statements, health] = await Promise.allSettled([
     fireDueReminders(),
     expireStaleGuestOrders(),
     runStatementScheduler(),
+    runHealthWatchdog(), // King: panel/API/AI down hole Admin notification + email
   ]);
+  for (const [name, r] of [["Reminder", reminders], ["Guest expiry", guestExpired], ["Statement", statements]] as const)
+    if (r.status === "rejected")
+      void reportBug({ source: "cron", kind: "scheduler", message: `${name} scheduler fail`, detail: String((r.reason as any)?.message || r.reason) });
   // A full cron run also resets the opportunistic throttles.
   lastFastTickAt = Date.now();
   lastStatementTickAt = Date.now();
@@ -117,6 +122,7 @@ async function handleCronTick(req: any, res: any) {
     guestExpired: guestExpired.status === "fulfilled" ? guestExpired.value : 0,
     statements: sent.length,
     statementKeys: sent,
+    health: health.status === "fulfilled" ? health.value : undefined,
     ...(Object.keys(errors).length ? { errors } : {}),
   });
 }

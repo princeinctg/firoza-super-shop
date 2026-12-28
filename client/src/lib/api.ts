@@ -1,3 +1,4 @@
+import { reportApiFailure } from "./bug-report";
 // Env wins; without it (e.g. a fresh Vercel deploy) production must still
 // reach the live server — localhost fallback broke signup on Vercel (King).
 // A localhost env copied into Vercel from .env.example is honoured only on a
@@ -25,7 +26,14 @@ export const API = resolveApiBase();
 // pointing at the old suspended host is ignored the same way.
 export async function fetchApi(path: string, init: RequestInit = {}, baseOverride?: string): Promise<Response> {
   const base = baseOverride && !/onrender\.com/i.test(baseOverride) ? baseOverride : API;
-  return fetch(base + path, init);
+  try {
+    const r = await fetch(base + path, init);
+    if (r.status >= 500) reportApiFailure(path, r.status); // King: bug hole Admin notification
+    return r;
+  } catch (e: any) {
+    if (e?.name !== "AbortError") reportApiFailure(path, "network");
+    throw e;
+  }
 }
 // AbortSignal.timeout is missing on older Android WebViews; without this
 // fallback every API call throws there and the app looks dead.
