@@ -1,5 +1,5 @@
 "use client";
-import { Apple, Armchair, Baby, Bath, Briefcase, Brush, CakeSlice, Candy, Carrot, ChefHat, Coffee, Cookie, Croissant, CupSoda, Donut, Droplets, Earth, EggFried, Flame, Flower2, Gift, Globe2, HeartPulse, Layers, Leaf, Lollipop, Milk, PackageOpen, PencilRuler, Pill, Popcorn, Refrigerator, Scissors, ShoppingBasket, ShoppingCart, SoapDispenserDroplet, Soup, Sparkles, SprayCan, Store, Tag, Tags, Toothbrush, UtensilsCrossed, WashingMachine, Wheat, type LucideIcon } from "lucide-react";
+import { Apple, Armchair, Baby, Bath, Briefcase, Brush, CakeSlice, Candy, Carrot, ChefHat, Coffee, Cookie, Croissant, CupSoda, Donut, Droplets, Earth, EggFried, Flame, Flower2, Gift, Globe2, HeartPulse, Layers, Leaf, Milk, PackageOpen, PencilRuler, Pill, Popcorn, Refrigerator, Scissors, ShoppingBasket, ShoppingCart, SoapDispenserDroplet, Soup, Sparkles, SprayCan, Store, Tag, Tags, Toothbrush, UtensilsCrossed, WashingMachine, Wheat, type LucideIcon } from "lucide-react";
 
 // King 2026-12-28: every category gets its own recognizable icon —
 // no repeated generic tag/candy. Exact slug map for all 34 live
@@ -7,7 +7,7 @@ import { Apple, Armchair, Baby, Bath, Briefcase, Brush, CakeSlice, Candy, Carrot
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "bakery-cake": CakeSlice,
   "chocolate": Candy,
-  "chocolate-confectionery": Lollipop,
+  "chocolate-confectionery": Candy,
   "grocery-pantry": ShoppingBasket,
   "health": HeartPulse,
   "household": Armchair,

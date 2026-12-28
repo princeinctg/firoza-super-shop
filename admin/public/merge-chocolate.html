@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Firoza Merge Chocolate Category</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
+#log{white-space:pre-wrap;background:#111;color:#d1fae5;padding:14px;border-radius:10px;max-height:55vh;overflow:auto;font-size:13px}
+#result{white-space:pre-wrap;background:#fef9c3;padding:14px;border-radius:10px;font-weight:600}
+</style>
+</head>
+<body>
+<!-- FIROZA-MERGE-CHOCOLATE-V1 temporary migration page; King approved 2026-12-28 merge Chocolate into Chocolate & Confectionery -->
+<h1>Firoza Super Shop — Chocolate category merge: Chocolate → Chocolate &amp; Confectionery (ek category)</h1>
+<p id="status">Starting… Do not close this page.</p>
+<div id="result">RUNNING</div>
+<pre id="log"></pre>
+<script>
+(function(){
+"use strict";
+var API="https://firoza-api-backup.vercel.app";
+function el(id){return document.getElementById(id)}
+function log(m){el("log").textContent+=m+"\n";el("log").scrollTop=el("log").scrollHeight}
+function token(){try{return localStorage.getItem("firoza-admin-token")||""}catch(e){return ""}}
+async function refresh(){
+  var rt="";try{rt=localStorage.getItem("firoza-admin-refresh-token")||""}catch(e){}
+  if(!rt)return false;
+  var r=await fetch(API+"/api/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken:rt})});
+  var d=await r.json().catch(function(){return null});
+  if(r.ok&&d&&d.token){try{localStorage.setItem("firoza-admin-token",d.token);if(d.refreshToken)localStorage.setItem("firoza-admin-refresh-token",d.refreshToken)}catch(e){}return true}
+  return false;
+}
+async function api(path,opts,retried){
+  opts=opts||{};
+  var headers=Object.assign({"Content-Type":"application/json"},opts.headers||{});
+  var t=token();if(t)headers.Authorization="Bearer "+t;
+  var r=await fetch(API+path,Object.assign({},opts,{headers:headers,cache:"no-store"}));
+  if(r.status===401&&!retried&&await refresh())return api(path,opts,true);
+  var d=await r.json().catch(function(){return null});
+  if(!r.ok)throw new Error(path+" HTTP "+r.status+" "+((d&&d.message)||""));
+  return d;
+}
+function finish(ok,msg){
+  el("result").textContent=(ok?"DONE ✅ ":"STOPPED ❌ ")+msg;
+  el("status").textContent=msg;
+  document.title=(ok?"DONE ":"STOPPED ")+"Firoza Merge Chocolate";
+}
+async function allProducts(){
+  var products=[],page=1,totalPages=1;
+  while(page<=totalPages){
+    var d=await api("/api/admin/products?page="+page+"&limit=200");
+    totalPages=(d.pagination&&d.pagination.totalPages)||1;
+    products=products.concat(d.data||[]);page++;
+  }
+  return products;
+}
+function catId(p){return p.category&&typeof p.category==="object"?String(p.category._id):String(p.category||"")}
+async function main(){
+  if(!token()){finish(false,"Admin login token not found. Log in to Admin first, then reload this page.");return}
+  var cats=((await api("/api/admin/categories")).data)||[];
+  var src=cats.find(function(c){return c.slug==="chocolate"});
+  var dst=cats.find(function(c){return c.slug==="chocolate-confectionery"});
+  if(!dst){finish(false,"Chocolate & Confectionery category not found ❌");return}
+  var before=await allProducts();
+  var beforeTotal=before.length;
+  var dstBefore=before.filter(function(p){return catId(p)===String(dst._id)}).length;
+  log("before: products total="+beforeTotal+" categories="+cats.length+" Chocolate & Confectionery="+dstBefore);
+  if(!src){
+    finish(true,"Chocolate category already gone ✅ ek category ache: Chocolate & Confectionery ("+dstBefore+" product), total product "+beforeTotal);
+    return;
+  }
+  var mine=before.filter(function(p){return catId(p)===String(src._id)});
+  log("Chocolate product="+mine.length+" — moving to Chocolate & Confectionery");
+  var moved=0,failed=0;
+  for(var i=0;i<mine.length;i++){
+    try{
+      await api("/api/admin/products/"+mine[i]._id,{method:"PATCH",body:JSON.stringify({category:dst._id})});
+      moved++;log("moved: "+mine[i].name);
+    }catch(e){failed++;log("FAIL "+mine[i].name+": "+e.message)}
+  }
+  if(failed>0){finish(false,moved+" moved, "+failed+" fail ❌ reload this page to retry");return}
+  var r1=await api("/api/admin/categories/"+src._id,{method:"DELETE"});
+  log("delete step1: "+(r1.message||"ok"));
+  var still=((await api("/api/admin/categories")).data||[]).find(function(c){return c.slug==="chocolate"});
+  if(still){
+    var r2=await api("/api/admin/categories/"+src._id,{method:"DELETE"});
+    log("delete step2: "+(r2.message||"ok"));
+  }
+  var afterCats=((await api("/api/admin/categories")).data)||[];
+  var after=await allProducts();
+  var dstAfter=after.filter(function(p){return catId(p)===String(dst._id)}).length;
+  var srcLeft=afterCats.find(function(c){return c.slug==="chocolate"});
+  log("after: products total="+after.length+" categories="+afterCats.length+" Chocolate & Confectionery="+dstAfter);
+  var ok=!srcLeft&&after.length===beforeTotal&&dstAfter===dstBefore+moved;
+  finish(ok,"Chocolate "+moved+" product → Chocolate & Confectionery, ekhon ek category ✅ Chocolate & Confectionery="+dstAfter+" product, total product "+beforeTotal+"→"+after.length+", category "+cats.length+"→"+afterCats.length+(srcLeft?" | Chocolate still ache ❌":""));
+}
+main().catch(function(e){finish(false,e.message)});
+})();
+</script>
+</body>
+</html>

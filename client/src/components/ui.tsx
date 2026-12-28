@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ShareButton from "@/components/ShareButton";
 import { useEffect, useRef, useState } from "react";
-import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut, Download, ShieldCheck, Truck, BadgeCheck , CakeSlice , Lollipop , HeartPulse , Armchair , Soup , Toothbrush , Flame , PencilRuler , Globe2 , Layers , UtensilsCrossed , EggFried , Milk , Droplets , Scissors , Bath , SoapDispenserDroplet , Pill , SprayCan , ChefHat , Refrigerator , Briefcase , Gift , Tags , Wheat , Coffee , Apple , Brush , WashingMachine , PackageOpen , Croissant , Donut , Carrot , type LucideIcon } from "lucide-react";
+import { Search, ShoppingCart, Heart, User, Menu, X, Plus, Minus, Star, Home, Store, Sun, Moon, Zap, Earth, Package, LogIn, ShoppingBag, Check, ArrowRight, Candy, Cookie, Popcorn, CupSoda, ShoppingBasket, Sparkles, Leaf, Baby, Flower2, Tag, LogOut, Download, ShieldCheck, Truck, BadgeCheck , CakeSlice , HeartPulse , Armchair , Soup , Toothbrush , Flame , PencilRuler , Globe2 , Layers , UtensilsCrossed , EggFried , Milk , Droplets , Scissors , Bath , SoapDispenserDroplet , Pill , SprayCan , ChefHat , Refrigerator , Briefcase , Gift , Tags , Wheat , Coffee , Apple , Brush , WashingMachine , PackageOpen , Croissant , Donut , Carrot , type LucideIcon } from "lucide-react";
 import { taka, api, token, FALLBACK_CATEGORIES } from "@/lib/api";
 import { clearSession } from "@/lib/session";
 import NotificationBell from "@/components/NotificationBell";
@@ -24,7 +24,7 @@ export const Reveal = ({ children, delay = 0, className }: any) => (
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "bakery-cake": CakeSlice,
   "chocolate": Candy,
-  "chocolate-confectionery": Lollipop,
+  "chocolate-confectionery": Candy,
   "grocery-pantry": ShoppingBasket,
   "health": HeartPulse,
   "household": Armchair,
