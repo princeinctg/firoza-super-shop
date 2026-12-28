@@ -1,0 +1,26 @@
+package com.firoza.supershop.operator;
+// TEMPLATE — activate only after owner google-services.json is added and
+// Firebase Messaging AARs are on the build classpath (see FIREBASE-SETUP.md).
+// Until then this file is NOT compiled into the APK and no FCM token exists.
+import android.content.SharedPreferences;
+import com.google.firebase.messaging.FirebaseMessagingService;
+import com.google.firebase.messaging.RemoteMessage;
+import java.util.Map;
+
+public class FirozaMessagingService extends FirebaseMessagingService {
+    @Override public void onNewToken(String token) {
+        SharedPreferences p = getSharedPreferences("firoza", MODE_PRIVATE);
+        p.edit().putString("fcm_token", token).apply();
+        // WebView bridge getFcmToken() + registerNativeDevice() registers it
+        // with POST /api/notifications/devices on next app open/login.
+    }
+    @Override public void onMessageReceived(RemoteMessage msg) {
+        // Data payload carries category/url/voice. Notification payload is
+        // displayed by Android on the category channel even when the app
+        // is killed; for data-only messages reuse AlertService channels.
+        Map<String, String> d = msg.getData();
+        AlertService.createChannels(this);
+        // TODO on activation: build notification on channelFor(d.category)
+        // with sound/vibration + TTS voice d.voice, deep link d.url.
+    }
+}

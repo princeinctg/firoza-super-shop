@@ -31,9 +31,24 @@ export const fcmConfigured = () => {
   return !!(sa && (process.env.FIREBASE_PROJECT_ID || sa.project_id));
 };
 
-export const channelForCategory = (category = "orders") =>
-  ["orders", "delivery", "offers", "mega", "products", "admin", "security"].includes(category)
-    ? `firoza_${category}` : "firoza_orders";
+// Must match the Android category channels created in AlertService /
+// MainActivity (King 2026-12-28 category alada). A channel_id that does
+// not exist on the phone makes Android drop/default the push silently.
+export const channelForCategory = (category = "orders") => {
+  const c = String(category || "").toLowerCase();
+  if (c === "security") return "firoza_security_v4";
+  if (c === "stock" || c === "products") return "firoza_stock_v4";
+  if (c === "reminder" || c === "tasks") return "firoza_reminder_v4";
+  if (["orders", "delivery", "payments", "support"].includes(c)) return "firoza_order_v4";
+  return "firoza_info_v4";
+};
+export const voiceForCategory = (category = "orders") => {
+  const c = String(category || "").toLowerCase();
+  if (c === "reminder" || c === "stock" || c === "products") return "পণ্য যুক্ত করতে হবে";
+  if (c === "security") return "ক্রিমিনাল পাওয়া গেছে";
+  if (["orders", "delivery", "payments"].includes(c)) return "নতুন অর্ডার এসেছে";
+  return "";
+};
 
 export function buildFcmMessage(token: string, payload: NativePushPayload) {
   const category = payload.category || "orders";
@@ -48,6 +63,7 @@ export function buildFcmMessage(token: string, payload: NativePushPayload) {
         ...(payload.orderNumber ? { orderNumber: payload.orderNumber } : {}),
         ...(payload.type ? { type: payload.type } : {}),
         ...(payload.alarmState ? { alarmState: payload.alarmState } : {}),
+        ...(voiceForCategory(category) ? { voice: voiceForCategory(category) } : {}),
       },
       android: {
         priority: payload.silent ? "NORMAL" : "HIGH",

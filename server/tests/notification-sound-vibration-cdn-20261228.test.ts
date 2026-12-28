@@ -21,7 +21,7 @@ describe("notification sound + vibration (Admin + Operator native)", () => {
         expect(s).toContain("FLAG_INSISTENT");
         expect(s).toContain("IMPORTANCE_HIGH");
       }
-      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.1");
+      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.2");
     });
   }
   it("web alarm still rings + vibrates in both panels", () => {

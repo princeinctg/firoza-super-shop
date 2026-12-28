@@ -9,7 +9,7 @@ import { Volume2,
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { unlockAudio, isAudioUnlocked, requestNotificationPermission, fireToast, playCrimeAlarm, playTestAlertSound, alertSoundEnabled, setAlertSoundEnabled, alertVolume, setAlertVolume, alertVibrationEnabled, setAlertVibrationEnabled, alertSoundChoice, setAlertSoundChoice, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, type AlertSoundChoice } from "@/lib/alerts";
-import { enablePush, currentPushSubscription, nativeBridge, notificationGranted, openNativeNotificationSettings, sendBrowserTestNotification } from "@/lib/push";
+import { enablePush, currentPushSubscription, nativeBridge, notificationGranted, openNativeNotificationSettings, openNativeBatterySettings, nativeAlertStatus, sendBrowserTestNotification } from "@/lib/push";
 
 export default function AlertControls() {
   const { lang } = useLang();
@@ -23,6 +23,7 @@ export default function AlertControls() {
   const [choice, setChoice] = useState<AlertSoundChoice>("alarm");
   const [customName, setCustomName] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [nativeSt, setNativeSt] = useState<any>(null);
 
   useEffect(() => {
     setSoundOn(isAudioUnlocked() || localStorage.getItem("firoza-sound-enabled") === "1");
@@ -30,7 +31,7 @@ export default function AlertControls() {
     if (nativeBridge()) {
       try {
         const st = JSON.parse(nativeBridge()?.getAlertServiceStatus?.() || "{}");
-        setPushOn(notificationGranted() && st.hasSession === true);
+        setPushOn(notificationGranted() && st.hasSession === true); setNativeSt(st);
       } catch { setPushOn(notificationGranted()); }
     } else currentPushSubscription().then(sub => setPushOn(!!sub)).catch(() => {});
     const onState = (e: Event) => setSoundOn(!!(e as CustomEvent).detail?.unlocked);
@@ -135,6 +136,14 @@ export default function AlertControls() {
         <li><Camera size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ক্যামেরা — প্রোডাক্টের ছবি আপলোডের সময়", "Camera — only for product photo upload")}</li>
         <li><ImagePlus size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("ছবি/ভিডিও — প্রতিবার বেছে দিতে হবে", "Photos/videos — you pick each time")}</li>
       </ul>
+       {!!nativeBridge() && <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+        <p className="text-sm font-bold">{L("📱 App bondho thakleo notification pete:", "📱 To get notifications with the app closed:")}</p>
+        <p className="text-xs text-slate-600">{L("1) Notification Allow  2) Battery: Unrestricted (na hole phone background service mere fele, app open thaklei sudhu ashe)  3) App swipe kore bondho korleo watchdog check korbe", "1) Allow notifications  2) Battery: Unrestricted (otherwise the phone kills the background service and alerts only come while the app is open)  3) Watchdog keeps checking even after swipe-away")}</p>
+        <p className="text-xs font-bold">{nativeSt?.batteryUnrestricted ? L("✅ Battery unrestricted ache", "✅ Battery is unrestricted") : L("❌ Battery unrestricted nai — niche button chapao", "❌ Battery not unrestricted — tap the button below")}
+          {nativeSt?.lastOk ? ` · ${L("Last background check", "Last background check")}: ${new Date(nativeSt.lastOk).toLocaleTimeString()}` : ""}</p>
+        <button type="button" onClick={() => { openNativeBatterySettings(); setTimeout(() => setNativeSt(nativeAlertStatus()), 3000); }}
+          className="inline-flex min-h-[44px] items-center px-4 py-2 rounded-full font-bold text-sm grad text-white">{L("Battery Unrestricted koro", "Set battery Unrestricted")}</button>
+      </div>}
       {!!nativeBridge() && <button type="button" onClick={openNativeNotificationSettings}
         className="inline-flex min-h-[44px] items-center px-4 py-2.5 rounded-full font-bold text-sm bg-purple-50 text-purple-700 border-2 border-purple-200">
         <Settings size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("বিজ্ঞপ্তি Settings খুলুন", "Open notification Settings")}</button>}

@@ -13,6 +13,8 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.content.Intent;
@@ -38,6 +40,17 @@ import android.view.Gravity;
 import android.webkit.WebResourceError;
 
 public class MainActivity extends Activity {
+    // Heartbeat so a stale app_foreground=true (process killed while open)
+    // never suppresses background alerts forever (King 2026-12-28).
+    private final Handler heartbeatHandler = new Handler(Looper.getMainLooper());
+    private final Runnable foregroundHeartbeat = new Runnable() {
+        @Override public void run() {
+            getSharedPreferences("firoza", MODE_PRIVATE).edit()
+                .putBoolean("app_foreground", true)
+                .putLong("app_foreground_at", System.currentTimeMillis()).apply();
+            heartbeatHandler.postDelayed(this, 20_000);
+        }
+    };
     private static final String OPERATOR_URL = "https://firoza-super-shop-1j8x.vercel.app";
     private static final String ALLOWED_HOST = "firoza-super-shop-1j8x.vercel.app";
     private static final String API_HOST = "firoza-api-backup.vercel.app";
@@ -326,19 +339,23 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
-        String[][] channels = {
-            {"firoza_orders_v3", "Orders"}, {"firoza_delivery_v3", "Delivery"},
-            {"firoza_offers_v3", "Offers"}, {"firoza_mega_v3", "Mega Deals"},
-            {"firoza_products_v3", "New Products"},
-            {"firoza_admin_v3", "Shop Alerts"},
-            {"firoza_security_v3", "Security"}};
-        for (String[] c : channels) {
-            NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
+        // King 2026-12-28: category alada — Order / Reminder / Stock Out /
+        // Security-Criminal / Other, prottektar alada channel naam, sound
+        // ar vibration pattern, phone Settings-eo alada dekha jabe.
+        Object[][] channels = {
+            {"firoza_order_v4", "🛒 Order Notification", true, new long[]{0, 700, 150, 700, 150, 1000}},
+            {"firoza_reminder_v4", "⏰ Reminder Notification", false, new long[]{0, 200, 100, 200, 100, 200}},
+            {"firoza_stock_v4", "📦 Stock Out Notification", true, new long[]{0, 300, 100, 300, 100, 500}},
+            {"firoza_security_v4", "🚨 Security / Criminal Alert", true, new long[]{0, 500, 150, 500, 150, 500, 150, 800}},
+            {"firoza_info_v4", "🔔 Shop Notification", false, new long[]{0, 150}}};
+        for (Object[] c : channels) {
+            NotificationChannel ch = new NotificationChannel((String) c[0], (String) c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
-            ch.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
-            boolean loud = c[0].contains("orders") || c[0].contains("security");
+            ch.setVibrationPattern((long[]) c[3]);
+            boolean loud = (Boolean) c[2];
             ch.setSound(RingtoneManager.getDefaultUri(loud ? RingtoneManager.TYPE_ALARM : RingtoneManager.TYPE_NOTIFICATION),
-                new AudioAttributes.Builder().setUsage(loud ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                new AudioAttributes.Builder().setUsage(loud ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
     }
@@ -359,7 +376,7 @@ public class MainActivity extends Activity {
             if (nm == null) return false;
             if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false;
             if (Build.VERSION.SDK_INT >= 26) {
-                NotificationChannel ch = nm.getNotificationChannel("firoza_orders_v3");
+                NotificationChannel ch = nm.getNotificationChannel("firoza_order_v4");
                 if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
             }
             return true;
@@ -408,15 +425,33 @@ public class MainActivity extends Activity {
             else req.deny();
         }
     }
+    // Server/web category + type -> King category channel.
+    private static String channelFor(String category, String type) {
+        String c = category == null ? "" : category.toLowerCase();
+        String t = type == null ? "" : type.toLowerCase();
+        if (c.equals("security") || t.contains("security") || t.contains("login")
+            || t.contains("password") || t.contains("face-failure") || t.contains("operator-call"))
+            return "firoza_security_v4";
+        if (c.equals("stock") || t.contains("stock")) return "firoza_stock_v4";
+        if (c.equals("reminder") || t.contains("reminder")) return "firoza_reminder_v4";
+        if (c.equals("orders") || c.equals("order") || c.equals("delivery") || c.equals("payments")
+            || t.contains("order") || t.contains("payment")) return "firoza_order_v4";
+        return "firoza_info_v4";
+    }
+    private static String prefixFor(String channel) {
+        if (channel.contains("order")) return "🛒 Order: ";
+        if (channel.contains("reminder")) return "⏰ Reminder: ";
+        if (channel.contains("stock")) return "📦 Stock: ";
+        if (channel.contains("security")) return "🚨 Security/Criminal: ";
+        return "🔔 ";
+    }
     // Real Android notification from in-app polling while the app process
     // is alive (WebView has no Web Push; closed-app needs owner Firebase).
     public void showNativeNotification(String title, String body, String url, String category) {
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-            String channel = "firoza_orders_v3";
-            if (category != null && category.matches("orders|delivery|offers|mega|products|admin|security"))
-                channel = "firoza_" + category + "_v3";
+            String channel = channelFor(category, "");
             Intent intent = new Intent(this, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (url != null && url.startsWith("/") && !url.startsWith("//")) intent.putExtra("url", url);
@@ -425,7 +460,7 @@ public class MainActivity extends Activity {
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, channel) : new Notification.Builder(this);
             b.setSmallIcon(android.R.drawable.ic_dialog_info)
-             .setContentTitle(title == null ? "Firoza Super Shop" : title)
+             .setContentTitle(title == null ? "Firoza Super Shop" : (title.startsWith("🛒") || title.startsWith("⏰") || title.startsWith("📦") || title.startsWith("🚨") || title.startsWith("🔔") ? title : prefixFor(channel) + title))
              .setContentText(body == null ? "" : body)
              .setStyle(new Notification.BigTextStyle().bigText(body == null ? "" : body))
              .setAutoCancel(true)
@@ -436,7 +471,7 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             Notification alert = b.build();
-            if ("orders".equals(category) || "security".equals(category))
+            if (channel.contains("order") || channel.contains("security"))
                 alert.flags |= Notification.FLAG_INSISTENT;
             if (nm != null) nm.notify((int) (System.currentTimeMillis() % 100000), alert);
         } catch (Exception ignored) {}
@@ -507,7 +542,8 @@ public class MainActivity extends Activity {
                 o.put("hasSession", AlertService.hasSession(MainActivity.this));
                 o.put("notificationsEnabled", notificationsEnabled());
                 o.put("lastOk", p.getLong("alert_last_ok", 0));
-                o.put("version", "3.0");
+                o.put("version", "3.2");
+                o.put("batteryUnrestricted", AlertService.batteryUnrestricted(MainActivity.this));
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
@@ -561,6 +597,18 @@ public class MainActivity extends Activity {
                 + ",\"camera\":" + (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                 + ",\"location\":" + (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
                 + ",\"photos\":\"ask-every-time\"}";
+        }
+        @JavascriptInterface public void openBatterySettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                    i.setData(Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                } catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+                    catch (Exception ignored) {}
+                }
+            });
         }
         @JavascriptInterface public void openAppSettings() {
             runOnUiThread(() -> {
@@ -686,13 +734,15 @@ public class MainActivity extends Activity {
     }
     @Override protected void onResume() {
         super.onResume();
-        getSharedPreferences("firoza", MODE_PRIVATE).edit().putBoolean("app_foreground", true).apply();
+        heartbeatHandler.removeCallbacks(foregroundHeartbeat);
+        foregroundHeartbeat.run();
         AlertService.start(this);
         requireNotificationAccess();
         checkForWebUpdate();
     }
 
     @Override protected void onPause() {
+        heartbeatHandler.removeCallbacks(foregroundHeartbeat);
         getSharedPreferences("firoza", MODE_PRIVATE).edit().putBoolean("app_foreground", false).apply();
         // App switch / screen lock: content is black meanwhile and this is
         // not a screenshot report (matches the web panel's rule).

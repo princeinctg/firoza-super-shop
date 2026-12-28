@@ -34,6 +34,12 @@ export function requestNativePermission() {
 export function openNativeNotificationSettings() {
   try { nativeBridge()?.openNotificationSettings?.(); } catch {}
 }
+export function openNativeBatterySettings() {
+  try { nativeBridge()?.openBatterySettings?.(); } catch {}
+}
+export function nativeAlertStatus(): any {
+  try { return JSON.parse(nativeBridge()?.getAlertServiceStatus?.() || "{}"); } catch { return {}; }
+}
 
 
 // ---- King 2026-12-24: browser notification diagnosis -------------------

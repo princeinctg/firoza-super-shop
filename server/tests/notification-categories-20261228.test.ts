@@ -74,7 +74,7 @@ describe("native channels per category (Admin + Operator)", () => {
       const main = read(`${app}/native/src/com/firoza/supershop/${role}/MainActivity.java`);
       expect(main).toContain("Choose sound");
       expect(main).toContain('pick.setType("audio/*")');
-      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.1");
+      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.2");
     });
   }
 });

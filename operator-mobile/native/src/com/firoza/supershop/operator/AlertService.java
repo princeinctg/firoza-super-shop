@@ -5,6 +5,13 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -47,6 +54,7 @@ public class AlertService extends Service {
             || !p.getString("staff_refresh", "").isEmpty();
     }
     public static void start(Context c) {
+        scheduleWatchdog(c);
         if (!hasSession(c)) return;
         try {
             Intent i = new Intent(c, AlertService.class);
@@ -56,6 +64,31 @@ public class AlertService extends Service {
     }
     public static void stop(Context c) {
         try { c.stopService(new Intent(c, AlertService.class)); } catch (Exception ignored) {}
+    }
+    // King 2026-12-28: app open thakle notification ashe, closed e ashe na.
+    // Android/OEM (MIUI) kills the polling foreground service on swipe-away
+    // or battery saver; START_STICKY alone does not bring it back reliably.
+    // A persisted periodic JobScheduler watchdog survives swipe-away and
+    // reboot: it polls directly (no FGS start needed) and restarts the
+    // 25s service when the platform allows.
+    public static void scheduleWatchdog(Context c) {
+        try {
+            JobScheduler js = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js == null) return;
+            JobInfo job = new JobInfo.Builder(9101, new ComponentName(c, PollJobService.class))
+                .setPeriodic(15 * 60_000L)
+                .setPersisted(true)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .build();
+            js.schedule(job);
+        } catch (Exception ignored) {}
+    }
+    public static boolean batteryUnrestricted(Context c) {
+        try {
+            if (Build.VERSION.SDK_INT < 23) return true;
+            PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(c.getPackageName());
+        } catch (Exception e) { return false; }
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -79,6 +112,21 @@ public class AlertService extends Service {
         return START_STICKY;
     }
 
+    @Override public void onTaskRemoved(Intent rootIntent) {
+        // Swipe-away from recents: keep watchdog + try immediate restart.
+        scheduleWatchdog(this);
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am != null) {
+                Intent i = new Intent(this, RestartReceiver.class);
+                PendingIntent pi = PendingIntent.getBroadcast(this, 9102, i,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                am.setAndAllowWhileIdle(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    SystemClock.elapsedRealtime() + 5_000, pi);
+            }
+        } catch (Exception ignored) {}
+        super.onTaskRemoved(rootIntent);
+    }
     @Override public void onDestroy() {
         running = false;
         if (worker != null) worker.interrupt();
@@ -92,22 +140,24 @@ public class AlertService extends Service {
         }
     }
 
-    private SharedPreferences prefs() { return getSharedPreferences("firoza", MODE_PRIVATE); }
+    private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("firoza", Context.MODE_PRIVATE); }
 
-    private void pollOnce() throws Exception {
-        if (!hasSession(this)) return;
-        JSONObject root = getNotifications();
+    private void pollOnce() throws Exception { pollOnce(this); }
+    static void pollOnce(Context ctx) throws Exception {
+        if (!hasSession(ctx)) return;
+        JSONObject root = getNotifications(ctx);
         if (root == null) return;
         JSONArray data = root.optJSONArray("data");
         if (data == null) return;
-        SharedPreferences p = prefs();
+        SharedPreferences p = prefs(ctx);
         Set<String> seen = new LinkedHashSet<>();
         try {
             JSONArray old = new JSONArray(p.getString("alert_seen_ids", "[]"));
             for (int i = 0; i < old.length(); i++) seen.add(old.optString(i));
         } catch (Exception ignored) {}
         boolean baselineDone = p.getBoolean("alert_baseline_done", false);
-        boolean foreground = p.getBoolean("app_foreground", false);
+        boolean foreground = p.getBoolean("app_foreground", false)
+            && System.currentTimeMillis() - p.getLong("app_foreground_at", 0) < 70_000;
         List<JSONObject> fresh = new ArrayList<>();
         for (int i = 0; i < data.length(); i++) {
             JSONObject n = data.optJSONObject(i);
@@ -131,13 +181,13 @@ public class AlertService extends Service {
         int shown = 0;
         for (JSONObject n : fresh) {
             if (shown++ >= 5) break;
-            showAlert(n);
+            showAlert(ctx, n);
         }
     }
 
-    private JSONObject getNotifications() throws Exception {
+    private static JSONObject getNotifications(Context ctx) throws Exception {
         for (int attempt = 0; attempt < 2; attempt++) {
-            String token = prefs().getString("staff_access", "");
+            String token = prefs(ctx).getString("staff_access", "");
             HttpURLConnection c = (HttpURLConnection) new URL(API + "/api/notifications").openConnection();
             c.setConnectTimeout(15_000);
             c.setReadTimeout(25_000);
@@ -147,14 +197,14 @@ public class AlertService extends Service {
             String body = read(code >= 400 ? c.getErrorStream() : c.getInputStream());
             c.disconnect();
             if (code == 200) return new JSONObject(body);
-            if ((code == 401 || code == 403) && attempt == 0 && refreshSession()) continue;
+            if ((code == 401 || code == 403) && attempt == 0 && refreshSession(ctx)) continue;
             return null;
         }
         return null;
     }
 
-    private boolean refreshSession() {
-        String refresh = prefs().getString("staff_refresh", "");
+    private static boolean refreshSession(Context ctx) {
+        String refresh = prefs(ctx).getString("staff_refresh", "");
         if (refresh.isEmpty()) return false;
         try {
             HttpURLConnection c = (HttpURLConnection) new URL(API + "/api/auth/refresh").openConnection();
@@ -173,7 +223,7 @@ public class AlertService extends Service {
             JSONObject d = new JSONObject(body);
             String token = d.optString("token", "");
             if (token.isEmpty()) return false;
-            SharedPreferences.Editor e = prefs().edit()
+            SharedPreferences.Editor e = prefs(ctx).edit()
                 .putString("staff_access", token)
                 .putLong("staff_session_updated", System.currentTimeMillis());
             String nextRefresh = d.optString("refreshToken", "");
@@ -186,7 +236,7 @@ public class AlertService extends Service {
         } catch (Exception e) { return false; }
     }
 
-    private String read(InputStream in) throws Exception {
+    private static String read(InputStream in) throws Exception {
         if (in == null) return "";
         StringBuilder b = new StringBuilder();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
@@ -196,25 +246,29 @@ public class AlertService extends Service {
         return b.toString();
     }
 
-    private void createChannels() {
+    private void createChannels() { createChannels(this); }
+    static void createChannels(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) return;
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         NotificationChannel service = new NotificationChannel(
             SERVICE_CHANNEL, "Order alerts service", NotificationManager.IMPORTANCE_LOW);
         service.setDescription("Keeps Firoza order alerts running in the background");
         nm.createNotificationChannel(service);
-        String[][] channels = {
-            {"firoza_orders_v3", "Orders"}, {"firoza_delivery_v3", "Delivery"},
-            {"firoza_offers_v3", "Offers"}, {"firoza_mega_v3", "Mega Deals"},
-            {"firoza_products_v3", "New Products"},
-            {"firoza_admin_v3", "Shop Alerts"},
-            {"firoza_security_v3", "Security"}};
-        for (String[] c : channels) {
-            NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
+        // King 2026-12-28: category alada — Order / Reminder / Stock Out /
+        // Security-Criminal / Other, prottektar alada channel naam, sound
+        // ar vibration pattern, phone Settings-eo alada dekha jabe.
+        Object[][] channels = {
+            {"firoza_order_v4", "🛒 Order Notification", true, new long[]{0, 700, 150, 700, 150, 1000}},
+            {"firoza_reminder_v4", "⏰ Reminder Notification", false, new long[]{0, 200, 100, 200, 100, 200}},
+            {"firoza_stock_v4", "📦 Stock Out Notification", true, new long[]{0, 300, 100, 300, 100, 500}},
+            {"firoza_security_v4", "🚨 Security / Criminal Alert", true, new long[]{0, 500, 150, 500, 150, 500, 150, 800}},
+            {"firoza_info_v4", "🔔 Shop Notification", false, new long[]{0, 150}}};
+        for (Object[] c : channels) {
+            NotificationChannel ch = new NotificationChannel((String) c[0], (String) c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
-            ch.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
-            boolean loud = c[0].contains("orders") || c[0].contains("security");
+            ch.setVibrationPattern((long[]) c[3]);
+            boolean loud = (Boolean) c[2];
             ch.setSound(RingtoneManager.getDefaultUri(loud ? RingtoneManager.TYPE_ALARM : RingtoneManager.TYPE_NOTIFICATION),
                 new AudioAttributes.Builder().setUsage(loud ? AudioAttributes.USAGE_ALARM : AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
@@ -237,27 +291,46 @@ public class AlertService extends Service {
             .build();
     }
 
-    private void showAlert(JSONObject n) {
+    // Server/web category + type -> King category channel.
+    private static String channelFor(String category, String type) {
+        String c = category == null ? "" : category.toLowerCase();
+        String t = type == null ? "" : type.toLowerCase();
+        if (c.equals("security") || t.contains("security") || t.contains("login")
+            || t.contains("password") || t.contains("face-failure") || t.contains("operator-call"))
+            return "firoza_security_v4";
+        if (c.equals("stock") || t.contains("stock")) return "firoza_stock_v4";
+        if (c.equals("reminder") || t.contains("reminder")) return "firoza_reminder_v4";
+        if (c.equals("orders") || c.equals("order") || c.equals("delivery") || c.equals("payments")
+            || t.contains("order") || t.contains("payment")) return "firoza_order_v4";
+        return "firoza_info_v4";
+    }
+    private static String prefixFor(String channel) {
+        if (channel.contains("order")) return "🛒 Order: ";
+        if (channel.contains("reminder")) return "⏰ Reminder: ";
+        if (channel.contains("stock")) return "📦 Stock: ";
+        if (channel.contains("security")) return "🚨 Security/Criminal: ";
+        return "🔔 ";
+    }
+    private static void showAlert(Context ctx, JSONObject n) {
         try {
             if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
-            String category = n.optString("category", "orders");
-            String channel = "firoza_admin_v3";
-            if (category.matches("orders|delivery|offers|mega|products|admin|security"))
-                channel = "firoza_" + category + "_v3";
-            String title = n.optString("title", "Firoza Super Shop");
+            String category = n.optString("category", "");
+            String channel = channelFor(category, n.optString("type", ""));
+            String rawTitle = n.optString("title", "Firoza Super Shop");
+            String title = (rawTitle.startsWith("🛒") || rawTitle.startsWith("⏰") || rawTitle.startsWith("📦") || rawTitle.startsWith("🚨") || rawTitle.startsWith("🔔")) ? rawTitle : prefixFor(channel) + rawTitle;
             String body = n.optString("message", "");
             String url = n.optString("link", "/orders");
-            Intent intent = new Intent(this, MainActivity.class);
+            Intent intent = new Intent(ctx, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (url.startsWith("/") && !url.startsWith("//")) intent.putExtra("url", url);
             String id = n.optString("_id", n.optString("id", title));
             int notifId = 10000 + Math.abs(id.hashCode() % 80000);
-            PendingIntent pi = PendingIntent.getActivity(this, notifId, intent,
+            PendingIntent pi = PendingIntent.getActivity(ctx, notifId, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, channel) : new Notification.Builder(this);
+                ? new Notification.Builder(ctx, channel) : new Notification.Builder(ctx);
             b.setSmallIcon(android.R.drawable.ic_dialog_info)
                 .setContentTitle(title)
                 .setContentText(body)
@@ -268,13 +341,38 @@ public class AlertService extends Service {
                 .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE)
                 .setContentIntent(pi);
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             Notification alert = b.build();
             // King: new order sound+vibration must be noticed — alarm repeats
             // until the notification is dismissed/opened.
-            if ("orders".equals(category) || "security".equals(category))
+            if (channel.contains("order") || channel.contains("security"))
                 alert.flags |= Notification.FLAG_INSISTENT;
-            if (nm != null) nm.notify(notifId, alert);
+            if (nm != null) { nm.notify(notifId, alert); speakVoice(ctx, channel); }
+        } catch (Exception ignored) {}
+    }
+
+    // Category voice in background too (King: reminder voice
+    // "পণ্য যুক্ত করতে হবে"). Original-pixel rule na, eta sudhu voice.
+    private static TextToSpeech tts;
+    private static boolean ttsReady = false;
+    private static synchronized void speakVoice(Context ctx, String channel) {
+        final String text = channel.contains("reminder") || channel.contains("stock")
+            ? "পণ্য যুক্ত করতে হবে"
+            : channel.contains("security") ? "ক্রিমিনাল পাওয়া গেছে"
+            : channel.contains("order") ? "নতুন অর্ডার এসেছে" : "";
+        if (text.isEmpty()) return;
+        try {
+            if (tts == null) {
+                tts = new TextToSpeech(ctx.getApplicationContext(), status -> {
+                    ttsReady = status == TextToSpeech.SUCCESS;
+                    if (ttsReady) {
+                        try { tts.setLanguage(new Locale("bn", "BD")); } catch (Exception ignored) {}
+                        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "firoza-alert");
+                    }
+                });
+            } else if (ttsReady) {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "firoza-alert");
+            }
         } catch (Exception ignored) {}
     }
 }
