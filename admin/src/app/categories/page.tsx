@@ -1,6 +1,7 @@
 "use client";
 import { LayoutGrid, Pencil, Plus, Save, Tag, Trash2, Upload, X } from "lucide-react";
 import ColorIcon from "@/components/ColorIcon";
+import CategoryIcon from "@/components/CategoryIcon";
 import { useEffect, useState } from "react";
 import { Reveal } from "@/components/Shell";
 import { api } from "@/lib/api";
@@ -74,7 +75,7 @@ export default function AdminCategories() {
   };
   const row = (kind: string, c: any) => (
     <div key={c._id} className="flex flex-wrap items-center gap-2 py-2.5 border-b last:border-0 text-sm">
-      {kind === "categories" && <ColorIcon kind="categories" size={30} />}
+      {kind === "categories" && <span aria-hidden="true" style={{ width: 30, height: 30 }} className="inline-grid shrink-0 place-items-center rounded-[28%] bg-gradient-to-br from-amber-400 to-orange-600 text-white shadow-[0_5px_12px_rgba(76,29,149,0.25)]"><CategoryIcon slug={c.slug} name={c.name} size={16} /></span>}
       {editId === c._id ? (
         <>
           <input autoFocus value={editName} onChange={e => setEditName(e.target.value)}

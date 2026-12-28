@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { compressUpload } from "@/lib/image";
 import { useLang } from "@/lib/i18n";
 import AppIcon from "@/components/AppIcon";
+import CategoryIcon from "@/components/CategoryIcon";
 export default function AdminCategories() {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
@@ -73,7 +74,7 @@ export default function AdminCategories() {
   };
   const row = (kind: string, c: any) => (
     <div key={c._id} className="flex flex-wrap items-center gap-2 py-2 border-b last:border-0 text-sm">
-      {kind === "categories" && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-600"><AppIcon kind="tag" size={16} /></span>}
+      {kind === "categories" && <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-purple-50 text-purple-600"><CategoryIcon slug={c.slug} name={c.name} size={16} /></span>}
       {editId === c._id ? (
         <>
           <input autoFocus value={editName} onChange={e => setEditName(e.target.value)}
