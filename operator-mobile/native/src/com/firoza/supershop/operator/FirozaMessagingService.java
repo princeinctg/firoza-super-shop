@@ -23,6 +23,13 @@ import java.util.Locale;
 import java.util.Map;
 
 public class FirozaMessagingService extends FirebaseMessagingService {
+    @Override public void onCreate() {
+        // Lazy Firebase init (FirebaseInitProvider removed for crash-safe
+        // launch); guarded so a push can never crash the process.
+        try { com.google.firebase.FirebaseApp.initializeApp(this); } catch (Throwable ignored) {}
+        super.onCreate();
+    }
+
     @Override public void onNewToken(String token) {
         SharedPreferences p = getSharedPreferences("firoza", MODE_PRIVATE);
         p.edit().putString("fcm_token", token)

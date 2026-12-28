@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         // after login (POST /api/notifications/devices). onNewToken covers
         // rotation while the app process is alive.
         try {
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+            initFirebaseAndToken()
                 .addOnSuccessListener(token -> {
                     if (token != null && !token.isEmpty())
                         getSharedPreferences("firoza", MODE_PRIVATE).edit()
@@ -783,5 +783,14 @@ public class MainActivity extends Activity {
         getSharedPreferences("firoza", MODE_PRIVATE).edit().putBoolean("app_foreground", false).apply();
         CookieManager.getInstance().flush();
         super.onPause();
+    }
+
+    // King 2026-12-28 crash fix v2: FirebaseInitProvider removed from the
+    // manifest (it ran before Activity and any Firebase init failure
+    // crashed the app on open, uncatchable). Lazy init here, fully
+    // guarded: push may fail, the shop app must always open.
+    private com.google.android.gms.tasks.Task<String> initFirebaseAndToken() {
+        try { com.google.firebase.FirebaseApp.initializeApp(this); } catch (Throwable ignored) {}
+        return com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken();
     }
 }

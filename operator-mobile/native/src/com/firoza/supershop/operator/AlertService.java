@@ -54,13 +54,13 @@ public class AlertService extends Service {
             || !p.getString("staff_refresh", "").isEmpty();
     }
     public static void start(Context c) {
-        scheduleWatchdog(c);
+        try { scheduleWatchdog(c); } catch (Throwable ignored) {}
         if (!hasSession(c)) return;
         try {
             Intent i = new Intent(c, AlertService.class);
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
             else c.startService(i);
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
     public static void stop(Context c) {
         try { c.stopService(new Intent(c, AlertService.class)); } catch (Exception ignored) {}

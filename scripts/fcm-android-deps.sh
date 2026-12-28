@@ -12,6 +12,11 @@ FCM_BUILD="$2"
 FCM_CACHE="${FCM_CACHE:-$HOME/.cache/firoza-fcm-deps}"
 mkdir -p "$FCM_CACHE/libs" "$FCM_CACHE/extracted" "$FCM_BUILD/fcm-res"
 
+# NOTE 2026-12-28 crash fix 2 (proven, King crash logs Dbx7kd/JVPVgk/yAHvtr):
+# firebase-annotations 16.1.0 lacks annotations/concurrent/Background
+# (added 16.2.0); FirebaseInstallationsRegistrar loads Background.class
+# at FirebaseApp init -> NoClassDefFoundError in FirebaseInitProvider,
+# all 3 apps crash on open. Keep >=16.2.0.
 # NOTE 2026-12-28 crash fix: annotation/collection plain jars are KMP
 # metadata with ZERO .class files, and coroutines/concurrent/arch-core
 # transitive deps were missing -> NoClassDefFoundError on app open in
@@ -28,7 +33,7 @@ com.google.firebase firebase-iid-interop 17.1.0 aar
 com.google.firebase firebase-measurement-connector 19.0.0 aar
 com.google.firebase firebase-datatransport 18.1.7 aar
 com.google.firebase firebase-encoders-json 18.0.0 aar
-com.google.firebase firebase-annotations 16.1.0 jar
+com.google.firebase firebase-annotations 16.2.0 jar
 com.google.firebase firebase-encoders 17.0.0 jar
 com.google.firebase firebase-encoders-proto 16.0.0 jar
 com.google.android.gms play-services-base 18.2.0 aar
@@ -48,6 +53,7 @@ androidx.lifecycle lifecycle-common 2.7.0 jar
 androidx.collection collection 1.0.0 jar
 org.jetbrains.kotlin kotlin-stdlib 1.9.0 jar
 com.google.errorprone error_prone_annotations 2.18.0 jar
+com.google.code.findbugs jsr305 3.0.2 jar
 javax.inject javax.inject 1 jar
 com.google.guava listenablefuture 1.0 jar
 androidx.concurrent concurrent-futures 1.1.0 jar
