@@ -675,15 +675,29 @@ export default function AdminProducts() {
     if (galleryBusy.current) {
       setUploadOk(L(`⏳ ${pasteQueue.current.length}ta pic line-e ache — ager gula shesh hole auto add + detail ashbe`,
                     `⏳ ${pasteQueue.current.length} photo(s) queued — auto add + details after the current batch`));
+      // King 2026-12-28: Operator multiple paste jai, Admin-e jai na.
+      // Watchdog: queued pics must drain even if a busy flag / batch
+      // error ever strands them — retry until the queue is empty.
+      setTimeout(() => { void drainPasteQueue(); }, 1000);
       return;
     }
     await drainPasteQueue();
   }
   async function drainPasteQueue() {
-    if (galleryBusy.current) return;
-    while (pasteQueue.current.length) {
-      const list = pasteQueue.current.splice(0, 8);
-      await processPastedBatch(list);
+    if (galleryBusy.current) {
+      if (pasteQueue.current.length)
+        setTimeout(() => { void drainPasteQueue(); }, 1000);
+      return;
+    }
+    try {
+      while (pasteQueue.current.length) {
+        const list = pasteQueue.current.splice(0, 8);
+        await processPastedBatch(list);
+      }
+    } finally {
+      galleryBusy.current = false;
+      if (pasteQueue.current.length)
+        setTimeout(() => { void drainPasteQueue(); }, 0);
     }
   }
   async function processPastedBatch(list: File[]) {
@@ -839,10 +853,18 @@ export default function AdminProducts() {
   }
   function handlePasteData(dt: DataTransfer | null): boolean {
     if (!dt) return false;
-    const files = Array.from(dt.files || []).filter(f => f.type.startsWith("image/"));
-    const itemFiles = files.length ? files
-      : Array.from(dt.items || []).filter(i => i.type.startsWith("image/"))
-          .map(i => i.getAsFile()).filter(Boolean) as File[];
+    // Multiple paste: dt.files AND dt.items can each carry pics
+    // (Admin app dropped some) — merge both, dedupe same pic once.
+    const seen = new Set<string>();
+    const itemFiles = [
+      ...Array.from(dt.files || []).filter(f => f.type.startsWith("image/")),
+      ...(Array.from(dt.items || []).filter(i => i.type.startsWith("image/"))
+          .map(i => i.getAsFile()).filter(Boolean) as File[]),
+    ].filter(f => {
+      const k = `${f.type}:${f.size}:${f.name || ""}`;
+      if (seen.has(k)) return false;
+      seen.add(k); return true;
+    });
     if (itemFiles.length) {
       processPastedFiles(itemFiles.map((f, i) => f.name ? f : pastedFile(f, i)));
       return true;
@@ -896,26 +918,34 @@ export default function AdminProducts() {
     try {
       // King 2026-12-26: inside the app WebView navigator.clipboard
       // is blocked — read the system clipboard via the native bridge.
+      // King 2026-12-28: Operator multiple paste jai, Admin-e jai na.
+      // Native bridge returns ONE pic — never stop there. Collect
+      // native + every clipboard.read item, dedupe, process ALL.
+      const collected: File[] = [];
+      const seenPic = new Set<string>();
+      const collect = (f: File | null) => {
+        if (!f) return;
+        const k = `${f.type}:${f.size}`;
+        if (seenPic.has(k)) return;
+        seenPic.add(k); collected.push(f);
+      };
       const nativeData = (window as any).FirozaNative?.readClipboardImage?.();
-      if (typeof nativeData === "string" && nativeData.startsWith("data:image/")) {
-        const f = await fileFromImageSrc(nativeData);
-        if (f) { await processPastedFiles([f]); return; }
-      }
+      if (typeof nativeData === "string" && nativeData.startsWith("data:image/"))
+        collect(await fileFromImageSrc(nativeData));
       const clip: any = navigator.clipboard;
       if (clip?.read) {
-        const items = await clip.read();
-        const files: File[] = [];
+        const items = await clip.read().catch(() => []);
         for (const item of items || []) {
           // One format per clipboard item — same pic in png+jpeg is
           // ONE pic, not two. Multiple items = multiple pics.
           const type = (item.types || []).find((t: string) => String(t).startsWith("image/"));
           if (type) {
-            const blob = await item.getType(type);
-            if (blob) files.push(pastedFile(blob, files.length));
+            const blob = await item.getType(type).catch(() => null);
+            if (blob) collect(pastedFile(blob, collected.length));
           }
         }
-        if (files.length) { await processPastedFiles(files); return; }
       }
+      if (collected.length) { await processPastedFiles(collected); return; }
       const text = clip?.readText ? await clip.readText().catch(() => "") : "";
       const urls = imageUrlsFromPaste(text, "");
       if (urls.length) { await processPastedUrls(urls); return; }
