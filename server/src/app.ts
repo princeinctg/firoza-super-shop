@@ -1299,8 +1299,8 @@ export function createApp() {
         + lines.slice(0, 14).map(l => l ? `<p style="margin:6px 0">${esc(l)}</p>` : "").join("")
         + `<div style="text-align:center">${btn(yesToken, "yes", "✅ Yes, it was me", "#16a34a")}${btn(noToken, "no", "❌ No, it wasn't me", "#dc2626")}</div>`
         + `<p style="color:#94a3b8;font-size:13px">Buttons work once and expire in 24 hours. Opening the link alone changes nothing. Firoza Super Shop will never ask for your password or code.</p></div>`;
-      await notifyStaff({ title: `🔐 ${panelLabel} login — ami login korsi?`,
-        message: `${user.name || ""} (${user.email || ""}) • ${via} • ${deviceInfoLines(ctx).join(" • ")} • ${dhakaTime(ctx.at)}`,
+      await notifyStaff({ title: `🔐 ${panelLabel} login hoyeche — apni korsen?`,
+        message: `Eta apnar nijer login alert — criminal na. Apni na hole email-er "No" button chapben. • ${user.name || ""} (${user.email || ""}) • ${via} • ${deviceInfoLines(ctx).join(" • ")} • ${dhakaTime(ctx.at)}`,
         type: "login-confirm", category: "security",
         link: panel === "admin" ? "/security" : "/operators",
         roles: ["admin", "manager"], actor: user,
@@ -1310,7 +1310,7 @@ export function createApp() {
         "firozasuparshop@gmail.com",
       ])];
       await Promise.allSettled(recipients.map(to => sendMail(to,
-        `🔐 ${panelLabel} login — ami login korsi? Firoza Super Shop`,
+        `🔐 ${panelLabel} login hoyeche — apni korsen? Firoza Super Shop`,
         html, lines.join("\n"),
         { type: "login-confirm-alert", dedupeKey: `login-confirm:${doc._id}:${to}` })));
     } catch (e: any) { console.error("login confirm alert failed:", e?.message || e); }
@@ -7524,8 +7524,13 @@ export function createApp() {
   });
   // Customer/staff Web Push (PWA/browser route; native apps use FCM above).
   app.get("/api/notifications/push/public-key", auth, async (_req, res) => {
-    const v = await getVapid();
-    res.json({ success: true, data: { publicKey: v.publicKey } });
+    try {
+      const v = await getVapid();
+      res.json({ success: true, data: { publicKey: v.publicKey } });
+    } catch (e: any) {
+      console.error("web-push public-key failed:", e?.message || e);
+      res.status(503).json({ success: false, message: "Push notification ekhon ready na, pore abar try korun / Push notifications are not ready right now" });
+    }
   });
   app.post("/api/notifications/push/subscribe", auth, async (req, res) => {
     const sub = req.body?.subscription || req.body;
@@ -7558,8 +7563,13 @@ export function createApp() {
 
   // ---------- WEB PUSH (admin alarm outside website) ----------
   app.get("/api/admin/push/public-key", ...A, async (_req, res) => {
-    const v = await getVapid();
-    res.json({ success: true, data: { publicKey: v.publicKey, subscriptions: await PushSubscription.countDocuments({}) } });
+    try {
+      const v = await getVapid();
+      res.json({ success: true, data: { publicKey: v.publicKey, subscriptions: await PushSubscription.countDocuments({}) } });
+    } catch (e: any) {
+      console.error("web-push admin public-key failed:", e?.message || e);
+      res.status(503).json({ success: false, message: "Push notification ekhon ready na, pore abar try korun / Push notifications are not ready right now" });
+    }
   });
   app.post("/api/admin/push/subscribe", ...A, async (req, res) => {
     const sub = req.body?.subscription || req.body;
@@ -7724,8 +7734,8 @@ export function createApp() {
     console.error(err?.message);
     if (!err?.status && err?.code !== 11000 && Date.now() - lastSystemAlert > 10 * 60_000) {
       lastSystemAlert = Date.now();
-      void notifyStaff({ title: "⚠️ System error", type: "system-error", category: "system",
-        message: String(err?.message || "Unknown server error").slice(0, 500),
+      void notifyStaff({ title: "⚠️ Server-e ekta problem hoyeche / A server problem happened", type: "system-error", category: "system",
+        message: "Shop server-e ekta technical problem hoyeche, kaj cholse. Customer order/payment-e problem hole janaben. / A technical problem happened on the shop server and it is being looked at.",
         link: "/", roles: ["admin", "manager"], push: false,
         dedupeKey: `system:${new Date().toISOString().slice(0, 13)}:${String(err?.message || "").slice(0, 80)}` }).catch(() => {});
     }

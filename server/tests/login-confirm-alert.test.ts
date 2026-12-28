@@ -19,7 +19,7 @@ const waitFor = async (fn: () => boolean | Promise<boolean>, ms = 10000) => {
   return false;
 };
 const loginMail = (panel: string, from = 0) =>
-  mails.slice(from).find(m => String(m.subject).includes(`${panel} login — ami login korsi`));
+  mails.slice(from).find(m => String(m.subject).includes(`${panel} login hoyeche — apni korsen`));
 const tokenOf = (mail: any, decision: string) => {
   const m = String(mail.textContent).match(new RegExp(`login-confirm\\?token=([^&\\s]+)&decision=${decision}`));
   return m ? decodeURIComponent(m[1]) : "";

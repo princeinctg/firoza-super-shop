@@ -454,7 +454,7 @@ export const NOTIF_CATEGORY_META: Record<NotifCategory, {
               voiceBn: "পণ্য যুক্ত করতে হবে", vibration: [200, 100, 200, 100, 200] },
   stock:    { bn: "স্টক শেষ / কম", en: "Stock out / low", icon: "📦", color: "text-amber-700", bg: "bg-amber-100", border: "border-amber-500",
               voiceBn: "পণ্য যুক্ত করতে হবে", vibration: [300, 100, 300, 100, 500] },
-  security: { bn: "নিরাপত্তা / ক্রিমিনাল", en: "Security / Criminal", icon: "🚨", color: "text-red-700", bg: "bg-red-100", border: "border-red-600",
+  security: { bn: "নিরাপত্তা", en: "Security", icon: "🔐", color: "text-red-700", bg: "bg-red-100", border: "border-red-600",
               voiceBn: "ক্রিমিনাল পাওয়া গেছে", vibration: [500, 150, 500, 150, 500, 150, 800] },
   info:     { bn: "অন্যান্য", en: "Other", icon: "🔔", color: "text-purple-700", bg: "bg-purple-100", border: "border-purple-500",
               voiceBn: "", vibration: [150] },
@@ -472,6 +472,19 @@ export function categoryForNotification(type?: string, category?: string): Notif
 export function notifCategoryLabel(cat: NotifCategory, bn: boolean): string {
   const m = NOTIF_CATEGORY_META[cat];
   return `${m.icon} ${bn ? m.bn : m.en}`;
+}
+/** King 2026-12-28: nijer successful login = Security alert, criminal na.
+ *  Criminal label sudhu failed/suspicious/crime type-e. */
+export function isCriminalNotification(type?: string, title?: string): boolean {
+  const t = String(type || "").toLowerCase();
+  if (/login-confirm|logout|google.*login|password-changed/.test(t)) return false;
+  return /crime|criminal|screenshot|download|face-failure|operator-call|unknown-staff|blocked|theft/.test(t)
+    || /ক্রিমিনাল|গোপনে|download|screenshot/i.test(String(title || ""));
+}
+export function notifLabelFor(type: string | undefined, title: string | undefined, cat: NotifCategory, bn: boolean): string {
+  if (cat === "security" && isCriminalNotification(type, title))
+    return bn ? "🚨 ক্রিমিনাল" : "🚨 Criminal";
+  return notifCategoryLabel(cat, bn);
 }
 export type NotifPrefKind = "sound" | "voice" | "vibration";
 export function notifPref(cat: NotifCategory, kind: NotifPrefKind): boolean {

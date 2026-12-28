@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reveal } from "@/components/ui";
-import { api, localizeMessage } from "@/lib/api";
+import { api, API, localizeMessage } from "@/lib/api";
 import { setSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 import { MailCheck } from "lucide-react";
@@ -94,6 +94,21 @@ export default function Register() {
               <span>{L("আমার পছন্দ অনুযায়ী আকর্ষণীয় অফার ও বিজ্ঞাপন পেতে সম্মতি দিচ্ছি (ঐচ্ছিক)", "I consent to receive attractive offers and ads based on my preferences (optional)")}</span>
             </label>
             <button disabled={busy} className="grad text-white font-black w-full py-3 rounded-full disabled:opacity-60">{L("সাইন আপ করুন ও ওটিপি নিন", "Sign Up & Get OTP")}</button>
+            <button type="button" onClick={() => {
+                const n = new URLSearchParams(location.search).get("next");
+                const next = n && n.startsWith("/") && !n.startsWith("//") && !n.includes("\\") ? n : "/orders";
+                const app = (window as any).FirozaNative ? "&app=customer" : "";
+                location.href = `${API}/api/auth/google?return_to=${encodeURIComponent(location.origin)}&next=${encodeURIComponent(next)}${app}`;
+              }}
+              className="w-full border-2 font-bold py-3 rounded-full flex items-center justify-center gap-3 bg-white hover:bg-slate-50">
+              <svg aria-hidden="true" viewBox="0 0 48 48" className="h-5 w-5 shrink-0">
+                <path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/>
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/>
+                <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/>
+              </svg>
+              <span>{L("Google দিয়ে সাইন আপ করুন", "Sign up with Google")}</span>
+            </button>
             <p className="text-center text-sm">{t("alreadyAccount")} <Link href={loginHref} className="text-purple-700 font-bold">{t("login")}</Link></p>
           </form>
         ) : (

@@ -11,7 +11,7 @@ import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/Col
 import AppIcon from "@/components/AppIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -1060,7 +1060,7 @@ function BellDropdown({ notifs, unread, align, shakeKey, onMarkRead, onMarkAll, 
                       <AppIcon kind={n.type.includes("order") ? "bellRing" : isStockType(n.type) ? "warning" : "bell"} size={16} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={`inline-block text-[11px] font-black px-2 py-0.5 rounded-full mb-1 ${NOTIF_CATEGORY_META[n.category].bg} ${NOTIF_CATEGORY_META[n.category].color}`}>{notifCategoryLabel(n.category, lang !== "en")}</span>
+                      <span className={`inline-block text-[11px] font-black px-2 py-0.5 rounded-full mb-1 ${NOTIF_CATEGORY_META[n.category].bg} ${NOTIF_CATEGORY_META[n.category].color}`}>{notifLabelFor(n.type, n.title, n.category, lang !== "en")}</span>
                       <span className={`block text-sm leading-snug ${n.isRead ? "" : "font-black"}`}>{n.title}</span>
                       {(n.productName || n.message) && (
                         <span className="block text-xs text-slate-500 mt-0.5 break-words">
