@@ -38,11 +38,14 @@ describe("paste multiple + Upload rename 2026-12-28", () => {
       expect(page).toContain("readable pic must attach at any size");
       expect(page).not.toContain('data-paste-box="1" contentEditable suppressContentEditableWarning role="textbox" tabIndex');
       const cam = read(`${panel}/src/lib/ai-camera.ts`);
-      // white-bg fallback chain: local flood -> imgly model -> Gemini
-      // -> full-scale original; corner-verify before any white claim
+      // white-bg chain: local flood -> server RMBG model -> Gemini
+      // -> full-scale original; corner-verify before any white claim.
+      // Phone-side ISNet removed 2026-12-28 (54MB WebView download
+      // silently failed on King's phone).
       expect(cam).toContain("floodFillBgMask");
-      expect(cam).toContain("imglyWhiteBg");
-      expect(cam).toContain("preloadImgly");
+      expect(cam).not.toContain("imglyWhiteBg");
+      expect(cam).toContain("/api/admin/product-image/warm");
+      expect(cam).toContain("karon:");
       expect(cam).toContain('kind: "fullscale"');
       expect(cam).toContain("whiteBgPasses(v)");
     });

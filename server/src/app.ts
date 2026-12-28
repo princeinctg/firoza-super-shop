@@ -16,6 +16,7 @@ import { sendFcmToUsers, sendFcmToRoles, fcmConfigured } from "./fcm";
 import { publicMarketing, adminMarketing, saveMarketing, sendCapiEvent, marketingAudience, audienceCsv } from "./marketing";
 import { analyzeImage, rankProducts } from "./visual-search";
 import { enhanceProductImage, extractProductDetails } from "./product-image-ai";
+import { whiteBgWithModel, warmWhiteBgModel, type WhiteBgResult } from "./white-bg-model";
 import { notifyStaff, orderSummary } from "./staff-notifications";
 import { SecurityEvent, PasswordResetRequest, LoginConfirmRequest, OperatorInvite, TwoFactorChallenge, FaceTemplate, FaceChallenge, FaceAttempt } from "./models";
 import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
@@ -5287,15 +5288,32 @@ export function createApp() {
   // processed preview dataUrl only; client chooses processed/original,
   // then saves the chosen one to MongoDB via /upload/image above.
   // Gemini fail/quota -> clear error, client falls back to original.
+  // King 2026-12-28: AI Camera tap-e server white-bg model warm kore
+  // rakha hoi (asset download + session), jate pic submit-e wait kom lage.
+  app.post("/api/admin/product-image/warm", ...A, rateLimit({ windowMs: 60_000, max: 20 }), async (_req, res) => {
+    const t0 = Date.now();
+    try { await warmWhiteBgModel(); res.json({ success: true, ready: true, ms: Date.now() - t0 }); }
+    catch (e: any) { res.status(503).json({ success: false, ready: false, message: String(e?.message || e).slice(0, 160) }); }
+  });
   app.post("/api/admin/product-image/enhance", ...A, rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {
-    // Image edit + packet-text read in parallel; details fail never blocks image.
-    const [r, ex] = await Promise.all([
-      enhanceProductImage(req.body?.dataUrl),
+    // White bg: server RMBG model FIRST (no quota, original pixels,
+    // packet text exact), Gemini Nano Banana fallback, honest
+    // per-route reasons. Detail read parallel, never blocks image.
+    const reasons: string[] = [];
+    const [model, ex] = await Promise.all([
+      whiteBgWithModel(req.body?.dataUrl).catch((e: any): WhiteBgResult => ({ ok: false, reason: String(e?.message || e) })),
       extractProductDetails(req.body?.dataUrl).catch(() => null),
     ]);
     const details = ex?.ok ? ex.details : null;
-    if (!r.ok) return res.status(r.status).json({ success: false, code: r.code, message: r.message, fallback: "original", details });
-    res.json({ success: true, dataUrl: r.dataUrl, model: r.model, provider: "gemini", details });
+    if (model.ok && model.dataUrl)
+      return res.json({ success: true, dataUrl: model.dataUrl, provider: model.provider, ms: model.ms, score: model.score, reasons, details });
+    if (model.reason) reasons.push(model.reason);
+    const r = await enhanceProductImage(req.body?.dataUrl);
+    if (!r.ok) {
+      reasons.push(r.message || "Gemini fail");
+      return res.status(r.status).json({ success: false, code: r.code, message: reasons.join(" | "), reasons, fallback: "original", details });
+    }
+    res.json({ success: true, dataUrl: r.dataUrl, model: r.model, provider: "gemini", reasons, details });
   });
   // Customer profile picture: MongoDB-stored upload, saved on user.
   app.post("/api/auth/profile/picture", auth, rateLimit({ windowMs: 60_000, max: 10 }), async (req, res) => {

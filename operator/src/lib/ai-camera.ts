@@ -9,7 +9,7 @@
 //     processed stays empty, Original is selected. No fake label.
 //  4. Pass -> white borders trimmed, product full-scale on a
 //     1600x1600 pure-white canvas (HD commercial finish).
-import { API, wakeAiServer } from "./api";
+import { API, wakeAiServer, api } from "./api";
 
 // King 2026-12-25 night white-bg OFF korechilen; 2026-12-28 abar
 // explicit ON: "Ha, white bg abar on koro" (Nano Banana moto, high
@@ -177,22 +177,22 @@ export function floodFillBgMask(data: Uint8ClampedArray, w: number, h: number) {
 }
 
 export async function localWhiteBg(original: string):
-  Promise<{ dataUrl: string; ms: number; score: number } | null> {
+  Promise<{ dataUrl: string; ms: number; score: number } | { reason: string }> {
   const t0 = performance.now();
   try {
     const { img, w, h, data } = await pixelsOf(original, 640);
     const mask = floodFillBgMask(data, w, h);
     let bg=0; for (let p=0;p<mask.length;p++) bg+=mask[p];
     const frac = bg/(w*h);
-    if (frac < 0.03 || frac > 0.97) return null;
+    if (frac < 0.03 || frac > 0.97) return { reason: `fast local: bg alada kora jai nai (${Math.round(frac*100)}%)` };
     // Product canvas at original resolution, bg punched out with
     // the upscaled (smoothed) mask, then over pure white.
     const prod=document.createElement("canvas");
     prod.width=img.naturalWidth; prod.height=img.naturalHeight;
-    const px=prod.getContext("2d"); if(!px) return null;
+    const px=prod.getContext("2d"); if(!px) return { reason: "fast local: canvas nai" };
     px.drawImage(img,0,0);
     const mc=document.createElement("canvas"); mc.width=w; mc.height=h;
-    const mx=mc.getContext("2d"); if(!mx) return null;
+    const mx=mc.getContext("2d"); if(!mx) return { reason: "fast local: canvas nai" };
     const mimg=mx.createImageData(w,h);
     for (let p=0;p<w*h;p++){ const i=p*4; mimg.data[i]=mimg.data[i+1]=mimg.data[i+2]=255; mimg.data[i+3]=mask[p]?255:0; }
     mx.putImageData(mimg,0,0);
@@ -202,15 +202,15 @@ export async function localWhiteBg(original: string):
     try { (px as any).filter="none"; } catch {}
     const out=document.createElement("canvas");
     out.width=prod.width; out.height=prod.height;
-    const ox=out.getContext("2d"); if(!ox) return null;
+    const ox=out.getContext("2d"); if(!ox) return { reason: "fast local: canvas nai" };
     ox.fillStyle="#ffffff"; ox.fillRect(0,0,out.width,out.height);
     ox.drawImage(prod,0,0);
     const raw=out.toDataURL("image/png");
     const v=await verifyWhiteCorners(raw);
-    if (!whiteBgPasses(v)) return null;
+    if (!whiteBgPasses(v)) return { reason: `fast local: room bg, corner matro ${Math.round(v.score*100)}% sada` };
     const dataUrl=await trimWhiteAndScale(raw);
     return { dataUrl, ms: Math.round(performance.now()-t0), score: v.score };
-  } catch { return null; }
+  } catch (e:any) { return { reason: `fast local fail: ${String(e?.message||e).slice(0,80)}` }; }
 }
 
 /** Full-scale original: trim uniform margins, scale longest side
@@ -247,56 +247,15 @@ export async function fullScaleOriginal(original: string): Promise<string> {
 }
 
 
-/** Real segmentation fallback (@imgly background-removal, ISNet
- * quint8) loaded from CDN on demand + preloaded on AI Camera tap.
- * No quota, no account, model cached by the WebView after first
- * download. Original pixels kept (text/logo exact), composite on
- * white, corner-verify, trim + 1600. Seconds, not milliseconds —
- * first run includes model download. */
-const IMGLY_URL = "https://unpkg.com/@imgly/background-removal@1.7.0/dist/index.mjs";
-let imglyMod: any = null;
-async function loadImgly() {
-  if (!imglyMod)
-    imglyMod = await (Function("u", "return import(u)") as any)(IMGLY_URL);
-  return imglyMod;
-}
-export function preloadImgly() {
-  void loadImgly().then((m) => m?.preload?.({ model: "isnet_quint8" })).catch(() => {});
-}
-export async function imglyWhiteBg(original: string, onStatus?: (s: string) => void):
-  Promise<{ dataUrl: string; ms: number; score: number } | null> {
-  const t0 = performance.now();
-  try {
-    const mod = await loadImgly();
-    const blob = await (await fetch(original)).blob();
-    const cut: Blob = await Promise.race([
-      mod.removeBackground(blob, {
-        model: "isnet_quint8",
-        output: { format: "image/png", quality: 1 },
-        progress: (key: string, cur: number, tot: number) => {
-          if (tot > 0) onStatus?.(`White bg model load hocche ${Math.round((cur / tot) * 100)}%…`);
-        },
-      }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error("imgly timeout")), 120_000)),
-    ]) as Blob;
-    const cutUrl = await new Promise<string>((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result || ""));
-      r.onerror = reject; r.readAsDataURL(cut);
-    });
-    const img = await loadImg(cutUrl);
-    const out = document.createElement("canvas");
-    out.width = img.naturalWidth; out.height = img.naturalHeight;
-    const ox = out.getContext("2d"); if (!ox) return null;
-    ox.fillStyle = "#ffffff"; ox.fillRect(0, 0, out.width, out.height);
-    ox.drawImage(img, 0, 0);
-    const raw = out.toDataURL("image/png");
-    const v = await verifyWhiteCorners(raw);
-    if (!whiteBgPasses(v)) return null;
-    const dataUrl = await trimWhiteAndScale(raw);
-    return { dataUrl, ms: Math.round(performance.now() - t0), score: v.score };
-  } catch { return null; }
-}
+/** King 2026-12-28: phone-side ISNet (@imgly) route REMOVED.
+ * First run downloaded ~42MB model + ~11MB WASM into the Android
+ * WebView on 4G, threaded WASM needs cross-origin isolation the
+ * panels do not have, 120s timeout + silent catch meant it never
+ * produced white bg on King's phone and King only saw the Gemini
+ * quota message. Segmentation now runs on the server (RMBG model,
+ * no quota, original pixels) via the enhance endpoint; the phone
+ * downloads nothing. Per-route failure reasons are shown in the UI
+ * note, never silent. */
 
 /** Wake the AI enhance service early (AI Camera tap) so the
  *  enhance call does not eat the cold-start. Fire-and-forget. */
@@ -305,7 +264,9 @@ export function preloadAiModel() {
   // Loop-ping until the sleeping AI service returns real health
   // JSON (deduped in wakeAiServer) — one ping was not enough.
   void wakeAiServer();
-  preloadImgly(); // warm bg-removal model before pic submit (King speed)
+  // Warm the server white-bg model (asset download + session) while
+  // King frames the photo, so submit does not eat the cold start.
+  void api("/api/admin/product-image/warm", { method: "POST", body: "{}" }).catch(() => {});
 }
 
 /** Detail-only AI Camera (white bg OFF): packet text read kore detail
@@ -328,7 +289,22 @@ export async function aiCameraDetailOnly(
 }
 
 export type EnhanceFn = (dataUrl: string, strict: boolean) =>
-  Promise<{ dataUrl: string; details: any }>;
+  Promise<{ dataUrl: string; details: any; provider?: string; ms?: number; reasons?: string[] }>;
+
+/** Server model decodes JPG/PNG; phone compress gives WebP. Convert
+ *  once for the enhance call (detail read keeps the original). */
+async function toJpegForServer(dataUrl: string): Promise<string> {
+  if (/^data:image\/(jpe?g|png);/i.test(dataUrl)) return dataUrl;
+  try {
+    const img = await loadImg(dataUrl);
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const cx = c.getContext("2d"); if (!cx) return dataUrl;
+    cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, c.width, c.height);
+    cx.drawImage(img, 0, 0);
+    return c.toDataURL("image/jpeg", 0.9);
+  } catch { return dataUrl; }
+}
 
 /** Server-only AI Camera. `enhance` is injected by the page (api()
  *  with staff auth). Verify-before-padding + one strict retry +
@@ -346,55 +322,56 @@ export async function aiCameraServer(
     if (d) onDetails?.(d);
     return d;
   }).catch(() => null);
+  const reasons: string[] = [];
   onStatus?.("White bg hocche (fast)… detail parallel portese, wait lagbe na");
   const local = await localWhiteBg(original);
-  if (local) {
+  if ("dataUrl" in local) {
     return {
       processed: local.dataUrl, details: null, score: local.score, kind: "white",
       note: `✅ White bg hoise (${local.ms}ms, corner ${Math.round(local.score * 100)}% sada, full-scale) — packet lekha original tai ache, check kore Use all chapao`,
     };
   }
-  onStatus?.("White bg model diye hocche… detail parallel portese");
-  const seg = await imglyWhiteBg(original, onStatus);
-  if (seg) {
-    return {
-      processed: seg.dataUrl, details: null, score: seg.score, kind: "white",
-      note: `✅ White bg hoise (${(seg.ms / 1000).toFixed(1)}s, corner ${Math.round(seg.score * 100)}% sada, full-scale) — packet lekha original tai ache, check kore Use all chapao`,
-    };
-  }
-  onStatus?.("Model white bg hoyni — Nano Banana try hocche, detail parallel portese");
+  reasons.push(local.reason);
+  // Server route: RMBG model first (no quota, original pixels,
+  // commercial enhancement + soft shadow), Gemini fallback inside
+  // the same endpoint. One call — a client retry would redo the
+  // ~14s model inference for nothing.
+  onStatus?.("Server model diye white bg hocche (kichu second)… detail parallel portese");
   let details: any = null;
   let lastScore = 0;
-  let lastError = "";
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    try {
-      if (attempt === 2) onStatus?.("White bg perfect hoyni, abar try hocche…");
-      const r = await enhance(original, attempt === 2);
-      if (r.details) details = r.details;
-      if (!r.dataUrl) { lastError = "AI server pic dey nai"; continue; }
+  try {
+    const jpeg = await toJpegForServer(original);
+    const r = await enhance(jpeg, false);
+    if (r.details) details = r.details;
+    if (r.reasons?.length) reasons.push(...r.reasons);
+    if (r.dataUrl) {
       const v = await verifyWhiteCorners(r.dataUrl);
       lastScore = v.score;
       if (whiteBgPasses(v)) {
-        const processed = await trimWhiteAndScale(r.dataUrl);
+        // Server model output is already 1600 full-scale + shadow;
+        // trim/re-scale would crop the shadow, keep as-is. Gemini
+        // output still gets the trim + 1600 finish.
+        const processed = r.provider === "rmbg-model" ? r.dataUrl : await trimWhiteAndScale(r.dataUrl);
         if (!details) details = await fastDetails;
+        const secs = r.ms ? ` ${(r.ms / 1000).toFixed(1)}s,` : "";
         return {
           processed, details, score: v.score, kind: "white",
-          note: `✅ Nano Banana white bg hoise (corner ${Math.round(v.score * 100)}% sada) — check kore Use all chapao`,
+          note: `✅ White bg hoise (${r.provider === "rmbg-model" ? "server model" : "Nano Banana"},${secs} corner ${Math.round(v.score * 100)}% sada, full-scale) — packet lekha original tai ache, check kore Use all chapao`,
         };
       }
-      lastError = `bg puropuri sada hoyni (corner ${Math.round(v.score * 100)}%)`;
-    } catch (e: any) {
-      lastError = String(e?.message || e || "AI server fail");
-      if (e?.details) details = e.details;
-      // Quota / auth errors will not heal on an immediate retry.
-      if (e?.status === 429 || e?.status === 401 || e?.status === 403) break;
-    }
+      reasons.push(`server pic corner matro ${Math.round(v.score * 100)}% sada`);
+    } else reasons.push("AI server pic dey nai");
+  } catch (e: any) {
+    if (e?.details) details = e.details;
+    const serverReasons = e?.reasons || e?.body?.reasons || e?.data?.reasons;
+    if (Array.isArray(serverReasons) && serverReasons.length) reasons.push(...serverReasons);
+    else reasons.push(String(e?.message || e || "AI server fail").slice(0, 160));
   }
   if (!details) details = await fastDetails;
   const full = await fullScaleOriginal(original);
   return {
     processed: full, details, score: lastScore, kind: "fullscale",
-    note: `⚠ White bg hoyni — ${lastError.slice(0, 120)}. Full-scale original ready (boro pic, lekha exact) — Original o select kora jabe. Fake white bg deya hobe na.`,
+    note: `⚠ White bg hoyni — karon: ${reasons.join(" | ").slice(0, 260)}. Full-scale original ready (boro pic, lekha exact) — Original o select kora jabe. Fake white bg deya hobe na.`,
   };
 }
 

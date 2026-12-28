@@ -528,7 +528,7 @@ export default function AdminProducts() {
             ? await aiCameraDetailOnly(original, statusCb, detailCb)
             : await aiCameraServer(original, async (dataUrl, strict) => {
             const d = await api("/api/admin/product-image/enhance", { method: "POST", signal: timeoutSignal(300_000).signal, body: JSON.stringify({ dataUrl, strict }) });
-            return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null };
+            return { dataUrl: d?.dataUrl || d?.data?.dataUrl || "", details: d?.details || null, provider: d?.provider, ms: d?.ms, reasons: d?.reasons };
           }, statusCb, detailCb);
           if (gen !== aiGen.current) continue; // closed while detail read
           if (r.details) {
