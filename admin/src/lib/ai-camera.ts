@@ -136,6 +136,168 @@ export async function trimWhiteAndScale(dataUrl: string): Promise<string> {
   return upscaleWhite(out.toDataURL("image/png"), 1600);
 }
 
+
+/** King 2026-12-28 16:54: Gemini quota finished, white bg hoyni.
+ * Fast local fallback FIRST (no quota, no server): edge flood-fill
+ * background removal on a downscaled mask, composite original pixels
+ * (packet text/logo/colour exact — nothing regenerated) on pure
+ * white, corner-verify the RAW composite, trim + 1600 full-scale.
+ * Complex room/hand bg that flood-fill cannot honestly remove
+ * fails verify -> Gemini next -> full-scale original last. Never
+ * label a room-bg crop "white bg". */
+export function floodFillBgMask(data: Uint8ClampedArray, w: number, h: number) {
+  const seed: number[][] = [];
+  for (const [sx, sy] of [[0,0],[w-1,0],[0,h-1],[w-1,h-1]]) {
+    let r=0,g=0,b=0,n=0;
+    for (let y=Math.max(0,sy-2); y<=Math.min(h-1,sy+2); y++)
+      for (let x=Math.max(0,sx-2); x<=Math.min(w-1,sx+2); x++) {
+        const i=(y*w+x)*4; r+=data[i]; g+=data[i+1]; b+=data[i+2]; n++;
+      }
+    seed.push([r/n,g/n,b/n]);
+  }
+  const distSeed = (i:number) => Math.min(...seed.map(([r,g,b]) =>
+    (data[i]-r)**2 + (data[i+1]-g)**2 + (data[i+2]-b)**2));
+  const mask = new Uint8Array(w*h);
+  const queue = new Int32Array(w*h);
+  let qh=0, qt=0;
+  const push=(p:number)=>{ if(!mask[p]){ mask[p]=1; queue[qt++]=p; } };
+  for (let x=0;x<w;x++){ push(x); push((h-1)*w+x); }
+  for (let y=0;y<h;y++){ push(y*w); push(y*w+w-1); }
+  while (qh<qt) {
+    const p=queue[qh++], x=p%w, y=(p/w)|0, i=p*4;
+    for (const [nx,ny] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]) {
+      if (nx<0||ny<0||nx>=w||ny>=h) continue;
+      const np=ny*w+nx; if (mask[np]) continue;
+      const ni=np*4;
+      const step=(data[ni]-data[i])**2+(data[ni+1]-data[i+1])**2+(data[ni+2]-data[i+2])**2;
+      if (step<=28*28 && distSeed(ni)<=72*72) push(np);
+    }
+  }
+  return mask;
+}
+
+export async function localWhiteBg(original: string):
+  Promise<{ dataUrl: string; ms: number; score: number } | null> {
+  const t0 = performance.now();
+  try {
+    const { img, w, h, data } = await pixelsOf(original, 640);
+    const mask = floodFillBgMask(data, w, h);
+    let bg=0; for (let p=0;p<mask.length;p++) bg+=mask[p];
+    const frac = bg/(w*h);
+    if (frac < 0.03 || frac > 0.97) return null;
+    // Product canvas at original resolution, bg punched out with
+    // the upscaled (smoothed) mask, then over pure white.
+    const prod=document.createElement("canvas");
+    prod.width=img.naturalWidth; prod.height=img.naturalHeight;
+    const px=prod.getContext("2d"); if(!px) return null;
+    px.drawImage(img,0,0);
+    const mc=document.createElement("canvas"); mc.width=w; mc.height=h;
+    const mx=mc.getContext("2d"); if(!mx) return null;
+    const mimg=mx.createImageData(w,h);
+    for (let p=0;p<w*h;p++){ const i=p*4; mimg.data[i]=mimg.data[i+1]=mimg.data[i+2]=255; mimg.data[i+3]=mask[p]?255:0; }
+    mx.putImageData(mimg,0,0);
+    px.globalCompositeOperation="destination-out";
+    try { (px as any).filter="blur(2px)"; } catch {}
+    px.drawImage(mc,0,0,prod.width,prod.height);
+    try { (px as any).filter="none"; } catch {}
+    const out=document.createElement("canvas");
+    out.width=prod.width; out.height=prod.height;
+    const ox=out.getContext("2d"); if(!ox) return null;
+    ox.fillStyle="#ffffff"; ox.fillRect(0,0,out.width,out.height);
+    ox.drawImage(prod,0,0);
+    const raw=out.toDataURL("image/png");
+    const v=await verifyWhiteCorners(raw);
+    if (!whiteBgPasses(v)) return null;
+    const dataUrl=await trimWhiteAndScale(raw);
+    return { dataUrl, ms: Math.round(performance.now()-t0), score: v.score };
+  } catch { return null; }
+}
+
+/** Full-scale original: trim uniform margins, scale longest side
+ * to 1600, original pixels only — no bg claim, text exact. */
+export async function fullScaleOriginal(original: string): Promise<string> {
+  try {
+    const { img, w, h, data } = await pixelsOf(original, 640);
+    let r=0,g=0,b=0,n=0;
+    for (let x=0;x<w;x++) for (const y of [0,h-1]) { const i=(y*w+x)*4; r+=data[i];g+=data[i+1];b+=data[i+2];n++; }
+    for (let y=0;y<h;y++) for (const x of [0,w-1]) { const i=(y*w+x)*4; r+=data[i];g+=data[i+1];b+=data[i+2];n++; }
+    r/=n; g/=n; b/=n;
+    let minX=w,minY=h,maxX=-1,maxY=-1;
+    for (let y=0;y<h;y++) for (let x=0;x<w;x++) {
+      const i=(y*w+x)*4;
+      const d=(data[i]-r)**2+(data[i+1]-g)**2+(data[i+2]-b)**2;
+      if (d>36*36){ if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y; }
+    }
+    const sx=img.naturalWidth/w, sy=img.naturalHeight/h;
+    let cx0=0,cy0=0,cw=img.naturalWidth,ch=img.naturalHeight;
+    if (maxX>=0 && (maxX-minX)<w*0.98 || maxY>=0 && (maxY-minY)<h*0.98) {
+      const pad=Math.round(Math.max(maxX-minX,maxY-minY)*0.02);
+      cx0=Math.max(0,Math.round((minX-pad)*sx)); cy0=Math.max(0,Math.round((minY-pad)*sy));
+      cw=Math.min(img.naturalWidth-cx0,Math.round((maxX-minX+1+pad*2)*sx));
+      ch=Math.min(img.naturalHeight-cy0,Math.round((maxY-minY+1+pad*2)*sy));
+    }
+    const scale=1600/Math.max(cw,ch);
+    const out=document.createElement("canvas");
+    out.width=Math.max(1,Math.round(cw*scale)); out.height=Math.max(1,Math.round(ch*scale));
+    const ox=out.getContext("2d"); if(!ox) return original;
+    ox.imageSmoothingEnabled=true; (ox as any).imageSmoothingQuality="high";
+    ox.drawImage(img,cx0,cy0,cw,ch,0,0,out.width,out.height);
+    return out.toDataURL("image/jpeg",0.92);
+  } catch { return original; }
+}
+
+
+/** Real segmentation fallback (@imgly background-removal, ISNet
+ * quint8) loaded from CDN on demand + preloaded on AI Camera tap.
+ * No quota, no account, model cached by the WebView after first
+ * download. Original pixels kept (text/logo exact), composite on
+ * white, corner-verify, trim + 1600. Seconds, not milliseconds —
+ * first run includes model download. */
+const IMGLY_URL = "https://unpkg.com/@imgly/background-removal@1.7.0/dist/index.mjs";
+let imglyMod: any = null;
+async function loadImgly() {
+  if (!imglyMod)
+    imglyMod = await (Function("u", "return import(u)") as any)(IMGLY_URL);
+  return imglyMod;
+}
+export function preloadImgly() {
+  void loadImgly().then((m) => m?.preload?.({ model: "isnet_quint8" })).catch(() => {});
+}
+export async function imglyWhiteBg(original: string, onStatus?: (s: string) => void):
+  Promise<{ dataUrl: string; ms: number; score: number } | null> {
+  const t0 = performance.now();
+  try {
+    const mod = await loadImgly();
+    const blob = await (await fetch(original)).blob();
+    const cut: Blob = await Promise.race([
+      mod.removeBackground(blob, {
+        model: "isnet_quint8",
+        output: { format: "image/png", quality: 1 },
+        progress: (key: string, cur: number, tot: number) => {
+          if (tot > 0) onStatus?.(`White bg model load hocche ${Math.round((cur / tot) * 100)}%…`);
+        },
+      }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("imgly timeout")), 120_000)),
+    ]) as Blob;
+    const cutUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result || ""));
+      r.onerror = reject; r.readAsDataURL(cut);
+    });
+    const img = await loadImg(cutUrl);
+    const out = document.createElement("canvas");
+    out.width = img.naturalWidth; out.height = img.naturalHeight;
+    const ox = out.getContext("2d"); if (!ox) return null;
+    ox.fillStyle = "#ffffff"; ox.fillRect(0, 0, out.width, out.height);
+    ox.drawImage(img, 0, 0);
+    const raw = out.toDataURL("image/png");
+    const v = await verifyWhiteCorners(raw);
+    if (!whiteBgPasses(v)) return null;
+    const dataUrl = await trimWhiteAndScale(raw);
+    return { dataUrl, ms: Math.round(performance.now() - t0), score: v.score };
+  } catch { return null; }
+}
+
 /** Wake the AI enhance service early (AI Camera tap) so the
  *  enhance call does not eat the cold-start. Fire-and-forget. */
 export function preloadAiModel() {
@@ -143,6 +305,7 @@ export function preloadAiModel() {
   // Loop-ping until the sleeping AI service returns real health
   // JSON (deduped in wakeAiServer) — one ping was not enough.
   void wakeAiServer();
+  preloadImgly(); // warm bg-removal model before pic submit (King speed)
 }
 
 /** Detail-only AI Camera (white bg OFF): packet text read kore detail
@@ -151,13 +314,13 @@ export function preloadAiModel() {
 export async function aiCameraDetailOnly(
   original: string, onStatus?: (s: string) => void,
   onDetails?: (d: any) => void,
-): Promise<{ processed: string; details: any; note: string; score: number }> {
+): Promise<{ processed: string; details: any; note: string; score: number; kind: string }> {
   onStatus?.("Product detail portese… white bg OFF, original pic use hobe");
   const details = await readProductDetails(original, (n, sec) =>
     onStatus?.(`Detail ekbar hoyni — ${sec}s pore abar try hocche (${n}/3)…`)).catch(() => null);
   if (details) onDetails?.(details);
   return {
-    processed: "", details, score: 0,
+    processed: "", details, score: 0, kind: "",
     note: details
       ? "✅ Detail ready — original pic use hobe (white bg OFF)"
       : "⚠ Detail paowa jai nai — original pic use hobe, detail nije likho (white bg OFF)",
@@ -173,7 +336,7 @@ export type EnhanceFn = (dataUrl: string, strict: boolean) =>
 export async function aiCameraServer(
   original: string, enhance: EnhanceFn, onStatus?: (s: string) => void,
   onDetails?: (d: any) => void,
-): Promise<{ processed: string; details: any; note: string; score: number }> {
+): Promise<{ processed: string; details: any; note: string; score: number; kind: string }> {
   // King 2026-12-25 night: white bg >1min lagleo product detail age
   // pore fill hobe. Detail read (main server visual-search, awake)
   // enhance/wake er SATHE parallel chole — enhance slow/fail holeo
@@ -183,7 +346,23 @@ export async function aiCameraServer(
     if (d) onDetails?.(d);
     return d;
   }).catch(() => null);
-  onStatus?.("White bg hocche (Nano Banana)… detail parallel portese, wait lagbe na");
+  onStatus?.("White bg hocche (fast)… detail parallel portese, wait lagbe na");
+  const local = await localWhiteBg(original);
+  if (local) {
+    return {
+      processed: local.dataUrl, details: null, score: local.score, kind: "white",
+      note: `✅ White bg hoise (${local.ms}ms, corner ${Math.round(local.score * 100)}% sada, full-scale) — packet lekha original tai ache, check kore Use all chapao`,
+    };
+  }
+  onStatus?.("White bg model diye hocche… detail parallel portese");
+  const seg = await imglyWhiteBg(original, onStatus);
+  if (seg) {
+    return {
+      processed: seg.dataUrl, details: null, score: seg.score, kind: "white",
+      note: `✅ White bg hoise (${(seg.ms / 1000).toFixed(1)}s, corner ${Math.round(seg.score * 100)}% sada, full-scale) — packet lekha original tai ache, check kore Use all chapao`,
+    };
+  }
+  onStatus?.("Model white bg hoyni — Nano Banana try hocche, detail parallel portese");
   let details: any = null;
   let lastScore = 0;
   let lastError = "";
@@ -199,7 +378,7 @@ export async function aiCameraServer(
         const processed = await trimWhiteAndScale(r.dataUrl);
         if (!details) details = await fastDetails;
         return {
-          processed, details, score: v.score,
+          processed, details, score: v.score, kind: "white",
           note: `✅ Nano Banana white bg hoise (corner ${Math.round(v.score * 100)}% sada) — check kore Use all chapao`,
         };
       }
@@ -212,9 +391,10 @@ export async function aiCameraServer(
     }
   }
   if (!details) details = await fastDetails;
+  const full = await fullScaleOriginal(original);
   return {
-    processed: "", details, score: lastScore,
-    note: `❌ White bg hoyni — ${lastError.slice(0, 120)}. Original select koro, ba abar AI Camera try koro. Fake white bg deya hobe na.`,
+    processed: full, details, score: lastScore, kind: "fullscale",
+    note: `⚠ White bg hoyni — ${lastError.slice(0, 120)}. Full-scale original ready (boro pic, lekha exact) — Original o select kora jabe. Fake white bg deya hobe na.`,
   };
 }
 

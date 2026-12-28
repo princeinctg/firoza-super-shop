@@ -56,7 +56,7 @@ export default function AdminProducts() {
   // each auto white-bg + high-scale, reorder/delete/set-cover, merged
   // packet details from ALL pics, then "Use all" saves to MongoDB.
   type AiPhoto = { id: string; name: string; side: string; original: string;
-    processed: string; error: string; note?: string; busy: boolean; details: any;
+    processed: string; processedKind?: string; error: string; note?: string; busy: boolean; details: any;
     choice: "processed" | "original" };
   const [aiPhotos, setAiPhotos] = useState<AiPhoto[]>([]);
   const [aiDetails, setAiDetails] = useState<any>(null);
@@ -544,7 +544,7 @@ export default function AdminProducts() {
           }
           setAiPhotos(ps => {
             const next = ps.map(p => p.id === id
-              ? { ...p, original, processed: r.processed, error: "", note: r.note, busy: false,
+              ? { ...p, original, processed: r.processed, processedKind: (r as any).kind || "", error: "", note: r.note, busy: false,
                   details: r.details || p.details || null, choice: (r.processed ? "processed" : "original") as "processed" | "original" } : p);
             refreshMergedDetails(next); return next;
           });
@@ -729,7 +729,7 @@ export default function AdminProducts() {
           // compress/upload fails — Save uploads the kept data URL
           // later. Losing the pic + generic error is what King saw.
           let keep = dataUrl;
-          if (!keep && file.size <= 900_000) {
+          if (!keep) { // readable pic must attach at any size (King Admin paste fail)
             keep = await new Promise<string>(resolve => {
               const r = new FileReader();
               r.onload = () => resolve(String(r.result || ""));
@@ -1313,7 +1313,7 @@ export default function AdminProducts() {
                 </button>
                 <p className="text-[11px] text-slate-500 mt-1">{L("Website theke pic copy kore Paste chapao — browser e Ctrl+V o cholbe.", "Copy a photo from a website, then press Paste — Ctrl+V works in a browser too.")}</p>
                 <p className="text-[11px] font-bold text-sky-700 mt-2">{L("Keyboard clipboard pic: niche box-e tap kore ekta ekta kore onek pic select koro — sob add hobe, detail auto ashbe ↓", "Keyboard clipboard: tap the box below and pick photos one by one — all are added, details auto-fill ↓")}</p>
-                <div data-paste-box="1" contentEditable suppressContentEditableWarning role="textbox" tabIndex={0}
+                <div data-paste-box="1" contentEditable suppressContentEditableWarning role="textbox"
                   aria-label={L("Paste box — ekhane pic paste koro", "Paste box — paste photo here")}
                   onPaste={onPasteBoxPaste} onInput={onPasteBoxInput}
                   onDragOver={e => e.preventDefault()} onDrop={onPasteBoxDrop}
@@ -1366,13 +1366,13 @@ export default function AdminProducts() {
                           </div>
                           <div className={`grid gap-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
                             <figure>{p.original ? <img src={p.original} alt="Original" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400">AI Camera…</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{L("Age — original","Before / Original")}</figcaption></figure>
-                            {AI_WHITE_BG_AUTO && <figure>{p.processed ? <img src={p.processed} alt="AI white background" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{p.busy ? L("White bg hocche…","Making white bg…") : L("Hoyni","Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{p.processed ? L("Pore — sada bg, high scale","After — white bg, high scale") : L("Pore — hoyni","After — not done")}</figcaption></figure>}
+                            {AI_WHITE_BG_AUTO && <figure>{p.processed ? <img src={p.processed} alt="AI processed photo" className="w-full h-32 object-contain rounded-xl border bg-white" /> : <div className="w-full h-32 grid place-items-center rounded-xl border bg-white text-xs font-bold text-slate-400 px-2 text-center">{p.busy ? L("White bg hocche…","Making white bg…") : L("Hoyni","Not available")}</div>}<figcaption className="text-[11px] font-bold text-center mt-1">{p.processed ? (p.processedKind === "fullscale" ? L("Pore — full-scale original","After — full-scale original") : L("Pore — sada bg, high scale","After — white bg, high scale")) : L("Pore — hoyni","After — not done")}</figcaption></figure>}
                           </div>
                           {p.note && <p className="text-xs text-purple-800 bg-purple-50 rounded-xl p-2 mt-2 font-bold">{p.note}</p>}
                           {p.error && <p className="text-xs text-amber-800 bg-amber-50 rounded-xl p-2 mt-2 font-bold">{p.error} — {L("original use kora jabe","original can be used")}</p>}
                           <div className={`grid gap-2 mt-2 ${AI_WHITE_BG_AUTO ? "grid-cols-2" : "grid-cols-1"}`}>
                             {AI_WHITE_BG_AUTO && <button type="button" disabled={p.busy || !p.processed} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "processed" } : x))}
-                              className={`min-h-[44px] font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "processed" ? "grad text-white" : "bg-white border"}`}>{p.choice === "processed" ? "✓ " : ""}{L("Sada bg","White-bg")}</button>}
+                              className={`min-h-[44px] font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "processed" ? "grad text-white" : "bg-white border"}`}>{p.choice === "processed" ? "✓ " : ""}{p.processedKind === "fullscale" ? L("Full-scale","Full-scale") : L("Sada bg","White-bg")}</button>}
                             <button type="button" disabled={p.busy || !p.original} onClick={() => setAiPhotos(ps => ps.map(x => x.id === p.id ? { ...x, choice: "original" } : x))}
                               className={`min-h-[44px] font-black rounded-xl px-2 py-2 text-sm disabled:opacity-40 ${p.choice === "original" ? "grad text-white" : "bg-white border"}`}>{p.choice === "original" ? "✓ " : ""}{L("Original","Original")}</button>
                           </div>

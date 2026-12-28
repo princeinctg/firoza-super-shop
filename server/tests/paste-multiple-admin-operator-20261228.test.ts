@@ -34,6 +34,17 @@ describe("paste multiple + Upload rename 2026-12-28", () => {
       expect(page).toMatch(/firoza-gallery-input"[^>]*multiple/);
       expect(page).toContain("data-paste-box");
       expect(page).toContain("Paste photos (multiple OK)");
+      // attach-first at any size; paste box identical Admin/Operator
+      expect(page).toContain("readable pic must attach at any size");
+      expect(page).not.toContain('data-paste-box="1" contentEditable suppressContentEditableWarning role="textbox" tabIndex');
+      const cam = read(`${panel}/src/lib/ai-camera.ts`);
+      // white-bg fallback chain: local flood -> imgly model -> Gemini
+      // -> full-scale original; corner-verify before any white claim
+      expect(cam).toContain("floodFillBgMask");
+      expect(cam).toContain("imglyWhiteBg");
+      expect(cam).toContain("preloadImgly");
+      expect(cam).toContain('kind: "fullscale"');
+      expect(cam).toContain("whiteBgPasses(v)");
     });
   }
 });
