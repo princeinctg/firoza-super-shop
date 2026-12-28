@@ -12,6 +12,10 @@ FCM_BUILD="$2"
 FCM_CACHE="${FCM_CACHE:-$HOME/.cache/firoza-fcm-deps}"
 mkdir -p "$FCM_CACHE/libs" "$FCM_CACHE/extracted" "$FCM_BUILD/fcm-res"
 
+# NOTE 2026-12-28 crash fix: annotation/collection plain jars are KMP
+# metadata with ZERO .class files, and coroutines/concurrent/arch-core
+# transitive deps were missing -> NoClassDefFoundError on app open in
+# all 3 shells. Keep the full transitive set below.
 # group artifact version type — pinned, downloaded from Google Maven /
 # Maven Central at build time (nothing binary committed to the repo).
 FCM_DEPS="
@@ -38,20 +42,45 @@ com.google.android.datatransport transport-backend-cct 3.1.9 aar
 androidx.core core 1.13.1 aar
 androidx.lifecycle lifecycle-runtime 2.7.0 aar
 androidx.versionedparcelable versionedparcelable 1.1.1 aar
-androidx.annotation annotation 1.8.0 jar
+androidx.annotation annotation-jvm 1.8.0 jar
+androidx.annotation annotation-experimental 1.4.0 aar
 androidx.lifecycle lifecycle-common 2.7.0 jar
-androidx.collection collection 1.4.0 jar
+androidx.collection collection 1.0.0 jar
 org.jetbrains.kotlin kotlin-stdlib 1.9.0 jar
 com.google.errorprone error_prone_annotations 2.18.0 jar
 javax.inject javax.inject 1 jar
 com.google.guava listenablefuture 1.0 jar
+androidx.concurrent concurrent-futures 1.1.0 jar
+androidx.arch.core core-common 2.2.0 jar
+androidx.arch.core core-runtime 2.2.0 aar
+androidx.interpolator interpolator 1.0.0 aar
+androidx.profileinstaller profileinstaller 1.3.1 aar
+androidx.fragment fragment 1.6.2 aar
+androidx.activity activity 1.8.2 aar
+androidx.savedstate savedstate 1.2.1 aar
+androidx.loader loader 1.1.0 aar
+androidx.lifecycle lifecycle-viewmodel 2.7.0 aar
+androidx.lifecycle lifecycle-livedata-core 2.7.0 aar
+androidx.legacy legacy-support-core-utils 1.0.0 aar
+org.jetbrains.kotlinx kotlinx-coroutines-core-jvm 1.6.4 jar
+org.jetbrains.kotlinx kotlinx-coroutines-android 1.6.4 jar
+org.jetbrains.kotlinx kotlinx-coroutines-play-services 1.6.4 jar
+org.checkerframework checker-qual 3.33.0 jar
+org.jspecify jspecify 1.0.0 jar
+com.google.firebase firebase-common-ktx 20.4.2 aar
+androidx.lifecycle lifecycle-viewmodel-savedstate 2.7.0 aar
+androidx.startup startup-runtime 1.1.1 aar
+androidx.tracing tracing 1.2.0 aar
+androidx.viewpager viewpager 1.0.0 aar
+androidx.core core-ktx 1.13.1 aar
+androidx.customview customview 1.1.0 aar
 "
 
 FCM_CP=""
 FCM_JARS=""
 FCM_RES_ZIPS=""
 # Library packages whose R classes aapt2 must generate.
-FCM_EXTRA_PKGS="androidx.core:com.google.android.gms.base:com.google.android.gms.common:com.google.firebase:com.google.firebase.messaging:androidx.lifecycle.runtime"
+FCM_EXTRA_PKGS="androidx.core:com.google.android.gms.base:com.google.android.gms.common:com.google.firebase:com.google.firebase.messaging:androidx.lifecycle.runtime:androidx.fragment:androidx.activity:androidx.savedstate:androidx.profileinstaller:androidx.loader:androidx.lifecycle.viewmodel:androidx.startup:androidx.customview:androidx.tracing"
 
 while read -r group artifact version type; do
   [ -z "$group" ] && continue

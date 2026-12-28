@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
                             .putString("fcm_token", token)
                             .putLong("fcm_token_at", System.currentTimeMillis()).apply();
                 });
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
 
 
         FrameLayout root = new FrameLayout(this);

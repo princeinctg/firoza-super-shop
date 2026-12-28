@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
                             .putString("fcm_token", token)
                             .putLong("fcm_token_at", System.currentTimeMillis()).apply();
                 });
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
 
         // FLAG_SECURE: screenshots, screen recording, casting and the
         // recent-apps preview all show black / no protected content.

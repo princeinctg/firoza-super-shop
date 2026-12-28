@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
                             .putString("fcm_token", token)
                             .putLong("fcm_token_at", System.currentTimeMillis()).apply();
                 });
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
 
         // King (2026-12-23, latest): admin screenshot is NORMAL — no
         // FLAG_SECURE here. (Operator app keeps FLAG_SECURE unchanged.)
