@@ -1,19 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, API, localizeMessage, timeoutSignal, token, fmtDate, fmtDateTime } from "@/lib/api";
+import { api, localizeMessage, token, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Bell, X, Flame, Truck, Package, Sparkles, LayoutGrid, ShoppingBag, BellRing, CircleCheck } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
 import { setAppBadge, showNativeNotification } from "@/lib/push";
 
-// Daraz-style notifications (King): logged-in customers get the
-// authenticated feed — server decides eligibility from registration time,
-// so a new signup never receives old notifications (active campaigns
-// excepted). Guests get active campaigns + broadcasts published after
-// their first visit. Polls every 15s for near real-time updates.
-const FIRST_SEEN_KEY = "firoza-notifications-first-seen";
-const GUEST_STATE_KEY = "firoza-notifications-guest-state";
+// signed-out-no-notifications (King 2026-12-28): notifications are
+// account-only. Signed out = no bell, no badge, no list, no toast —
+// the public/guest feed is never shown. Logged-in customers get the
+// authenticated feed; server decides eligibility from registration
+// time, so a new signup never receives old notifications (active
+// campaigns excepted). Polls every 15s for near real-time updates.
 const POLL_MS = 15_000;
 const CATS = ["all", "products", "offers", "mega", "orders", "delivery"] as const;
 
@@ -54,37 +53,28 @@ export default function NotificationBell() {
   const [toast, setToast] = useState<Notif[] | null>(null);
   const [perm, setPerm] = useState<string>("unsupported");
   const [loading, setLoading] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
   const knownIds = useRef<Set<string> | null>(null);
   const polling = useRef(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  const guestState = () => {
-    try { return JSON.parse(localStorage.getItem(GUEST_STATE_KEY) || "{}"); } catch { return {}; }
-  };
-  const saveGuestState = (s: any) => { try { localStorage.setItem(GUEST_STATE_KEY, JSON.stringify(s)); } catch {} };
+  const clearSignedOut = useCallback(() => {
+    setLoggedIn(false); setItems([]); setToast(null); setOpen(false);
+    knownIds.current = null; setAppBadge(0);
+    try {
+      localStorage.removeItem("firoza-notifications-first-seen");
+      localStorage.removeItem("firoza-notifications-guest-state");
+      localStorage.removeItem("firoza-notifications-last-seen");
+    } catch {}
+  }, []);
 
   const poll = useCallback(async () => {
     if (polling.current) return; // 15s poll + focus + open must not stack
     polling.current = true;
     try {
-      let list: Notif[];
-      if (token()) {
-        list = normalize(await api("/api/notifications"));
-      } else {
-        let first = 0;
-        try {
-          first = Number(localStorage.getItem(FIRST_SEEN_KEY) || 0);
-          if (!first) { first = Date.now(); localStorage.setItem(FIRST_SEEN_KEY, String(first)); }
-        } catch { first = Date.now(); }
-        const timer = timeoutSignal(15_000);
-        const r = await fetch(`${API}/api/notifications/public?since=${new Date(first).toISOString()}`,
-          { signal: timer.signal }).finally(() => timer.done());
-        if (!r.ok) return;
-        const st = guestState();
-        list = normalize(await r.json().catch(() => null))
-          .filter(n => !(st.deleted || []).includes(n.id))
-          .map(n => ({ ...n, isRead: (st.read || []).includes(n.id) }));
-      }
+      if (!token()) { clearSignedOut(); return; }
+      setLoggedIn(true);
+      const list: Notif[] = normalize(await api("/api/notifications"));
       if (knownIds.current !== null) {
         const fresh = list.filter(n => !knownIds.current!.has(n.id) && !n.isRead);
         if (fresh.length) {
@@ -105,7 +95,7 @@ export default function NotificationBell() {
       setAppBadge(list.filter(n => !n.isRead).length);
     } catch { /* offline / backend waking — retry next poll */ }
     finally { polling.current = false; }
-  }, []);
+  }, [clearSignedOut]);
   // Re-localize titles/messages when the language toggle flips.
   useEffect(() => { knownIds.current = null; poll(); }, [lang]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -114,12 +104,15 @@ export default function NotificationBell() {
     poll();
     const id = setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
     const onVis = () => { if (document.visibilityState === "visible") poll(); };
-    const onUser = () => { knownIds.current = null; poll(); };
+    const onUser = () => {
+      knownIds.current = null;
+      if (!token()) clearSignedOut(); else { setLoggedIn(true); poll(); }
+    };
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("firoza-user", onUser);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("firoza-user", onUser); };
-  }, [poll]);
+  }, [poll, clearSignedOut]);
 
   useEffect(() => {
     if (!toast) return;
@@ -143,25 +136,18 @@ export default function NotificationBell() {
     setItems(prev => prev.map(x => x.id === n.id ? { ...x, isRead } : x));
     try {
       if (token()) await api(`/api/notifications/${n.id}/read`, { method: "PATCH", body: JSON.stringify({ isRead }) });
-      else {
-        const st = guestState(); const read = new Set(st.read || []);
-        isRead ? read.add(n.id) : read.delete(n.id);
-        saveGuestState({ ...st, read: Array.from(read) });
-      }
     } catch { poll(); }
   };
   const remove = async (n: Notif) => {
     setItems(prev => prev.filter(x => x.id !== n.id));
     try {
       if (token()) await api(`/api/notifications/${n.id}`, { method: "DELETE" });
-      else { const st = guestState(); saveGuestState({ ...st, deleted: [...(st.deleted || []), n.id] }); }
     } catch { poll(); }
   };
   const markAll = async () => {
     setItems(prev => prev.map(x => ({ ...x, isRead: true })));
     try {
       if (token()) await api("/api/notifications/read-all", { method: "POST" });
-      else { const st = guestState(); saveGuestState({ ...st, read: Array.from(new Set([...(st.read || []), ...items.map(n => n.id)])) }); }
     } catch { poll(); }
   };
   const askPermission = async () => {
@@ -173,6 +159,7 @@ export default function NotificationBell() {
     mega: L("ধামাকা", "Mega Deals"), orders: L("অর্ডার", "Orders"), delivery: L("ডেলিভারি", "Delivery"),
   } as any)[c];
 
+  if (!loggedIn) return null; // signed-out: bell hidden entirely
   return (
     <div ref={wrapRef} className="relative">
       <button type="button" onClick={() => { setOpen(!open); if (!open) { setLoading(true); poll().finally(() => setLoading(false)); } }}
