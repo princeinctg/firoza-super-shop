@@ -12,8 +12,8 @@ body{font-family:system-ui,sans-serif;margin:24px;line-height:1.5;color:#111}
 </style>
 </head>
 <body>
-<!-- FIROZA-FIX-SUB-BRANDS-V13 temporary migration page; remove after DONE -->
-<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand, Life Care→no brand, Kool+Radhuni+Ruchi→Square, Mr Noodles+Mithai+Mama→Pran, Memory+Millat/Mitat+Nandini→no brand, Meril→Square, Marks→Abul Khair Group, Center Fresh+Mentos→Perfetti Van Melle, KitKat→Nestlé, Life→no brand, Funtastic→Akij, Happy Bite→IFAD, No.1+Fresh→Meghna Group, Belleame→New Zealand Dairy</h1>
+<!-- FIROZA-FIX-SUB-BRANDS-V15 temporary migration page; remove after DONE -->
+<h1>Firoza Super Shop — Sub-brand remove: Bisk Club→Pran, WhitePlus→Square, Like→no brand, Signal→Unilever, Vatika→Dabur, Bakeman's+Hi5+Yummy→Akij, Nur→no brand, Life Care→no brand, Kool+Radhuni+Ruchi→Square, Mr Noodles+Mithai+Mama→Pran, Memory+Millat/Mitat+Nandini→no brand, Meril→Square, Marks→Abul Khair Group, Center Fresh+Mentos→Perfetti Van Melle, KitKat→Nestlé, Life→no brand, Funtastic→Akij, Happy Bite→IFAD, No.1+Fresh→Meghna Group, Belleame→New Zealand Dairy, Kurkure→PepsiCo, Teer+Bengal+Natural+Jibon+Jelfy+Quick Bite→City, City brand create</h1>
 <p id="status">Starting… Do not close this page.</p>
 <div id="result">RUNNING</div>
 <pre id="log"></pre>
@@ -81,9 +81,19 @@ async function main(){
     {from:"no-1",to:"meghna-group",createName:"Meghna Group"},
     {from:"no1",to:"meghna-group",createName:"Meghna Group"},
     {from:"fresh",to:"meghna-group",createName:"Meghna Group"},
-    {from:"belleame",to:"new-zealand-dairy",createName:"New Zealand Dairy"}
+    {from:"belleame",to:"new-zealand-dairy",createName:"New Zealand Dairy"},
+    {from:"kurkure",to:"pepsico",createName:"PepsiCo"},
+    {from:"teer",to:"city",createName:"City"},
+    {from:"bengal",to:"city",createName:"City"},
+    {from:"natural",to:"city",createName:"City"},
+    {from:"jibon",to:"city",createName:"City"},
+    {from:"jelfy",to:"city",createName:"City"},
+    {from:"quick-bite",to:"city",createName:"City"}
   ];
   var brands=((await api("/api/admin/brands")).data)||[];
+  if(!brands.find(function(b){return b.slug==="city"})){
+    try{var cc=await api("/api/admin/brands",{method:"POST",body:JSON.stringify({name:"City",slug:"city",isActive:true})});brands.push(cc.data||cc);log("created brand city")}catch(e){log("create city fail: "+e.message)}
+  }
   function find(slug){return brands.find(function(b){return b.slug===slug})}
   // collect all products once
   var products=[],page=1,totalPages=1;
