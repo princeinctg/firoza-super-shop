@@ -1205,18 +1205,23 @@ export default function AdminProducts() {
             <div className="grid sm:grid-cols-2 gap-3 [&>*]:min-w-0">
               <div>
                 <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => fileRef.current?.click()}
-                  className="flex min-w-0 items-center gap-1.5 grad text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
+                {/* King 2026-12-28: label, not button — native file chooser
+                    khule hydration-er ageo; button onClick JS load na hole
+                    dead thakto ("AI camera on hoie na"). */}
+                <label htmlFor="firoza-gallery-input" tabIndex={0} role="button"
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
+                  className="flex min-w-0 cursor-pointer items-center gap-1.5 grad text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
                   <Upload size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf")}</span>
-                </button>
-                <input ref={fileRef} type="file" accept="image/*" multiple className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
+                </label>
+                <input id="firoza-gallery-input" ref={fileRef} type="file" accept="image/*" multiple className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
                   onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onGalleryFiles(f); }} />
                 {/* King: product photo straight from phone camera */}
-                <button type="button" onClick={() => { preloadAiModel(); cameraRef.current?.click(); }}
-                  className="flex min-w-0 items-center gap-1.5 bg-emerald-600 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
+                <label htmlFor="firoza-ai-camera-input" tabIndex={0} role="button" onClick={() => preloadAiModel()}
+                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cameraRef.current?.click(); } }}
+                  className="flex min-w-0 cursor-pointer items-center gap-1.5 bg-emerald-600 text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
                   <Camera size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : "AI Camera"}</span>
-                </button>
-                <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
+                </label>
+                <input id="firoza-ai-camera-input" ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
                   onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
                 </div>
 

@@ -133,3 +133,10 @@ a.grad, button.grad, a.grad-pink, button.grad-pink { transition: filter .15s eas
   a.grad:hover, button.grad:hover:not(:disabled),
   a.grad-pink:hover, button.grad-pink:hover:not(:disabled) { filter: brightness(1.07); }
 }
+
+/* King 2026-12-28: "Button sob quickly kaj kore na" — instant tap
+   feedback. touch-action removes the old-WebView tap delay;
+   :active press state shows the tap landed immediately, before
+   navigation/API finishes. No layout/design change. */
+a, button, label, [role="button"] { touch-action: manipulation; }
+button:active:not(:disabled), a:active, label:active { filter: brightness(.93); }

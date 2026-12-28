@@ -11,12 +11,11 @@
 //     1600x1600 pure-white canvas (HD commercial finish).
 import { API, wakeAiServer } from "./api";
 
-// King 2026-12-25 night: white-bg AUTO OFF ("Off korte bollam").
-// AI Camera ekhon sudhu product detail pore + original pic use kore.
-// White-bg code (aiCameraServer / Nano Banana / corner verify) commit-e
-// rekhe deya hoise future use er jonno — abar chalu korte sudhu
-// ei flag true korlei hobe, code delete kora hoi nai.
-export const AI_WHITE_BG_AUTO = false;
+// King 2026-12-25 night white-bg OFF korechilen; 2026-12-28 abar
+// explicit ON: "Ha, white bg abar on koro" (Nano Banana moto, high
+// scale). Safeguard: detail parallel (wait na), raw pic corner-verify
+// fail hole reject + original select, original sobsomoy selectable.
+export const AI_WHITE_BG_AUTO = true;
 import { upscaleWhite } from "./image";
 
 const title = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase()).trim();
@@ -184,9 +183,7 @@ export async function aiCameraServer(
     if (d) onDetails?.(d);
     return d;
   }).catch(() => null);
-  onStatus?.("Product detail portese + AI server jagche…");
-  await wakeAiServer();
-  onStatus?.("Nano Banana server-e white bg hocche… detail alada portese");
+  onStatus?.("White bg hocche (Nano Banana)… detail parallel portese, wait lagbe na");
   let details: any = null;
   let lastScore = 0;
   let lastError = "";

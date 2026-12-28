@@ -197,3 +197,7 @@ table, .tabular-nums { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   .animate-pulse, .toast-in, .bell-shake { animation: none; }
 }
+
+/* King 2026-12-28: instant tap feedback (see client globals). */
+a, button, label, [role="button"] { touch-action: manipulation; }
+button:active:not(:disabled), a:active, label:active { filter: brightness(.93); }

@@ -124,7 +124,7 @@ describe("AI Camera product image", () => {
       expect(page).toContain("timeoutSignal(300_000)");
       // Detail-only path (white-bg OFF): bounded retry read, 60s/attempt.
       const cam = fs.readFileSync(path.join(__dirname, `../../${panel}/src/lib/ai-camera.ts`), "utf8");
-      expect(cam).toContain("export const AI_WHITE_BG_AUTO = false;");
+      expect(cam).toContain("export const AI_WHITE_BG_AUTO = true;"); // King 2026-12-28: white bg abar ON
       expect(cam).toContain("attempt <= 3");
       expect(cam).toContain("setTimeout(() => ctrl.abort(), 60_000)");
       const api = fs.readFileSync(path.join(__dirname, `../../${panel}/src/lib/api.ts`), "utf8");
