@@ -679,6 +679,7 @@ export default function AdminProducts() {
     setUploadOk(L("⏳ Pic upload + detail portese…", "⏳ Uploading photo + reading details…"));
     const detailsList: any[] = [];
     let added = 0;
+    const addedUrls: string[] = [];
     const detailSources: string[] = [];
     try {
       for (let i = 0; i < list.length; i++) {
@@ -686,7 +687,8 @@ export default function AdminProducts() {
         setUpload({ done: i, total: list.length, name: file.name });
         try {
           const dataUrl = await compressUpload(file, 1200, 450_000);
-          await uploadChosen(file.name, dataUrl, true);
+          const addedUrl = await uploadChosen(file.name, dataUrl, true);
+          if (addedUrl) addedUrls.push(addedUrl);
           added++;
           if (detailSources.length < 2) detailSources.push(dataUrl);
         } catch (err: any) {
@@ -708,15 +710,26 @@ export default function AdminProducts() {
         if (detailsList.some(x => x?.name && x?.packageSize)) break;
       }
     } finally { setUpload(null); galleryBusy.current = false; }
-    if (!added) return;
+    if (!added || !addedUrls.length) {
+      setUploadOk("");
+      setUploadError(L("Pic add hoyni — abar Upload / Gallery theke pic dao", "Photo was not added — please add it again from Upload / Gallery"));
+      return;
+    }
     if (saveGen.current !== genAtStart) return; // product already saved while detail was reading
+    // King 2026-12-28 screenshot: green success but Images (0). Verify
+    // every uploaded pic is really in form.images; re-attach missing
+    // ones before claiming success. Count in message = real count.
+    setForm(f => {
+      const missing = addedUrls.filter(u => !f.images.includes(u));
+      return missing.length ? { ...f, images: [...f.images, ...missing] } : f;
+    });
     const merged = mergeAiDetails(detailsList);
     if (merged) {
       setAiDetails(merged);
       const filled = applyPastedDetails(merged);
       setUploadOk(filled.length
-        ? L(`✅ Pic add + detail form-e boshe geche (${filled.join(", ")}) — price check kore Save/Add chapao`,
-            `✅ Photo added + details filled (${filled.join(", ")}) — check price, then Save/Add`)
+        ? L(`✅ ${addedUrls.length}ta pic add + detail form-e boshe geche (${filled.join(", ")}) — price check kore Save/Add chapao`,
+            `✅ ${addedUrls.length} photo(s) added + details filled (${filled.join(", ")}) — check price, then Save/Add`)
         : L("✅ Pic add hoise, detail paisi kintu form-e age thekei likha ache — tai bodlai nai. Check kore Save chapao",
             "✅ Photo added, details read but the form was already filled — nothing overwritten. Check, then Save"));
     } else {
@@ -1211,7 +1224,7 @@ export default function AdminProducts() {
                 <label htmlFor="firoza-gallery-input" tabIndex={0} role="button"
                   onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
                   className="flex min-w-0 cursor-pointer items-center gap-1.5 grad text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
-                  <Upload size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf")}</span>
+                  <Upload size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery · multiple" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf \u00b7 \u0985\u09a8\u09c7\u0995\u0997\u09c1\u09b2\u09cb")}</span>
                 </label>
                 <input id="firoza-gallery-input" ref={fileRef} type="file" accept="image/*" multiple className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
                   onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onGalleryFiles(f); }} />
