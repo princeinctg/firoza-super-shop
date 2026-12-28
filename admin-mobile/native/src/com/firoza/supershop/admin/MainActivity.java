@@ -226,14 +226,45 @@ public class MainActivity extends Activity {
                                 | Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         }
                         startActivityForResult(cam, FILE_CHOOSER);
-                    } else {
+                    } else if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
                         Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
                         pick.setType("image/*");
                         pick.addCategory(Intent.CATEGORY_OPENABLE);
-                        if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE)
-                            pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                         startActivityForResult(
                             Intent.createChooser(pick, "Choose photo"), FILE_CHOOSER);
+                    } else {
+                        // King 2026-12-28: "Gallery khule, camera khule
+                        // na" — some WebViews report capture disabled
+                        // even for capture="environment", so the AI
+                        // Camera tap opened only the gallery. Single
+                        // image input now always offers Camera +
+                        // Gallery; multi stays gallery-only.
+                        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                        pick.setType("image/*");
+                        pick.addCategory(Intent.CATEGORY_OPENABLE);
+                        Intent chooser = Intent.createChooser(pick, "Camera / Gallery");
+                        try {
+                            java.io.File dir = new java.io.File(getCacheDir(), "camera");
+                            if (!dir.exists()) dir.mkdirs();
+                            String name = "photo-" + System.currentTimeMillis() + ".jpg";
+                            cameraPhotoUri = new Uri.Builder().scheme("content")
+                                .authority("com.firoza.supershop.admin.fileprovider")
+                                .appendPath(name).build();
+                            Intent cam = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                            cam.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraPhotoUri);
+                            cam.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            for (android.content.pm.ResolveInfo ri :
+                                    getPackageManager().queryIntentActivities(cam, 0)) {
+                                grantUriPermission(ri.activityInfo.packageName, cameraPhotoUri,
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                    | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            }
+                            chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS,
+                                new Intent[]{ cam });
+                        } catch (Exception ignored) { cameraPhotoUri = null; }
+                        startActivityForResult(chooser, FILE_CHOOSER);
                     }
                 } catch (Exception e) {
                     // Camera app missing/blocked: fall back to gallery so
@@ -443,7 +474,7 @@ public class MainActivity extends Activity {
                 o.put("hasSession", AlertService.hasSession(MainActivity.this));
                 o.put("notificationsEnabled", notificationsEnabled());
                 o.put("lastOk", p.getLong("alert_last_ok", 0));
-                o.put("version", "2.7");
+                o.put("version", "2.9");
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
@@ -592,8 +623,19 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == FILE_CHOOSER && fileCallback != null) {
             Uri[] result = null;
+            boolean cameraWrote = false;
             if (resultCode == RESULT_OK && cameraPhotoUri != null) {
                 // Camera wrote to EXTRA_OUTPUT; data is usually null.
+                // But a gallery pick from the Camera/Gallery chooser
+                // also returns RESULT_OK with data while the camera
+                // file stays empty — never return that empty file.
+                try {
+                    java.io.File cf = new java.io.File(getCacheDir(),
+                        "camera/" + cameraPhotoUri.getLastPathSegment());
+                    cameraWrote = cf.exists() && cf.length() > 0;
+                } catch (Exception ignored) {}
+            }
+            if (cameraWrote) {
                 result = new Uri[]{ cameraPhotoUri };
             } else if (resultCode == RESULT_OK && data != null) {
                 if (data.getClipData() != null) {

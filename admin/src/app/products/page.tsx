@@ -560,11 +560,26 @@ export default function AdminProducts() {
   // details ashe nai" — gallery upload read NO detail, only AI
   // Camera/paste did. Gallery now uses the SAME upload + AI detail
   // auto-fill path as paste (queue, merge, blank-fields only).
+  // King 2026-12-28 16:33 phone evidence: paste pic kaj kore, kintu
+  // gallery/camera file-input pic "Photo was not added". Paste File is
+  // born in JS memory; picker File in Android WebView is backed by the
+  // chooser's content URI and can become unreadable once the input is
+  // cleared / chooser returns, so compress/upload then fails on a dead
+  // file. Fix: copy the bytes into memory FIRST, clear the input only
+  // after the copy, process the copies.
+  async function copyInputFiles(files: File[]): Promise<File[]> {
+    return Promise.all(files.map(async f => {
+      try {
+        const buf = await f.arrayBuffer();
+        return new File([buf], f.name || "photo.jpg",
+          { type: f.type || "image/jpeg", lastModified: f.lastModified });
+      } catch { return f; }
+    }));
+  }
   async function onGalleryFiles(files: File[] | FileList | null) {
     const all = Array.from(files || []);
     if (!all.length) return;
     if (all.length > 8) setUploadError(L("Ekbare sorbochcho 8ta pic", "Maximum 8 photos at a time"));
-    if (fileRef.current) fileRef.current.value = "";
     await processPastedFiles(all.slice(0, 8));
   }
 
@@ -680,20 +695,43 @@ export default function AdminProducts() {
     setUploadOk(L("⏳ Pic upload + detail portese…", "⏳ Uploading photo + reading details…"));
     const detailsList: any[] = [];
     let added = 0;
+    let lastErr: any = null;
     const addedUrls: string[] = [];
     const detailSources: string[] = [];
     try {
       for (let i = 0; i < list.length; i++) {
         const file = list[i];
         setUpload({ done: i, total: list.length, name: file.name });
+        let dataUrl = "";
         try {
-          const dataUrl = await compressUpload(file, 1200, 450_000);
+          dataUrl = await compressUpload(file, 1200, 450_000);
           const addedUrl = await uploadChosen(file.name, dataUrl, true);
           if (addedUrl) addedUrls.push(addedUrl);
           added++;
           if (detailSources.length < 2) detailSources.push(dataUrl);
         } catch (err: any) {
-          setUploadError(err?.message || L("Pic upload hoyni — abar try koro", "Photo upload failed — try again"));
+          lastErr = err;
+          // Attach-first: a readable pic must land in Images even when
+          // compress/upload fails — Save uploads the kept data URL
+          // later. Losing the pic + generic error is what King saw.
+          let keep = dataUrl;
+          if (!keep && file.size <= 900_000) {
+            keep = await new Promise<string>(resolve => {
+              const r = new FileReader();
+              r.onload = () => resolve(String(r.result || ""));
+              r.onerror = () => resolve("");
+              r.readAsDataURL(file);
+            }).catch(() => "");
+            if (keep && !keep.startsWith("data:image/")) keep = "";
+          }
+          if (keep) {
+            setForm(f => f.images.includes(keep) ? f : ({ ...f, images: [...f.images, keep] }));
+            addedUrls.push(keep);
+            added++;
+            if (detailSources.length < 2) detailSources.push(keep);
+          } else {
+            setUploadError(err?.message || L("Pic upload hoyni — abar try koro", "Photo upload failed — try again"));
+          }
         }
       }
       // King 2026-12-26 No.1 tea detail faka: 4ta detail read parallel
@@ -713,7 +751,9 @@ export default function AdminProducts() {
     } finally { setUpload(null); galleryBusy.current = false; }
     if (!added || !addedUrls.length) {
       setUploadOk("");
-      setUploadError(L("Pic add hoyni — abar Upload / Gallery theke pic dao", "Photo was not added — please add it again from Upload / Gallery"));
+      const why = String(lastErr?.message || "").slice(0, 140);
+      setUploadError(L(`Pic add hoyni${why ? ` (${why})` : ""} — abar Upload / Gallery theke pic dao`,
+                       `Photo was not added${why ? ` (${why})` : ""} — please add it again from Upload / Gallery`));
       return;
     }
     if (saveGen.current !== genAtStart) return; // product already saved while detail was reading
@@ -944,7 +984,6 @@ export default function AdminProducts() {
     if (!aiCoverId && added[0]) setAiCoverId(added[0].id);
     aiQueue.current.push(...added.map((p, i) => ({ id: p.id, file: Array.from(files)[i] })));
     processAiQueue();
-    if (fileRef.current) fileRef.current.value = "";
   }
   function moveAiPhoto(id: string, dir: -1 | 1) {
     setAiPhotos(ps => {
@@ -1227,7 +1266,7 @@ export default function AdminProducts() {
                   <Upload size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery · multiple" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf \u00b7 \u0985\u09a8\u09c7\u0995\u0997\u09c1\u09b2\u09cb")}</span>
                 </label>
                 <input id="firoza-gallery-input" ref={fileRef} type="file" accept="image/*" multiple className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
-                  onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onGalleryFiles(f); }} />
+                  onChange={async e => { const f = await copyInputFiles(Array.from(e.target.files || [])); e.target.value = ""; onGalleryFiles(f); }} />
                 {/* King: product photo straight from phone camera */}
                 <label htmlFor="firoza-ai-camera-input" tabIndex={0} role="button" onClick={() => preloadAiModel()}
                   onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cameraRef.current?.click(); } }}
@@ -1235,7 +1274,7 @@ export default function AdminProducts() {
                   <Camera size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : "AI Camera"}</span>
                 </label>
                 <input id="firoza-ai-camera-input" ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
-                  onChange={e => { const f = Array.from(e.target.files || []); e.target.value = ""; onFiles(f); }} />
+                  onChange={async e => { const f = await copyInputFiles(Array.from(e.target.files || [])); e.target.value = ""; onFiles(f); }} />
                 </div>
 
                 <button type="button" onClick={onPastePic}
