@@ -597,8 +597,8 @@ export default function AdminProducts() {
   //     OFF) and auto-fills blank form fields. Typed fields are never
   //     overwritten; detail fail = honest message, pic still added.
   const pasteHint = () => L(
-    "Clipboard theke pic pora jay nai — niche Paste box-e tap kore keyboard clipboard theke pic select koro, ba website e pic long-press kore Copy image / Copy image link kore ekhane paste koro. Na hole Upload / Gallery use koro.",
-    "Could not read a photo from the clipboard — tap the Paste box below and pick the photo from the keyboard clipboard, or long-press the photo on the website, Copy image / Copy image link, then paste here. Otherwise use Upload / Gallery.");
+    "Clipboard theke pic pora jay nai — niche Paste box-e tap kore keyboard clipboard theke pic select koro, ba website e pic long-press kore Copy image / Copy image link kore ekhane paste koro. Na hole Upload use koro.",
+    "Could not read a photo from the clipboard — tap the Paste box below and pick the photo from the keyboard clipboard, or long-press the photo on the website, Copy image / Copy image link, then paste here. Otherwise use Upload.");
   function pastedFile(blob: Blob, i: number): File {
     const ext = (blob.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "") || "png";
     return new File([blob], `pasted-${Date.now()}-${i + 1}.${ext}`, { type: blob.type || "image/png" });
@@ -751,8 +751,8 @@ export default function AdminProducts() {
     if (!added || !addedUrls.length) {
       setUploadOk("");
       const why = String(lastErr?.message || "").slice(0, 140);
-      setUploadError(L(`Pic add hoyni${why ? ` (${why})` : ""} — abar Upload / Gallery theke pic dao`,
-                       `Photo was not added${why ? ` (${why})` : ""} — please add it again from Upload / Gallery`));
+      setUploadError(L(`Pic add hoyni${why ? ` (${why})` : ""} — abar Upload theke pic dao`,
+                       `Photo was not added${why ? ` (${why})` : ""} — please add it again from Upload`));
       return;
     }
     if (saveGen.current !== genAtStart) return; // product already saved while detail was reading
@@ -1263,7 +1263,7 @@ export default function AdminProducts() {
                 <label htmlFor="firoza-gallery-input" tabIndex={0} role="button"
                   onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileRef.current?.click(); } }}
                   className="flex min-w-0 cursor-pointer items-center gap-1.5 grad text-white font-black rounded-xl px-2 py-3 justify-center text-sm">
-                  <Upload size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload / Gallery · multiple" : "\u0986\u09aa\u09b2\u09cb\u09a1 / \u0997\u09cd\u09af\u09be\u09b2\u09be\u09b0\u09bf \u00b7 \u0985\u09a8\u09c7\u0995\u0997\u09c1\u09b2\u09cb")}</span>
+                  <Upload size={18} className="shrink-0" /> <span className="truncate">{upload ? t("products.uploading") : (t("products.uploadImage") === "Upload images" ? "Upload" : "\u0986\u09aa\u09b2\u09cb\u09a1")}</span>
                 </label>
                 <input id="firoza-gallery-input" ref={fileRef} type="file" accept="image/*" multiple className="sr-only absolute opacity-0 pointer-events-none" aria-hidden="true" tabIndex={-1}
                   onChange={async e => { const f = await copyInputFiles(Array.from(e.target.files || [])); e.target.value = ""; onGalleryFiles(f); }} />
