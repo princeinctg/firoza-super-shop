@@ -23,7 +23,7 @@ describe("OTP copy system", () => {
     expect(app).not.toContain("${digits}");
     // design kept: gradient header still present
     expect(app).toContain("linear-gradient(120deg,#6d28d9,#2563eb 55%,#db2777)");
-    expect(app).toContain("মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন");
+    expect(app).toContain("৫ মিনিটের মধ্যে ব্যবহার করুন");
   });
 
   it("code is first in subject, preheader and plain-text first line for Gmail notification copy", () => {

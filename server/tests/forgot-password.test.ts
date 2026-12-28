@@ -75,15 +75,15 @@ describe("Forgot password OTP reset", () => {
       expect(url).toContain("api.brevo.com");
       expect(JSON.parse(opts.body).to[0].email).toBe("admin@firoza.shop");
       expect(JSON.parse(opts.body).subject).toMatch(/\d{6}/);
-      // King: OTP expiry is 1 minute and the mail must say so beautifully.
+      // King: OTP expiry is 5 minutes (2026-12-28) and the mail must say so.
       const mail = JSON.parse(opts.body);
-      expect(mail.htmlContent).toContain("মাত্র ১ মিনিট");
+      expect(mail.htmlContent).toContain("৫ মিনিট");
       expect(mail.htmlContent).toContain("linear-gradient");
-      expect(mail.htmlContent).not.toContain("৫ মিনিট");
-      expect(mail.textContent).toContain("১ মিনিট");
+      expect(mail.htmlContent).not.toContain("১ মিনিট");
+      expect(mail.textContent).toContain("৫ মিনিট");
       const otp: any = await Otp.findOne({ target: "admin@firoza.shop", purpose: "reset" }).sort({ createdAt: -1 });
       const ttl = new Date(otp.expiresAt).getTime() - new Date(otp.createdAt).getTime();
-      expect(ttl).toBeGreaterThan(55_000); expect(ttl).toBeLessThanOrEqual(60_500);
+      expect(ttl).toBeGreaterThan(295_000); expect(ttl).toBeLessThanOrEqual(300_500);
     } finally {
       vi.unstubAllGlobals();
       process.env.NODE_ENV = prevEnv; delete process.env.BREVO_API_KEY; delete process.env.EMAIL_FROM;

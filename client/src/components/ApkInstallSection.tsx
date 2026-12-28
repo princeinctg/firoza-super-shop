@@ -42,8 +42,8 @@ export default function ApkInstallSection() {
               {L("ফিরোজা সুপার শপ অ্যাপ ইনস্টল করুন", "Install Firoza Super Shop App")}
             </h2>
             <p className="mt-3 text-base sm:text-lg text-white/92">
-              {L("এটাই ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট। এক চাপে দোকান খুলবে, ওয়েবসাইটের চেয়ে দ্রুত চলবে — অর্ডার, অফার আর ডেলিভারির খবর সরাসরি ফোনে। ফ্রি অফিসিয়াল APK (v2.5, মাত্র 121KB)।",
-                 "This is the official website of Firoza Super Shop. Opens the shop in one tap and runs faster than the website — orders, offers and delivery updates straight on your phone. Free official APK (v2.5, only 121KB).")}
+              {L("এটাই ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট। এক চাপে দোকান খুলবে, ওয়েবসাইটের চেয়ে দ্রুত চলবে — অর্ডার, অফার আর ডেলিভারির খবর সরাসরি ফোনে। ফ্রি অফিসিয়াল APK (v2.6, মাত্র 121KB)।",
+                 "This is the official website of Firoza Super Shop. Opens the shop in one tap and runs faster than the website — orders, offers and delivery updates straight on your phone. Free official APK (v2.6, only 121KB).")}
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2 text-sm font-bold">

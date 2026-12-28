@@ -389,9 +389,11 @@ const otpSecret = () => process.env.JWT_SECRET || "dev-only-change-me";
 const hashCode = (c: string) => crypto.createHmac("sha256", otpSecret()).update(c).digest("hex");
 const legacyHashCode = (c: string) => crypto.createHash("sha256").update(c).digest("hex");
 
-// King (2026-12-22): OTP validity is 1 minute (not 5). The expiry text in
+// King (2026-12-22): OTP validity was 1 minute; 2026-12-28 raised to
+// 5 minutes (email copy-paste took longer than 1 minute, verify/reset
+// kept expiring). The expiry text in
 // the email and on the website must always match this constant.
-export const OTP_EXPIRY_MS = 60_000;
+export const OTP_EXPIRY_MS = 5 * 60_000;
 // King 2026-12-26: customer cancellation window = 24h from creation
 // (server clock). Staff (admin/operator) may cancel anytime before
 // delivery. Prepaid cancellations open a refund request, never an
@@ -424,8 +426,8 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
   // line, so the Gmail notification preview itself shows the code and it can
   // be long-pressed/copied without opening the mail. (Gmail app controls the
   // actual notification copy action; this makes the code visible there.)
-  const subject = `${code} — Firoza Super Shop ${purpose === "reset" ? "পাসওয়ার্ড কোড" : "যাচাই কোড"} (১ মিনিট)`;
-  const preheader = `${code} — ${titleBn} / ${titleEn}. মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন।`;
+  const subject = `${code} — Firoza Super Shop ${purpose === "reset" ? "পাসওয়ার্ড কোড" : "যাচাই কোড"} (৫ মিনিট)`;
+  const preheader = `${code} — ${titleBn} / ${titleEn}. ৫ মিনিটের মধ্যে ব্যবহার করুন।`;
   const html = `<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${subject}</title></head>
 <body style="margin:0;padding:0;background:#f1f0fb;font-family:Arial,'Noto Sans Bengali',sans-serif">
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f1f0fb">${preheader}</div>
@@ -441,8 +443,8 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
 <div style="font-size:14px;color:#64748b;margin-top:4px">${titleEn}</div>
 <div style="font-size:13px;color:#64748b;margin-top:22px">📋 কপি করতে নিচের কোডে চেপে ধরুন / Long-press the code below to copy</div>
 <div style="display:inline-block;margin-top:8px;padding:14px 28px;background:#f5f3ff;border:2px dashed #c4b5fd;border-radius:14px;font-size:36px;font-weight:900;letter-spacing:6px;color:#4c1d95;font-family:Arial,sans-serif;user-select:all;-webkit-user-select:all">${code}</div>
-<div style="display:inline-block;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:15px;font-weight:900;border-radius:999px;padding:8px 18px;margin-top:14px">⏱ মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন</div>
-<div style="font-size:13px;color:#b91c1c;font-weight:700;margin-top:8px">Use within 1 minute only</div>
+<div style="display:inline-block;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:15px;font-weight:900;border-radius:999px;padding:8px 18px;margin-top:14px">⏱ ৫ মিনিটের মধ্যে ব্যবহার করুন</div>
+<div style="font-size:13px;color:#b91c1c;font-weight:700;margin-top:8px">Use within 5 minutes only</div>
 <p style="font-size:14px;line-height:1.7;color:#475569;margin:18px 0 0">কোডটি কারো সাথে শেয়ার করবেন না। দোকানের কেউ ফোনে কোড চাইবে না।<br>Do not share this code with anyone.</p>
 <p style="font-size:13px;line-height:1.7;color:#94a3b8;margin:12px 0 0">সময় শেষ হয়ে গেলে ওয়েবসাইটে “আবার ওটিপি পাঠান” চাপলেই নতুন কোড আসবে।<br>If it expires, tap “Resend OTP” on the website for a new code.</p>
 ${extra?.html || ""}
@@ -471,7 +473,7 @@ ${extra?.html || ""}
           headers: { "X-Mailin-Track": "false", "X-Mailin-Track-Clicks": "false", "X-Mailin-Track-Opens": "false" },
           subject,
           htmlContent: html,
-          textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 1 minute only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.${extra?.text ? `\n\n${extra.text}` : ""}`,
+          textContent: `${code} — ${titleBn} / ${titleEn} (Firoza Super Shop)\nআসসালামু আলাইকুম!\n⏱ কোডটি ৫ মিনিটের মধ্যে ব্যবহার করুন। কারো সাথে শেয়ার করবেন না।\nUse within 5 minutes only. Do not share.\nসময় শেষ হলে ওয়েবসাইটে আবার ওটিপি পাঠান চাপুন। / If it expires, tap Resend OTP.${extra?.text ? `\n\n${extra.text}` : ""}`,
           tags: ["otp", "firoza"],
         }),
       });
@@ -1591,7 +1593,7 @@ export function createApp() {
       html: `<div style="margin-top:20px;border-top:1px dashed #e2e8f0;padding-top:16px;text-align:left">
         <p style="font-size:15px;font-weight:900;color:#1e1b4b;margin:0 0 8px">🔐 Was this you? / এটা কি আপনি?</p>
         ${lines.map(l => `<p style="font-size:13px;color:#475569;margin:3px 0">${esc(l)}</p>`).join("")}
-        <p style="font-size:13px;color:#475569;margin:10px 0 4px">If you requested this reset, approve it and use the code above within 1 minute.
+        <p style="font-size:13px;color:#475569;margin:10px 0 4px">If you requested this reset, approve it and use the code above within 5 minutes.
         If not, reject it — the code is cancelled at once and new reset requests pause for 15 minutes.</p>
         <div style="text-align:center">${form(approveToken, "approve", "✅ Approve / অনুমোদন", "#16a34a")}${form(rejectToken, "reject", "🚫 Reject / বাতিল", "#dc2626")}</div>
         <p style="font-size:12px;color:#94a3b8;margin:8px 0 0">These buttons work once and expire in 30 minutes. Firoza Super Shop will never ask for your code.</p>
@@ -2192,7 +2194,7 @@ export function createApp() {
   // Approve/Reject decision: POST only (mail-scanner GET prefetch can never
   // decide), single-use atomic claim, hashed tokens. Reject cancels the
   // pending reset OTP at once; approve confirms the request is genuine
-  // (the 1-minute OTP in the same email is still required to reset).
+  // (the 5-minute OTP in the same email is still required to reset).
   const decisionPage = (res: Response, ok: boolean, title: string, body: string) => {
     res.status(ok ? 200 : 400).set("Content-Type", "text/html; charset=utf-8").send(
       `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
@@ -2304,7 +2306,7 @@ export function createApp() {
     return wantsJson
       ? res.json({ success: true, decision, message: "Reset request approved" })
       : decisionPage(res, true, "✅ Reset approved",
-          "Thank you. Now enter the 6-digit code from the same email on the website within 1 minute. If it expired, request a new code.");
+          "Thank you. Now enter the 6-digit code from the same email on the website within 5 minutes. If it expired, request a new code.");
   });
 
   // King (2026-12-24): login confirm page. GET never changes anything

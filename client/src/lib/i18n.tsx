@@ -81,7 +81,7 @@ const dict = {
  forgotSub:"ইমেইল দিন — ৬ সংখ্যার ওটিপি কোড পাঠানো হবে", sendOtp:"ওটিপি পাঠান",
  otpCode:"৬ সংখ্যার ওটিপি কোড", newPassword:"নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)",
  resetPassword:"নতুন পাসওয়ার্ড সেট করুন", backToLogin:"লগইনে ফিরুন",
- otpSent:"ওটিপি পাঠানো হয়েছে — ইমেইল দেখুন (মাত্র ১ মিনিটের মধ্যে ব্যবহার করুন)",
+ otpSent:"ওটিপি পাঠানো হয়েছে — ইমেইল দেখুন (৫ মিনিটের মধ্যে ব্যবহার করুন)",
  passwordResetDone:"পাসওয়ার্ড বদলে গেছে — নতুন পাসওয়ার্ড দিয়ে লগইন করুন",
  },
  en: {
@@ -157,7 +157,7 @@ const dict = {
  forgotSub:"Enter your email — a 6-digit OTP code will be sent", sendOtp:"Send OTP",
  otpCode:"6-digit OTP code", newPassword:"New password (min 6 characters)",
  resetPassword:"Set new password", backToLogin:"Back to login",
- otpSent:"OTP sent — check your email (use within 1 minute only)",
+ otpSent:"OTP sent — check your email (use within 5 minutes only)",
  passwordResetDone:"Password changed — login with your new password",
  },
 } as const;
