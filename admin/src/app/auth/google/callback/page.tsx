@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, storeStaffSession, clearStaffSession } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
@@ -12,7 +12,9 @@ export default function GoogleCallback() {
   const { lang } = useLang();
   const router = useRouter();
   const [failed, setFailed] = useState(false);
+  const ran = useRef(false);
   useEffect(() => {
+    if (ran.current) return; ran.current = true;
     (async () => {
       try {
         const frag = new URLSearchParams(location.hash.replace(/^#/, ""));
@@ -22,10 +24,10 @@ export default function GoogleCallback() {
         if (!token) throw new Error("no token");
         localStorage.setItem("firoza-admin-token", token);
         if (refresh) localStorage.setItem("firoza-admin-refresh-token", refresh);
-        const d = await api("/api/auth/me");
+        let d: any; try { d = await api("/api/auth/me"); } catch { await new Promise(r => setTimeout(r, 1500)); d = await api("/api/auth/me"); }
         if (!["admin", "manager"].includes(d.user?.role)) throw new Error("wrong role");
         storeStaffSession({ token, refreshToken: refresh, user: d.user });
-        router.replace("/"); router.refresh();
+        window.location.replace("/");
       } catch {
         clearStaffSession();
         setFailed(true);

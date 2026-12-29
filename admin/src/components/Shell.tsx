@@ -205,12 +205,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const { t, lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const path = usePathname();
+  const isGoogleCallback = path === "/auth/google/callback";
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(false);
   const [me, setMe] = useState<any>(null);
   useEffect(() => {
-    if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
+    if (path === "/login" || isGoogleCallback || !localStorage.getItem("firoza-admin-token")) return;
     api("/api/auth/me").then(d => { setMe(d.user); try { localStorage.setItem("firoza-admin-role", d.user.role); } catch {}
       // /me carries the live Email-2FA/TOTP flags: sync the gate from it
       // on every load/navigation so a stale cached "blocked" can never
@@ -330,9 +331,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // King 2026-12-28 bar-bar logout: access token gone but refresh
     // token alive = still logged in; rotate instead of /login.
-    if (path !== "/login" && !localStorage.getItem("firoza-admin-token")
+    if (path !== "/login" && !isGoogleCallback && !localStorage.getItem("firoza-admin-token")
         && !localStorage.getItem("firoza-admin-refresh-token")) router.push("/login");
-    if (path !== "/login") void ensureStaffSessionFresh().then(o => {
+    if (path !== "/login" && !isGoogleCallback) void ensureStaffSessionFresh().then(o => {
       if (o === "invalid" || o === "none") router.push("/login?expired=1");
     });
     // Operator typing a blocked URL goes back to Orders (server also blocks).
@@ -365,7 +366,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const securityGateSeq = useRef(0);
   const securityCheckedFor = useRef("");
   useEffect(() => {
-    if (path === "/login" || !localStorage.getItem("firoza-admin-token")) return;
+    if (path === "/login" || isGoogleCallback || !localStorage.getItem("firoza-admin-token")) return;
     let role = me?.role || "";
     try { role = role || localStorage.getItem("firoza-admin-role") || ""; } catch {}
     if (!role) return; // session restore still running; me effect re-runs this
@@ -785,7 +786,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [pushToast, checkStockReminder, t]);
 
   useEffect(() => {
-    if (path === "/login") return;
+    if (path === "/login" || isGoogleCallback) return;
     pollNotifications();
     // Poll even when tab is backgrounded (browser may throttle, but skipping
     // hid new orders until return — King got no alarm). Also poll instantly
@@ -870,7 +871,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   }, [pushToast, checkStockReminder, t]);
 
   useEffect(() => {
-    if (path === "/login") return;
+    if (path === "/login" || isGoogleCallback) return;
     checkReminders();
     const t = setInterval(() => { if (!document.hidden) checkReminders(); }, 30_000);
     const onChanged = () => checkReminders();
