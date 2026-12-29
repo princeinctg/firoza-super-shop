@@ -522,8 +522,10 @@ export function notifCategoryLabel(cat: NotifCategory, bn: boolean): string {
  *  Criminal label sudhu failed/suspicious/crime type-e. */
 export function isCriminalNotification(type?: string, title?: string): boolean {
   const t = String(type || "").toLowerCase();
-  if (/login-confirm|logout|google.*login|password-changed/.test(t)) return false;
-  return /crime|criminal|screenshot|download|face-failure|operator-call|unknown-staff|blocked|theft/.test(t)
+  // King 2026-12-29: Admin nije operator block/unblock/emergency korle
+  // criminal na — sudhu 🔐 Security. Normal staff/security action allowlist age.
+  if (/login-confirm|logout|google.*login|password-changed|operator-blocked|operator-unblocked|operator-emergency|operator-invite|operator-account-change|device-logout|session-revoked/.test(t)) return false;
+  return /crime|criminal|screenshot|download|face-failure|operator-call|unknown-staff|blocked-(?:attempt|download)|download-blocked|theft|login-not-me|failed-login|login-failed/.test(t)
     || /ক্রিমিনাল|গোপনে|download|screenshot/i.test(String(title || ""));
 }
 export function notifLabelFor(type: string | undefined, title: string | undefined, cat: NotifCategory, bn: boolean): string {

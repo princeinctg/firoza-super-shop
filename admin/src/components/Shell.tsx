@@ -11,7 +11,7 @@ import { api, taka, pickServerMessage, logoutCurrentDevice, ensureStaffSessionFr
 import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, stopAllAlarms, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, stopAllAlarms, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, isCriminalNotification, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, claimEventSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -727,7 +727,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       if (n.category === "security") {
         // King: criminal/security alada — crime hole police siren +
         // "ক্রিমিনাল পাওয়া গেছে" voice, onno security hole choto siren.
-        const crime = /crime|criminal|screenshot|download|face-failure|operator-call/.test(n.type) || /ক্রিমিনাল|গোপন|download|screenshot/i.test(n.title + n.message);
+        const crime = isCriminalNotification(n.type, n.title);
         if (claim(n)) { if (crime) playCrimeAlarm(); else playSecurityAlarm(); }
         const title = crime ? L("🚨 ক্রিমিনাল পাওয়া গেছে!", "🚨 Criminal found!") : `🚨 ${n.title}`;
         pushToast({ kind: "security", title, body: n.message || n.title, href: "/operators", ttl: 0 });

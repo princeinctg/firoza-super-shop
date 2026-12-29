@@ -11,7 +11,7 @@ import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/Col
 import AppIcon from "@/components/AppIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, stopAllAlarms, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, stopAllAlarms, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, isCriminalNotification, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, claimEventSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -652,7 +652,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     };
     batch.forEach(n => {
       if (n.category === "security") {
-        const crime = /crime|criminal|screenshot|download|face-failure/.test(n.type);
+        const crime = isCriminalNotification(n.type, n.title);
         if (claim(n)) { if (crime) playCrimeAlarm(); else playSecurityAlarm(); }
         const title = crime ? "🚨 ক্রিমিনাল পাওয়া গেছে!" : `🚨 ${n.title}`;
         pushToast({ kind: "security", title, body: n.message || n.title, href: "/", ttl: 0 });

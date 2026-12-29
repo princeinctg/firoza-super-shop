@@ -38,12 +38,27 @@ export function reportBug(kind: string, message: string, detail = ""): void {
     }).catch(() => {}).finally(() => { sending = false; });
   } catch { sending = false; }
 }
+let networkCheckPending = false;
 export function reportApiFailure(path: string, status: number | "network"): void {
   try {
     if (path.includes("/api/bug-report") || path.includes("/api/health")) return;
     if (status !== "network" && status < 500) return; // 4xx = user/validation, not bug
-    reportBug(status === "network" ? "api-network" : "api-5xx",
-      `API ${status} ${path.split("?")[0]}`, "option kaj kore nai");
+    if (status === "network") {
+      // King 2026-12-29: deploy-er somoy ek muhurter network fail-e bug
+      // spam na. Offline hole report na; 15s por health retry — API fire
+      // ashle chup, tokhono down thakle tokhon report (server 24h dedupe).
+      if (networkCheckPending) return;
+      try { if (typeof navigator !== "undefined" && navigator.onLine === false) return; } catch {}
+      networkCheckPending = true;
+      setTimeout(() => {
+        networkCheckPending = false;
+        fetch(apiBase() + "/api/health", { cache: "no-store" })
+          .then(r => { if (!r.ok) reportBug("api-network", `API network ${path.split("?")[0]}`, "option kaj kore nai — health retry-o fail"); })
+          .catch(() => reportBug("api-network", `API network ${path.split("?")[0]}`, "option kaj kore nai — health retry-o fail"));
+      }, 15_000);
+      return;
+    }
+    reportBug("api-5xx", `API ${status} ${path.split("?")[0]}`, "option kaj kore nai");
   } catch {}
 }
 let installed = false;

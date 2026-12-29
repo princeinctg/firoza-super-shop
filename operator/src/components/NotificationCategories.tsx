@@ -14,7 +14,7 @@ const VOICE_HINT: Record<NotifCategory, { bn: string; en: string }> = {
   order: { bn: "Voice: “নতুন অর্ডার এসেছে”", en: "Voice: “New order arrived”" },
   reminder: { bn: "Voice: “পণ্য যুক্ত করতে হবে”", en: "Voice: “পণ্য যুক্ত করতে হবে” (add product)" },
   stock: { bn: "Voice: “পণ্য যুক্ত করতে হবে” / “প্রোডাক্ট শেষ হয়ে গেছে”", en: "Voice: add product / product finished" },
-  security: { bn: "Voice: “ক্রিমিনাল পাওয়া গেছে”", en: "Voice: “Criminal found”" },
+  security: { bn: "Voice: “নিরাপত্তা সতর্কতা” (সন্দেহজনক হলে “ক্রিমিনাল পাওয়া গেছে”)", en: "Voice: “Security alert” (suspicious only: “Criminal found”)" },
   bug: { bn: "Voice: “সিস্টেমে সমস্যা হয়েছে” + Admin email", en: "Voice: system problem + Admin email" },
   info: { bn: "Voice nai, halka bell", en: "No voice, soft bell" },
 };

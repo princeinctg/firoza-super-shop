@@ -37,10 +37,11 @@ export const bugPagePath = (raw: unknown): string => {
   return (/^\/[\w\-./]*$/.test(s) ? s : "/").slice(0, 160);
 };
 export function bugFingerprint(input: BugReportInput): string {
-  const norm = sanitizeBugText(input.message, 200).toLowerCase()
+  const norm = input.kind === "api-network" ? "api-network transient"
+    : sanitizeBugText(input.message, 200).toLowerCase()
     .replace(/\d+/g, "#").replace(/[^a-z\u0980-\u09FF# ]+/g, " ").replace(/\s+/g, " ").trim();
   return crypto.createHash("sha256")
-    .update(`${input.source}|${input.kind}|${bugPagePath(input.page)}|${norm}`)
+    .update(`${input.source}|${input.kind}|${input.kind === "api-network" ? "" : bugPagePath(input.page)}|${norm}`)
     .digest("hex").slice(0, 24);
 }
 export const bugDedupeKey = (input: BugReportInput, now = new Date()) =>
@@ -74,13 +75,13 @@ export function isHarmlessClientAbort(...texts: unknown[]): boolean {
     }
     return String(x ?? "");
   }).join(" ");
-  return /\bEPIPE\b|write EPIPE|ECONNRESET|ECONNABORTED|ERR_SOCKET_CLOSED|ERR_STREAM_DESTROYED|ERR_STREAM_PREMATURE_CLOSE|socket hang up|socket has been ended|ended by the other party|write after end|cannot call write after a stream was destroyed|stream (?:was )?destroyed|premature close|client (?:aborted|disconnected)|request aborted|aborted by client|connection (?:closed|reset|aborted)(?: by (?:peer|client|the other party))?/i.test(t);
+  return /\bEPIPE\b|write EPIPE|ECONNRESET|ECONNABORTED|ERR_SOCKET_CLOSED|ERR_STREAM_DESTROYED|ERR_STREAM_PREMATURE_CLOSE|socket hang up|socket has been ended|ended by the other party|write after end|cannot call write after a stream was destroyed|stream (?:was )?destroyed|premature close|client (?:aborted|disconnected)|request aborted|aborted by client|connection (?:closed|reset|aborted)(?: by (?:peer|client|the other party))?|socket 'secureConnect' timed out|secureConnect timed out|connectTimeoutMS|\bETIMEDOUT\b|\bEAI_AGAIN\b|fetch failed|failed to fetch|networkerror|load failed/i.test(t);
 }
 /** Rolling incident window: scheduler = 24h (King got same scheduler
  *  email again next hour), other bugs = 1h. DB claim below makes the
  *  window hold across serverless instances, not just warm memory. */
 export const bugIncidentWindowMs = (kind: string) =>
-  kind === "scheduler" ? 24 * 3600_000 : 3600_000;
+  kind === "scheduler" || kind === "api-network" ? 24 * 3600_000 : 3600_000;
 export async function claimBugIncident(input: BugReportInput, now = new Date()): Promise<boolean> {
   const key = `bug-incident:${bugFingerprint(input)}`;
   const cutoff = new Date(now.getTime() - bugIncidentWindowMs(input.kind));

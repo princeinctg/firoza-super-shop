@@ -28,6 +28,12 @@ export default function VoiceOrder() {
   const router = useRouter();
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
+  const micDeniedMsg = () => {
+    const inApp = typeof window !== "undefined" && (!!(window as any).FirozaNative || /; wv\)/.test(navigator.userAgent || ""));
+    return inApp
+      ? L("অ্যাপে মাইকের অনুমতি নেই, তাই ভয়েস চলবে না। ওয়েব ব্রাউজারে খুলে ভয়েস দিন, অথবা নিচে লিখে দিন — লিখলেও একইভাবে বুঝবে।", "This app has no microphone permission, so voice will not work here. Open in a web browser for voice, or type below — typing works the same way.")
+      : L("ব্রাউজারে মাইকের অনুমতি দিন (Allow চাপুন), তারপর আবার বলুন। না হলে নিচে লিখে দিন।", "Allow microphone permission in the browser (tap Allow), then speak again. Or type below.");
+  };
   const [open, setOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -84,8 +90,16 @@ export default function VoiceOrder() {
 
   async function loadProducts(): Promise<any[]> {
     if (productsRef.current) return productsRef.current;
-    const d = await api("/api/products?limit=200&sort=name");
-    productsRef.current = d.data || [];
+    // King: chocolate bolle biscuit asto — API caps limit at 60/page, so
+    // voice only saw first 60 products. Load every page (164 products).
+    const all: any[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const d = await api(`/api/products?limit=60&page=${page}&sort=name`);
+      all.push(...(d.data || []));
+      const totalPages = d.pagination?.totalPages || d.pagination?.pages || page;
+      if (page >= totalPages || !(d.data || []).length) break;
+    }
+    productsRef.current = all;
     return productsRef.current || [];
   }
 
@@ -127,7 +141,7 @@ export default function VoiceOrder() {
     // Noise suppression / echo cancellation / auto-gain (low-volume help)
     // where supported + clear permission prompt on tap.
     const mic = await warmMicrophone();
-    if (mic === "denied") { setError(L("মাইক্রোফোন অনুমতি দিন, তারপর আবার বলুন।", "Allow microphone permission, then speak again.")); return; }
+    if (mic === "denied") { setError(micDeniedMsg()); return; }
     try {
       const rec = new SR();
       recRef.current = rec;
@@ -157,7 +171,7 @@ export default function VoiceOrder() {
         if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
         setListening(false);
         setError(e?.error === "not-allowed"
-          ? L("মাইক্রোফোন অনুমতি দিন, তারপর আবার বলুন।", "Allow microphone permission, then speak again.")
+          ? micDeniedMsg()
           : e?.error === "no-speech"
             ? L("শব্দ পাইনি — ফোন কাছে ধরে আবার বলুন।", "No speech heard — hold phone closer and retry.")
             : L("শুনতে পারিনি। আবার বলুন বা নিচে লিখুন।", "Could not hear. Speak again or type below."));
@@ -199,8 +213,8 @@ export default function VoiceOrder() {
       </button>
 
       {open && (
-        <div ref={dialogRef} tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }} className="fixed inset-0 z-[90] bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4 outline-none" role="dialog" aria-modal="true" aria-label={L("ভয়েসে অর্ডার", "Voice order")}>
-          <div className="bg-white dark:bg-slate-900 w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-5 space-y-4">
+        <div ref={dialogRef} tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }} className="fixed inset-0 z-[90] bg-black/50 flex items-start sm:items-center justify-center overflow-y-auto p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] outline-none" role="dialog" aria-modal="true" aria-label={L("ভয়েসে অর্ডার", "Voice order")}>
+          <div className="bg-white dark:bg-slate-900 w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl p-5 space-y-4 my-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold flex items-center gap-2"><Mic size={22} className="text-purple-700" aria-hidden="true" />{L("ভয়েসে অর্ডার করুন", "Order by voice")}</h2>
               <button data-dialog-initial onClick={closeModal} aria-label={L("বন্ধ করুন", "Close")} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><X size={22} /></button>

@@ -43,3 +43,32 @@ describe("bug alerts (King: bug hole Admin notification + email)", () => {
     expect(bugIncidentWindowMs("server-error")).toBe(3600_000);
   });
 });
+
+describe("King 2026-12-29: criminal label + bug spam", () => {
+  it("operator block/unblock/emergency = Security, criminal na (admin+operator)", async () => {
+    const fs = await import("fs");
+    for (const f of ["../../admin/src/lib/alerts.ts", "../../operator/src/lib/alerts.ts"]) {
+      const s = fs.readFileSync(require("path").join(__dirname, f), "utf8");
+      expect(s).toContain("operator-blocked|operator-unblocked|operator-emergency");
+      expect(s).not.toMatch(/unknown-staff\|blocked\|theft/);
+    }
+    for (const f of ["../../admin/src/components/Shell.tsx", "../../operator/src/components/Shell.tsx"]) {
+      const s = fs.readFileSync(require("path").join(__dirname, f), "utf8");
+      expect(s).toContain("isCriminalNotification(n.type, n.title)");
+    }
+  });
+  it("scheduler secureConnect timeout + transient network spam na", async () => {
+    expect(isHarmlessClientAbort("Reminder scheduler fail",
+      "Socket 'secureConnect' timed out after 32832ms (connectTimeoutMS: 10000)")).toBe(true);
+    expect(isHarmlessClientAbort("API network", "Failed to fetch")).toBe(true);
+    const r = await reportBug({ source: "cron", kind: "scheduler",
+      message: "Reminder scheduler fail",
+      detail: "Socket 'secureConnect' timed out after 32832ms" });
+    expect(r).toEqual({ created: false });
+    expect(bugIncidentWindowMs("api-network")).toBe(24 * 3600_000);
+    // api-network fingerprint: alada endpoint holeo ek incident
+    const a = { source: "admin-web", kind: "api-network", message: "API network /api/admin/orders", page: "/products" };
+    const b = { source: "admin-web", kind: "api-network", message: "API network /api/admin/products", page: "/orders" };
+    expect(bugFingerprint(a)).toBe(bugFingerprint(b));
+  });
+});
