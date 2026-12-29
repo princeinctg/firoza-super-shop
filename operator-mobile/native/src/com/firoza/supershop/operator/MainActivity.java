@@ -188,6 +188,44 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new NativeBridge(), "FirozaNative");
         web.setWebViewClient(new WebViewClient() {
+            // Android 6 (API 23) WebView only calls this String overload;
+            // without it every link (incl. Google) stayed/broke in WebView.
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                Uri u = Uri.parse(url == null ? "" : url);
+                String scheme = u.getScheme(); String host = u.getHost();
+                if (APP_SCHEME.equals(scheme)) {
+                    Intent di = new Intent(); di.setData(u);
+                    String dl = appDeepLink(di);
+                    if (dl != null) v.loadUrl(dl);
+                    return true;
+                }
+                if (APP_SCHEME.equals(scheme)) {
+                    Intent di = new Intent(); di.setData(u);
+                    String dl = appDeepLink(di);
+                    if (dl != null) v.loadUrl(dl);
+                    return true;
+                }
+                if ("tel".equals(scheme) || "sms".equals(scheme) || "mailto".equals(scheme)
+                        || "wa.me".equals(host)
+                        || (host != null && host.endsWith("whatsapp.com"))) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Throwable ignored) {}
+                    return true;
+                }
+                if (API_HOST.equals(host) && u.getPath() != null
+                        && u.getPath().startsWith("/api/auth/google")
+                        && !u.getPath().contains("callback")) {
+                    Uri.Builder b = u.buildUpon();
+                    if (u.getQueryParameter("app") == null) b.appendQueryParameter("app", "operator");
+                    if (u.getQueryParameter("panel") == null) b.appendQueryParameter("panel", "operator");
+                    openInBrowser(b.build());
+                    return true;
+                }
+                if ("accounts.google.com".equals(host)) { openInBrowser(u); return true; }
+                if (ALLOWED_HOST.equals(host)) return false;
+                if ("https".equals(scheme) || "http".equals(scheme)) { openInBrowser(u); return true; }
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 String scheme = u.getScheme();
@@ -215,7 +253,9 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 if ("accounts.google.com".equals(u.getHost())) { openInBrowser(u); return true; }
-                return !ALLOWED_HOST.equals(u.getHost());
+                if (ALLOWED_HOST.equals(u.getHost())) return false;
+                if ("https".equals(scheme) || "http".equals(scheme)) { openInBrowser(u); return true; }
+                return true;
             }
             @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
                 // Renderer died (OOM/old WebView): keep the app alive.
@@ -377,12 +417,15 @@ public class MainActivity extends Activity {
         });
         String deep = deepLinkUrl(getIntent());
         if (deep != null) web.loadUrl(deep);
-        else if (saved != null) web.restoreState(saved); else web.loadUrl(OPERATOR_URL);
+        else web.loadUrl(OPERATOR_URL); // never restore stale external/Google URL on launch
     }
 
 
     // ---- King notification permission/channels/deep-link -------------------
     private static final String APP_ROLE = "operator";
+    // Keep in sync with build-apk.sh --version-name; web reads it via
+    // the bridge instead of hardcoding a drifting label.
+    private static final String APP_VERSION = "3.10";
     private void createNotificationChannels() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -391,7 +434,6 @@ public class MainActivity extends Activity {
         // Security-Criminal / Other, prottektar alada channel naam, sound
         // ar vibration pattern, phone Settings-eo alada dekha jabe.
         Object[][] channels = {
-            {"firoza_order_v4", "🛒 Order Notification", true, new long[]{0, 700, 150, 700, 150, 1000}},
             {"firoza_reminder_v4", "⏰ Reminder Notification", false, new long[]{0, 200, 100, 200, 100, 200}},
             {"firoza_stock_v4", "📦 Stock Out Notification", true, new long[]{0, 300, 100, 300, 100, 500}},
             {"firoza_security_v4", "🚨 Security / Criminal Alert", true, new long[]{0, 500, 150, 500, 150, 500, 150, 800}},
@@ -406,6 +448,27 @@ public class MainActivity extends Activity {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
+        // King 2026-12-28: notun pleasant Order/Cancel sound (Option 1
+        // Royal Alert / Soft Descending), system alarm pa-pu na. Channel
+        // sound immutable bole order channel v5, cancel alada channel.
+        try {
+            NotificationChannel orderCh = new NotificationChannel("firoza_order_v6",
+                "\uD83D\uDED2 Order Notification", NotificationManager.IMPORTANCE_HIGH);
+            orderCh.enableVibration(true);
+            orderCh.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
+            orderCh.setSound(android.net.Uri.parse("android.resource://" + getPackageName() + "/raw/order_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(orderCh);
+            NotificationChannel cancelCh = new NotificationChannel("firoza_cancel_v1",
+                "\u274C Order Cancelled", NotificationManager.IMPORTANCE_HIGH);
+            cancelCh.enableVibration(true);
+            cancelCh.setVibrationPattern(new long[]{0, 200, 100, 200});
+            cancelCh.setSound(android.net.Uri.parse("android.resource://" + getPackageName() + "/raw/cancel_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(cancelCh);
+        } catch (Throwable ignored) {}
     }
     // King 2026-12-24: "App down korle access must deta hbe" — notification
     // access is mandatory. Non-cancelable gate on every open until granted;
@@ -424,7 +487,7 @@ public class MainActivity extends Activity {
             if (nm == null) return false;
             if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) return false;
             if (Build.VERSION.SDK_INT >= 26) {
-                NotificationChannel ch = nm.getNotificationChannel("firoza_order_v4");
+                NotificationChannel ch = nm.getNotificationChannel("firoza_order_v6");
                 if (ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE) return false;
             }
             return true;
@@ -477,13 +540,14 @@ public class MainActivity extends Activity {
     private static String channelFor(String category, String type) {
         String c = category == null ? "" : category.toLowerCase();
         String t = type == null ? "" : type.toLowerCase();
+        if (t.contains("cancel")) return "firoza_cancel_v1";
         if (c.equals("security") || t.contains("security") || t.contains("login")
             || t.contains("password") || t.contains("face-failure") || t.contains("operator-call"))
             return "firoza_security_v4";
         if (c.equals("stock") || t.contains("stock")) return "firoza_stock_v4";
         if (c.equals("reminder") || t.contains("reminder")) return "firoza_reminder_v4";
         if (c.equals("orders") || c.equals("order") || c.equals("delivery") || c.equals("payments")
-            || t.contains("order") || t.contains("payment")) return "firoza_order_v4";
+            || t.contains("order") || t.contains("payment")) return "firoza_order_v6";
         return "firoza_info_v4";
     }
     private static String prefixFor(String channel) {
@@ -526,6 +590,7 @@ public class MainActivity extends Activity {
     }
     public class NativeBridge {
         @JavascriptInterface public String getAppRole() { return APP_ROLE; }
+        @JavascriptInterface public String getAppVersion() { return APP_VERSION; }
         @JavascriptInterface public String getDeviceName() { return Build.MANUFACTURER + " " + Build.MODEL; }
         // Filled by FirebaseMessagingService once owner google-services.json
         // is added (see FIREBASE-SETUP.md); empty until then — never faked.

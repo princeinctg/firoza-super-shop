@@ -4,6 +4,18 @@
 import { Notification, Reminder } from "./models";
 import { alertAdminEverywhere } from "./push";
 
+/** Next Asia/Dhaka clock time ("HH:MM") strictly after `from`. */
+export function nextClockAt(clockTime: string, from = new Date()): Date {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(clockTime || "").trim());
+  if (!m) return new Date(from.getTime() + 86400_000);
+  const hh = Math.min(23, Number(m[1])), mm = Math.min(59, Number(m[2]));
+  // Dhaka = UTC+6, no DST.
+  const dhaka = new Date(from.getTime() + 6 * 3600_000);
+  let target = Date.UTC(dhaka.getUTCFullYear(), dhaka.getUTCMonth(), dhaka.getUTCDate(), hh, mm) - 6 * 3600_000;
+  if (target <= from.getTime()) target += 86400_000;
+  return new Date(target);
+}
+
 export async function fireDueReminders(now = new Date()): Promise<number> {
   let fired = 0;
   // Atomic claim: advance nextAt first so concurrent ticks / instances
@@ -13,7 +25,7 @@ export async function fireDueReminders(now = new Date()): Promise<number> {
     if (!due) break;
     const claimed: any = await Reminder.findOneAndUpdate(
       { _id: due._id, isActive: true, nextAt: due.nextAt },
-      { $set: { lastFiredAt: now, nextAt: new Date(now.getTime() + due.intervalMinutes * 60_000) } },
+      { $set: { lastFiredAt: now, nextAt: due.clockTime ? nextClockAt(due.clockTime, now) : new Date(now.getTime() + due.intervalMinutes * 60_000) } },
       { new: true },
     );
     if (!claimed) continue;

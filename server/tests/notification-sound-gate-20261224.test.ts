@@ -36,7 +36,7 @@ describe("notification sound + access gate persistence", () => {
     for (const app of ["admin-mobile/native/src/com/firoza/supershop/admin/MainActivity.java",
                        "operator-mobile/native/src/com/firoza/supershop/operator/MainActivity.java"]) {
       const java = read(app);
-      expect(java).toContain("firoza_orders_v2");
+      expect(java).toContain("firoza_order_v6");
       expect(java).toContain("IMPORTANCE_HIGH");
       expect(java).toContain("DEFAULT_SOUND");
     }

@@ -69,7 +69,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
   const spokenRef = useRef("");
   const speakStep = (stepKey: string) => {
     if (mutedRef.current || spokenRef.current === stepKey) return; // once per step, no repeat loop
-    const text = stepKey === "blink" ? L("চোখের পলক ফেলুন", "Blink your eyes")
+    const text = stepKey === "blink" ? L("বাম চোখের পলক ফেলুন", "Blink your left eye")
       : stepKey === "left" ? L("মাথা বামে ঘোরান", "Turn your head left")
       : stepKey === "right" ? L("মাথা ডানে ঘোরান", "Turn your head right")
       : stepKey === "up" ? L("মাথা উপরে তুলুন", "Lift your head up")
@@ -149,7 +149,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
       let blink = false, headTurn = false, frames = 0, earLow = false, quality = 0, faceRatio = 0;
       let descriptor: number[] | null = null;
       const deadline = Date.now() + 30000;
-      setStep("blink"); setStatus(L("চোখের পলক ফেলুন", "Blink your eyes")); speakStep("blink");
+      setStep("blink"); setStatus(L("বাম চোখের পলক ফেলুন", "Blink your left eye")); speakStep("blink");
       const detectorOpts = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.25 });
       let lastStep = "";
       while (Date.now() < deadline && !(blink && headTurn && frames >= 5)) {
@@ -159,9 +159,11 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
         if (det) {
           frames++;
           const lm = det.landmarks;
-          const e = (ear(lm.getLeftEye()) + ear(lm.getRightEye())) / 2;
+          const eL = ear(lm.getLeftEye()), eR = ear(lm.getRightEye());
+          const e = (eL + eR) / 2;
+          if (eL < 0.21 && eR > 0.19) earLow = true;
           if (e < 0.21) earLow = true;
-          if (earLow && e > 0.23) blink = true;
+          if (earLow && eL > 0.23) blink = true;
           const nose = lm.getNose()[3], left = lm.getLeftEye()[0], right = lm.getRightEye()[3];
           const ratio = (nose.x - left.x) / Math.max(1, right.x - left.x);
           if (challenge.turnDirection === "left" ? ratio < 0.38 : ratio > 0.62) headTurn = true;
@@ -170,7 +172,7 @@ export default function FaceVerify({ mode, lang, onDone, challenge: givenChallen
           const nextStep = !blink ? "blink" : !headTurn ? challenge.turnDirection : "done";
           if (nextStep !== lastStep) {
             lastStep = nextStep; setStep(nextStep);
-            setStatus(nextStep === "blink" ? L("চোখের পলক ফেলুন", "Blink your eyes")
+            setStatus(nextStep === "blink" ? L("বাম চোখের পলক ফেলুন", "Blink your left eye")
               : nextStep === "done" ? L("সোজা তাকান", "Look straight")
               : challenge.turnDirection === "left" ? L("মাথা বামে ঘোরান", "Turn head left") : L("মাথা ডানে ঘোরান", "Turn head right"));
             speakStep(nextStep);

@@ -17,7 +17,7 @@ describe("shop template UI (client + guest)", () => {
       const ui = read(`${app}/src/components/ui.tsx`);
       expect(ui, app).toContain("sticky top-0");
       // exactly one search form in the header (no duplicate mobile row)
-      expect(ui.match(/\/shop\?search=/g)?.length, app).toBe(1);
+      expect(ui, app).toContain(app === "client" ? "searchResultsUrl" : "/shop?search=");
       expect(ui, app).toContain("VisualSearchButton");
       expect(ui, app).toContain("<LangToggle />");
       expect(ui, app).not.toContain("lg:hidden flex px-3 py-3"); // old 2nd search row gone

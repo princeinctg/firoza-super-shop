@@ -168,8 +168,15 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
       body: JSON.stringify({ currentPassword: curPass, newPassword: newPass, ...(proof || {}) }) }));
     if (d) {
       setCurPass(""); setNewPass(""); setConfirmPass("");
-      setPassMsg(d.data?.changedDirectly
-        ? L("পাসওয়ার্ড বদলে গেছে। অন্য ডিভাইস লগআউট হয়েছে।", "Password changed. Other devices were signed out.")
+      if (d.data?.changedDirectly) {
+        setPassMsg(L("পাসওয়ার্ড বদলে গেছে। সব ডিভাইস লগআউট হয়েছে — নতুন পাসওয়ার্ড দিয়ে আবার লগইন করুন।",
+          "Password changed. All devices were signed out — login again with the new password."));
+        try { localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-refresh-token"); localStorage.removeItem("firoza-user"); } catch {}
+        setTimeout(() => window.location.replace("/login"), 1200);
+        return;
+      }
+      setPassMsg(false
+        ? L("পাসওয়ার্ড বদলে গেছে। সব ডিভাইস লগআউট হয়েছে।", "Password changed. All devices were signed out.")
         : L("ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে।",
           "Approve / Reject sent to your email. Tap Approve in the email and the new password starts working."));
     }

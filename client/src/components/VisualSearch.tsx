@@ -5,8 +5,11 @@ import { optimizedImage } from "@/lib/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, X, ImagePlus, Search, Loader2, Trash2, SearchX, ShoppingBag, RotateCcw } from "lucide-react";
+import { Camera, X, ImagePlus, Search, Loader2, Trash2, SearchX, ShoppingBag, RotateCcw, ShoppingCart, CircleCheck } from "lucide-react";
 import { api, taka } from "@/lib/api";
+import CodeScanner from "@/components/CodeScanner";
+import { extractProductCode } from "@/lib/code-scan";
+import { addToLocalCart } from "@/components/ui";
 import { nativeBridge, openAppSettings, permissionStatus, requestCameraPermission } from "@/lib/push";
 import { useLang } from "@/lib/i18n";
 import { useDialog } from "@/lib/use-dialog";
@@ -48,14 +51,18 @@ export default function VisualSearchButton() {
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [open, setOpen] = useState(false);
+  // King correction 2026-12-29: ONE tap auto camera, no option menu.
+  const [scanKey, setScanKey] = useState(0);
+  const [codeProduct, setCodeProduct] = useState<any>(null);
+  const [codeUnknown, setCodeUnknown] = useState("");
+  const [codeBusy, setCodeBusy] = useState(false);
+  const [added, setAdded] = useState(false);
   const [preview, setPreview] = useState("");
   const [colors, setColors] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [results, setResults] = useState<any[] | null>(null);
   const [analysis, setAnalysis] = useState<any>(null);
-  const camRef = useRef<HTMLInputElement>(null);
-  const upRef = useRef<HTMLInputElement>(null);
 
   const pick = async (file?: File | null) => {
     if (!file) return;
@@ -75,6 +82,17 @@ export default function VisualSearchButton() {
     finally { setBusy(false); }
   };
   const reset = () => { setPreview(""); setResults(null); setAnalysis(null); setError(""); };
+  const onCode = async (raw: string) => {
+    const code = extractProductCode(raw);
+    setCodeProduct(null); setCodeUnknown(""); setAdded(false); setError("");
+    if (!code) { setCodeUnknown(raw); return; }
+    setCodeBusy(true);
+    try {
+      const r = await api(`/api/products/code/${encodeURIComponent(code)}`);
+      if (r?.data) setCodeProduct(r.data); else setCodeUnknown(code);
+    } catch { setCodeUnknown(code); }
+    finally { setCodeBusy(false); }
+  };
   // Modal lives in a portal: inside the sticky header its stacking context
   // sat UNDER the mobile bottom nav, covering the sheet's bottom buttons.
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -88,25 +106,50 @@ export default function VisualSearchButton() {
         <Camera size={20} />
       </button>
       {open && typeof document !== "undefined" && createPortal(
-        <div ref={dialogRef} className="fixed inset-0 z-[110] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}
+        <div ref={dialogRef} className="fixed inset-0 z-[110] bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={L("ক্যামেরা দিয়ে খুঁজুন — ছবি, বারকোড, QR", "Camera search — photo, barcode, QR")}
           onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <div className="bg-white w-full sm:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl p-4 sm:p-6">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg sm:text-xl font-black flex items-center gap-2"><Camera size={21} className="text-purple-700" aria-hidden="true" />{L("ছবি দিয়ে পণ্য খুঁজুন", "Search product by image")}</h2>
+              <h2 className="text-lg sm:text-xl font-black flex items-center gap-2"><Camera size={21} className="text-purple-700" aria-hidden="true" />{L("ক্যামেরা দিয়ে খুঁজুন — ছবি, বারকোড, QR", "Camera search — photo, barcode, QR")}</h2>
               <button type="button" data-dialog-initial onClick={() => setOpen(false)} aria-label={L("বন্ধ করুন", "Close")} className="grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-purple-50"><X aria-hidden="true" /></button>
             </div>
-            <input ref={camRef} type="file" accept="image/*" capture="environment" className="sr-only absolute opacity-0 pointer-events-none"
-              onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
-            <input ref={upRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only absolute opacity-0 pointer-events-none"
-              onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ""; }} />
             {!preview ? (
-              <div className="grid grid-cols-2 gap-3 mt-4">
-                <button onClick={() => { requestCameraPermission(); camRef.current?.click(); }} className="grad text-white rounded-2xl py-6 font-black grid place-items-center gap-2">
-                  <Camera size={30} />{L("ছবি তুলুন", "Take photo")}
-                </button>
-                <button onClick={() => upRef.current?.click()} className="border-2 border-purple-300 text-purple-700 rounded-2xl py-6 font-black grid place-items-center gap-2 hover:bg-purple-50">
-                  <ImagePlus size={30} />{L("ছবি আপলোড", "Upload image")}
-                </button>
+              <div>
+                <CodeScanner key={scanKey} lang={lang} onCode={onCode} onCapture={(f) => pick(f)} />
+                {codeBusy && <p className="mt-3 font-bold text-purple-700 inline-flex items-center gap-2"><Loader2 size={17} className="animate-spin" />{L("পণ্য খুঁজছি…", "Finding product…")}</p>}
+                {codeProduct && (
+                  <div className="mt-4 border-2 border-purple-200 rounded-2xl p-3 flex gap-3 items-center">
+                    {codeProduct.images?.[0]
+                      ? <img decoding="async" src={optimizedImage(codeProduct.images[0], 240)} alt={codeProduct.name} className="w-20 h-20 rounded-xl object-cover bg-purple-50 shrink-0" />
+                      : <div className="w-20 h-20 rounded-xl bg-purple-50 grid place-items-center text-purple-300 shrink-0"><ShoppingBag size={30} aria-hidden="true" /></div>}
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold leading-snug line-clamp-2 break-words">{codeProduct.name}</div>
+                      <div className="font-black text-purple-700">{taka(codeProduct.effectivePrice ?? codeProduct.price)}</div>
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        <Link href={`/product/${codeProduct.slug || codeProduct._id}`} onClick={() => setOpen(false)}
+                          className="grad text-white rounded-full px-4 min-h-11 font-black inline-flex items-center">{L("পণ্য দেখুন", "View product")}</Link>
+                        <button type="button" disabled={added || !(codeProduct.availableStock > 0)}
+                          onClick={() => { addToLocalCart(codeProduct, 1); setAdded(true); }}
+                          className="border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1.5 disabled:opacity-60">
+                          {added ? <CircleCheck size={16} aria-hidden="true" /> : <ShoppingCart size={16} aria-hidden="true" />}
+                          {added ? L("কার্টে যোগ হয়েছে", "Added to cart")
+                            : codeProduct.availableStock > 0 ? L("কার্টে যোগ করুন", "Add to cart") : L("মজুদ শেষ", "Out of stock")}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {codeUnknown && !codeBusy && (
+                  <div className="mt-4 text-center py-4" role="alert">
+                    <div className="grid place-items-center text-purple-300"><SearchX size={44} strokeWidth={1.4} aria-hidden="true" /></div>
+                    <p className="font-bold mt-2">{L("এই কোডের পণ্য আমাদের দোকানে পাওয়া যায়নি", "No product with this code in our shop")}</p>
+                    <p className="text-sm text-slate-500 break-all">{codeUnknown}</p>
+                    <button type="button" onClick={() => { setCodeUnknown(""); setScanKey(k => k + 1); }}
+                      className="mt-3 grad text-white rounded-full px-5 min-h-11 font-black inline-flex items-center gap-2">
+                      <Camera size={17} aria-hidden="true" />{L("আবার স্ক্যান / ছবি তুলুন", "Scan again / take photo")}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="mt-4">
@@ -116,7 +159,7 @@ export default function VisualSearchButton() {
                     {busy ? <Loader2 size={18} className="animate-spin" /> : <Search size={18} />}
                     {busy ? L("AI খুঁজছে…", "AI searching…") : L("ছবি দিয়ে খুঁজুন", "Search by image")}
                   </button>
-                  <button onClick={() => { requestCameraPermission(); camRef.current?.click(); }} className="border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1.5"><RotateCcw size={15} aria-hidden="true" />{L("আবার তুলুন", "Retake")}</button>
+                  <button onClick={() => { reset(); setScanKey(k => k + 1); }} className="border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1.5"><RotateCcw size={15} aria-hidden="true" />{L("আবার তুলুন", "Retake")}</button>
                   <button onClick={reset} className="border-2 border-red-200 text-red-600 rounded-full px-4 min-h-11 font-bold inline-flex items-center gap-1"><Trash2 size={16} />{L("মুছুন", "Remove")}</button>
                 </div>
               </div>

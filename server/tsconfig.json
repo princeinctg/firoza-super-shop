@@ -1,1 +1,16 @@
-{"compilerOptions":{"esModuleInterop":true,"forceConsistentCasingInFileNames":true,"module":"CommonJS","moduleResolution":"node","outDir":"dist","rootDir":".","skipLibCheck":true,"strict":true,"target":"ES2022"},"include":["src","tests"]}
+{
+  "compilerOptions": {
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "outDir": "dist",
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2022"
+  },
+  "include": [
+    "src",
+    "tests"
+  ]
+}

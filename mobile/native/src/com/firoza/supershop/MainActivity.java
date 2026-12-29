@@ -151,6 +151,44 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new NativeBridge(), "FirozaNative");
         web.setWebViewClient(new WebViewClient() {
+            // Android 6 (API 23) WebView only calls this String overload;
+            // without it every link (incl. Google) stayed/broke in WebView.
+            @SuppressWarnings("deprecation")
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                Uri u = Uri.parse(url == null ? "" : url);
+                String scheme = u.getScheme(); String host = u.getHost();
+                if (APP_SCHEME.equals(scheme)) {
+                    Intent di = new Intent(); di.setData(u);
+                    String dl = appDeepLink(di);
+                    if (dl != null) v.loadUrl(dl);
+                    return true;
+                }
+                if (APP_SCHEME.equals(scheme)) {
+                    Intent di = new Intent(); di.setData(u);
+                    String dl = appDeepLink(di);
+                    if (dl != null) v.loadUrl(dl);
+                    return true;
+                }
+                if ("tel".equals(scheme) || "sms".equals(scheme) || "mailto".equals(scheme)
+                        || "wa.me".equals(host)
+                        || (host != null && host.endsWith("whatsapp.com"))) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Throwable ignored) {}
+                    return true;
+                }
+                if (API_HOST.equals(host) && u.getPath() != null
+                        && u.getPath().startsWith("/api/auth/google")
+                        && !u.getPath().contains("callback")) {
+                    Uri.Builder b = u.buildUpon();
+                    if (u.getQueryParameter("app") == null) b.appendQueryParameter("app", "customer");
+                    if (u.getQueryParameter("panel") == null) b.appendQueryParameter("panel", "customer");
+                    openInBrowser(b.build());
+                    return true;
+                }
+                if ("accounts.google.com".equals(host)) { openInBrowser(u); return true; }
+                if (ALLOWED_HOST.equals(host)) return false;
+                if ("https".equals(scheme) || "http".equals(scheme)) { openInBrowser(u); return true; }
+                return true;
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 String scheme = u.getScheme();
@@ -177,7 +215,9 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 if ("accounts.google.com".equals(host)) { openInBrowser(u); return true; }
-                return !(ALLOWED_HOST.equals(host) || "accounts.google.com".equals(host));
+                if (ALLOWED_HOST.equals(host)) return false;
+                if ("https".equals(scheme) || "http".equals(scheme)) { openInBrowser(u); return true; }
+                return true;
             }
             @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
                 // Renderer died (OOM/old WebView): keep the app alive.
@@ -294,12 +334,15 @@ public class MainActivity extends Activity {
         });
         String deep = deepLinkUrl(getIntent());
         if (deep != null) web.loadUrl(deep);
-        else if (saved != null) web.restoreState(saved); else web.loadUrl(START_URL);
+        else web.loadUrl(START_URL); // never restore stale external/Google URL on launch
     }
 
 
     // ---- King notification permission/channels/deep-link -------------------
     private static final String APP_ROLE = "customer";
+    // Keep in sync with build-apk.sh --version-name; web reads it via
+    // the bridge instead of hardcoding a drifting label.
+    private static final String APP_VERSION = "3.2";
     private void createNotificationChannels() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -388,6 +431,7 @@ public class MainActivity extends Activity {
     }
     public class NativeBridge {
         @JavascriptInterface public String getAppRole() { return APP_ROLE; }
+        @JavascriptInterface public String getAppVersion() { return APP_VERSION; }
         @JavascriptInterface public String getDeviceName() { return Build.MANUFACTURER + " " + Build.MODEL; }
         // Filled by FirebaseMessagingService once owner google-services.json
         // is added (see FIREBASE-SETUP.md); empty until then — never faked.

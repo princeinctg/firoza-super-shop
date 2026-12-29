@@ -28,6 +28,7 @@ const bn = {
   "nav.inventory": "মজুদ লগ",
   "nav.activity": "কার্যকলাপ লগ",
   "nav.security": "নিরাপত্তা",
+  "nav.devices": "ডিভাইস লগইন",
   "nav.logout": "বেরিয়ে যান",
   "shell.tagline": "সুপার শপ • অ্যাডমিন",
   "shell.menu": "তালিকা",
@@ -71,7 +72,7 @@ const bn = {
 
   // Dashboard
   "dash.title": "ড্যাশবোর্ড",
-  "dash.backendError": "— ব্যাকএন্ড চলছে তো? (সার্ভারে npm run dev)",
+  "dash.backendError": "— সংযোগ ফিরলেই নিজে নিজে আবার চেষ্টা হবে",
   "dash.today": "আজ",
   "dash.last7": "গত ৭ দিন",
   "dash.last30": "গত ৩০ দিন",
@@ -304,6 +305,7 @@ const en: Record<TKey, string> = {
   "nav.inventory": "Inventory Log",
   "nav.activity": "Activity Log",
   "nav.security": "Security",
+  "nav.devices": "Device Login",
   "nav.logout": "Logout",
   "shell.tagline": "SUPER SHOP • ADMIN",
   "shell.menu": "Menu",
@@ -344,7 +346,7 @@ const en: Record<TKey, string> = {
   "login.notAdmin": "This account is not an admin.",
 
   "dash.title": "Dashboard",
-  "dash.backendError": "— backend running? (npm run dev in server)",
+  "dash.backendError": "— it will retry automatically when the connection returns",
   "dash.today": "Today",
   "dash.last7": "Last 7 Days",
   "dash.last30": "Last 30 Days",

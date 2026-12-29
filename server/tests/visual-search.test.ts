@@ -63,8 +63,17 @@ describe("King: Daraz-style visual product search", () => {
       const ui = readFileSync(`../${panel}/src/components/ui.tsx`, "utf8");
       const vs = readFileSync(`../${panel}/src/components/VisualSearch.tsx`, "utf8");
       expect(ui.match(/<VisualSearchButton \/>/g)?.length).toBe(1); // one search bar, PC + mobile
-      expect(vs).toContain('capture="environment"');
       expect(vs).toContain("/api/products/visual-search");
     }
+    // Customer: unified camera (King 2026-12-29) — one CodeScanner view
+    // auto-scans barcode/QR and captures the photo for visual search;
+    // there is no separate capture="environment" file input anymore.
+    const clientVs = readFileSync("../client/src/components/VisualSearch.tsx", "utf8");
+    expect(clientVs).toContain("<CodeScanner");
+    expect(clientVs).toContain("onCapture={(f) => pick(f)}");
+    expect(clientVs).not.toContain('capture="environment"');
+    // Guest panel still uses the plain camera file input.
+    const guestVs = readFileSync("../guest/src/components/VisualSearch.tsx", "utf8");
+    expect(guestVs).toContain('capture="environment"');
   });
 });

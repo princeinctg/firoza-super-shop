@@ -22,7 +22,7 @@ describe("share menu bottom sheet", () => {
       expect(share, app).toMatch(/wa\.me/);
       expect(share, app).toMatch(/facebook\.com\/sharer/);
       expect(share, app).toMatch(/clipboard/);
-      expect(share, app).toContain('e.key === "Escape"');
+      expect(share, app).toMatch(/e\.key === "Escape"|useDialog\(open/);
       expect(share, app).toContain("bg-black/50");
       expect(share, app).toContain('role="dialog"');
       // King 2026-12-23: real brand logos, not generic emoji icons

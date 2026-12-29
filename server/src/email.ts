@@ -1,4 +1,5 @@
-import { EmailLog, Order, Product, Setting, User } from "./models";
+import { EmailLog, EmailQueue, Order, Product, Setting, User } from "./models";
+import { recordBrevoResult } from "./brevo-health";
 import { sendWhatsApp } from "./whatsapp-agent";
 
 /**
@@ -35,7 +36,7 @@ export const dhakaDate = (d: any) => {
 export interface MailResult { to: string; status: "sent" | "failed" | "not-configured" | "no-recipient" | "duplicate"; error?: string }
 
 export async function sendMail(to: string, subject: string, html: string, text: string,
-  meta: { type: string; orderNumber?: string; dedupeKey?: string; attachment?: { name: string; content: string } } = { type: "general" }): Promise<MailResult> {
+  meta: { type: string; orderNumber?: string; dedupeKey?: string; attachment?: { name: string; content: string }; queueRetry?: boolean } = { type: "general" }): Promise<MailResult> {
   const recipient = String(to || "").trim().toLowerCase();
   // Dedupe claim first (unique dedupeKey): only the claim winner may call
   // Brevo; a concurrent/repeated attempt for the same event+recipient
@@ -67,6 +68,18 @@ export async function sendMail(to: string, subject: string, html: string, text: 
     if (claim) await EmailLog.updateOne({ _id: claim._id }, { $set: { status, error } }).catch(() => {});
     else await EmailLog.create({ to: recipient, subject, type: meta.type, orderNumber: meta.orderNumber,
       ...(meta.dedupeKey ? { dedupeKey: meta.dedupeKey } : {}), status, error }).catch(() => {});
+    // King Brevo safeguard: quota/fail hole Admin in-app notification
+    // (Brevo charai), ar critical bug email retry queue-te thake jate
+    // Brevo fire ashle abar jai. OTP queue na, fake sent claim na.
+    if (status === "sent") void recordBrevoResult({ ok: true, type: meta.type });
+    else if (status === "failed" || status === "not-configured") {
+      void recordBrevoResult({ ok: false, type: meta.type, error });
+      if (meta.type === "bug-alert" && meta.dedupeKey && !meta.queueRetry)
+        await EmailQueue.findOneAndUpdate({ dedupeKey: meta.dedupeKey },
+          { $set: { to: recipient, subject, html, text, type: meta.type, status: "pending",
+                    nextRetryAt: new Date(Date.now() + 15 * 60_000), lastError: error } },
+          { upsert: true }).catch(() => {});
+    }
     return { to: recipient, status, error };
   };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return log("no-recipient", "Invalid or missing email");
@@ -105,6 +118,35 @@ export async function sendMail(to: string, subject: string, html: string, text: 
   }
   console.error(`email send failed type=${meta.type} to=${recipient} error=${lastError}`);
   return log("failed", lastError);
+}
+
+/** Retry queued critical (bug-alert) email when Brevo returns.
+ *  Cron tick + opportunistic call; atomic claim per row, max 12 tries
+ *  over ~days, then failed (Admin notification already went in-app). */
+export async function processEmailQueue(limit = 10): Promise<{ tried: number; sent: number }> {
+  let tried = 0, sent = 0;
+  const due: any[] = await EmailQueue.find({ status: "pending", nextRetryAt: { $lte: new Date() } })
+    .sort({ nextRetryAt: 1 }).limit(limit).catch(() => []);
+  for (const row of due) {
+    const claimed: any = await EmailQueue.findOneAndUpdate(
+      { _id: row._id, status: "pending", nextRetryAt: { $lte: new Date() } },
+      { $set: { nextRetryAt: new Date(Date.now() + 30 * 60_000) }, $inc: { attempts: 1 } },
+      { new: true }).catch(() => null);
+    if (!claimed) continue;
+    tried++;
+    const r = await sendMail(claimed.to, claimed.subject, claimed.html, claimed.text,
+      { type: claimed.type, dedupeKey: claimed.dedupeKey, queueRetry: true });
+    if (r.status === "sent" || r.status === "duplicate") {
+      sent++;
+      await EmailQueue.updateOne({ _id: claimed._id }, { $set: { status: "sent", lastError: undefined } }).catch(() => {});
+    } else if ((claimed.attempts || 0) >= 12) {
+      await EmailQueue.updateOne({ _id: claimed._id }, { $set: { status: "failed", lastError: r.error } }).catch(() => {});
+    } else {
+      await EmailQueue.updateOne({ _id: claimed._id },
+        { $set: { nextRetryAt: new Date(Date.now() + Math.min(6 * 3600_000, 15 * 60_000 * 2 ** Math.min(5, claimed.attempts || 1))), lastError: r.error } }).catch(() => {});
+    }
+  }
+  return { tried, sent };
 }
 
 /** Admin notification recipients: Settings email first, then env, then admin users. */

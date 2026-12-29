@@ -12,7 +12,7 @@ describe("notification sound + vibration (Admin + Operator native)", () => {
     it(`${role}: v4 category channels, alarm sound for orders, strong vibration, insistent order alert`, () => {
       for (const f of ["MainActivity.java", "AlertService.java"]) {
         const s = read(`${app}/native/src/com/firoza/supershop/${role}/${f}`);
-        expect(s).toContain("firoza_order_v4");
+        expect(s).toContain("firoza_order_v6");
         expect(s).not.toContain("firoza_orders_v3");
         expect(s).toContain("TYPE_ALARM");
         expect(s).toContain("USAGE_ALARM");
@@ -21,7 +21,7 @@ describe("notification sound + vibration (Admin + Operator native)", () => {
         expect(s).toContain("FLAG_INSISTENT");
         expect(s).toContain("IMPORTANCE_HIGH");
       }
-      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.2");
+      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.10");
     });
   }
   it("web alarm still rings + vibrates in both panels", () => {

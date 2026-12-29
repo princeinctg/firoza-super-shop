@@ -113,7 +113,7 @@ export async function trimWhiteAndScale(dataUrl: string): Promise<string> {
   const img = await loadImg(dataUrl);
   const c = document.createElement("canvas");
   c.width = img.naturalWidth; c.height = img.naturalHeight;
-  const cx = c.getContext("2d"); if (!cx) return upscaleWhite(dataUrl, 1600);
+  const cx = c.getContext("2d"); if (!cx) return upscaleWhite(dataUrl, 2400);
   cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, c.width, c.height);
   cx.drawImage(img, 0, 0);
   const { data } = cx.getImageData(0, 0, c.width, c.height);
@@ -124,7 +124,7 @@ export async function trimWhiteAndScale(dataUrl: string): Promise<string> {
       if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
   }
-  if (maxX < 0) return upscaleWhite(dataUrl, 1600);
+  if (maxX < 0) return upscaleWhite(dataUrl, 2400);
   const pad = Math.round(Math.max(maxX - minX, maxY - minY) * 0.02);
   minX = Math.max(0, minX - pad); minY = Math.max(0, minY - pad);
   maxX = Math.min(c.width - 1, maxX + pad); maxY = Math.min(c.height - 1, maxY + pad);
@@ -133,7 +133,7 @@ export async function trimWhiteAndScale(dataUrl: string): Promise<string> {
   const ox = out.getContext("2d")!;
   ox.fillStyle = "#ffffff"; ox.fillRect(0, 0, out.width, out.height);
   ox.drawImage(c, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
-  return upscaleWhite(out.toDataURL("image/png"), 1600);
+  return upscaleWhite(out.toDataURL("image/png"), 2400);
 }
 
 
@@ -236,7 +236,7 @@ export async function fullScaleOriginal(original: string): Promise<string> {
       cw=Math.min(img.naturalWidth-cx0,Math.round((maxX-minX+1+pad*2)*sx));
       ch=Math.min(img.naturalHeight-cy0,Math.round((maxY-minY+1+pad*2)*sy));
     }
-    const scale=1600/Math.max(cw,ch);
+    const scale=2400/Math.max(cw,ch);
     const out=document.createElement("canvas");
     out.width=Math.max(1,Math.round(cw*scale)); out.height=Math.max(1,Math.round(ch*scale));
     const ox=out.getContext("2d"); if(!ox) return original;
@@ -294,14 +294,19 @@ export type EnhanceFn = (dataUrl: string, strict: boolean) =>
 /** Server model decodes JPG/PNG; phone compress gives WebP. Convert
  *  once for the enhance call (detail read keeps the original). */
 async function toJpegForServer(dataUrl: string): Promise<string> {
-  if (/^data:image\/(jpe?g|png);/i.test(dataUrl)) return dataUrl;
+  // King P10 2026-12-29 speed: phone pic 3000-4000px full-size upload
+  // 4G te onek slow. Output emnitei 1600x1600 — agei 1600 te namiye
+  // pathale upload + server decode duitai fast, quality eki thake.
   try {
     const img = await loadImg(dataUrl);
+    const scale = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+    if (scale === 1 && /^data:image\/(jpe?g|png);/i.test(dataUrl)) return dataUrl;
     const c = document.createElement("canvas");
-    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
     const cx = c.getContext("2d"); if (!cx) return dataUrl;
     cx.fillStyle = "#ffffff"; cx.fillRect(0, 0, c.width, c.height);
-    cx.drawImage(img, 0, 0);
+    cx.drawImage(img, 0, 0, c.width, c.height);
     return c.toDataURL("image/jpeg", 0.9);
   } catch { return dataUrl; }
 }

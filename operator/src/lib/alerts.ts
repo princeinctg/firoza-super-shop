@@ -161,6 +161,25 @@ function beep(c: AudioContext, freq: number, dur: number, gainValue: number, del
   osc.stop(t0 + dur + 0.02);
 }
 
+/** Pleasant bell/marimba note: sine fundamental + soft harmonics, long
+ *  natural decay — King 2026-12-28: ager square-wave "pa pu pa pu" sound
+ *  like kore na, tai notun pleasant chime. */
+function chimeNote(c: AudioContext, freq: number, delay: number, gainValue = 0.95, soft = false) {
+  const t0 = c.currentTime + delay;
+  const partials: Array<[number, number, number]> = soft
+    ? [[1, 1, 2.6], [2, 0.22, 1.4]]
+    : [[1, 1, 2.2], [2, 0.45, 1.2], [3, 0.18, 0.7], [4, 0.07, 0.45]];
+  for (const [mult, amp, dur] of partials) {
+    const osc = c.createOscillator(); const gain = c.createGain();
+    osc.type = "sine"; osc.frequency.setValueAtTime(freq * mult, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(Math.max(gainValue * amp, 0.0002), t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain).connect(master || c.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.05);
+  }
+}
+
 // ---- Custom alarm sound (King: upload own sound; default always fallback) --
 export interface AlarmSoundSetting { mode: "default" | "custom"; customUrl: string; customName: string; hasCustom: boolean }
 const ALARM_CACHE_KEY = "firoza-alarm-sound";
@@ -244,11 +263,12 @@ function orderAlarmBurst() {
     osc.connect(gain).connect(master || c.destination);
     osc.start(t0); osc.stop(t0 + 2.8);
   } else {
-    for (let i = 0; i < 6; i++) {
-      const f = i % 2 === 0 ? 1175 : 1568;
-      beep(c, f, 0.42, 1.0, i * 0.46);
-      beep(c, f * 2, 0.42, 0.55, i * 0.46); // octave layer = noticeably louder
-    }
+    // King 2026-12-28 chose Order Option 4 "Royal Alert" ("Sundor"):
+    // A-C#-E-A royal bell arpeggio x2 — loudest/pleasant, no harsh
+    // square-wave pa-pu. Preview: firoza-order-sound-option-4-royal-alert.
+    const seq = [440.0, 554.37, 659.25, 880.0];
+    seq.forEach((f, i) => chimeNote(c, f, i * 0.22, 0.95));
+    seq.forEach((f, i) => chimeNote(c, f, 1.05 + i * 0.22, 0.95));
   }
   vibrateNow([400, 120, 400, 120, 600]);
 }
@@ -282,6 +302,7 @@ export function startOrderAlarm() {
   ringDefault();
 }
 export function stopOrderAlarm() {
+  stopVoice();
   if (orderAlarmTimer) clearInterval(orderAlarmTimer);
   orderAlarmTimer = null;
   stopCustomAlarm();
@@ -324,17 +345,51 @@ export function setProductVoiceEnabled(on: boolean) {
   try { localStorage.setItem(PRODUCT_VOICE_KEY, on ? "1" : "0"); } catch {}
 }
 
-/** Speak in Bengali (bn-BD voice if the device has one). */
+
+// ---- King 2026-12-28: order/cancel e 2 ta sound eksathe baje -------------
+// One event = one sound. Web alarm, native tray notification ar FCM push
+// age eksathe bajto. Ekhon: (a) event-key dedupe — eki order/event er
+// sound 60s er moddhe ekbar-i, (b) voice ager voice/timer cancel kore
+// sound er pore baje, overlap na, (c) tray notification silent (niche).
+const soundedEvents = new Map<string, number>();
+export function claimEventSound(eventKey: string): boolean {
+  const now = Date.now();
+  soundedEvents.forEach((at, k) => { if (now - at > 60_000) soundedEvents.delete(k); });
+  if (soundedEvents.has(eventKey)) return false;
+  soundedEvents.set(eventKey, now);
+  return true;
+}
+let voiceTimer: ReturnType<typeof setTimeout> | null = null;
+export function scheduleVoice(text: string, delayMs: number) {
+  if (voiceTimer) clearTimeout(voiceTimer);
+  voiceTimer = setTimeout(() => { voiceTimer = null; speakBengali(text); }, delayMs);
+}
+export function stopVoice() {
+  if (voiceTimer) clearTimeout(voiceTimer);
+  voiceTimer = null;
+  try { window.speechSynthesis?.cancel(); } catch {}
+}
+
+/** King 2026-12-29: Bangla select korle Bangla, English select korle
+ *  English voice. Panel language = localStorage "firoza-lang". */
+export function panelLangEn(): boolean {
+  try { return localStorage.getItem("firoza-lang") === "en"; } catch { return false; }
+}
+export function voiceText(bn: string, en: string): string { return panelLangEn() ? en : bn; }
+
+/** Speak in panel language (Bangla bn-BD / English en-US voice). */
 export function speakBengali(text: string) {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
+    try { window.speechSynthesis.cancel(); } catch {}
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "bn-BD";
+    u.lang = panelLangEn() ? "en-US" : "bn-BD";
     u.rate = 0.95;
     u.volume = 1;
     const voices = window.speechSynthesis.getVoices();
-    const bn = voices.find(v => v.lang?.toLowerCase().startsWith("bn"));
-    if (bn) u.voice = bn;
+    const want = panelLangEn() ? "en" : "bn";
+    const v = voices.find(v => v.lang?.toLowerCase().startsWith(want));
+    if (v) u.voice = v;
     window.speechSynthesis.speak(u);
   } catch {}
 }
@@ -352,11 +407,9 @@ export function playProductAddAlarm(productNames?: string, force = false) {
   try { vibrateCategory("stock"); } catch {}
   if (force || (productVoiceEnabled() && notifPref("stock", "voice"))) {
     const names = (productNames || "").trim();
-    setTimeout(() => {
-      speakBengali(names
-        ? `পণ্য যুক্ত করতে হবে। ${names} — মজুদ কম বা শেষ। পণ্য যুক্ত করতে হবে।`
-        : "পণ্য যুক্ত করতে হবে। মজুদ কম বা শেষ। পণ্য যুক্ত করতে হবে।");
-    }, 1300);
+    scheduleVoice(names
+        ? voiceText(`পণ্য যুক্ত করতে হবে। ${names} — মজুদ কম বা শেষ। পণ্য যুক্ত করতে হবে।`, `Please add products. ${names} — stock is low or finished. Please add products.`)
+        : voiceText("পণ্য যুক্ত করতে হবে। মজুদ কম বা শেষ। পণ্য যুক্ত করতে হবে।", "Please add products. Stock is low or finished. Please add products."), 1300);
   }
 }
 function playProductAddAlarmDefault() {
@@ -379,11 +432,9 @@ export function playStockOutAlarm(productNames?: string, force = false) {
   try { vibrateNow([400, 120, 400, 120, 600]); } catch {}
   if (force || (productVoiceEnabled() && notifPref("stock", "voice"))) {
     const names = (productNames || "").trim();
-    setTimeout(() => {
-      speakBengali(names
-        ? `${names} — প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন। প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।`
-        : "প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন। প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।");
-    }, 1400);
+    scheduleVoice(names
+        ? voiceText(`${names} — প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন। প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।`, `${names} — product is out of stock, please bring new stock. Product is out of stock, please bring new stock.`)
+        : voiceText("প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন। প্রোডাক্ট শেষ হয়ে গেছে, নতুন স্টক আনুন।", "Product is out of stock, please bring new stock. Product is out of stock, please bring new stock."), 1400);
   }
 }
 function playStockOutAlarmDefault() {
@@ -425,9 +476,7 @@ export function playCrimeAlarm(force = false) {
     osc.start(t0); osc.stop(t0 + 2.8);
   }
   try { vibrateCategory("security"); } catch {}
-  setTimeout(() => {
-    speakBengali("ক্রিমিনাল পাওয়া গেছে! ক্রিমিনাল পাওয়া গেছে!");
-  }, 2900);
+  scheduleVoice(voiceText("ক্রিমিনাল পাওয়া গেছে! ক্রিমিনাল পাওয়া গেছে!", "Criminal detected! Criminal detected!"), 2900);
 }
 
 
@@ -493,23 +542,49 @@ export function vibrateCategory(cat: NotifCategory) {
   if (!notifPref(cat, "vibration")) return;
   vibrateNow(NOTIF_CATEGORY_META[cat].vibration);
 }
-/** Reminder alarm: soft blue chime (order/stock/security theke alada),
- *  tarpor King-er voice: "পণ্য যুক্ত করতে হবে". */
+/** King 2026-12-29: reminder = alarm clock system. Classic alarm-clock
+ *  beep-beep-beep-beep, round er por round bajte thakbe (voice shoho)
+ *  jotokkhon na screen e tap / key press kore bondho kora hoy.
+ *  Safety: 3 minute por nijei theme jabe. */
+let reminderAlarmTimer: any = null;
+let reminderAlarmRounds = 0;
+export function stopReminderAlarm() {
+  if (reminderAlarmTimer) { clearInterval(reminderAlarmTimer); reminderAlarmTimer = null; }
+  reminderAlarmRounds = 0;
+  try { window.removeEventListener("pointerdown", stopReminderAlarm, true); } catch {}
+  try { window.removeEventListener("keydown", stopReminderAlarm, true); } catch {}
+}
+export function isReminderAlarmRinging() { return !!reminderAlarmTimer; }
 export function playReminderAlarm(title?: string, force = false) {
   if (typeof window === "undefined") return;
-  if (force || (alertSoundEnabled() && notifPref("reminder", "sound"))) {
-    if (customSelected()) playCustomOnce().then(ok => { if (!ok) playReminderAlarmDefault(); });
-    else playReminderAlarmDefault();
-  }
-  vibrateCategory("reminder");
-  if (force || notifPref("reminder", "voice")) {
-    setTimeout(() => speakBengali(title ? `পণ্য যুক্ত করতে হবে। ${title}` : "পণ্য যুক্ত করতে হবে"), 1100);
-  }
+  stopReminderAlarm();
+  const soundOn = force || (alertSoundEnabled() && notifPref("reminder", "sound"));
+  const voiceOn = force || notifPref("reminder", "voice");
+  const round = () => {
+    reminderAlarmRounds++;
+    if (soundOn) {
+      if (customSelected()) playCustomOnce().then(ok => { if (!ok) playReminderAlarmDefault(); });
+      else playReminderAlarmDefault();
+    }
+    vibrateCategory("reminder");
+    if (voiceOn && (reminderAlarmRounds === 1 || reminderAlarmRounds % 3 === 0)) {
+      scheduleVoice(title ? voiceText(`পণ্য যুক্ত করতে হবে। ${title}`, `Please add products. ${title}`) : voiceText("পণ্য যুক্ত করতে হবে", "Please add products"), 1700);
+    }
+    if (reminderAlarmRounds >= 45) stopReminderAlarm(); // ~3 minute safety stop
+  };
+  round();
+  reminderAlarmTimer = setInterval(round, 4000);
+  try { window.addEventListener("pointerdown", stopReminderAlarm, true); } catch {}
+  try { window.addEventListener("keydown", stopReminderAlarm, true); } catch {}
 }
 function playReminderAlarmDefault() {
   const c = audioCtx();
   if (!c) return;
-  [880, 1175, 880].forEach((f, i) => beep(c, f, 0.34, 0.85, i * 0.4, "sine"));
+  // King 2026-12-29: reminder ringtone = kalke select kora Royal Alert
+  // (Order Option 4) — A-C#-E-A royal bell arpeggio x2, round e round e.
+  const seq = [440.0, 554.37, 659.25, 880.0];
+  seq.forEach((f, i) => chimeNote(c, f, i * 0.22, 0.95));
+  seq.forEach((f, i) => chimeNote(c, f, 1.05 + i * 0.22, 0.95));
 }
 /** Security (non-crime) alert: short siren + voice. Crime = playCrimeAlarm. */
 export function playSecurityAlarm(force = false) {
@@ -533,7 +608,7 @@ export function playSecurityAlarm(force = false) {
   }
   vibrateCategory("security");
   if (force || notifPref("security", "voice"))
-    setTimeout(() => speakBengali("নিরাপত্তা সতর্কতা। নিরাপত্তা সতর্কতা।"), 1100);
+    scheduleVoice(voiceText("নিরাপত্তা সতর্কতা। নিরাপত্তা সতর্কতা।", "Security alert. Security alert."), 1100);
 }
 /** Bug/System alert: distinct descending double-buzz + Bangla voice. */
 export function playBugAlarm(force = false) {
@@ -544,7 +619,7 @@ export function playBugAlarm(force = false) {
   }
   vibrateCategory("bug");
   if (force || notifPref("bug", "voice"))
-    setTimeout(() => speakBengali("সিস্টেমে সমস্যা হয়েছে। সিস্টেমে সমস্যা হয়েছে।"), 1200);
+    scheduleVoice(voiceText("সিস্টেমে সমস্যা হয়েছে। সিস্টেমে সমস্যা হয়েছে।", "There is a system problem. There is a system problem."), 1200);
 }
 export function playInfoBeep() {
   if (!alertSoundEnabled() || !notifPref("info", "sound")) { vibrateCategory("info"); return; }
@@ -552,12 +627,26 @@ export function playInfoBeep() {
   if (c) { beep(c, 1047, 0.28, 0.6, 0, "triangle"); beep(c, 1319, 0.28, 0.6, 0.3, "triangle"); }
   vibrateCategory("info");
 }
+/** King 2026-12-28 new Cancel sound (Option 1 "Soft Descending"):
+ *  gentle E-C-A descending soft tone, ekbar-i, tarpor voice
+ *  "অর্ডার বাতিল হয়েছে" — order chime theke alada shunlei bujha jai. */
+export function playCancelSound() {
+  if (!alertSoundEnabled() || !notifPref("order", "sound")) { vibrateNow([200, 100, 200]); return; }
+  const c = audioCtx();
+  if (c) {
+    chimeNote(c, 659.25, 0, 0.7, true);
+    chimeNote(c, 523.25, 0.38, 0.65, true);
+    chimeNote(c, 440, 0.76, 0.6, true);
+  }
+  vibrateNow([200, 100, 200]);
+  if (notifPref("order", "voice")) scheduleVoice(voiceText("অর্ডার বাতিল হয়েছে", "Order cancelled"), 1500);
+}
 /** Settings test button per category: sound + voice + vibration ekbare. */
 export async function playCategoryTest(cat: NotifCategory): Promise<boolean> {
   const ok = await unlockAudio(true);
   if (cat === "order") {
     orderAlarmBurst();
-    setTimeout(() => speakBengali("নতুন অর্ডার এসেছে"), 2900);
+    scheduleVoice(voiceText("নতুন অর্ডার এসেছে", "New order received"), 2900);
   } else if (cat === "reminder") playReminderAlarm(undefined, true);
   else if (cat === "stock") playStockOutAlarm(undefined, true);
   else if (cat === "security") playCrimeAlarm(true);
@@ -579,20 +668,19 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 
 export function notifyBrowser(title: string, body?: string, href?: string, category: NotifCategory = "info") {
   if (typeof window === "undefined") return;
-  // APK: real Android notification via native bridge (WebView has no
-  // Web Push; FCM needs owner Firebase). Works while app process alive.
+  // King double-sound fix: every caller already played the ONE web
+  // sound for this event. The native bridge notification has its own
+  // channel alarm sound, so calling it here made 2 sounds together in
+  // the app. In-app toast + web alarm cover foreground; FCM covers
+  // closed-app tray. So in the APK: no second native notification.
   try {
     const bridge = (window as any).FirozaNative;
-    if (bridge?.showNotification) {
-      bridge.showNotification(title, body || "", href || "/orders", category);
-      try { vibrateCategory(category); } catch {}
-      return;
-    }
+    if (bridge?.showNotification) return;
   } catch {}
   if (!("Notification" in window)) return;
   if (Notification.permission !== "granted") return;
   try {
-    const n = new Notification(title, { body: body || "", tag: title + (body || "") });
+    const n = new Notification(title, { body: body || "", tag: title + (body || ""), silent: true }); // web sound already played — tray must not add a 2nd
     n.onclick = () => {
       window.focus();
       if (href) window.location.href = href;

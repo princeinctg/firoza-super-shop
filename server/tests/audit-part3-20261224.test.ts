@@ -51,7 +51,7 @@ describe("audit part 3 fixes", () => {
       const cam = read(`${app}/src/lib/ai-camera.ts`);
       // King 2026-12-25 "Off korte bollam": auto white-bg stays OFF,
       // code kept for future; detail read + original pic only.
-      expect(cam, app).toContain("export const AI_WHITE_BG_AUTO = false;");
+      expect(cam, app).toContain("export const AI_WHITE_BG_AUTO = true;");
       expect(cam, app).toContain("aiCameraDetailOnly");
       expect(cam, app).toContain('processed: "", details, score: 0,'); // never a fake processed pic
       expect(cam, app).toContain("if (!AI_WHITE_BG_AUTO) return;"); // AI server not woken

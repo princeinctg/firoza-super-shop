@@ -34,16 +34,22 @@ export const fcmConfigured = () => {
 // Must match the Android category channels created in AlertService /
 // MainActivity (King 2026-12-28 category alada). A channel_id that does
 // not exist on the phone makes Android drop/default the push silently.
-export const channelForCategory = (category = "orders") => {
+export const channelForCategory = (category = "orders", type = "") => {
   const c = String(category || "").toLowerCase();
+  if (String(type || "").toLowerCase().includes("cancel")) return "firoza_cancel_v1"; // King soft descending cancel sound
   if (c === "security" || c === "system") return "firoza_security_v4"; // bug alert: distinct loud channel
   if (c === "stock" || c === "products") return "firoza_stock_v4";
   if (c === "reminder" || c === "tasks") return "firoza_reminder_v4";
-  if (["orders", "delivery", "payments", "support"].includes(c)) return "firoza_order_v4";
+  if (["orders", "delivery", "payments", "support"].includes(c)) return "firoza_order_v6";
   return "firoza_info_v4";
 };
-export const voiceForCategory = (category = "orders") => {
+export const voiceForCategory = (category = "orders", type = "") => {
   const c = String(category || "").toLowerCase();
+  const t = String(type || "").toLowerCase();
+  // King double-sound fix: voice sudhu asol event-e. Cancel/status/
+  // operator-activity te "নতুন অর্ডার এসেছে" voice bajto — bondho.
+  if (t.includes("cancel")) return "অর্ডার বাতিল হয়েছে";
+  if (t && !["new-order", "order-assigned"].includes(t) && ["orders", "delivery", "payments"].includes(c)) return "";
   if (c === "reminder" || c === "stock" || c === "products") return "পণ্য যুক্ত করতে হবে";
   if (c === "system") return "সিস্টেমে সমস্যা হয়েছে";
   if (c === "security") return "ক্রিমিনাল পাওয়া গেছে";
@@ -66,14 +72,15 @@ export function buildFcmMessage(token: string, payload: NativePushPayload) {
         title: payload.title,
         body: payload.body,
         category,
-        channel: channelForCategory(category),
+        channel: channelForCategory(category, payload.type || ""),
         url: payload.url || "/orders",
         tag: payload.tag || "firoza-alert",
         ...(payload.image ? { image: payload.image } : {}),
         ...(payload.orderNumber ? { orderNumber: payload.orderNumber } : {}),
         ...(payload.type ? { type: payload.type } : {}),
         ...(payload.alarmState ? { alarmState: payload.alarmState } : {}),
-        ...(voiceForCategory(category) ? { voice: voiceForCategory(category) } : {}),
+        ...(payload.silent ? { silent: "1" } : {}),
+        ...(!payload.silent && voiceForCategory(category, payload.type) ? { voice: voiceForCategory(category, payload.type) } : {}),
       },
       android: {
         priority: payload.silent ? "NORMAL" : "HIGH",

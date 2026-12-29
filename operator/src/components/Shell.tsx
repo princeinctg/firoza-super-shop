@@ -4,15 +4,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, Package, ShoppingBag, Layers, LogOut, Menu, X,
-  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog,
+  Moon, Sun, Bell, AlarmClock, Check, Users, Settings, Search, BarChart3, UserCog, ShieldCheck,
 } from "lucide-react";
-import { api, taka, pickServerMessage, logoutCurrentDevice, fmtDate, fmtDateTime } from "@/lib/api";
+import { api, taka, pickServerMessage, logoutCurrentDevice, ensureStaffSessionFresh, fmtDate, fmtDateTime } from "@/lib/api";
 import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import AppIcon from "@/components/AppIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
-  notifyBrowser, refreshAlarmSound, type ToastPayload,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  notifyBrowser, refreshAlarmSound, claimEventSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
 import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
@@ -38,6 +38,7 @@ const NAV: [TKey, string, any][] = [
   ["nav.marketing", "/marketing", BarChart3],
   ["nav.support", "/support", Users],
   ["nav.reviews", "/reviews", Users],
+  ["nav.devices", "/devices", ShieldCheck],
 ];
 
 // ---- notification shape (tolerant of server field naming) -------------------
@@ -303,6 +304,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // Screen-off alerts: if permission was granted before, silently
     // re-register/re-sync push on every load (expired subs stop push).
     ensurePushSubscription().catch(() => {});
+    // King persistent login: rotate before the 1h access token dies,
+    // on a timer and whenever the app/tab comes back to foreground.
+    const keepAlive = () => { void ensureStaffSessionFresh().catch(() => {}); };
+    keepAlive();
+    const t = setInterval(keepAlive, 5 * 60_000);
+    const onVis = () => { if (!document.hidden) keepAlive(); };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("focus", keepAlive);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("focus", keepAlive); };
   }, []);
   const toggleTheme = () => {
     const next = !dark;
@@ -313,7 +324,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   // ---- auth guard ------------------------------------------------------------
   useEffect(() => {
-    if (path !== "/login" && !localStorage.getItem("firoza-admin-token")) router.push("/login");
+    // King 2026-12-28 bar-bar logout: refresh token alive = logged in.
+    if (path !== "/login" && !localStorage.getItem("firoza-admin-token")
+        && !localStorage.getItem("firoza-admin-refresh-token")) router.push("/login");
+    if (path !== "/login") void ensureStaffSessionFresh().then(o => {
+      if (o === "invalid" || o === "none") router.push("/login?expired=1");
+    });
     // Operator typing a blocked URL goes back to Orders (server also blocks).
     try {
       const role = localStorage.getItem("firoza-admin-role");
@@ -617,12 +633,26 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       && (Date.parse(n.createdAt || "") || 0) > (baselineNotifAt.current ?? 0));
     if (freshUnread.length === 0) return;
     setBellShake(s => s + 1);
-    let stockAlarmed = false;
-    let crimeAlarmed = false;
-    freshUnread.slice(0, 5).forEach(n => {
+    // King double-sound fix: ek batch-e ekta-i sound (highest priority),
+    // baki gula sudhu toast. Eki order er order/cancel/activity eksathe
+    // ashle-o ek sound — claimEventSound 60s dedupe kore.
+    let sounded = false;
+    const priority = (n: Notif) => n.category === "security" ? 0
+      : n.type === "new-order" || n.type === "order-assigned" ? 1
+      : n.type.includes("cancel") ? 2
+      : isStockType(n.type) ? 3 : n.category === "bug" ? 4
+      : n.category === "reminder" ? 5 : 6;
+    const batch = freshUnread.slice(0, 5).sort((a, b) => priority(a) - priority(b));
+    const claim = (n: Notif) => {
+      if (sounded) return false;
+      const key = n.orderNumber ? `order:${n.orderNumber}:${priority(n) <= 2 ? "order-event" : n.type}` : `notif:${n.id}`;
+      if (!claimEventSound(key)) return false;
+      sounded = true; return true;
+    };
+    batch.forEach(n => {
       if (n.category === "security") {
         const crime = /crime|criminal|screenshot|download|face-failure/.test(n.type);
-        if (!crimeAlarmed) { if (crime) playCrimeAlarm(); else playSecurityAlarm(); crimeAlarmed = true; }
+        if (claim(n)) { if (crime) playCrimeAlarm(); else playSecurityAlarm(); }
         const title = crime ? "🚨 ক্রিমিনাল পাওয়া গেছে!" : `🚨 ${n.title}`;
         pushToast({ kind: "security", title, body: n.message || n.title, href: "/", ttl: 0 });
         notifyBrowser(title, n.message || n.title, "/", "security");
@@ -636,34 +666,42 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           n.message,
         ].filter(Boolean).join(" • ");
         setAlarmInfo(bits || n.title);
-        // Backup: if the pending-orders fetch failed/slow, a fresh order
-        // notification alone must still ring until accepted.
-        ringingForFreshOrder.current = true;
-        if (!isOrderAlarmRinging()) startOrderAlarm();
-        pushToast({ kind: "order", title: "🛒 " + t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: 0, orderNumber: n.orderNumber });
+        const isCancel = n.type.includes("cancel");
+        const isNewOrder = n.type === "new-order" || n.type === "order-assigned" || n.type === "order";
+        if (isCancel) {
+          // Cancel-e repeat new-order alarm na (King: 2 sound eksathe) —
+          // ringing alarm bondho + ekta matro beep.
+          ringingForFreshOrder.current = false;
+          stopOrderAlarm();
+          if (claim(n)) playCancelSound();
+        } else if (isNewOrder) {
+          // Backup: pending fetch fail holeo fresh order ring korbe.
+          ringingForFreshOrder.current = true;
+          if (claim(n) && !isOrderAlarmRinging()) startOrderAlarm();
+        } else if (claim(n)) playInfoBeep(); // status/refund: ek beep
+        pushToast({ kind: "order", title: n.type.includes("cancel") ? "❌ " + n.title : "🛒 " + t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: n.type.includes("cancel") ? undefined : 0, orderNumber: n.orderNumber });
         notifyBrowser("🛒 " + t("notif.newOrderBrowser"), bits || n.title, "/orders", "order");
       } else if (isStockType(n.type)) {
         const body = n.productName
           ? `${n.productName}${n.message ? " — " + n.message : ""}`
           : n.message || n.title;
         const out = isStockOutType(n.type);
-        if (!stockAlarmed) {
+        if (claim(n)) {
           if (out) playStockOutAlarm(n.productName || undefined);
           else playProductAddAlarm(n.productName || undefined);
-          stockAlarmed = true;
         }
         const title = out ? t("notif.stockOutTitle") : n.title;
         const outBody = out && n.productName ? t("notif.stockOutBody", { names: n.productName }) : body;
         pushToast({ kind: "stock", title, body: outBody, href: "/products" });
         notifyBrowser("📦 " + title, outBody, "/products", "stock");
       } else if (n.category === "bug") {
-        playBugAlarm();
+        if (claim(n)) playBugAlarm();
       } else if (n.category === "reminder") {
-        playReminderAlarm(n.title);
+        if (claim(n)) playReminderAlarm(n.title);
         pushToast({ kind: "reminder", title: `⏰ ${n.title}`, body: n.message, href: "/reminders" });
         notifyBrowser(`⏰ ${n.title}`, n.message || "পণ্য যুক্ত করতে হবে", "/reminders", "reminder");
       } else {
-        playInfoBeep();
+        if (claim(n)) playInfoBeep();
         pushToast({ kind: "info", title: n.title, body: n.message, href: n.href });
         notifyBrowser(n.title, n.message, n.href, "info");
       }

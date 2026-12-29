@@ -5,7 +5,7 @@ import { Trash2, Save, Settings as SettingsIcon,
   ArrowRight, BarChart3, Bike, Check, CreditCard, Download, Hourglass, LockKeyhole, Mail, Mailbox, MessageCircle, Phone, Plus, ReceiptText, X,
 } from "lucide-react";
 import { Reveal } from "@/components/Shell";
-import { api, API, fetchApi, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
+import { api, API, fetchApi, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, clearStaffSession, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AlertControls from "@/components/AlertControls";
 import CdnStatus from "@/components/CdnStatus";
@@ -34,9 +34,14 @@ export default function AdminSettings() {
     try {
       // Audit fix: secure flow only — current password (+ face if on,
       // via Profile → Security) then email Approve/Reject decides.
-      await api("/api/auth/security/password-change", { method: "POST", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
+      const d = await api("/api/auth/security/password-change", { method: "POST", body: JSON.stringify({ currentPassword: curPass, newPassword: newPass }) });
       setCurPass(""); setNewPass(""); setConfirmPass("");
-      setPassMsg(L("ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে, অন্য ডিভাইস লগআউট হবে। Face চালু থাকলে Profile → Security থেকে Face যাচাইসহ বদলান।", "Approve / Reject sent to your email. Tap Approve and the new password starts working; other devices are logged out. If Face is on, change it from Profile → Security with Face verification."));
+      if (d.data?.changedDirectly) {
+        setPassMsg(L("পাসওয়ার্ড বদলে গেছে। সব ডিভাইস লগআউট হয়েছে — নতুন পাসওয়ার্ড দিয়ে আবার লগইন করুন।", "Password changed. All devices logged out — login again with the new password."));
+        clearStaffSession();
+        setTimeout(() => window.location.replace("/login?expired=1"), 1200);
+      } else
+      setPassMsg(L("ইমেইলে Approve / Reject পাঠানো হয়েছে। ইমেইলে Approve চাপলেই নতুন পাসওয়ার্ড চালু হবে, সব ডিভাইস লগআউট হবে। Face চালু থাকলে Profile → Security থেকে Face যাচাইসহ বদলান।", "Approve / Reject sent to your email. Tap Approve and the new password starts working; all devices are logged out. If Face is on, change it from Profile → Security with Face verification."));
     } catch (e: any) { setPassMsg(e.message); }
     setPassBusy(false);
   }

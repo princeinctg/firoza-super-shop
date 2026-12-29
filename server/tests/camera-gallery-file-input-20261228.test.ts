@@ -49,7 +49,7 @@ describe("camera/gallery file-input fix 2026-12-28", () => {
       const manifest = read(`${app}/native/AndroidManifest.xml`);
       expect(manifest).toContain("android.permission.CAMERA");
       const sh = read(`${app}/native/build-apk.sh`);
-      expect(sh).toContain("--version-name 2.9");
+      expect(sh).toContain("--version-name 3.10");
     });
   }
 });

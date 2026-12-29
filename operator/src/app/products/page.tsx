@@ -2,6 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, X, Upload, ImagePlus, Star, Camera } from "lucide-react";
 import { Reveal } from "@/components/Shell";
+import VoiceProduct from "@/components/VoiceProduct";
+import CodeScanner from "@/components/CodeScanner";
+import SmartCameraSearch from "@/components/SmartCameraSearch";
+import type { VoiceProductResult } from "@/lib/voice-product";
 import { api, taka, timeoutSignal } from "@/lib/api";
 import { useLang, type TFunc, type TKey } from "@/lib/i18n";
 import AppIcon, { type AppIconKind } from "@/components/AppIcon";
@@ -45,6 +49,7 @@ export default function AdminProducts() {
   const [msg, setMsg] = useState("");
   const [form, setForm] = useState<FormState>(EMPTY);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [scanBarcode, setScanBarcode] = useState(false); // King 2026-12-29 barcode scan fill
   const [saving, setSaving] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
   const [upload, setUpload] = useState<{ done: number; total: number; name: string } | null>(null);
@@ -215,6 +220,34 @@ export default function AdminProducts() {
       const top = el.getBoundingClientRect().top;
       if (top < 120) window.scrollBy(0, top - 128);
     });
+  }
+
+
+  // King 2026-12-29: voice product/price — confirm preview first, never auto-save.
+  function applyVoiceProduct(r: VoiceProductResult) {
+    if (r.matched) startEdit(r.matched);
+    const sizeName = r.packageSize && r.name && !r.name.toLowerCase().includes(r.packageSize.toLowerCase())
+      ? `${r.name} ${r.packageSize}` : r.name;
+    setForm(f => ({ ...f,
+      name: r.matched ? f.name : (sizeName || f.name),
+      price: r.price !== null ? String(r.price) : f.price,
+      discountPrice: r.discountPrice !== null ? String(r.discountPrice) : f.discountPrice,
+      physicalStock: r.stock !== null ? String(r.stock) : f.physicalStock,
+      packageSize: r.packageSize || f.packageSize,
+      unit: r.unit || f.unit,
+      category: idOf(r.category) || f.category,
+      brand: idOf(r.brand) || f.brand,
+    }));
+    setMsg(L("🎙️ Voice detail form-e boshe geche — price check kore Save/Add chapao",
+             "🎙️ Voice details filled — check the price, then Save/Add"));
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: "start" }));
+  }
+  async function voicePriceUpdate(r: VoiceProductResult) {
+    if (!r.matched || r.price === null) return;
+    await api(`/api/admin/products/${r.matched._id}`, { method: "PATCH", signal: timeoutSignal(90_000).signal,
+      body: JSON.stringify({ price: r.price, ...(r.stock !== null ? { physicalStock: r.stock } : {}) }) });
+    setMsg(L(`✅ ${r.matched.name} dam ${taka(r.price)} hoise`, `✅ ${r.matched.name} price set to ${taka(r.price)}`));
+    load();
   }
 
   function cancelEdit() {
@@ -1143,6 +1176,7 @@ export default function AdminProducts() {
               <AppIcon kind={editingId ? "edit" : "plus"} size={19} className="text-purple-600" />
               {editingId ? t("products.editTitle", { name: form.name || t("products.editFallback") }) : t("products.addNew")}
             </h2>
+            <VoiceProduct items={items} cats={cats} brands={brands} onFill={applyVoiceProduct} onPriceUpdate={voicePriceUpdate} />
             {editingId && (
               <button type="button" onClick={cancelEdit}
                 className="ml-auto shrink-0 whitespace-nowrap flex items-center gap-1 text-sm font-bold text-red-600 bg-red-50 px-3 py-1.5 rounded-full">
@@ -1218,6 +1252,11 @@ export default function AdminProducts() {
               <label className={label} htmlFor="op-product-barcode">{t("products.barcode")}</label>
               <input id="op-product-barcode" placeholder={t("products.barcode")} value={form.barcode}
                 onChange={e => set({ barcode: e.target.value })} className={input} />
+              <button type="button" onClick={() => setScanBarcode(v => !v)}
+                className="mt-2 border-2 border-purple-300 text-purple-700 rounded-full px-4 min-h-11 font-bold">
+                {lang === "en" ? "Scan barcode / QR" : "বারকোড / QR স্ক্যান করুন"}</button>
+              {scanBarcode && <CodeScanner lang={lang} kind="barcode"
+                onCode={(raw) => { set({ barcode: raw.replace(/[\s-]+/g, "").slice(0, 60) }); setScanBarcode(false); }} />}
             </div>
             <div className="sm:col-span-2">
               <label className={label} htmlFor="op-product-tags">{t("products.tags")}</label>
@@ -1460,8 +1499,18 @@ export default function AdminProducts() {
         </form>
       </Reveal>
 
-      <input type="search" aria-label={t("products.searchPlaceholder")} value={search} onChange={e => setSearch(e.target.value)} placeholder={t("products.searchPlaceholder")}
-        className={input + " mb-3 max-w-md"} />
+      <div className="flex gap-2 items-start mb-3 max-w-md">
+        <input value={search} aria-label={t("products.searchPlaceholder")} onChange={e => setSearch(e.target.value)} placeholder={t("products.searchPlaceholder")}
+          className={input} />
+        <SmartCameraSearch lang={lang} onSaved={load} onEditFull={startEdit}
+          onAddProduct={({ barcode, image }) => {
+            cancelEdit();
+            setForm(f => ({ ...f, barcode: barcode || f.barcode,
+              images: image && !f.images.includes(image) ? [...f.images, image] : f.images }));
+            setMsg(L("নতুন পণ্যের তথ্য দিন, তারপর Add চাপুন", "Enter the new product details, then press Add"));
+            requestAnimationFrame(() => formRef.current?.scrollIntoView({ block: "start" }));
+          }} />
+      </div>
       {loading && <div className="bg-white rounded-3xl h-40 animate-pulse mb-3" />}
       <div className="md:hidden space-y-2.5 mb-3">
         {items.map(p => {

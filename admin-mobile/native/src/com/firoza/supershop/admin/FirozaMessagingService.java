@@ -47,7 +47,9 @@ public class FirozaMessagingService extends FirebaseMessagingService {
         String body = first(d.get("body"),
             msg.getNotification() != null ? msg.getNotification().getBody() : null, "");
         showPush(this, title, body, d.get("url"), d.get("category"),
-            d.get("voice"), d.get("tag"));
+            d.get("voice"), d.get("tag"), d.get("type"),
+            "1".equals(d.get("silent")) || "accepted".equals(d.get("alarmState"))
+                || "cancelled".equals(d.get("alarmState")));
       } catch (Throwable ignored) {}
     }
 
@@ -64,7 +66,6 @@ public class FirozaMessagingService extends FirebaseMessagingService {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         Object[][] channels = {
-            {"firoza_order_v4", "\uD83D\uDED2 Order Notification", true, new long[]{0, 700, 150, 700, 150, 1000}},
             {"firoza_reminder_v4", "\u23F0 Reminder Notification", false, new long[]{0, 200, 100, 200, 100, 200}},
             {"firoza_stock_v4", "\uD83D\uDCE6 Stock Out Notification", true, new long[]{0, 300, 100, 300, 100, 500}},
             {"firoza_security_v4", "\uD83D\uDEA8 Security / Criminal Alert", true, new long[]{0, 500, 150, 500, 150, 500, 150, 800}},
@@ -82,15 +83,43 @@ public class FirozaMessagingService extends FirebaseMessagingService {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
+        // King 2026-12-28: notun pleasant Order/Cancel sound (Option 1
+        // Royal Alert / Soft Descending), system alarm pa-pu na. Channel
+        // sound immutable bole order channel v5, cancel alada channel.
+        try {
+            NotificationChannel orderCh = new NotificationChannel("firoza_order_v6",
+                "\uD83D\uDED2 Order Notification", NotificationManager.IMPORTANCE_HIGH);
+            orderCh.enableVibration(true);
+            orderCh.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
+            orderCh.setSound(android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/order_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(orderCh);
+            NotificationChannel cancelCh = new NotificationChannel("firoza_cancel_v1",
+                "\u274C Order Cancelled", NotificationManager.IMPORTANCE_HIGH);
+            cancelCh.enableVibration(true);
+            cancelCh.setVibrationPattern(new long[]{0, 200, 100, 200});
+            cancelCh.setSound(android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/cancel_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(cancelCh);
+        } catch (Throwable ignored) {}
+        NotificationChannel silent = new NotificationChannel(
+            "firoza_silent_v1", "Silent updates", NotificationManager.IMPORTANCE_LOW);
+        silent.setSound(null, null);
+        silent.enableVibration(false);
+        nm.createNotificationChannel(silent);
     }
 
-    private static String channelFor(String category) {
+    private static String channelFor(String category, String type) {
         String c = category == null ? "" : category.toLowerCase();
+        String t = type == null ? "" : type.toLowerCase();
+        if (t.contains("cancel")) return "firoza_cancel_v1";
         if (c.equals("security")) return "firoza_security_v4";
         if (c.equals("stock") || c.equals("products")) return "firoza_stock_v4";
         if (c.equals("reminder") || c.equals("tasks")) return "firoza_reminder_v4";
         if (c.equals("orders") || c.equals("order") || c.equals("delivery")
-            || c.equals("payments") || c.equals("support")) return "firoza_order_v4";
+            || c.equals("payments") || c.equals("support")) return "firoza_order_v6";
         return "firoza_info_v4";
     }
 
@@ -102,14 +131,49 @@ public class FirozaMessagingService extends FirebaseMessagingService {
         return "\uD83D\uDD14 ";
     }
 
+    // King 2026-12-28 double-sound fix: FCM + web alarm + AlertService
+    // eksathe bajto. Ekhon ek event = ek sound: app foreground thakle web
+    // alarm-i baje, FCM sudhu silent tray; silent/resolve push-e sound/
+    // voice/insistent nai; eki tag 60s-e ekbar-i sound.
+    private static boolean claimSound(Context ctx, String key) {
+        try {
+            SharedPreferences p = ctx.getSharedPreferences("firoza", Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            String raw = p.getString("sounded_events", "");
+            StringBuilder keep = new StringBuilder();
+            boolean dup = false;
+            for (String part : raw.split(";")) {
+                int i = part.lastIndexOf('@');
+                if (i <= 0) continue;
+                long at = Long.parseLong(part.substring(i + 1));
+                if (now - at > 60_000) continue;
+                if (part.substring(0, i).equals(key)) dup = true;
+                keep.append(part).append(';');
+            }
+            if (!dup) keep.append(key).append('@').append(now).append(';');
+            p.edit().putString("sounded_events", keep.toString()).apply();
+            return !dup;
+        } catch (Throwable e) { return true; }
+    }
+    private static boolean appForeground(Context ctx) {
+        try {
+            SharedPreferences p = ctx.getSharedPreferences("firoza", Context.MODE_PRIVATE);
+            return p.getBoolean("app_foreground", false)
+                && System.currentTimeMillis() - p.getLong("app_foreground_at", 0) < 70_000;
+        } catch (Throwable e) { return false; }
+    }
     static void showPush(Context ctx, String rawTitle, String body, String url,
-                         String category, String voice, String tag) {
+                         String category, String voice, String tag,
+                         String type, boolean silent) {
         try {
             if (Build.VERSION.SDK_INT >= 33
                 && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             createChannels(ctx);
-            String channel = channelFor(category);
+            boolean foreground = appForeground(ctx);
+            boolean sound = !silent && !foreground
+                && claimSound(ctx, (tag == null ? rawTitle : tag) + ":" + (type == null ? "" : type));
+            String channel = sound ? channelFor(category, type) : "firoza_silent_v1";
             String title = rawTitle == null ? "Firoza Super Shop" : rawTitle;
             if (!title.startsWith("\uD83D") && !title.startsWith("\u23F0")
                 && !title.startsWith("\uD83D\uDD14"))
@@ -118,7 +182,9 @@ public class FirozaMessagingService extends FirebaseMessagingService {
             intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             if (url != null && url.startsWith("/") && !url.startsWith("//"))
                 intent.putExtra("url", url);
-            int notifId = 20000 + Math.abs(((tag == null ? title : tag) + System.currentTimeMillis() / 1000).hashCode() % 70000);
+            // Stable id per tag: resolve push ringing notification-takei
+            // replace kore, notun sound wala notification banai na.
+            int notifId = 20000 + Math.abs((tag == null ? title : tag).hashCode() % 70000);
             PendingIntent pi = PendingIntent.getActivity(ctx, notifId, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
@@ -130,17 +196,22 @@ public class FirozaMessagingService extends FirebaseMessagingService {
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE)
+                .setDefaults(sound ? Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE : 0)
                 .setContentIntent(pi);
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             Notification alert = b.build();
-            // Order/security alarm repeats until dismissed/opened (King).
-            if (channel.contains("order") || channel.contains("security"))
+            // Repeat alarm sudhu new order/security, cancel/status-e na.
+            boolean repeat = sound && (channel.contains("security")
+                || "new-order".equals(type) || "order-assigned".equals(type));
+            if (repeat)
                 alert.flags |= Notification.FLAG_INSISTENT;
             if (nm != null) {
                 nm.notify(notifId, alert);
-                if (voice != null && !voice.isEmpty()) speakVoice(ctx, voice);
+                // Voice sound er pore, overlap na.
+                if (sound && voice != null && !voice.isEmpty())
+                    new android.os.Handler(android.os.Looper.getMainLooper())
+                        .postDelayed(() -> speakVoice(ctx, voice), 2800);
             }
         } catch (Throwable ignored) {}
     }

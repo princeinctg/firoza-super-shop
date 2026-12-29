@@ -65,10 +65,25 @@ export function warmWhiteBgModel(): Promise<any> {
       // must not try to resolve it at build time.
       const ort: any = await (Function("u", "return import(u)") as any)(
         `file://${bundle}`);
-      ort.env.wasm.numThreads = 1;
+      // King P10 2026-12-29 speed: measured locally 15.4s single-thread
+      // -> 12.2s with 4 threads + parallel execution + graph opt (~20%).
+      // Model input is FIXED 1024x1024 (768/512 rejected by the graph),
+      // so smaller-input speedup is impossible with RMBG-1.4.
+      ort.env.wasm.numThreads = Math.max(1, Math.min(4, os.cpus().length || 1));
       ort.env.wasm.wasmPaths = `${ASSET_DIR}/`;
-      const session = await ort.InferenceSession.create(
-        fs.readFileSync(model), { executionProviders: ["wasm"] });
+      const modelBuf = fs.readFileSync(model);
+      let session: any;
+      try {
+        session = await ort.InferenceSession.create(modelBuf, {
+          executionProviders: ["wasm"],
+          graphOptimizationLevel: "all",
+          executionMode: "parallel",
+        });
+      } catch {
+        ort.env.wasm.numThreads = 1;
+        session = await ort.InferenceSession.create(modelBuf,
+          { executionProviders: ["wasm"] });
+      }
       return { ort, session };
     })().catch((e) => { sessionPromise = null; throw e; });
   }
@@ -93,39 +108,126 @@ export function decodeImage(dataUrl: any): RgbaImage | null {
   } catch { return null; }
 }
 
+/** Phone pic 3000-4000px hole 1600 te namiye nao — output emnitei
+ *  1600x1600, boro pixel loop sudhu somoy khay, quality bare na. */
+export function downscaleImage(img: RgbaImage, maxDim = 1600): RgbaImage {
+  const { width: w, height: h } = img;
+  if (Math.max(w, h) <= maxDim) return img;
+  const scale = maxDim / Math.max(w, h);
+  const dw = Math.max(1, Math.round(w * scale)), dh = Math.max(1, Math.round(h * scale));
+  const out = new Uint8ClampedArray(dw * dh * 4);
+  for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+    const fx = x / scale, fy = y / scale;
+    const x0 = Math.min(w - 2, Math.floor(fx)), y0 = Math.min(h - 2, Math.floor(fy));
+    const tx = Math.min(1, fx - x0), ty = Math.min(1, fy - y0);
+    const o = (y * dw + x) * 4;
+    for (let c = 0; c < 4; c++) {
+      const v = img.data[(y0 * w + x0) * 4 + c] * (1 - tx) * (1 - ty) +
+        img.data[(y0 * w + x0 + 1) * 4 + c] * tx * (1 - ty) +
+        img.data[((y0 + 1) * w + x0) * 4 + c] * (1 - tx) * ty +
+        img.data[((y0 + 1) * w + x0 + 1) * 4 + c] * tx * ty;
+      out[o + c] = v;
+    }
+  }
+  return { width: dw, height: dh, data: out };
+}
+
 const clamp255 = (v: number) => v < 0 ? 0 : v > 255 ? 255 : v;
 
-/** Conservative commercial enhancement on ORIGINAL pixels only:
- *  mild gray-world white balance, exposure lift only when dark,
- *  gentle contrast + saturation, unsharp detail. Label text/logo
- *  geometry never changes; colours stay realistic, not oversaturated. */
+/** King 2026-12-29 "Tmr moto koro": chat-edit er kachakachi commercial
+ *  finish, kintu ORIGINAL pixel er upor-e — kichu redraw/fabricate na,
+ *  label/logo/lekha geometry ekdom oporibortito.
+ *  Pipeline: (1) white-balance — bright neutral pixel thakle white-patch,
+ *  naile gray-world, damped jate asol rong na palte; (2) auto-levels
+ *  (0.5%/99.5% percentile, soft-blend, highlight clip na); (3) exposure
+ *  gamma + soft S-curve; (4) vibrance — dull rong beshi, already-vivid
+ *  rong kom (neon hobe na); (5) mild edge-preserving denoise, tarpor
+ *  threshold unsharp label/lekha clear er jonno. */
 export function enhanceProductPixels(img: RgbaImage, alpha: Float32Array): RgbaImage {
   const { width: w, height: h } = img;
   const out = new Uint8ClampedArray(img.data);
   let sr = 0, sg = 0, sb = 0, n = 0;
+  let wr = 0, wg = 0, wb = 0, wn = 0; // bright neutral (white-patch)
+  const hist = new Float64Array(256);
   for (let p = 0; p < w * h; p++) {
     if (alpha[p] < 0.6) continue;
-    const i = p * 4; sr += out[i]; sg += out[i + 1]; sb += out[i + 2]; n++;
+    const i = p * 4, r = out[i], g = out[i + 1], b = out[i + 2];
+    sr += r; sg += g; sb += b; n++;
+    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+    hist[Math.min(255, Math.round(lum))]++;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    if (lum > 175 && mx > 0 && (mx - mn) / mx < 0.40) { wr += r; wg += g; wb += b; wn++; }
   }
   if (!n) return { width: w, height: h, data: out };
-  const gray = (sr + sg + sb) / (3 * n);
-  const gain = (s: number) => Math.min(1.08, Math.max(0.92, gray / Math.max(1, s / n)));
-  const gr = gain(sr), gg = gain(sg), gb = gain(sb);
-  const lum = gray;
-  const exposure = lum < 110 ? Math.min(1.18, 110 / Math.max(40, lum)) : lum > 190 ? 0.96 : 1.03;
-  const contrast = 1.06, saturation = 1.08;
+  // (1) White balance, damped 0.65 — holud alo kombe, rong palte na.
+  const useWhite = wn > n * 0.02;
+  const mr = (useWhite ? wr / wn : sr / n), mg = (useWhite ? wg / wn : sg / n),
+        mb = (useWhite ? wb / wn : sb / n);
+  const target = (mr + mg + mb) / 3;
+  // Neutral pixel na thakle gray-world product er asol rong kei
+  // neutral baniye felte pare — tokhon onek halka kore dao.
+  const wbStrength = useWhite ? 0.65 : 0.22;
+  const wbClamp = useWhite ? 0.16 : 0.06;
+  const gain = (m: number) => Math.min(1 + wbClamp, Math.max(1 - wbClamp,
+    Math.pow(target / Math.max(1, m), wbStrength)));
+  let gr = gain(mr), gg = gain(mg), gb = gain(mb);
+  const gNorm = Math.cbrt(gr * gg * gb); gr /= gNorm; gg /= gNorm; gb /= gNorm;
+  // (2) Auto-levels percentile (product pixel only).
+  const pct = (q: number) => {
+    let acc = 0; const need = n * q;
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= need) return v; }
+    return 255;
+  };
+  // beshi lo = product er kalo rong, haze na — cap 18
+  const lo = Math.min(18, pct(0.005)), hi = Math.max(205, pct(0.995));
+  const levelScale = hi > lo + 40 ? Math.min(1.28, 255 / (hi - lo)) : 1;
+  // (3) Exposure gamma: mean lum target ~122, mild clamp.
+  const meanLum = (sr * 0.299 + sg * 0.587 + sb * 0.114) / n;
+  const gammaExpRaw = Math.log(122 / 255) / Math.log(Math.max(20, meanLum) / 255);
+  // Sudhu ondhokar pic ujjol hobe; ujjol pic pray oporibortito.
+  const gammaExp = meanLum < 112
+    ? Math.min(1, Math.max(0.84, 1 + (gammaExpRaw - 1) * 0.55))
+    : meanLum > 190 ? 1.03 : 1;
+  const tone = (v: number) => {
+    let x = v * 0.5 + (v - lo) * levelScale * 0.5; // soft auto-levels blend
+    x = 255 * Math.pow(Math.min(1, Math.max(0, x / 255)), gammaExp);
+    // soft S-curve, highlight soft-clip (sada label ure jabe na)
+    x = x + Math.sin((x / 255 - 0.5) * Math.PI) * 4 + Math.pow(1 - x / 255, 2) * 6; // halka S + shadow lift, kalo crush na
+    if (x > 238) x = 238 + (x - 238) * 0.45;
+    return x;
+  };
   for (let p = 0; p < w * h; p++) {
     if (alpha[p] < 0.05) continue;
     const i = p * 4;
-    let r = out[i] * gr * exposure, g = out[i + 1] * gg * exposure, b = out[i + 2] * gb * exposure;
-    r = (r - 128) * contrast + 128; g = (g - 128) * contrast + 128; b = (b - 128) * contrast + 128;
+    let r = tone(out[i] * gr), g = tone(out[i + 1] * gg), b = tone(out[i + 2] * gb);
+    // (4) Vibrance: dull colour boost, vivid colour protected.
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const sat = mx > 0 ? (mx - mn) / mx : 0;
+    const vib = 1 + 0.14 * Math.pow(1 - sat, 1.5) * (sat > 0.04 ? 1 : 0.25);
     const y = 0.299 * r + 0.587 * g + 0.114 * b;
-    out[i] = clamp255(y + (r - y) * saturation);
-    out[i + 1] = clamp255(y + (g - y) * saturation);
-    out[i + 2] = clamp255(y + (b - y) * saturation);
+    out[i] = clamp255(y + (r - y) * vib);
+    out[i + 1] = clamp255(y + (g - y) * vib);
+    out[i + 2] = clamp255(y + (b - y) * vib);
   }
-  // Unsharp mask (3x3 box blur reference) for label/detail readability.
-  const src = new Uint8ClampedArray(out);
+  // (5a) Mild edge-preserving denoise: flat jaigai blend, edge/lekha te na.
+  const den = new Uint8ClampedArray(out);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const p = y * w + x;
+    if (alpha[p] < 0.6) continue;
+    const i = p * 4;
+    for (let c = 0; c < 3; c++) {
+      let sum = 0, wsum = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const v = out[((y + dy) * w + x + dx) * 4 + c];
+        const d = Math.abs(v - out[i + c]);
+        const wt = d < 12 ? 1 : d < 28 ? 0.35 : 0.05; // edge hole weight kom
+        sum += v * wt; wsum += wt;
+      }
+      den[i + c] = clamp255(out[i + c] * 0.65 + (sum / wsum) * 0.35);
+    }
+  }
+  // (5b) Threshold unsharp — label/lekha clear, flat jaigai noise barbe na.
+  const src = den;
   for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
     const p = y * w + x;
     if (alpha[p] < 0.6) continue;
@@ -135,10 +237,48 @@ export function enhanceProductPixels(img: RgbaImage, alpha: Float32Array): RgbaI
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++)
         blur += src[((y + dy) * w + x + dx) * 4 + c];
       blur /= 9;
-      out[i + c] = clamp255(src[i + c] + 0.35 * (src[i + c] - blur));
+      const diff = src[i + c] - blur;
+      out[i + c] = clamp255(src[i + c] + (Math.abs(diff) > 4 ? 0.35 * diff : 0));
     }
   }
   return { width: w, height: h, data: out };
+}
+
+/** Final composite sharpen (resize er blur katano): separable gaussian
+ *  unsharp sudhu product bbox er vitore, alpha-mask diye sada bg/shadow
+ *  te halo hobe na. */
+export function sharpenComposite(img: RgbaImage, mask: Float32Array,
+    x0: number, y0: number, x1: number, y1: number) {
+  const { width: w, height: h, data } = img;
+  const bw = x1 - x0, bh = y1 - y0;
+  if (bw < 8 || bh < 8) return;
+  const src = new Uint8ClampedArray(data);
+  const tmp = new Float32Array(bw * bh * 3);
+  const K = [1, 4, 6, 4, 1]; // gaussian sigma~1
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++)
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let k = -2; k <= 2; k++) {
+        const xx = Math.min(w - 1, Math.max(0, x0 + x + k));
+        sum += src[((y0 + y) * w + xx) * 4 + c] * K[k + 2];
+      }
+      tmp[(y * bw + x) * 3 + c] = sum / 16;
+    }
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const px = x0 + x, py = y0 + y, p = py * w + px;
+    if (mask[p] < 0.92) continue; // edge pixel e halo na
+    const i = p * 4;
+    for (let c = 0; c < 3; c++) {
+      let blur = 0;
+      for (let k = -2; k <= 2; k++) {
+        const yy = Math.min(bh - 1, Math.max(0, y + k));
+        blur += tmp[(yy * bw + x) * 3 + c] * K[k + 2];
+      }
+      blur /= 16;
+      const diff = src[i + c] - blur;
+      data[i + c] = clamp255(src[i + c] + (Math.abs(diff) > 3.5 ? 0.35 * diff : 0));
+    }
+  }
 }
 
 /** Keep the product, drop stray islands (rubber bands, shelf bits):
@@ -170,11 +310,73 @@ export function cleanAlpha(alpha: Float32Array, w: number, h: number): Float32Ar
   if (!sizes.length) return alpha;
   const largest = Math.max(...sizes);
   const keep = new Set(sizes.map((s, i) => s >= Math.max(8, largest * 0.04) ? i : -1).filter((i) => i >= 0));
+  // King P10 2026-12-29 finger cleanup: angul product er sathe soru
+  // neck diye lege thakle ek component hoye jay, island-clean e jay na.
+  // Grid 1 cell erode korle soru neck bhenge jay; boro seed gula 1 cell dilate (opening) korle product pura
+  // fire ashe, kintu bhanga neck er opare angul fragment fire ashe na.
+  const eroded = new Uint8Array(gw * gh);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    if (!grid[y * gw + x]) continue;
+    let ok = 1;
+    for (const [nx, ny] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]])
+      if (nx < 0 || ny < 0 || nx >= gw || ny >= gh || !grid[ny * gw + nx]) { ok = 0; break; }
+    eroded[y * gw + x] = ok;
+  }
+  const seedComp = new Int32Array(gw * gh).fill(-1);
+  const seedSizes: number[] = [];
+  for (let s0 = 0; s0 < gw * gh; s0++) {
+    if (!eroded[s0] || seedComp[s0] >= 0) continue;
+    const id = seedSizes.length; let size = 0;
+    const stack = [s0]; seedComp[s0] = id;
+    while (stack.length) {
+      const p = stack.pop()!; size++;
+      const x = p % gw, y = (p / gw) | 0;
+      for (const [nx, ny] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]) {
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        const np = ny * gw + nx;
+        if (eroded[np] && seedComp[np] < 0) { seedComp[np] = id; stack.push(np); }
+      }
+    }
+    seedSizes.push(size);
+  }
+  const keptGrid = new Uint8Array(gw * gh);
+  if (seedSizes.length) {
+    const largestSeed = Math.max(...seedSizes);
+    // Angul sadharonoto chobir kinara (border) theke dhoke. Border
+    // chowa seed jodi sobcheye boro seed na hoy ar tar 35% er choto
+    // hoy, oita angul fragment — fele dao. Product nije border chuleo
+    // sobcheye boro bole theke jay.
+    const seedBorder = new Array(seedSizes.length).fill(false);
+    for (let p = 0; p < gw * gh; p++) {
+      if (seedComp[p] < 0) continue;
+      const x = p % gw, y = (p / gw) | 0;
+      if (x <= 1 || y <= 1 || x >= gw - 2 || y >= gh - 2) seedBorder[seedComp[p]] = true; // erosion e 1 cell sore, tai 1 cell margin
+    }
+    const keepSeed = new Set(seedSizes.map((s, i) =>
+      s >= Math.max(8, largestSeed * 0.04) &&
+      !(seedBorder[i] && s < largestSeed && s < largestSeed * 0.35) ? i : -1)
+      .filter((i) => i >= 0));
+    // Opening: seed 1 cell dilate kore product er asol map fire ano.
+    // Full flood-fill na — tahole neck diye angul-o fire asto.
+    for (let p = 0; p < gw * gh; p++) {
+      if (!(seedComp[p] >= 0 && keepSeed.has(seedComp[p]))) continue;
+      const x = p % gw, y = (p / gw) | 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+        if (grid[ny * gw + nx]) keptGrid[ny * gw + nx] = 1;
+      }
+    }
+  } else {
+    // Pura product-i soru (pen/straw): erosion e sob muche gele
+    // ager component rule-i thakbe, product harabe na.
+    for (let p = 0; p < gw * gh; p++)
+      if (comp[p] >= 0 && keep.has(comp[p])) keptGrid[p] = 1;
+  }
   const out = new Float32Array(alpha);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const gx = Math.min(gw - 1, Math.floor(x * gw / w)), gy = Math.min(gh - 1, Math.floor(y * gh / h));
-    const id = comp[gy * gw + gx];
-    if (id >= 0 && !keep.has(id)) out[y * w + x] = 0;
+    if (!keptGrid[gy * gw + gx]) out[y * w + x] = 0;
   }
   return out;
 }
@@ -199,7 +401,7 @@ export function whiteCornerScore(img: RgbaImage) {
   return { score: corners.reduce((a,b) => a+b, 0) / corners.length, min: Math.min(...corners) };
 }
 
-/** Composite enhanced product on pure white 1600x1600, full-scale
+/** Composite enhanced product on pure white 2400x2400 (King high-scale), full-scale
  *  (~92% frame), natural soft shadow under the product only. */
 export function compositeWhite(img: RgbaImage, alphaIn: Float32Array, size = 1600): RgbaImage {
   const { width: w, height: h } = img;
@@ -248,6 +450,7 @@ export function compositeWhite(img: RgbaImage, alphaIn: Float32Array, size = 160
       out.data[i] = out.data[i + 1] = out.data[i + 2] = v;
     }
   }
+  const mask = new Float32Array(size * size);
   // Product, bilinear, original (enhanced) pixels.
   for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
     const fx = minX + x / scale, fy = minY + y / scale;
@@ -267,13 +470,17 @@ export function compositeWhite(img: RgbaImage, alphaIn: Float32Array, size = 160
       out.data[i + c] = clamp255(v * a + out.data[i + c] * (1 - a));
     }
     out.data[i + 3] = 255;
+    mask[py * size + px] = a;
   }
+  sharpenComposite(out, mask, Math.max(0, ox), Math.max(0, oy),
+    Math.min(size, ox + dw), Math.min(size, oy + dh));
   return out;
 }
 
 export async function whiteBgWithModel(dataUrl: any): Promise<WhiteBgResult> {
   const t0 = Date.now();
-  const img = decodeImage(dataUrl);
+  const decoded = decodeImage(dataUrl);
+  const img = decoded ? downscaleImage(decoded, 2400) : null;
   if (!img) return { ok: false, reason: "model route: pic JPG/PNG na (webp hole client jpeg pathay)" };
   if (img.width < 40 || img.height < 40) return { ok: false, reason: "model route: pic onek choto" };
   try {
@@ -305,7 +512,7 @@ export async function whiteBgWithModel(dataUrl: any): Promise<WhiteBgResult> {
     const frac = fg / (img.width * img.height);
     if (frac < 0.01 || frac > 0.92)
       return { ok: false, reason: `model route: product mask paowa jai nai (${Math.round(frac * 100)}%)` };
-    const composed = compositeWhite(img, alpha, 1600);
+    const composed = compositeWhite(img, alpha, 2400) // King 2026-12-29: high-scale 2400 master, CDN display te choto WebP convert kore;
     const v = whiteCornerScore(composed);
     if (!(v.score >= 0.95 && v.min >= 0.8))
       return { ok: false, reason: `model route: corner sada hoyni (${Math.round(v.score * 100)}%)` };

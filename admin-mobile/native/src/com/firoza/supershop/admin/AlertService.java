@@ -268,7 +268,6 @@ public class AlertService extends Service {
         // Security-Criminal / Other, prottektar alada channel naam, sound
         // ar vibration pattern, phone Settings-eo alada dekha jabe.
         Object[][] channels = {
-            {"firoza_order_v4", "🛒 Order Notification", true, new long[]{0, 700, 150, 700, 150, 1000}},
             {"firoza_reminder_v4", "⏰ Reminder Notification", false, new long[]{0, 200, 100, 200, 100, 200}},
             {"firoza_stock_v4", "📦 Stock Out Notification", true, new long[]{0, 300, 100, 300, 100, 500}},
             {"firoza_security_v4", "🚨 Security / Criminal Alert", true, new long[]{0, 500, 150, 500, 150, 500, 150, 800}},
@@ -283,6 +282,27 @@ public class AlertService extends Service {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
+        // King 2026-12-28: notun pleasant Order/Cancel sound (Option 1
+        // Royal Alert / Soft Descending), system alarm pa-pu na. Channel
+        // sound immutable bole order channel v5, cancel alada channel.
+        try {
+            NotificationChannel orderCh = new NotificationChannel("firoza_order_v6",
+                "\uD83D\uDED2 Order Notification", NotificationManager.IMPORTANCE_HIGH);
+            orderCh.enableVibration(true);
+            orderCh.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
+            orderCh.setSound(android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/order_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(orderCh);
+            NotificationChannel cancelCh = new NotificationChannel("firoza_cancel_v1",
+                "\u274C Order Cancelled", NotificationManager.IMPORTANCE_HIGH);
+            cancelCh.enableVibration(true);
+            cancelCh.setVibrationPattern(new long[]{0, 200, 100, 200});
+            cancelCh.setSound(android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/cancel_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(cancelCh);
+        } catch (Throwable ignored) {}
     }
 
     private Notification serviceNotification() {
@@ -304,13 +324,14 @@ public class AlertService extends Service {
     private static String channelFor(String category, String type) {
         String c = category == null ? "" : category.toLowerCase();
         String t = type == null ? "" : type.toLowerCase();
+        if (t.contains("cancel")) return "firoza_cancel_v1";
         if (c.equals("security") || t.contains("security") || t.contains("login")
             || t.contains("password") || t.contains("face-failure") || t.contains("operator-call"))
             return "firoza_security_v4";
         if (c.equals("stock") || t.contains("stock")) return "firoza_stock_v4";
         if (c.equals("reminder") || t.contains("reminder")) return "firoza_reminder_v4";
         if (c.equals("orders") || c.equals("order") || c.equals("delivery") || c.equals("payments")
-            || t.contains("order") || t.contains("payment")) return "firoza_order_v4";
+            || t.contains("order") || t.contains("payment")) return "firoza_order_v6";
         return "firoza_info_v4";
     }
     private static String prefixFor(String channel) {
@@ -352,11 +373,18 @@ public class AlertService extends Service {
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             Notification alert = b.build();
-            // King: new order sound+vibration must be noticed — alarm repeats
-            // until the notification is dismissed/opened.
-            if (channel.contains("order") || channel.contains("security"))
+            // Repeat alarm sudhu new order/security — cancel/status-e
+            // insistent hole web beep er sathe 2 sound eksathe baje (King).
+            String type = n.optString("type", "");
+            if (channel.contains("security") || type.equals("new-order")
+                || type.equals("order-assigned"))
                 alert.flags |= Notification.FLAG_INSISTENT;
-            if (nm != null) { nm.notify(notifId, alert); speakVoice(ctx, channel); }
+            if (nm != null) {
+                nm.notify(notifId, alert);
+                String voiceChannel = type.contains("cancel") ? "cancel" : channel;
+                new android.os.Handler(android.os.Looper.getMainLooper())
+                    .postDelayed(() -> speakVoice(ctx, voiceChannel), 2800);
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -365,7 +393,8 @@ public class AlertService extends Service {
     private static TextToSpeech tts;
     private static boolean ttsReady = false;
     private static synchronized void speakVoice(Context ctx, String channel) {
-        final String text = channel.contains("reminder") || channel.contains("stock")
+        final String text = channel.equals("cancel") ? "অর্ডার বাতিল হয়েছে"
+            : channel.contains("reminder") || channel.contains("stock")
             ? "পণ্য যুক্ত করতে হবে"
             : channel.contains("security") ? "ক্রিমিনাল পাওয়া গেছে"
             : channel.contains("order") ? "নতুন অর্ডার এসেছে" : "";

@@ -15,6 +15,7 @@ export interface Reminder {
   lastFiredAt?: string | null;
   nextFireAt?: string | null;
   local?: boolean;
+  clockTime?: string;
 }
 
 const LOCAL_KEY = "firoza-reminders-local";
@@ -42,7 +43,8 @@ export function normalizeReminder(r: any): Reminder {
     isActive: r.isActive !== false && r.active !== false,
     createdAt: r.createdAt || new Date().toISOString(),
     lastFiredAt: r.lastFiredAt || r.lastFired || null,
-    nextFireAt: r.nextFireAt || r.nextDueAt || null,
+    nextFireAt: r.nextFireAt || r.nextDueAt || r.nextAt || null,
+    clockTime: r.clockTime || "",
     local: !!r.local,
   };
 }

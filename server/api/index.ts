@@ -20,7 +20,7 @@ import { timingSafeEqual } from "node:crypto";
 import mongoose from "mongoose";
 import { createApp } from "../src/app";
 import { ensureIndexes } from "../src/models";
-import { runStatementScheduler } from "../src/email";
+import { runStatementScheduler, processEmailQueue } from "../src/email";
 import { fireDueReminders } from "../src/reminder-scheduler";
 import { expireStaleGuestOrders } from "../src/guest-expiry";
 import { reportBug, runHealthWatchdog } from "../src/bug-alerts";
@@ -74,6 +74,7 @@ function maybeOpportunisticTick(): void {
   if (!statementTickRunning && now - lastStatementTickAt >= STATEMENT_TICK_INTERVAL_MS) {
     lastStatementTickAt = now;
     statementTickRunning = true;
+    void processEmailQueue().catch(() => {});
     void runStatementScheduler()
       .catch((e: any) => { console.error("Statement tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Statement scheduler fail", detail: e?.message }); })
       .finally(() => { statementTickRunning = false; });
@@ -99,11 +100,12 @@ async function handleCronTick(req: any, res: any) {
   } catch {
     return res.status(503).json({ success: false, message: "Database connection failed, try again" });
   }
-  const [reminders, guestExpired, statements, health] = await Promise.allSettled([
+  const [reminders, guestExpired, statements, health, emailQueue] = await Promise.allSettled([
     fireDueReminders(),
     expireStaleGuestOrders(),
     runStatementScheduler(),
     runHealthWatchdog(), // King: panel/API/AI down hole Admin notification + email
+    processEmailQueue(), // King: Brevo fire ashle queued bug email abar jai
   ]);
   for (const [name, r] of [["Reminder", reminders], ["Guest expiry", guestExpired], ["Statement", statements]] as const)
     if (r.status === "rejected")
@@ -123,6 +125,7 @@ async function handleCronTick(req: any, res: any) {
     statements: sent.length,
     statementKeys: sent,
     health: health.status === "fulfilled" ? health.value : undefined,
+    emailQueue: emailQueue.status === "fulfilled" ? emailQueue.value : undefined,
     ...(Object.keys(errors).length ? { errors } : {}),
   });
 }

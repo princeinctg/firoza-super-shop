@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeBugText, bugPagePath, bugFingerprint, bugDedupeKey } from "../src/bug-alerts";
+import { sanitizeBugText, bugPagePath, bugFingerprint, bugDedupeKey, isHarmlessClientAbort, bugIncidentWindowMs, reportBug } from "../src/bug-alerts";
 
 describe("bug alerts (King: bug hole Admin notification + email)", () => {
   it("sanitizes PII/secrets from payloads", () => {
@@ -23,5 +23,23 @@ describe("bug alerts (King: bug hole Admin notification + email)", () => {
     expect(bugDedupeKey(a, now)).toBe(bugDedupeKey(b, now));
     expect(bugDedupeKey(a, now)).not.toBe(bugDedupeKey(c, now));
     expect(bugDedupeKey(a, now)).not.toBe(bugDedupeKey(a, new Date("2026-12-28T20:00:00Z")));
+  });
+  it("harmless socket/client-abort errors never alert (King 2026-12-29 1:56 AM)", async () => {
+    for (const detail of [
+      "This socket has been ended by the other party",
+      "write EPIPE", "ECONNRESET", "ECONNABORTED", "ERR_SOCKET_CLOSED",
+      "socket hang up", "write after end", "premature close",
+      "client disconnected", "connection reset by peer",
+    ]) expect(isHarmlessClientAbort("Reminder scheduler fail", detail)).toBe(true);
+    expect(isHarmlessClientAbort({ code: "EPIPE", message: "broken pipe" })).toBe(true);
+    const r = await reportBug({ source: "cron", kind: "scheduler",
+      message: "Reminder scheduler fail", detail: "This socket has been ended by the other party" });
+    expect(r).toEqual({ created: false });
+  });
+  it("real scheduler failure still alerts, deduped 24h rolling (DB claim)", () => {
+    expect(isHarmlessClientAbort("Reminder scheduler fail", "MongoServerError: connection timed out")).toBe(false);
+    expect(isHarmlessClientAbort("Reminder scheduler fail", "Cannot read properties of undefined")).toBe(false);
+    expect(bugIncidentWindowMs("scheduler")).toBe(24 * 3600_000);
+    expect(bugIncidentWindowMs("server-error")).toBe(3600_000);
   });
 });

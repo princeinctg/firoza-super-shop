@@ -44,6 +44,11 @@ export default function Dashboard() {
       .catch(e => setMsg(e.message));
   };
   useEffect(loadStats, [days]); // eslint-disable-line
+  useEffect(() => { const again = () => loadStats();
+    window.addEventListener("online", again);
+    window.addEventListener("firoza-retry", again);
+    return () => { window.removeEventListener("online", again);
+      window.removeEventListener("firoza-retry", again); }; }, [days]); // eslint-disable-line
   if (msg) return (
     <div role="alert" className="bg-white rounded-3xl p-8 text-center text-red-600">
       <p className="break-words">{msg} {t("dash.backendError")}</p>

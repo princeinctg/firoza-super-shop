@@ -12,6 +12,11 @@ FCM_BUILD="$2"
 FCM_CACHE="${FCM_CACHE:-$HOME/.cache/firoza-fcm-deps}"
 mkdir -p "$FCM_CACHE/libs" "$FCM_CACHE/extracted" "$FCM_BUILD/fcm-res"
 
+# NOTE 2026-12-28 5-step audit (proven binary scan): play-services-tasks
+# 18.1.0 + cloud-messaging 17.2.0 require basement 18.3.0; with 18.2.0
+# Tasks.call -> Preconditions.checkNotGoogleApiHandlerThread() is missing
+# = NoSuchMethodError seconds after launch (FCM token fetch). Base/basement
+# aligned 18.3.0, components 17.1.5, installations-interop 17.1.1 per POMs.
 # NOTE 2026-12-28 crash fix 2 (proven, King crash logs Dbx7kd/JVPVgk/yAHvtr):
 # firebase-annotations 16.1.0 lacks annotations/concurrent/Background
 # (added 16.2.0); FirebaseInstallationsRegistrar loads Background.class
@@ -26,9 +31,9 @@ mkdir -p "$FCM_CACHE/libs" "$FCM_CACHE/extracted" "$FCM_BUILD/fcm-res"
 FCM_DEPS="
 com.google.firebase firebase-messaging 23.4.1 aar
 com.google.firebase firebase-common 20.4.2 aar
-com.google.firebase firebase-components 17.1.0 aar
+com.google.firebase firebase-components 17.1.5 aar
 com.google.firebase firebase-installations 17.2.0 aar
-com.google.firebase firebase-installations-interop 17.1.0 aar
+com.google.firebase firebase-installations-interop 17.1.1 aar
 com.google.firebase firebase-iid-interop 17.1.0 aar
 com.google.firebase firebase-measurement-connector 19.0.0 aar
 com.google.firebase firebase-datatransport 18.1.7 aar
@@ -36,8 +41,8 @@ com.google.firebase firebase-encoders-json 18.0.0 aar
 com.google.firebase firebase-annotations 16.2.0 jar
 com.google.firebase firebase-encoders 17.0.0 jar
 com.google.firebase firebase-encoders-proto 16.0.0 jar
-com.google.android.gms play-services-base 18.2.0 aar
-com.google.android.gms play-services-basement 18.2.0 aar
+com.google.android.gms play-services-base 18.3.0 aar
+com.google.android.gms play-services-basement 18.3.0 aar
 com.google.android.gms play-services-tasks 18.1.0 aar
 com.google.android.gms play-services-cloud-messaging 17.2.0 aar
 com.google.android.gms play-services-stats 17.0.2 aar

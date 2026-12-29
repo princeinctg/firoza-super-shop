@@ -10,6 +10,8 @@ import NotificationBell from "@/components/NotificationBell";
 import NotificationPermissionBanner from "@/components/NotificationPermissionBanner";
 import { LangToggle, useLang, categoryLabel } from "@/lib/i18n";
 import VisualSearchButton from "@/components/VisualSearch";
+import { Mic, Clock } from "lucide-react";
+import { loadSearchHistory, addSearchHistory, removeSearchHistory, clearSearchHistory, searchResultsUrl } from "@/lib/search-history";
 import { optimizedImage, onImageError } from "@/lib/image";
 import { useDialog } from "@/lib/use-dialog";
 
@@ -203,11 +205,22 @@ export function Header() {
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
   const [count, setCount] = useState(0);
   const [wishCount, setWishCount] = useState(0);
+  const [activeOrders, setActiveOrders] = useState(0); // King: Orders badge = choloman order songkhya
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   // King: instant search suggestions while typing (cached per term).
   const [suggest, setSuggest] = useState<any[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
+  // King 2026-12-29: recent searches dropdown on focus (latest 10 unique).
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const goSearch = (term: string) => {
+    const clean = term.trim();
+    if (!clean) { setHistory(loadSearchHistory()); setHistoryOpen(true); return; }
+    setHistory(addSearchHistory(clean));
+    setSuggestOpen(false); setHistoryOpen(false);
+    location.href = searchResultsUrl(clean);
+  };
   const suggestCache = useRef(new Map<string, any[]>());
   const suggestSeq = useRef(0);
   useEffect(() => {
@@ -243,7 +256,20 @@ export function Header() {
         setUser(u);
       } catch {} };
     syncUser(); window.addEventListener("firoza-user", syncUser);
-    return () => { window.removeEventListener("firoza-cart", sync); window.removeEventListener("firoza-wishlist", syncWish); window.removeEventListener("firoza-user", syncUser); };
+    const syncOrders = () => {
+      try {
+        if (!localStorage.getItem("firoza-token")) { setActiveOrders(0); return; }
+        api("/api/orders/history").then(d => {
+          const list = d?.data?.orders || [];
+          setActiveOrders(list.filter((o: any) => !["Delivered", "Cancelled", "Returned", "Refunded"].includes(o.status)).length);
+        }).catch(() => {});
+      } catch {}
+    };
+    syncOrders();
+    window.addEventListener("firoza-order", syncOrders);
+    window.addEventListener("focus", syncOrders);
+    const orderTimer = setInterval(syncOrders, 60000);
+    return () => { window.removeEventListener("firoza-cart", sync); window.removeEventListener("firoza-wishlist", syncWish); window.removeEventListener("firoza-user", syncUser); window.removeEventListener("firoza-order", syncOrders); window.removeEventListener("focus", syncOrders); clearInterval(orderTimer); };
   }, []);
   useEffect(() => { api("/api/categories").then(d => d.data?.length && setCats(d.data)).catch(() => {}); }, []);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -287,24 +313,48 @@ export function Header() {
       </div>
       {/* King shop template: ONE search bar (camera inside) + EN/BN pill */}
       <div className="max-w-7xl mx-auto px-3 sm:px-4 pb-2.5 flex items-center gap-2">
-        <form className="relative flex-1 min-w-0"
-          onSubmit={e => { e.preventDefault(); setSuggestOpen(false); const term = q.trim(); location.href = term ? "/shop?search=" + encodeURIComponent(term) : "/shop"; }}
-          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setSuggestOpen(false); }}>
+        <form className="relative flex-1 min-w-0" role="search"
+          onSubmit={e => { e.preventDefault(); goSearch(q); }}
+          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setSuggestOpen(false); setHistoryOpen(false); } }}>
           <div className="flex items-center h-10 rounded-full bg-slate-100/90 border border-slate-200/80 focus-within:ring-2 focus-within:ring-purple-500/40 focus-within:bg-white transition pl-3.5 pr-1">
-            <input value={q} onChange={e => setQ(e.target.value)} placeholder={t("searchProducts")} aria-label={t("search")}
-              autoComplete="off" onFocus={() => suggest.length && setSuggestOpen(true)}
-              onKeyDown={e => { if (e.key === "Escape") setSuggestOpen(false); }}
+            <input value={q} onChange={e => { setQ(e.target.value); if (e.target.value.trim().length < 2) { setHistory(loadSearchHistory()); setHistoryOpen(true); } }} placeholder={t("searchProducts")} aria-label={t("search")}
+              autoComplete="off" enterKeyHint="search"
+              onFocus={() => { if (q.trim().length >= 2 && suggest.length) setSuggestOpen(true); else { setHistory(loadSearchHistory()); setHistoryOpen(true); } }}
+              onKeyDown={e => { if (e.key === "Escape") { setSuggestOpen(false); setHistoryOpen(false); } }}
               className="flex-1 min-w-0 bg-transparent outline-none focus-visible:outline-none text-sm placeholder-slate-400" />
             <VisualSearchButton />
-            <button className="grad text-white w-10 h-10 shrink-0 rounded-full grid place-items-center shadow-sm active:scale-95 transition" aria-label={t("search")}><Search size={16} /></button>
+            <button type="button" aria-label={L("ভয়েসে সার্চ", "Voice search")} title={L("ভয়েসে অর্ডার", "Voice order")}
+              onClick={() => { setSuggestOpen(false); setHistoryOpen(false); window.dispatchEvent(new Event("firoza-voice-order-open")); }}
+              className="grid h-10 w-9 shrink-0 place-items-center rounded-full text-purple-600 hover:bg-purple-50 active:scale-95 transition"><Mic size={18} /></button>
+            <button type="submit" className="grad text-white w-10 h-10 shrink-0 rounded-full grid place-items-center shadow-sm active:scale-95 transition" aria-label={t("search")}><Search size={16} /></button>
           </div>
+          {historyOpen && q.trim().length < 2 && history.length > 0 && (
+            <div className="absolute left-0 right-0 top-full z-[60] mt-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+              <div className="flex items-center justify-between px-4 py-2.5">
+                <span className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-slate-500"><Clock size={13} className="text-purple-600" aria-hidden="true" />{L("সাম্প্রতিক সার্চ", "Recent searches")}</span>
+                <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => setHistory(clearSearchHistory())}
+                  className="text-xs font-bold text-pink-600 hover:underline">{L("সব মুছুন", "Clear all")}</button>
+              </div>
+              {history.map(h => (
+                <div key={h} className="flex items-center border-t border-slate-100 hover:bg-purple-50">
+                  <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(h); goSearch(h); }}
+                    className="flex min-h-11 flex-1 min-w-0 items-center gap-2.5 px-4 text-left text-sm font-semibold text-slate-700">
+                    <Clock size={15} className="shrink-0 text-slate-400" aria-hidden="true" /><span className="truncate">{h}</span>
+                  </button>
+                  <button type="button" aria-label={L("মুছুন", "Delete") + " " + h} onMouseDown={e => e.preventDefault()}
+                    onClick={() => setHistory(removeSearchHistory(h))}
+                    className="mr-1.5 grid h-9 w-9 shrink-0 place-items-center rounded-full text-slate-400 hover:bg-pink-50 hover:text-pink-600"><X size={15} /></button>
+                </div>
+              ))}
+            </div>
+          )}
           {suggestOpen && q.trim().length >= 2 && (
             <div className="absolute left-0 right-0 top-full z-[60] mt-1.5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
               {suggest.length === 0
                 ? <p className="px-4 py-3 text-sm text-slate-400">{L("কিছু পাওয়া যায়নি", "Nothing found")}</p>
                 : <>
                     {suggest.map((x: any) => (
-                      <Link key={x._id} href={`/product/${x.slug || x._id}`} onClick={() => setSuggestOpen(false)}
+                      <Link key={x._id} href={`/product/${x.slug || x._id}`} onClick={() => { setHistory(addSearchHistory(q)); setSuggestOpen(false); }}
                         className="flex items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-0 hover:bg-purple-50">
                         {x.image
                           ? <img decoding="async" loading="lazy" src={optimizedImage(x.image, 192)} alt="" className="h-10 w-10 shrink-0 rounded-lg border object-cover" />
@@ -393,10 +443,10 @@ export function Header() {
           { href: "/", label: t("home"), icon: <Home size={22} />, badge: 0 },
           { href: "/shop", label: t("shop"), icon: <Store size={22} />, badge: 0 },
           { href: "/cart", label: t("cart"), icon: <ShoppingCart size={22} />, badge: count },
-          { href: "/wishlist", label: t("wishlist"), icon: <Heart size={22} />, badge: wishCount },
+          { href: "/orders", label: L("অর্ডার", "Orders"), icon: <Package size={22} />, badge: activeOrders }, // King 2026-12-29: bottom nav e Wishlist er jaigai Orders (history + track vitore), Wishlist menu/profile e thakbe
           { href: user ? "/profile" : "/login", label: t("profile"), icon: user?.avatar ? <img decoding="async" loading="lazy" src={optimizedImage(user.avatar, 256)} alt="" className="w-[22px] h-[22px] rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />, badge: 0 },
         ].map(item => {
-          const active = pathname === item.href;
+          const active = pathname === item.href || (item.href === "/orders" && pathname === "/track");
           return (
             <Link key={item.label} href={item.href} aria-current={active ? "page" : undefined}
               className={`relative flex flex-col items-center gap-0.5 py-2 min-h-11 ${active ? "text-purple-700 font-semibold" : ""}`}>
@@ -453,13 +503,13 @@ export function Footer() {
             <a href="/downloads/firoza-admin.apk" download
               className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
               <ShieldCheck size={17} aria-hidden="true" />
-              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v3.6 · 2.8MB</span>
+              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v3.10 · 2.8MB</span>
               <Download size={15} aria-hidden="true" />
             </a>
             <a href="/downloads/firoza-operator.apk" download
               className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
               <Truck size={17} aria-hidden="true" />
-              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v3.6 · 2.8MB</span>
+              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v3.10 · 2.8MB</span>
               <Download size={15} aria-hidden="true" />
             </a>
           </div>

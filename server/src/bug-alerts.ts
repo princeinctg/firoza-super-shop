@@ -61,6 +61,54 @@ const KIND_BN: Record<string, string> = {
   "health-recovered": "service abar chalu", test: "test alert",
 };
 
+
+/** King 2026-12-28 bug email: "Reminder scheduler fail, Detail: write
+ *  EPIPE" — EPIPE/ECONNRESET/socket-hang-up mane client/connection agei
+ *  bondho, scheduler asole fail kore nai. Harmless abort-e Admin alert
+ *  na; sudhu real scheduler/server failure-e alert. */
+export function isHarmlessClientAbort(...texts: unknown[]): boolean {
+  const t = texts.map(x => {
+    if (x && typeof x === "object") {
+      const e: any = x;
+      return `${e.code || ""} ${e.name || ""} ${e.message || String(x)}`;
+    }
+    return String(x ?? "");
+  }).join(" ");
+  return /\bEPIPE\b|write EPIPE|ECONNRESET|ECONNABORTED|ERR_SOCKET_CLOSED|ERR_STREAM_DESTROYED|ERR_STREAM_PREMATURE_CLOSE|socket hang up|socket has been ended|ended by the other party|write after end|cannot call write after a stream was destroyed|stream (?:was )?destroyed|premature close|client (?:aborted|disconnected)|request aborted|aborted by client|connection (?:closed|reset|aborted)(?: by (?:peer|client|the other party))?/i.test(t);
+}
+/** Rolling incident window: scheduler = 24h (King got same scheduler
+ *  email again next hour), other bugs = 1h. DB claim below makes the
+ *  window hold across serverless instances, not just warm memory. */
+export const bugIncidentWindowMs = (kind: string) =>
+  kind === "scheduler" ? 24 * 3600_000 : 3600_000;
+export async function claimBugIncident(input: BugReportInput, now = new Date()): Promise<boolean> {
+  const key = `bug-incident:${bugFingerprint(input)}`;
+  const cutoff = new Date(now.getTime() - bugIncidentWindowMs(input.kind));
+  try {
+    const claimed: any = await Setting.findOneAndUpdate(
+      { key, $or: [{ bugIncidentAt: { $exists: false } }, { bugIncidentAt: { $lt: cutoff } }] },
+      { $set: { bugIncidentAt: now }, $inc: { bugIncidentCount: 1 } },
+      { new: true });
+    if (claimed) return true;
+    await Setting.create({ key, bugIncidentAt: now, bugIncidentCount: 1 });
+    return true;
+  } catch (e: any) {
+    if (e?.code === 11000) return false; // another instance / recent incident already claimed
+    console.error("bug incident claim failed:", e?.message);
+    return true; // DB trouble must not silence a real bug alert
+  }
+}
+/** Bug email/notification time: Asia/Dhaka, DD-MM-YY (King format),
+ *  UTC ISO na. */
+export function formatDhakaTime(d = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka", day: "2-digit", month: "2-digit", year: "2-digit",
+    hour: "2-digit", minute: "2-digit", hour12: true,
+  }).formatToParts(d);
+  const get = (t: string) => parts.find(x => x.type === t)?.value || "";
+  return `${get("day")}-${get("month")}-${get("year")}, ${get("hour")}:${get("minute")} ${get("dayPeriod").toUpperCase()} (Dhaka)`;
+}
+
 export async function bugAlertSettings(): Promise<{ emailEnabled: boolean; notificationEnabled: boolean }> {
   const s: any = await Setting.findOne({ key: "bugAlerts" }).catch(() => null);
   return { emailEnabled: s?.bugAlerts?.emailEnabled !== false,
@@ -80,12 +128,20 @@ export async function emailBugAlert(title: string, message: string, dedupe: stri
 }
 const recent = new Map<string, number>();
 export async function reportBug(input: BugReportInput): Promise<{ created: boolean; emailed?: number }> {
+  // Harmless client abort (EPIPE etc.): scheduler/server fail na, alert na.
+  if (input.kind !== "test" && isHarmlessClientAbort(input.message, input.detail))
+    return { created: false };
   try {
     const key = bugDedupeKey(input);
     const now = Date.now();
-    if (input.kind !== "test" && now - (recent.get(key) || 0) < 3600_000) return { created: false };
+    if (input.kind !== "test") {
+      if (now - (recent.get(key) || 0) < bugIncidentWindowMs(input.kind)) return { created: false };
+      // DB-backed rolling claim: same incident from another serverless
+      // instance (or next hour) must not email/notify again.
+      if (!(await claimBugIncident(input))) return { created: false };
+    }
     recent.set(key, now);
-    if (recent.size > 500) for (const [k, v] of recent) if (now - v > 3600_000) recent.delete(k);
+    if (recent.size > 500) for (const [k, v] of recent) if (now - v > 24 * 3600_000) recent.delete(k);
     const panel = PANEL_BN[input.source] || input.source;
     const what = KIND_BN[input.kind] || "bug";
     const recovered = input.kind === "health-recovered";
@@ -97,7 +153,7 @@ export async function reportBug(input: BugReportInput): Promise<{ created: boole
       input.detail ? `Detail: ${sanitizeBugText(input.detail, 400)}` : "",
       input.page ? `Page: ${bugPagePath(input.page)}` : "",
       input.userAgent ? `Device: ${sanitizeBugText(input.userAgent, 160)}` : "",
-      `Time: ${new Date().toISOString()}`,
+      `Time: ${formatDhakaTime()}`,
     ].filter(Boolean).join(" • ");
     const message =
       `${panel}-e problem: ${what}. Admin check korun. / A problem happened in ${panel}: ${what}. Please check. • ${detail}`;
@@ -108,7 +164,7 @@ export async function reportBug(input: BugReportInput): Promise<{ created: boole
         title, message, type: recovered ? "bug-recovered" : "bug-alert",
         category: "system", link: "/reminders", roles: ["admin", "manager"],
         dedupeKey: input.kind === "test" ? `bug:test:${now}` : key,
-        meta: { bug: true, source: input.source, kind: input.kind, page: bugPagePath(input.page) },
+        meta: { bug: true, source: input.source, kind: input.kind, page: bugPagePath(input.page), bugFingerprint: bugFingerprint(input) },
       });
       created = r.created;
     }
@@ -148,26 +204,26 @@ export async function runHealthWatchdog(probeFn: (url: string) => Promise<boolea
     if (!ok && !wasDown) {
       await notifyStaff({
         title: `🐞 Bug alert: ${t.name} down / cholse na`,
-        message: `${t.name} ekhon cholse na, Admin check korun. / ${t.name} is down, please check. • ${t.url} • ${new Date().toISOString()}`,
+        message: `${t.name} ekhon cholse na, Admin check korun. / ${t.name} is down, please check. • ${t.url} • ${formatDhakaTime()}`,
         type: "bug-alert", category: "system", link: "/reminders",
         roles: ["admin", "manager"],
         dedupeKey: `health:${t.name}:down:${new Date().toISOString().slice(0, 13)}`,
         meta: { bug: true, source: "health", kind: "health-down", healthTarget: t.name, healthState: "down" },
       }).catch(() => {});
       await emailBugAlert(`🐞 Bug alert: ${t.name} down / cholse na`,
-        `${t.name} ekhon cholse na, Admin check korun. / ${t.name} is down. • ${new Date().toISOString()}`,
+        `${t.name} ekhon cholse na, Admin check korun. / ${t.name} is down. • ${formatDhakaTime()}`,
         `health:${t.name}:down:${new Date().toISOString().slice(0, 13)}`);
     } else if (ok && wasDown) {
       await notifyStaff({
         title: `✅ Thik hoyeche / Recovered: ${t.name} abar chalu`,
-        message: `${t.name} abar cholse. / ${t.name} is back up. • ${new Date().toISOString()}`,
+        message: `${t.name} abar cholse. / ${t.name} is back up. • ${formatDhakaTime()}`,
         type: "bug-recovered", category: "system", link: "/reminders",
         roles: ["admin", "manager"],
         dedupeKey: `health:${t.name}:up:${new Date().toISOString().slice(0, 13)}`,
         meta: { bug: true, source: "health", kind: "health-recovered", healthTarget: t.name, healthState: "up" },
       }).catch(() => {});
       await emailBugAlert(`✅ Thik hoyeche / Recovered: ${t.name} abar chalu`,
-        `${t.name} abar cholse. / ${t.name} is back up. • ${new Date().toISOString()}`,
+        `${t.name} abar cholse. / ${t.name} is back up. • ${formatDhakaTime()}`,
         `health:${t.name}:up:${new Date().toISOString().slice(0, 13)}`);
     }
   }

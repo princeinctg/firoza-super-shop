@@ -319,6 +319,9 @@ export const Reminder = mongoose.model("Reminder", new Schema({
   title: { type: String, required: true, trim: true },
   message: { type: String, default: "" },
   intervalMinutes: { type: Number, required: true, min: 1 },
+  // King 2026-12-29: alarm-clock reminder — protidin ei clock time e
+  // (Asia/Dhaka "HH:MM") bajbe. Thakle intervalMinutes = 1440 (daily).
+  clockTime: { type: String, default: "" },
   nextAt: { type: Date, required: true, index: true },
   isActive: { type: Boolean, default: true },
   lastFiredAt: { type: Date, default: null },
@@ -355,6 +358,9 @@ export const Setting = mongoose.model("Setting", new Schema({
   newsletterEmails: { type: Array, default: undefined },
   alarm: { type: Object, default: undefined }, // { mode:"default"|"custom", url, name } custom admin alarm sound; default built-in alarm always fallback
   bugAlerts: { type: Object, default: undefined }, // { emailEnabled, notificationEnabled } King bug alert toggles
+  bugIncidentAt: { type: Date }, // DB-backed bug incident claim (serverless dedupe)
+  bugIncidentCount: { type: Number, default: 0 },
+  brevoHealth: { type: Object, default: undefined }, // last Brevo success/failure (King quota safeguard)
   updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
 }, { timestamps: true }));
 
@@ -375,6 +381,19 @@ const EmailLogSchema = new Schema({
 EmailLogSchema.index({ dedupeKey: 1 },
   { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });
 export const EmailLog = mongoose.model("EmailLog", EmailLogSchema);
+
+// Critical email retry queue (King 2026-12-29 Brevo quota): bug-alert
+// email Brevo fail/quota-te atke gele ekhane thake, Brevo fire ashle
+// cron tick abar pathai. OTP kokhono queue na (code expire hoi).
+const EmailQueueSchema = new Schema({
+  to: { type: String, required: true }, subject: String, html: String, text: String,
+  type: { type: String, index: true }, dedupeKey: { type: String, required: true },
+  status: { type: String, enum: ["pending", "sent", "failed"], default: "pending", index: true },
+  attempts: { type: Number, default: 0 }, nextRetryAt: { type: Date, default: Date.now },
+  lastError: String,
+}, { timestamps: true });
+EmailQueueSchema.index({ dedupeKey: 1 }, { unique: true });
+export const EmailQueue = mongoose.model("EmailQueue", EmailQueueSchema);
 
 // Staff activity / security audit trail (King): who did what, when, from
 // where. Written for logins, operator control, order/payment/product/coupon/
@@ -419,6 +438,8 @@ const AuthSessionSchema = new Schema({
   refreshHash: { type: String, required: true },
   tokenVersion: { type: Number, default: 0 },
   deviceName: { type: String, default: "", maxlength: 120 },
+  browser: { type: String, default: "", maxlength: 120 },
+  location: { type: String, default: "", maxlength: 160 },
   userAgent: { type: String, default: "", maxlength: 300 },
   ip: { type: String, default: "", maxlength: 80 },
   expiresAt: { type: Date, required: true },
@@ -629,7 +650,7 @@ const OperatorInviteSchema = new Schema({
   user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
   email: { type: String, required: true },
   tokenHash: { type: String, required: true },
-  reason: { type: String, enum: ["create", "email-change", "password-change", "resend"], default: "create" },
+  reason: { type: String, enum: ["create", "email-change", "password-change", "resend", "emergency-reset"], default: "create" },
   status: { type: String, enum: ["pending", "used", "expired"], default: "pending", index: true },
   emailStatus: { type: String, default: "pending" },
   usedAt: Date,

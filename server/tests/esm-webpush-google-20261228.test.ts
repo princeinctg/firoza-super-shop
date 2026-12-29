@@ -19,9 +19,9 @@ describe("King 2026-12-28 web-push ESM + Google signup + login alert", () => {
       expect(v).toContain(d);
   });
   it("system-error notification is friendly, no raw error message", () => {
-    const s = read("server/src/app.ts");
+    const s = read("server/src/app.ts") + read("server/src/bug-alerts.ts");
     expect(s).not.toContain('message: String(err?.message || "Unknown server error")');
-    expect(s).toContain("A technical problem happened on the shop server");
+    expect(s).toContain("server-e technical problem");
   });
   it("register page has Google sign-up button", () => {
     const s = read("client/src/app/register/page.tsx");

@@ -125,7 +125,7 @@ export default function Checkout() {
         setMsg(L("দাম/মজুদ হালনাগাদ হয়েছে — অর্ডারের আগে মোট টাকা দেখে নিন।", "Price/stock updated — please check the total before ordering."));
         try {
           if (isBuyNow) localStorage.setItem("firoza-buynow", JSON.stringify(next));
-          else { localStorage.setItem("firoza-cart", JSON.stringify(next)); window.dispatchEvent(new Event("firoza-cart")); }
+          else { localStorage.setItem("firoza-cart", JSON.stringify(next)); window.dispatchEvent(new Event("firoza-cart")); window.dispatchEvent(new Event("firoza-order")); }
         } catch {}
       }
     })();
@@ -219,7 +219,7 @@ export default function Checkout() {
       const d: any = await api("/api/orders", { method: "POST", headers: { "Idempotency-Key": idemRef.current.key }, body: payload });
       if (d.addresses) setAddresses(d.addresses);
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
-      else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); }
+      else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); window.dispatchEvent(new Event("firoza-order")); }
       saveLastOrder(d.data.orderNumber, cleanForm.phone);
       setDone(d.data); setShowSlip(true); // slip immediately after order placed
     } catch (err: any) { setMsg(err.message); placingRef.current = false; }
@@ -275,7 +275,7 @@ export default function Checkout() {
             <div className="grid sm:grid-cols-2 gap-3">
               <input required minLength={2} placeholder={t("fullName") + " *"} aria-label={t("fullName")} value={form.fullName} onChange={set("fullName")} className={input} />
               <input required type="tel" inputMode="tel" minLength={11} maxLength={14} pattern="[0-9+\- ]{11,14}" title="01XXXXXXXXX" placeholder={t("mobileNumber") + " *"} aria-label={t("mobileNumber")} value={form.phone} onChange={set("phone")} className={input} />
-              <input type="email" inputMode="email" placeholder={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} aria-label={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
+              <input type="email" name="email" autoComplete="email" inputMode="email" placeholder={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} aria-label={L("ইমেইল (স্লিপ পেতে, ঐচ্ছিক)", "Email for slip (optional)")} value={form.email} onChange={set("email")} className={input} />
               <input placeholder={t("instructions")} aria-label={t("instructions")} value={form.instructions} onChange={set("instructions")} className={input} />
             </div>
             <div className="flex flex-wrap items-center gap-2">

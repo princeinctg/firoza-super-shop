@@ -64,7 +64,6 @@ public class FirozaMessagingService extends FirebaseMessagingService {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         Object[][] channels = {
-            {"firoza_order_v4", "\uD83D\uDED2 Order Notification", true, new long[]{0, 700, 150, 700, 150, 1000}},
             {"firoza_reminder_v4", "\u23F0 Reminder Notification", false, new long[]{0, 200, 100, 200, 100, 200}},
             {"firoza_stock_v4", "\uD83D\uDCE6 Stock Out Notification", true, new long[]{0, 300, 100, 300, 100, 500}},
             {"firoza_security_v4", "\uD83D\uDEA8 Security / Criminal Alert", true, new long[]{0, 500, 150, 500, 150, 500, 150, 800}},
@@ -82,15 +81,37 @@ public class FirozaMessagingService extends FirebaseMessagingService {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
             nm.createNotificationChannel(ch);
         }
+        // Align with server/Admin/Operator (audit 2026-12-29): server sends
+        // firoza_order_v6 + firoza_cancel_v1; customer app must create both
+        // with bundled Royal Alert / Soft Descending sounds.
+        try {
+            NotificationChannel orderCh = new NotificationChannel("firoza_order_v6",
+                "\uD83D\uDED2 Order Notification", NotificationManager.IMPORTANCE_HIGH);
+            orderCh.enableVibration(true);
+            orderCh.setVibrationPattern(new long[]{0, 700, 150, 700, 150, 1000});
+            orderCh.setSound(android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/order_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(orderCh);
+            NotificationChannel cancelCh = new NotificationChannel("firoza_cancel_v1",
+                "\u274C Order Cancelled", NotificationManager.IMPORTANCE_HIGH);
+            cancelCh.enableVibration(true);
+            cancelCh.setVibrationPattern(new long[]{0, 200, 100, 200});
+            cancelCh.setSound(android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/cancel_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(cancelCh);
+        } catch (Throwable ignored) {}
     }
 
     private static String channelFor(String category) {
         String c = category == null ? "" : category.toLowerCase();
-        if (c.equals("security")) return "firoza_security_v4";
+        if (c.contains("cancel")) return "firoza_cancel_v1";
+        if (c.equals("security") || c.equals("system")) return "firoza_security_v4";
         if (c.equals("stock") || c.equals("products")) return "firoza_stock_v4";
         if (c.equals("reminder") || c.equals("tasks")) return "firoza_reminder_v4";
         if (c.equals("orders") || c.equals("order") || c.equals("delivery")
-            || c.equals("payments") || c.equals("support")) return "firoza_order_v4";
+            || c.equals("payments") || c.equals("support")) return "firoza_order_v6";
         return "firoza_info_v4";
     }
 

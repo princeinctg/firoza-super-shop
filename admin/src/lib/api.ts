@@ -162,6 +162,13 @@ export function syncNativeStaffSession() {
   try {
     const bridge = (window as any).FirozaNative;
     if (!bridge?.syncStaffSession) return false;
+    // King 2026-12-28 bar-bar logout root cause: native AlertService
+    // rotates the refresh token in the background; on app open the web
+    // panel then synced its STALE pair over the newer native pair
+    // (push ensure runs on every load), so both sides held a rotated
+    // token and refresh dead-ended. Adopt the newer native pair first
+    // and never overwrite a different, newer native refresh token.
+    if (adoptNativeStaffSession()) return true;
     const access = localStorage.getItem("firoza-admin-token") || "";
     const refresh = localStorage.getItem("firoza-admin-refresh-token") || "";
     const role = localStorage.getItem("firoza-admin-role") || "";
@@ -177,9 +184,10 @@ export function adoptNativeStaffSession(): boolean {
     const native = JSON.parse(bridge.getStaffSession() || "{}");
     const localRefresh = localStorage.getItem("firoza-admin-refresh-token") || "";
     if (!native?.refreshToken || native.refreshToken === localRefresh) return false;
-    // Only adopt when native is the newer writer (background refresh).
+    // Only adopt when native is the newer writer (background refresh),
+    // or when the web side has no refresh token left to lose.
     const localUpdated = Number(localStorage.getItem("firoza-admin-session-updated") || 0);
-    if (Number(native.updatedAt || 0) < localUpdated) return false;
+    if (localRefresh && Number(native.updatedAt || 0) < localUpdated) return false;
     if (native.token) localStorage.setItem("firoza-admin-token", native.token);
     localStorage.setItem("firoza-admin-refresh-token", native.refreshToken);
     if (native.role) localStorage.setItem("firoza-admin-role", native.role);
@@ -225,6 +233,7 @@ let bootstrapNoRefresh = false;
 // Vercel operator screenshot) — the next attempt can still succeed.
 export function refreshStaffSessionDetailed(): Promise<RefreshOutcome> {
   if (refreshInFlight) return refreshInFlight;
+  const beforeRt = (() => { try { return localStorage.getItem("firoza-admin-refresh-token") || ""; } catch { return ""; } })();
   const run = async (): Promise<RefreshOutcome> => {
     adoptNativeStaffSession();
     let rt = "", at = "";
@@ -276,10 +285,33 @@ export function refreshStaffSessionDetailed(): Promise<RefreshOutcome> {
     }
     return run();
   })().finally(() => { refreshInFlight = null; });
-  return refreshInFlight;
+  // SESSION_ROTATED while native/another tab stored a new pair: retry
+  // once with the new token instead of dead-ending as "offline".
+  return refreshInFlight.then(async outcome => {
+    if (outcome !== "transient") return outcome;
+    let nowRt = "";
+    try { adoptNativeStaffSession(); nowRt = localStorage.getItem("firoza-admin-refresh-token") || ""; } catch {}
+    if (nowRt && beforeRt && nowRt !== beforeRt) return refreshStaffSessionDetailed();
+    return outcome;
+  });
 }
 export async function refreshStaffSession(): Promise<boolean> {
   return (await refreshStaffSessionDetailed()) === "ok";
+}
+// King 2026-12-28: keep staff logged in — proactively rotate before the
+// 1h access token expires (Shell calls this on load/focus/interval),
+// and recover when only the refresh token survived (access cleared).
+export async function ensureStaffSessionFresh(): Promise<RefreshOutcome> {
+  try {
+    adoptNativeStaffSession();
+    const at = localStorage.getItem("firoza-admin-token") || "";
+    const rt = localStorage.getItem("firoza-admin-refresh-token") || "";
+    if (!at && !rt) return "none";
+    let exp = 0;
+    try { exp = Number(JSON.parse(atob(at.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp || 0) * 1000; } catch {}
+    if (at && exp > Date.now() + 10 * 60_000) return "ok";
+    return refreshStaffSessionDetailed();
+  } catch { return "transient"; }
 }
 export async function logoutCurrentDevice() {
   // Refresh first: with an expired access token, api() would rotate the
@@ -293,12 +325,50 @@ export async function logoutCurrentDevice() {
   clearStaffSession();
 }
 export const isOperator = () => adminRole() === "operator";
+
+// King 2026-12-28 offline: friendly message, auto-retry with backoff,
+// last good GET data from cache instead of a blank error screen.
+export function friendlyOfflineMessage(): string {
+  let bn=false; try { bn=localStorage.getItem("firoza-lang")==="bn"; } catch {}
+  return bn ? "ইন্টারনেট নেই বা সার্ভারে পৌঁছানো যাচ্ছে না — সংযোগ ফিরলেই নিজে নিজে আবার চেষ্টা হবে। একটু অপেক্ষা করুন।"
+            : "No internet or the server cannot be reached — it will retry automatically when the connection returns. Please wait a moment.";
+}
+function offlineCacheable(path:string){
+  return !/^\/api\/(auth\/|admin\/(ledger|statement|notifications|security|payment)|notifications|orders\/my)/.test(path);
+}
+function offlineCacheKey(path:string){
+  let who="public";
+  try { who=localStorage.getItem("firoza-admin-user-key")||localStorage.getItem("firoza-admin-role")||(JSON.parse(localStorage.getItem("firoza-user")||"null")?._id)||"public"; } catch {}
+  return "firoza-offline-cache-v1:"+who+":"+path;
+}
+export function readOfflineCache(path:string):any|null{
+  if(typeof window==="undefined"||!offlineCacheable(path)) return null;
+  try{ const c=JSON.parse(localStorage.getItem(offlineCacheKey(path))||"null");
+    if(c&&Date.now()-c.at<24*3600*1000) return c.data; }catch{}
+  return null;
+}
+export function writeOfflineCache(path:string,data:any){
+  if(typeof window==="undefined"||!offlineCacheable(path)) return;
+  try{ const s=JSON.stringify({at:Date.now(),data});
+    if(s.length<250000) localStorage.setItem(offlineCacheKey(path),s); }catch{}
+}
+export function noteOffline(cached:boolean){
+  try{ window.dispatchEvent(new CustomEvent("firoza-offline",{detail:{cached}})); }catch{}
+}
+export async function offlineBackoff(ms:number){
+  if(typeof navigator!=="undefined"&&navigator.onLine===false&&typeof window!=="undefined"){
+    await new Promise<void>(res=>{ const t=setTimeout(done,Math.max(ms,8000));
+      function done(){ clearTimeout(t); window.removeEventListener("online",done); res(); }
+      window.addEventListener("online",done); });
+  } else await new Promise(res=>setTimeout(res,ms));
+}
+
 async function apiOnce(path: string, opts: RequestInit = {}, retried = false): Promise<any> {
   if (!retried && !bootstrapNoRefresh && typeof window !== "undefined" && localStorage.getItem("firoza-admin-token") &&
       !localStorage.getItem("firoza-admin-refresh-token") && !path.startsWith("/api/auth/"))
     await refreshStaffSession().catch(() => false);
   const t = typeof window !== "undefined" ? localStorage.getItem("firoza-admin-token") : null;
-  let r: Response;
+  let r!: Response; // assigned in try/retry, fail() throws otherwise
   // King: app hang fix — 25s timeout so a sleeping free server cannot
   // hang the panel forever; one retry for safe GETs only (a POST retry
   // could create an order twice).
@@ -315,8 +385,7 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     } finally { timer?.done(); }
   };
   const fail = (): never => {
-    throw new Error(pick("সার্ভারে পৌঁছানো যাচ্ছে না — ইন্টারনেট দেখে আবার চেষ্টা করুন (সার্ভার জাগতে একটু সময় লাগতে পারে)",
-      "Cannot reach the server — check your internet and try again (the server may need a moment to wake up)"));
+    noteOffline(false); throw new Error(friendlyOfflineMessage());
   };
   const isEnhance = path === "/api/admin/product-image/enhance";
   if (isEnhance) await wakeAiServer();
@@ -329,8 +398,13 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
       await wakeAiServer();
       try { r = await doFetch(); } catch { return fail(); }
     } else if (!opts.method || opts.method === "GET") {
-      await new Promise(res => setTimeout(res, 1500));
-      try { r = await doFetch(); } catch { return fail(); }
+      let ok=false;
+      for (const wait of [1500, 4000, 9000]) {
+        await offlineBackoff(wait);
+        try { r = await doFetch(); ok=true; break; } catch {}
+      }
+      if (!ok) { const cached=readOfflineCache(path);
+        if (cached) { noteOffline(true); return cached; } return fail(); }
     } else return fail();
   }
   const data = await r.json().catch(() => ({}));
@@ -342,8 +416,13 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     const authEndpoint = path.startsWith("/api/auth/login") || path.startsWith("/api/auth/forgot") || path.startsWith("/api/auth/reset") || path.startsWith("/api/auth/refresh");
     if (r.status === 401 && t && !authEndpoint && typeof window !== "undefined") {
       if (!retried && localStorage.getItem("firoza-admin-refresh-token")) {
+        const beforeRt = localStorage.getItem("firoza-admin-refresh-token");
         const outcome = await refreshStaffSessionDetailed();
         if (outcome === "ok") return apiOnce(path, opts, true);
+        // Another tab / native wrote a NEW pair meanwhile: retry with
+        // it instead of clearing a perfectly good login.
+        const nowRt = localStorage.getItem("firoza-admin-refresh-token");
+        if (nowRt && nowRt !== beforeRt) return apiOnce(path, opts, true);
         if (outcome === "transient") return fail(); // keep session, retry later
       }
       try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
@@ -355,6 +434,8 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     err.data = data.data; err.details = data.details; err.code = data.code; err.body = data; err.status = r.status;
     throw err;
   }
+  if (!opts.method || opts.method === "GET") { writeOfflineCache(path, data);
+    try { window.dispatchEvent(new Event("firoza-online-data")); } catch {} }
   return data;
 }
 

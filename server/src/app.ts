@@ -19,6 +19,8 @@ import { enhanceProductImage, extractProductDetails } from "./product-image-ai";
 import { whiteBgWithModel, warmWhiteBgModel, type WhiteBgResult } from "./white-bg-model";
 import { notifyStaff, orderSummary } from "./staff-notifications";
 import { reportBug, bugAlertSettings } from "./bug-alerts";
+import { nextClockAt } from "./reminder-scheduler";
+import { recordBrevoResult, brevoStatus } from "./brevo-health";
 import { SecurityEvent, PasswordResetRequest, LoginConfirmRequest, OperatorInvite, TwoFactorChallenge, FaceTemplate, FaceChallenge, FaceAttempt } from "./models";
 import { hashPassword, verifyPassword, isLegacyHash } from "./passwords";
 import {
@@ -54,13 +56,17 @@ const refreshHash = (v: string) => crypto.createHash("sha256").update(v).digest(
 const refreshTtlMs = (role: string) => (role === "customer" ? 90 : 365) * 24 * 3600_000;
 export async function issueSession(user: any, req?: Request, familyId?: string, forcedId?: any) {
   const raw = crypto.randomBytes(48).toString("base64url");
+  const ctx = req ? requestContext(req) : null;
   const session: any = await AuthSession.create({
     ...(forcedId ? { _id: forcedId } : {}),
     user: user._id, familyId: familyId || crypto.randomUUID(),
     refreshHash: refreshHash(raw), tokenVersion: user.tokenVersion || 0,
-    deviceName: String(req?.body?.deviceName || req?.headers?.["x-device-name"] || "").slice(0, 120),
+    deviceName: String(req?.body?.deviceName || req?.headers?.["x-device-name"]
+      || ctx?.deviceModel || ctx?.device || "").slice(0, 120),
+    browser: String(ctx?.browser || "").slice(0, 120),
+    location: String(ctx?.location || "").slice(0, 160),
     userAgent: String(req?.headers?.["user-agent"] || "").slice(0, 300),
-    ip: String(req?.ip || req?.headers?.["x-forwarded-for"] || "").slice(0, 80),
+    ip: String(ctx?.ip || req?.ip || req?.headers?.["x-forwarded-for"] || "").slice(0, 80),
     expiresAt: new Date(Date.now() + refreshTtlMs(user.role)),
   });
   return { token: await signToken(user, String(session._id)),
@@ -98,7 +104,7 @@ async function auth(req: Request, res: Response, next: NextFunction) {
     const [user, session]: any[] = await Promise.all([
       User.findById(payload.sub),
       payload.sid
-        ? AuthSession.findById(String(payload.sid)).select("user revokedAt expiresAt").lean()
+        ? AuthSession.findById(String(payload.sid)).select("user revokedAt replacedBy expiresAt lastUsedAt").lean()
         : Promise.resolve(null),
     ]);
     if (!user || user.isBlocked) return res.status(401).json({ success: false, message: "Invalid session" });
@@ -107,9 +113,20 @@ async function auth(req: Request, res: Response, next: NextFunction) {
     if ((Number(payload.tv) || 0) !== (user.tokenVersion || 0))
       return res.status(401).json({ success: false, message: "Session expired — please login again" });
     if (payload.sid) {
-      if (!session || String(session.user) !== String(user._id) || session.revokedAt || session.expiresAt <= new Date())
+      // King 2026-12-28 bar-bar logout: rotation revokes the OLD session
+      // row, but the access token minted for it is still inside its 1h
+      // life. Native background refresh rotating first must not 401 the
+      // web panel (and vice versa). A session revoked BY ROTATION
+      // (replacedBy set) stays valid until the JWT itself expires;
+      // explicit logout / revoke / password change (no replacedBy, or
+      // tokenVersion bump above) still dies immediately.
+      if (!session || String(session.user) !== String(user._id)
+          || (session.revokedAt && !session.replacedBy)
+          || session.expiresAt <= new Date())
         return res.status(401).json({ success: false, message: "Session expired — please login again" });
       req.sessionId = String(payload.sid);
+      if (!session.revokedAt && Date.now() - new Date(session.lastUsedAt || 0).getTime() > 5 * 60_000)
+        void AuthSession.updateOne({ _id: session._id }, { $set: { lastUsedAt: new Date() } }).catch(() => {});
     }
     req.user = user; next();
   } catch { return res.status(401).json({ success: false, message: "Invalid or expired token" }); }
@@ -415,7 +432,7 @@ async function sendEmailOtp(email: string, code: string, purpose: "verify" | "re
   const key = process.env.BREVO_API_KEY, from = process.env.EMAIL_FROM;
   const logOtp = (status: string, error?: string) =>
     EmailLog.create({ to: email, subject: "Firoza Super Shop verification code", type: "otp-email", status, error }).catch(() => {});
-  if (!key || !from) { await logOtp("not-configured", "BREVO_API_KEY + EMAIL_FROM not set"); return false; }
+  if (!key || !from) { await logOtp("not-configured", "BREVO_API_KEY + EMAIL_FROM not set"); void recordBrevoResult({ ok: false, type: "otp-email", error: "BREVO_API_KEY + EMAIL_FROM not set" }); return false; }
   // Tolerant: bare email, "Name <email>", or "Name email" all work.
   const senderEmail = (from.match(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/)?.[0] || from).trim();
   // Beautiful, mobile-responsive OTP mail (King, 2026-12-22). The template
@@ -479,7 +496,7 @@ ${extra?.html || ""}
           tags: ["otp", "firoza"],
         }),
       });
-      if (r.ok) { await logOtp("sent"); return true; }
+      if (r.ok) { await logOtp("sent"); void recordBrevoResult({ ok: true, type: "otp-email" }); return true; }
       const body = await r.text().catch(() => "");
       lastError = `Brevo ${r.status}: ${body.slice(0, 200)}`;
       if (r.status !== 429 && r.status < 500) break;
@@ -489,6 +506,7 @@ ${extra?.html || ""}
     if (attempt < 3) await new Promise(res => setTimeout(res, attempt * 1500));
   }
   console.error(`otp email send failed purpose=${purpose} error=${lastError}`);
+  void recordBrevoResult({ ok: false, type: "otp-email", error: lastError });
   void reportBug({ source: "server", kind: "provider", message: `OTP email pathano jacche na (${purpose})`, detail: lastError });
   await logOtp("failed", lastError);
   return false;
@@ -1623,7 +1641,7 @@ export function createApp() {
     res.json({ success: true, data: r });
   });
   app.get("/api/admin/bug-alert/settings", auth, managerOnly, async (_req, res) =>
-    res.json({ success: true, data: await bugAlertSettings() }));
+    res.json({ success: true, data: { ...(await bugAlertSettings()), brevo: await brevoStatus() } }));
   app.patch("/api/admin/bug-alert/settings", auth, managerOnly, async (req, res) => {
     const cur = await bugAlertSettings();
     const next = {
@@ -2671,13 +2689,13 @@ export function createApp() {
       // response is lost (PWA auto-update reload, network drop, tab
       // frozen by Android), the client still holds the OLD token and
       // replays it. That must never log staff out or revoke the family:
-      // within 15 minutes the old token mints a fresh pair; after that
+      // within 24 hours the old token mints a fresh pair; after that
       // it is simply rotated (current token keeps working). Family
       // revoke is only for replay of a token revoked WITHOUT rotation
       // (explicit logout/revoke), the real theft signal.
       const rotatedMs = Date.now() - new Date(session.revokedAt).getTime();
       if (session.replacedBy) {
-        if (rotatedMs >= 0 && rotatedMs < 15 * 60_000) {
+        if (rotatedMs >= 0 && rotatedMs < 24 * 3600_000) {
           const u: any = await User.findById(session.user);
           if (u && !u.isBlocked && session.expiresAt > new Date() &&
               (session.tokenVersion || 0) === (u.tokenVersion || 0))
@@ -2743,9 +2761,86 @@ export function createApp() {
     res.json({ success: true, message: "Logged out" });
   });
   const sessionView = (x: any, currentId?: string) => ({
-    id: String(x._id), deviceName: x.deviceName || "", userAgent: x.userAgent || "",
+    id: String(x._id), deviceName: x.deviceName || "", browser: x.browser || "",
+    location: x.location || "", userAgent: x.userAgent || "",
     ip: x.ip || "", createdAt: x.createdAt, lastUsedAt: x.lastUsedAt,
     expiresAt: x.expiresAt, current: String(x._id) === String(currentId || ""),
+  });
+  // King 2026-12-28: device login history. One row per session FAMILY
+  // (rotation mints hourly rows for the same device): login time =
+  // earliest row, last active = newest use. Admin sees all staff,
+  // operator/manager only their own. No token/hash ever leaves here.
+  app.get("/api/auth/devices", auth, async (req, res) => {
+    if (!["admin", "manager", "operator"].includes(req.user.role))
+      return res.status(403).json({ success: false, message: "Staff only" });
+    const staff: any[] = req.user.role === "admin"
+      ? await User.find({ role: { $in: ["admin", "manager", "operator"] } })
+          .select("name email role").lean()
+      : [{ _id: req.user._id, name: req.user.name, email: req.user.email, role: req.user.role }];
+    const byId = new Map(staff.map(u => [String(u._id), u]));
+    const rows: any[] = await AuthSession.find({ user: { $in: staff.map(u => u._id) },
+      expiresAt: { $gt: new Date() } }).sort({ createdAt: 1 }).limit(2000).lean();
+    const cur: any = req.sessionId
+      ? await AuthSession.findById(req.sessionId).select("familyId").lean() : null;
+    const fams = new Map<string, any>();
+    for (const x of rows) {
+      const key = String(x.familyId || x._id);
+      const u = byId.get(String(x.user)) || {};
+      const prev = fams.get(key);
+      const active = !x.revokedAt || !!x.replacedBy;
+      if (!prev) {
+        fams.set(key, { familyId: key, userId: String(x.user),
+          name: u.name || "", email: u.email || "", role: u.role || "",
+          deviceName: x.deviceName || "", browser: x.browser || "",
+          location: x.location || "", userAgent: x.userAgent || "", ip: x.ip || "",
+          loginAt: x.createdAt, lastActiveAt: x.lastUsedAt || x.createdAt,
+          active, current: !!cur && key === String(cur.familyId) });
+      } else {
+        if (x.deviceName) prev.deviceName = x.deviceName;
+        if (x.browser) prev.browser = x.browser;
+        if (x.location) prev.location = x.location;
+        if (x.ip) prev.ip = x.ip;
+        if (new Date(x.lastUsedAt || x.createdAt) > new Date(prev.lastActiveAt))
+          prev.lastActiveAt = x.lastUsedAt || x.createdAt;
+        prev.active = prev.active || active;
+      }
+    }
+    const data = [...fams.values()]
+      .sort((a, b) => +new Date(b.lastActiveAt) - +new Date(a.lastActiveAt)).slice(0, 100);
+    res.json({ success: true, data });
+  });
+  // Logout one device (whole family). Own device always; admin any staff.
+  app.delete("/api/auth/devices/:familyId", auth, async (req, res) => {
+    if (!["admin", "manager", "operator"].includes(req.user.role))
+      return res.status(403).json({ success: false, message: "Staff only" });
+    const filter: any = { familyId: String(req.params.familyId).slice(0, 80) };
+    if (req.user.role !== "admin") filter.user = req.user._id;
+    const gone = await AuthSession.updateMany(
+      { ...filter, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
+    // Rotated rows keep replacedBy, which auth() honours till JWT expiry;
+    // a device logout must kill those too, so clear replacedBy on the family.
+    await AuthSession.updateMany(filter, { $unset: { replacedBy: "" } }).catch(() => {});
+    if (!gone.matchedCount && !gone.modifiedCount)
+      return res.status(404).json({ success: false, message: "Device not found" });
+    logActivity(req, "device-logout", String(req.params.familyId));
+    res.json({ success: true, message: "Device logged out" });
+  });
+  // Logout ALL devices of a staff account (incl. current). Admin may
+  // target another staff user; operator/manager only themselves.
+  app.post("/api/auth/devices/logout-all", auth, async (req, res) => {
+    if (!["admin", "manager", "operator"].includes(req.user.role))
+      return res.status(403).json({ success: false, message: "Staff only" });
+    const targetId = String(req.body?.userId || req.user._id);
+    if (targetId !== String(req.user._id) && req.user.role !== "admin")
+      return res.status(403).json({ success: false, message: "Admin only" });
+    const target: any = await User.findById(targetId);
+    if (!target || !["admin", "manager", "operator"].includes(target.role))
+      return res.status(404).json({ success: false, message: "Staff user not found" });
+    target.tokenVersion = (target.tokenVersion || 0) + 1;
+    await target.save(); await revokeUserSessions(target._id);
+    logActivity(req, "device-logout-all", `${target.name} (${target.email})`);
+    res.json({ success: true, message: "All devices logged out",
+      self: targetId === String(req.user._id) });
   });
   app.get("/api/auth/sessions", auth, async (req, res) => {
     const rows: any[] = await AuthSession.find({ user: req.user._id, revokedAt: { $exists: false },
@@ -3127,15 +3222,13 @@ export function createApp() {
       if (trusted) {
         if (!s.faceTrustedDevice) s.faceTrustedDevice = ctx.fingerprint;
         user.passwordHash = await hashPassword(newPassword);
-        await user.save();
-        // Other devices logged out; this session stays.
-        await AuthSession.updateMany(
-          { user: user._id, revokedAt: { $exists: false },
-            ...(req.sessionId ? { _id: { $ne: req.sessionId } } : {}) },
-          { $set: { revokedAt: new Date() } }).catch(() => {});
+        // King 2026-12-28: password change = logout EVERY device,
+        // current one too; fresh login with the new password.
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        await user.save(); await revokeUserSessions(user._id);
         await recordSecurityEvent(user, "password-changed", "medium", ctx, "face-verified direct");
         securityEmail(user, "🔐 Password changed — Firoza Super Shop",
-          `Hello ${user.name || ""}, your password was changed after face verification. Other devices were signed out. If this was not you, contact the shop immediately.`, ctx);
+          `Hello ${user.name || ""}, your password was changed after face verification. All devices were signed out — login again with the new password. If this was not you, contact the shop immediately.`, ctx);
         await Notification.create({
           user: user.role === "customer" ? user._id : undefined,
           audience: user.role === "customer" ? "customer" : "admin",
@@ -3145,7 +3238,7 @@ export function createApp() {
           message: `Password changed after face verification • ${ctx.device} • ${ctx.browser} • ${dhakaTime(ctx.at)}`,
           publishAt: new Date(),
         }).catch(() => {});
-        return res.json({ success: true, data: { changedDirectly: true, pendingEmailApproval: false } });
+        return res.json({ success: true, data: { changedDirectly: true, pendingEmailApproval: false, logout: true } });
       }
     }
     const approveToken = newSecurityToken(), rejectToken = newSecurityToken();
@@ -3337,16 +3430,19 @@ export function createApp() {
       if (!(await verifyPassword(req.body.currentPassword || "", req.user.passwordHash || "")))
         return res.status(400).json({ success: false, message: "Current password incorrect" });
       req.user.passwordHash = await hashPassword(req.body.newPassword);
-      req.user.tokenVersion = (req.user.tokenVersion || 0) + 1; // revoke other sessions
+      // King 2026-12-28: password change logs out ALL devices incl. this
+      // one — no fresh session is issued; login again with new password.
+      req.user.tokenVersion = (req.user.tokenVersion || 0) + 1;
       await req.user.save(); await revokeUserSessions(req.user._id);
       logActivity(req, "password-change", req.user.email || "");
       if (isSecurityRole(req.user.role)) {
         const ctx = requestContext(req);
         await recordSecurityEvent(req.user, "password-changed", "medium", ctx);
         securityEmail(req.user, "🔐 Password changed — Firoza Super Shop",
-          `Hello ${req.user.name || ""}, your Firoza Super Shop password was just changed. Other sessions were signed out.`, ctx);
+          `Hello ${req.user.name || ""}, your Firoza Super Shop password was just changed. All devices were signed out — login again with the new password.`, ctx);
       }
-      return res.json({ success: true, user: publicUser(req.user), ...(await issueSession(req.user, req)) });
+      return res.json({ success: true, logout: true,
+        message: "Password changed. All devices logged out — please login again. / পাসওয়ার্ড বদলে গেছে। সব ডিভাইস লগআউট হয়েছে — আবার লগইন করুন।" });
     }
     if (emailChanged) {
       req.user.tokenVersion = (req.user.tokenVersion || 0) + 1; // revoke other sessions
@@ -3575,6 +3671,27 @@ export function createApp() {
       res.json({ success: true, analysis: safeAnalysis,
         aiConfigured: !!process.env.GEMINI_API_KEY,
         data: ranked.map((x) => ({ ...publicProduct(x.p), similarity: x.similarity })) });
+    });
+
+  // King 2026-12-29: barcode/QR scan -> exact product by barcode/SKU/slug/id.
+  app.get("/api/products/code/:code",
+    rateLimit({ windowMs: 60_000, max: 60, standardHeaders: true, legacyHeaders: false }),
+    async (req, res) => {
+      const raw = decodeURIComponent(String(req.params.code || "")).trim().slice(0, 80);
+      const stripped = raw.replace(/[\s-]+/g, "");
+      if (!raw) return res.status(400).json({ success: false, message: "কোড দিন / Code required" });
+      const candidates = [...new Set([raw, stripped].filter(Boolean))];
+      const or: any[] = [
+        { barcode: { $in: candidates } },
+        { sku: { $in: candidates } },
+        { slug: raw },
+      ];
+      if (mongoose.isValidObjectId(raw)) or.push({ _id: raw });
+      const p: any = await Product.findOne({ isActive: true, $or: or })
+        .populate("category brand", "name slug");
+      if (!p) return res.status(404).json({ success: false, code: raw,
+        message: "এই কোডের পণ্য আমাদের দোকানে পাওয়া যায়নি / No product with this code in our shop" });
+      res.json({ success: true, data: publicProduct(p) });
     });
 
   app.get("/api/products/:id", async (req, res) => {
@@ -5640,7 +5757,11 @@ export function createApp() {
   const reminderSchema = z.object({
     title: z.string().trim().min(1, "Title required").max(120),
     message: z.string().trim().max(500).optional().default(""),
-    intervalMinutes: z.number().int().min(1).max(525600),
+    intervalMinutes: z.number().int().min(1).max(525600).optional(),
+    intervalValue: z.number().int().min(1).max(10080).optional(),
+    intervalUnit: z.enum(["minutes", "hours"]).optional(),
+    // King 2026-12-29 alarm clock: protidin ei time e bajbe (Asia/Dhaka).
+    clockTime: z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/).optional().or(z.literal("")),
     nextAt: z.coerce.date().optional(),
     isActive: z.boolean().optional().default(true),
   });
@@ -5654,8 +5775,12 @@ export function createApp() {
     const parsed = reminderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
     const d = parsed.data;
+    const intervalMinutes = d.clockTime ? 1440
+      : d.intervalMinutes || (d.intervalValue ? d.intervalValue * (d.intervalUnit === "hours" ? 60 : 1) : 60);
     const reminder = await Reminder.create({
-      ...d, nextAt: d.nextAt || new Date(Date.now() + d.intervalMinutes * 60_000),
+      title: d.title, message: d.message, isActive: d.isActive,
+      clockTime: d.clockTime || "", intervalMinutes,
+      nextAt: d.clockTime ? nextClockAt(d.clockTime) : d.nextAt || new Date(Date.now() + intervalMinutes * 60_000),
     });
     res.status(201).json({ success: true, data: reminder });
   });
@@ -5683,7 +5808,7 @@ export function createApp() {
     // tap / racing scheduler tick cannot fire the same reminder twice.
     const reminder: any = await Reminder.findOneAndUpdate(
       { _id: found._id, nextAt: found.nextAt },
-      { $set: { lastFiredAt: now, nextAt: new Date(now.getTime() + found.intervalMinutes * 60_000) } },
+      { $set: { lastFiredAt: now, nextAt: found.clockTime ? nextClockAt(found.clockTime, now) : new Date(now.getTime() + found.intervalMinutes * 60_000) } },
       { new: true });
     if (!reminder)
       return res.status(409).json({ success: false, message: "Reminder already fired — please refresh" });
@@ -6681,6 +6806,19 @@ export function createApp() {
     if (u.isBlocked) u.tokenVersion = (u.tokenVersion || 0) + 1; // unblock must not revive old session
     await u.save(); if (u.isBlocked) await revokeUserSessions(u._id);
     logActivity(req, u.isBlocked ? "operator-block" : "operator-unblock", `${u.name} (${u.email})`);
+    await notifyStaff({ type: u.isBlocked ? "operator-blocked" : "operator-unblocked",
+      category: "security", link: "/operators", roles: ["admin", "manager"], actor: req.user,
+      title: u.isBlocked ? "🚨 অপারেটর বন্ধ করা হয়েছে / Operator blocked"
+        : "✅ অপারেটর চালু করা হয়েছে / Operator unblocked",
+      message: `${u.name} (${u.email}) — by ${req.user.name} (${req.user.email})${u.isBlocked ? " • sob device logout" : ""}`,
+      dedupeKey: `operator-block:${u._id}:${Date.now()}` }).catch(() => {});
+    if (u.email) void sendMail(u.email,
+      u.isBlocked ? "🚨 Your Firoza operator account was blocked" : "✅ Your Firoza operator account was re-enabled",
+      `<p>${u.isBlocked ? "Admin blocked your operator account and logged out all devices. Contact the shop admin."
+        : "Admin re-enabled your operator account. Login again to continue."}</p>`,
+      u.isBlocked ? "Admin blocked your operator account and logged out all devices. Contact the shop admin."
+        : "Admin re-enabled your operator account. Login again to continue.",
+      { type: "operator-block" }).catch(() => null);
     res.json({ success: true, data: operatorView(u) });
   });
   // Admin updates operator numbers (add / change / delete by saving the list).
@@ -6782,6 +6920,39 @@ export function createApp() {
       logActivity(req, "operator-phone-add", phones[0]);
     }
     res.json({ success: true, data: operatorView(req.user) });
+  });
+  // King 2026-12-28 emergency: operator ID hacked hole Admin ek tap-e
+  // ber kore dite parbe — force logout all / block / password reset
+  // (sessions revoked + invite to set new) / re-enable. Audit + alert.
+  app.post("/api/admin/operators/:id/emergency", auth, superAdmin, async (req, res) => {
+    const u: any = mongoose.isValidObjectId(req.params.id)
+      ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;
+    if (!u) return res.status(404).json({ success: false, message: "Operator not found" });
+    const action = String(req.body?.action || "");
+    if (!["logout-all", "block", "unblock", "reset-password"].includes(action))
+      return res.status(400).json({ success: false, message: "Unknown emergency action" });
+    let invite: any;
+    if (action === "block") u.isBlocked = true;
+    if (action === "unblock") u.isBlocked = false;
+    if (action === "reset-password")
+      u.passwordHash = await hashPassword(crypto.randomBytes(32).toString("base64url"));
+    if (action !== "unblock") u.tokenVersion = (u.tokenVersion || 0) + 1;
+    await u.save();
+    if (action !== "unblock") await revokeUserSessions(u._id);
+    if (action === "reset-password") invite = await sendOperatorInvite(u, "emergency-reset", req);
+    logActivity(req, `operator-emergency-${action}`, `${u.name} (${u.email})`);
+    await notifyStaff({ type: `operator-emergency-${action}`, category: "security",
+      link: "/operators", roles: ["admin", "manager"], actor: req.user,
+      title: `🚨 Operator emergency: ${action}`,
+      message: `${u.name} (${u.email}) — by ${req.user.name} (${req.user.email})`,
+      dedupeKey: `operator-emergency:${u._id}:${action}:${Date.now()}` }).catch(() => {});
+    if (u.email && action !== "reset-password") void sendMail(u.email,
+      `🚨 Firoza operator account: ${action}`,
+      `<p>Admin action on your operator account: <b>${action}</b>. ${action === "unblock"
+        ? "Login again to continue." : "All devices were logged out. Contact the shop admin if this was not expected."}</p>`,
+      `Admin action on your operator account: ${action}.`,
+      { type: "operator-emergency" }).catch(() => null);
+    res.json({ success: true, data: operatorView(u), action, ...(invite ? { invite } : {}) });
   });
   app.post("/api/admin/operators/:id/invite", auth, superAdmin, async (req, res) => {
     const u: any = mongoose.isValidObjectId(req.params.id) ? await User.findOne({ _id: req.params.id, role: "operator" }) : null;

@@ -27,11 +27,13 @@ export default function NotificationCategories() {
   const [bugEmail, setBugEmail] = useState(true);
   const [bugNotif, setBugNotif] = useState(true);
   const [bugMsg, setBugMsg] = useState("");
+  const [brevo, setBrevo] = useState<any>(null);
   useEffect(() => {
     if (isOperator()) return;
     api("/api/admin/bug-alert/settings").then((r: any) => {
       setBugEmail(r.data?.emailEnabled !== false);
       setBugNotif(r.data?.notificationEnabled !== false);
+      setBrevo(r.data?.brevo || null);
     }).catch(() => {});
   }, []);
   const saveBugSettings = async (emailEnabled: boolean, notificationEnabled: boolean) => {
@@ -77,6 +79,15 @@ export default function NotificationCategories() {
         {L("Order, Reminder, Stock, Security/Criminal — prottektar alada sound, vibration ar voice. Shunlei bujhba konta ki. Test chaplei shona jabe.",
            "Order, Reminder, Stock and Security/Criminal each have their own sound, vibration and voice. Tap Test to hear it.")}
       </p>
+      {brevo && brevo.level !== "ok" && (
+        <div className="mb-3 rounded-2xl bg-red-50 border-2 border-red-200 px-3.5 py-3 text-sm font-bold text-red-800" role="alert">
+          🚨 {L(`ইমেইলের সীমা প্রায় শেষ: আজ ${brevo.sentToday}/${brevo.dailyLimit}টি ইমেইল গেছে (${brevo.pct}%), ব্যর্থ হয়েছে ${brevo.failedToday}টি। সীমা শেষ হলে ওটিপি ও সমস্যার ইমেইল নাও যেতে পারে — তবে অ্যাডমিন অ্যাপের নোটিফিকেশন চলবে।`,
+                `Email limit almost reached: ${brevo.sentToday}/${brevo.dailyLimit} emails sent today (${brevo.pct}%), ${brevo.failedToday} failed. If the limit ends, OTP and problem-report emails may stop — Admin app notifications will still work.`)}
+        </div>
+      )}
+      {brevo && brevo.level === "ok" && (
+        <p className="mb-3 text-xs font-bold text-slate-500">✉️ Brevo: {brevo.sentToday}/{brevo.dailyLimit} {L("টি ইমেইল আজ গেছে", "emails sent today")} ({brevo.pct}%)</p>
+      )}
       <div className="space-y-2.5">
         {NOTIF_CATEGORIES.map(c => {
           const m = NOTIF_CATEGORY_META[c];

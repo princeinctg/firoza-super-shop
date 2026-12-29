@@ -76,6 +76,7 @@ export default function AdminSecurity() {
           ["/security/twofa", Mail, L("ইমেইল কোড ও অথেনটিকেটর", "Email Code & Authenticator"), L("লগইনে কোড লাগবে", "Code needed at login")],
           ["/security/face", ScanFace, L("Face দিয়ে যাচাই", "Face Check"), L("মুখ দেখিয়ে যাচাই", "Verify with your face")],
           ["/security/password", KeyIcon, L("পাসওয়ার্ড বদলান", "Change Password"), L("এখনকার → নতুন পাসওয়ার্ড", "Current → new password")],
+          ["/security/devices", ShieldCheck, L("ডিভাইস লগইন হিস্ট্রি", "Device Login History"), L("কোন ডিভাইস লগইন আছে, লগআউট করুন", "Logged-in devices, logout any")],
         ] as const).map(([href, Icon, title, sub]) => (
           <Link key={href} href={href}
             className="bg-white rounded-3xl shadow-sm border border-slate-200/70 p-5 min-w-0 hover:shadow-md active:scale-[0.98] transition">

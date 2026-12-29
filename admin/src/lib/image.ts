@@ -14,7 +14,7 @@ export function optimizedImage(src: any, width = 480): string {
   // optimizer transformations. onImageError falls back to the original
   // MongoDB URL if the CDN ever fails, so pics never break.
   if (s.includes("/api/images/")) {
-    const bw = width <= 480 ? 480 : width <= 750 ? 750 : 1080;
+    const bw = width <= 480 ? 480 : width <= 750 ? 750 : width <= 1080 ? 1080 : 1600; // 2400 master theke CDN WebP convert, zoom e 1600
     return `https://firoza-super-shop-wv57.vercel.app/_next/image?url=${encodeURIComponent(s)}&w=${bw}&q=72`;
   }
   const w = WIDTHS.find((x) => x >= width) || 1200;

@@ -62,7 +62,7 @@ describe("native channels per category (Admin + Operator)", () => {
     it(`${role}: v4 channels, distinct names/vibration, audio chooser kept, v3.1`, () => {
       for (const f of ["MainActivity.java", "AlertService.java"]) {
         const s = read(`${app}/native/src/com/firoza/supershop/${role}/${f}`);
-        for (const ch of ["firoza_order_v4", "firoza_reminder_v4", "firoza_stock_v4", "firoza_security_v4", "firoza_info_v4"])
+        for (const ch of ["firoza_order_v6", "firoza_reminder_v4", "firoza_stock_v4", "firoza_security_v4", "firoza_info_v4"])
           expect(s).toContain(ch);
         expect(s).toContain("Order Notification");
         expect(s).toContain("Reminder Notification");
@@ -74,7 +74,7 @@ describe("native channels per category (Admin + Operator)", () => {
       const main = read(`${app}/native/src/com/firoza/supershop/${role}/MainActivity.java`);
       expect(main).toContain("Choose sound");
       expect(main).toContain('pick.setType("audio/*")');
-      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.2");
+      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.10");
     });
   }
 });

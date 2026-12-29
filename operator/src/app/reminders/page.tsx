@@ -24,6 +24,7 @@ export default function AdminReminders() {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [value, setValue] = useState("60");
+  const [clockTime, setClockTime] = useState("");
   const [unit, setUnit] = useState<"minutes" | "hours">("minutes");
   const [stockMinutes, setStockMinutes] = useState("60");
   const [busy, setBusy] = useState(false);
@@ -55,7 +56,7 @@ export default function AdminReminders() {
     const cap = unit === "minutes" ? 10080 : unit === "hours" ? 720 : 365;
     if (!Number.isInteger(intervalValue) || intervalValue < 1 || intervalValue > cap)
       return setMsg(t("reminders.errInterval"));
-    const body = { title: title.trim(), message: message.trim(), intervalValue, intervalUnit: unit, isActive: true };
+    const body = { title: title.trim(), message: message.trim(), intervalValue, intervalUnit: unit, clockTime: clockTime || undefined, isActive: true };
     setBusy(true);
     try {
       await api("/api/admin/reminders", { method: "POST", body: JSON.stringify(body) });
@@ -217,6 +218,12 @@ export default function AdminReminders() {
                 <option value="minutes">{t("reminders.minutes")}</option>
                 <option value="hours">{t("reminders.hours")}</option>
               </select>
+            </div>
+            <div>
+              <label className={label} htmlFor="op-reminder-clockTime">⏰ Alarm clock time (protidin)</label>
+              <input id="op-reminder-clockTime" aria-label="Alarm clock time" type="time" value={clockTime}
+                onChange={e => setClockTime(e.target.value)} className={input} />
+              <p className="text-xs text-slate-400 mt-1">Time dile protidin oi time e Royal Alert ringtone bajbe. Khali rakhle interval reminder.</p>
             </div>
           </div>
           <button disabled={busy} className="grad text-white font-black rounded-xl px-5 sm:px-6 py-3 mt-4 disabled:opacity-50 inline-flex items-center gap-2 whitespace-nowrap max-w-full">

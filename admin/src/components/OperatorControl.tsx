@@ -55,7 +55,29 @@ export default function OperatorControl() {
             "⚠️ Operator created, but invite email failed — use Resend on the operator card"));
     } catch (e: any) { setMsg(e.message); }
   }
+  async function emergency(o: any, action: string) {
+    const labels: any = {
+      "logout-all": L(`${o.name}-এর সব ডিভাইস লগআউট করবেন?`, `Force logout ALL devices of ${o.name}?`),
+      "block": L(`${o.name} বন্ধ করবেন? সাথে সাথে সব ডিভাইস লগআউট হবে।`, `Block ${o.name}? All devices logout immediately.`),
+      "unblock": L(`${o.name} আবার চালু করবেন?`, `Re-enable ${o.name}?`),
+      "reset-password": L(`${o.name}-এর পাসওয়ার্ড রিসেট করবেন? সব ডিভাইস লগআউট হবে, নতুন পাসওয়ার্ড সেটের invite email যাবে।`,
+        `Reset password of ${o.name}? All devices logout, invite email to set a new password.`),
+    };
+    if (!confirm(labels[action])) return;
+    try {
+      const d = await api(`/api/admin/operators/${o.id}/emergency`, { method: "POST",
+        body: JSON.stringify({ action }) });
+      load();
+      setMsg(action === "reset-password"
+        ? (d.invite?.sent ? L("✅ পাসওয়ার্ড রিসেট + সব ডিভাইস লগআউট + invite email গেছে", "✅ Password reset + all devices logged out + invite email sent")
+          : L("⚠️ পাসওয়ার্ড রিসেট + সব ডিভাইস লগআউট, invite email যায়নি — Resend করুন", "⚠️ Password reset + all devices logged out, invite email failed — Resend"))
+        : L("✅ হয়ে গেছে", "✅ Done"));
+    } catch (e: any) { setMsg(e.message); }
+  }
   async function toggleBlock(o: any) {
+    if (!confirm(o.isBlocked
+      ? L(`${o.name} আবার চালু করবেন?`, `Re-enable ${o.name}?`)
+      : L(`${o.name} বন্ধ করবেন? সাথে সাথে লগআউট হয়ে যাবে।`, `Block ${o.name}? Logged out immediately.`))) return;
     try {
       await api(`/api/admin/operators/${o.id}/block`, { method: "PATCH",
         body: JSON.stringify({ blocked: !o.isBlocked }) });
@@ -303,6 +325,20 @@ export default function OperatorControl() {
                   {o.isBlocked ? <><Check size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("চালু করুন", "Unblock")}</> : <><Ban size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{L("বন্ধ করুন", "Block")}</>}</button>
                 <button type="button" onClick={() => deleteOperator(o)}
                   className="min-w-0 rounded-full bg-red-100 px-2 py-3 text-sm font-black text-red-600 dark:bg-red-500/15 dark:text-red-200"><Trash2 size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" /> {L("মুছুন", "Delete")}</button>
+              </div>
+              <div className="mt-2 rounded-2xl border border-red-200 bg-red-50/60 p-3 dark:border-red-400/30 dark:bg-red-500/10">
+                <b className="text-sm text-red-700 dark:text-red-200">🚨 {L("জরুরি (হ্যাক হলে)", "Emergency (if hacked)")}</b>
+                <div className="mt-2 grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => emergency(o, "logout-all")}
+                    className="min-h-[44px] rounded-full bg-red-100 px-3 py-2 text-sm font-black text-red-700 dark:bg-red-500/15 dark:text-red-200">
+                    {L("সব ডিভাইস লগআউট", "Force logout all")}</button>
+                  <button type="button" onClick={() => emergency(o, o.isBlocked ? "unblock" : "block")}
+                    className="min-h-[44px] rounded-full bg-red-600 px-3 py-2 text-sm font-black text-white">
+                    {o.isBlocked ? L("আবার চালু করুন", "Re-enable") : L("এখনই বন্ধ করুন", "Block now")}</button>
+                  <button type="button" onClick={() => emergency(o, "reset-password")}
+                    className="col-span-2 min-h-[44px] rounded-full bg-white px-3 py-2 text-sm font-black text-red-700 ring-1 ring-red-300 dark:bg-transparent dark:text-red-200">
+                    {L("পাসওয়ার্ড রিসেট + লগআউট", "Reset password + logout all")}</button>
+                </div>
               </div>
               <button type="button" onClick={() => resendInvite(o)}
                 className="mt-2 min-h-[44px] w-full rounded-full bg-green-50 px-4 py-2.5 text-sm font-black text-green-700 dark:bg-green-500/15 dark:text-green-200">

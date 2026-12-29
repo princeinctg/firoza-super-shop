@@ -150,12 +150,50 @@ export function localizeSystemText(message: string, en: boolean): string {
   }
   return stripEmoji(m);
 }
+
+// King 2026-12-28 offline: friendly message, auto-retry with backoff,
+// last good GET data from cache instead of a blank error screen.
+export function friendlyOfflineMessage(): string {
+  let bn=false; try { bn=localStorage.getItem("firoza-lang")==="bn"; } catch {}
+  return bn ? "ইন্টারনেট নেই বা সার্ভারে পৌঁছানো যাচ্ছে না — সংযোগ ফিরলেই নিজে নিজে আবার চেষ্টা হবে। একটু অপেক্ষা করুন।"
+            : "No internet or the server cannot be reached — it will retry automatically when the connection returns. Please wait a moment.";
+}
+function offlineCacheable(path:string){
+  return !/^\/api\/(auth\/|admin\/(ledger|statement|notifications|security|payment)|notifications|orders\/my)/.test(path);
+}
+function offlineCacheKey(path:string){
+  let who="public";
+  try { who=localStorage.getItem("firoza-admin-user-key")||localStorage.getItem("firoza-admin-role")||(JSON.parse(localStorage.getItem("firoza-user")||"null")?._id)||"public"; } catch {}
+  return "firoza-offline-cache-v1:"+who+":"+path;
+}
+export function readOfflineCache(path:string):any|null{
+  if(typeof window==="undefined"||!offlineCacheable(path)) return null;
+  try{ const c=JSON.parse(localStorage.getItem(offlineCacheKey(path))||"null");
+    if(c&&Date.now()-c.at<24*3600*1000) return c.data; }catch{}
+  return null;
+}
+export function writeOfflineCache(path:string,data:any){
+  if(typeof window==="undefined"||!offlineCacheable(path)) return;
+  try{ const s=JSON.stringify({at:Date.now(),data});
+    if(s.length<250000) localStorage.setItem(offlineCacheKey(path),s); }catch{}
+}
+export function noteOffline(cached:boolean){
+  try{ window.dispatchEvent(new CustomEvent("firoza-offline",{detail:{cached}})); }catch{}
+}
+export async function offlineBackoff(ms:number){
+  if(typeof navigator!=="undefined"&&navigator.onLine===false&&typeof window!=="undefined"){
+    await new Promise<void>(res=>{ const t=setTimeout(done,Math.max(ms,8000));
+      function done(){ clearTimeout(t); window.removeEventListener("online",done); res(); }
+      window.addEventListener("online",done); });
+  } else await new Promise(res=>setTimeout(res,ms));
+}
+
 async function apiOnce(path: string, opts: RequestInit = {}, retried = false): Promise<any> {
   // Legacy token without refresh session: bootstrap persistence once.
   if (!retried && token() && !refreshToken() && !path.startsWith("/api/auth/"))
     await refreshSession().catch(() => "error");
   const t = token();
-  let r: Response;
+  let r!: Response; // assigned in try/retry, fail() throws otherwise
   // King: app hang fix — a sleeping free server must not hang the app
   // forever: 25s timeout, one retry for safe GETs only (never retry a
   // POST, an order must not be created twice).
@@ -170,14 +208,19 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
   const fail = (): never => {
     let en = true;
     try { en = localStorage.getItem("firoza-lang") !== "bn"; } catch {}
-    throw new Error(en ? "Network error — please check your connection and try again." : "নেটওয়ার্কে সমস্যা — সংযোগ যাচাই করে আবার চেষ্টা করুন।");
+    noteOffline(false); throw new Error(friendlyOfflineMessage());
   };
   try {
     r = await doFetch();
   } catch {
     if (!opts.method || opts.method === "GET") {
-      await new Promise(res => setTimeout(res, 1500));
-      try { r = await doFetch(); } catch { return fail(); }
+      let ok=false;
+      for (const wait of [1500, 4000, 9000]) {
+        await offlineBackoff(wait);
+        try { r = await doFetch(); ok=true; break; } catch {}
+      }
+      if (!ok) { const cached=readOfflineCache(path);
+        if (cached) { noteOffline(true); return cached; } return fail(); }
     } else return fail();
   }
   const data = await r.json().catch(() => ({}));
@@ -208,6 +251,8 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
     try { en = localStorage.getItem("firoza-lang") !== "bn"; } catch {}
     throw new Error(data.message ? localizeMessage(data.message) : en ? "Request failed" : "অনুরোধ ব্যর্থ হয়েছে");
   }
+  if (!opts.method || opts.method === "GET") { writeOfflineCache(path, data);
+    try { window.dispatchEvent(new Event("firoza-online-data")); } catch {} }
   return data;
 }
 

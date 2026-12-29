@@ -46,7 +46,7 @@ describe("King: persistent login, refresh rotation, multi-device", () => {
     expect(rotated.body.refreshToken).not.toBe(o1.body.refreshToken);
     expect((await request(app).get("/api/auth/me").set(auth(rotated.body.token))).status).toBe(200);
     // King 2026-12-24: lost rotation response (PWA reload/network) —
-    // replaying the just-rotated token within 15 min mints a fresh
+    // replaying the just-rotated token within 24h mints a fresh
     // pair instead of logging staff out; it never revokes the family.
     const replay = await request(app).post("/api/auth/refresh").send({ refreshToken: o1.body.refreshToken });
     expect(replay.status).toBe(200); expect(replay.body.refreshToken).toBeTruthy();
@@ -55,7 +55,7 @@ describe("King: persistent login, refresh rotation, multi-device", () => {
     // Replay long after rotation: rejected as SESSION_ROTATED, but the
     // current family token still works (no mass logout).
     await AuthSession.updateMany({ familyId: { $exists: true }, replacedBy: { $exists: true } },
-      { $set: { revokedAt: new Date(Date.now() - 20 * 60_000) } });
+      { $set: { revokedAt: new Date(Date.now() - 25 * 3600_000) } });
     const oldReplay = await request(app).post("/api/auth/refresh").send({ refreshToken: o1.body.refreshToken });
     expect(oldReplay.status).toBe(401); expect(oldReplay.body.code).toBe("SESSION_ROTATED");
     expect((await request(app).post("/api/auth/refresh").send({ refreshToken: rotated2.body.refreshToken })).status).toBe(200);
@@ -137,12 +137,12 @@ describe("King: notification devices + FCM preparation", () => {
     expect(fcmConfigured()).toBe(false);
     expect(parseServiceAccount("")).toBeNull();
     expect(parseServiceAccount("not-json")).toBeNull();
-    expect(channelForCategory("mega")).toBe("firoza_mega");
-    expect(channelForCategory("bogus")).toBe("firoza_orders");
+    expect(channelForCategory("mega")).toBe("firoza_info_v4");
+    expect(channelForCategory("bogus")).toBe("firoza_info_v4");
     const m: any = buildFcmMessage("tok", { title: "New order", body: "FS-1", url: "/orders",
       category: "orders", orderNumber: "FS-1", tag: "firoza-order" });
     expect(m.message.android.priority).toBe("HIGH");
-    expect(m.message.android.notification.channel_id).toBe("firoza_orders");
+    expect(m.message.data.channel).toBe("firoza_order_v6");
     expect(m.message.data).toMatchObject({ url: "/orders", orderNumber: "FS-1", category: "orders" });
   });
 
@@ -161,7 +161,7 @@ describe("King: notification devices + FCM preparation", () => {
       expect(s).toContain(".setCancelable(false)");
       expect(s).toContain("denied -> gate again");
       expect(s).not.toContain("notif_permission_asked");
-      expect(s).toContain("firoza_orders");
+      expect(s + read(p.replace("MainActivity.java","FirozaMessagingService.java"))).toContain("firoza_order_v6");
       expect(s).toContain("deepLinkUrl");
       expect(s).toContain("openNotificationSettings");
     }
