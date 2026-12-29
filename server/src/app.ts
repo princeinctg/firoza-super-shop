@@ -4777,7 +4777,7 @@ export function createApp() {
     } catch (e: any) { res.status(400).json({ success: false, message: e.issues?.[0]?.message || e.message }); }
   });
 
-  app.post("/api/guest/orders", rejectMainSiteGuest, guestOrderLimiter, async (req, res) => {
+  app.post("/api/guest/orders", rejectMainSiteGuest, guestOrderLimiter, async (req, res) => { if (process.env.ALLOW_GUEST_CHECKOUT !== "1") return res.status(403).json({success:false,message:"Guest checkout is disabled. Please sign in."}); // King: Guest lagbe na
     const parsed = guestOrderSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
     const { address, items, paymentMethod, couponCode, marketingConsent, updateConsent, idempotencyKey } = parsed.data;
@@ -5204,7 +5204,8 @@ export function createApp() {
         ...(["admin", "manager"].includes(req.user.role) ? { $set: { isRead: true } } : {}) });
     res.json({ success: true, modifiedCount: rows.length, unreadCount: 0 });
   });
-  app.delete("/api/notifications/:id", auth, async (req, res) => {
+  app.delete("/api/notifications/:id", auth, async (req, res, next) => {
+    if (req.params.id === "devices") return next();
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Notification not found" });
     // Soft per-reader delete: broadcast stays for other eligible customers.
     const n = await Notification.findOneAndUpdate(
@@ -5788,8 +5789,15 @@ export function createApp() {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Reminder not found" });
     const parsed = reminderPatchSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ success: false, message: parsed.error.issues[0].message });
-    const reminder = await Reminder.findByIdAndUpdate(req.params.id, parsed.data, { new: true, runValidators: true });
-    if (!reminder) return res.status(404).json({ success: false, message: "Reminder not found" });
+    const existing: any = await Reminder.findById(req.params.id);
+    if (!existing) return res.status(404).json({ success: false, message: "Reminder not found" });
+    const update: any = { ...parsed.data };
+    // King: off->on korle purano due time e sathe sathe bajbe na; nextAt notun.
+    if (update.isActive === true && existing.isActive === false && !update.nextAt) {
+      const clock = update.clockTime ?? existing.clockTime;
+      update.nextAt = clock ? nextClockAt(clock) : new Date(Date.now() + (existing.intervalMinutes || 60) * 60_000);
+    }
+    const reminder = await Reminder.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
     res.json({ success: true, data: reminder });
   });
   app.delete("/api/admin/reminders/:id", ...A, async (req, res) => {
@@ -5803,6 +5811,7 @@ export function createApp() {
     if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: "Reminder not found" });
     const found: any = await Reminder.findById(req.params.id);
     if (!found) return res.status(404).json({ success: false, message: "Reminder not found" });
+    if (found.isActive === false) return res.status(409).json({ success: false, message: "Reminder is off" });
     const now = new Date();
     // Claim by advancing nextAt first (same as the scheduler): a double
     // tap / racing scheduler tick cannot fire the same reminder twice.

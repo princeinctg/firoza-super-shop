@@ -11,7 +11,7 @@ import { api, taka, pickServerMessage, logoutCurrentDevice, ensureStaffSessionFr
 import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/ColorIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, stopAllAlarms, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, claimEventSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -20,7 +20,7 @@ import { enqueueSecurityReport, startSecurityQueueFlusher, markPendingInterrupt,
 import { startCallQueueFlusher } from "@/lib/callQueue";
 import {
   fetchReminders, dueAt, intervalMs, loadLocalReminders, saveLocalReminders,
-  stockReminderMinutes,
+  stockReminderMinutes, stockReminderEnabled,
 } from "@/lib/reminders";
 import { optimizedImage, compressUpload } from "@/lib/image";
 
@@ -584,6 +584,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   // ---- stock-out auto re-toast -------------------------------------------------
   const checkStockReminder = useCallback(() => {
+    if (!stockReminderEnabled()) return; // King: off korle ar bajbe na
     const unreadStock = notifsRef.current.filter(n => isStockType(n.type) && !n.isRead);
     const now = Date.now();
     if (unreadStock.length === 0) { lastStockToastAt.current = now; return; }
@@ -791,7 +792,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     // when admin comes back to the tab.
     const t = setInterval(() => { pollNotifications(); }, 10_000);
     const onVis = () => { if (!document.hidden) pollNotifications(); };
-    const onSwMsg = (e: MessageEvent) => { if (e.data?.type === "firoza-order-resolved") pollNotifications(); };
+    const onSwMsg = (e: MessageEvent) => { if (e.data?.type === "firoza-stop-alarm") stopAllAlarms(); if (e.data?.type === "firoza-order-resolved") { stopAllAlarms(); pollNotifications(); } };
     try { navigator.serviceWorker?.addEventListener("message", onSwMsg); } catch {}
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onVis);
@@ -1151,18 +1152,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {/* in-app toasts */}
       <div aria-live="polite" className="fixed z-[60] bottom-24 lg:bottom-4 right-4 left-4 sm:left-auto sm:w-96 space-y-2 pointer-events-none max-h-[55vh] overflow-y-auto overscroll-contain">
         {toasts.map(toast => (
-          <div key={toast.id}
+          <div key={toast.id} onClick={() => stopAllAlarms()}
             className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3 flex gap-2.5 items-start ${
               toast.kind === "bug" ? "border-orange-600 bg-orange-50" : toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "reminder" ? "border-blue-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
               {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words line-clamp-3">{toast.body}</p>}
               {toast.href && (
-                <Link href={toast.href} onClick={() => setToasts(prev => prev.filter(x => x.id !== toast.id))}
+                <Link href={toast.href} onClick={() => { stopAllAlarms(); setToasts(prev => prev.filter(x => x.id !== toast.id)); }}
                   className="inline-block mt-1.5 text-sm font-black text-purple-700">{t("shell.view")} <ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" className="ml-0.5 inline-block shrink-0 align-[-2px]" /></Link>
                 )}
             </div>
-            <button aria-label={t("shell.dismiss")} onClick={() => setToasts(prev => prev.filter(x => x.id !== toast.id))}
+            <button aria-label={t("shell.dismiss")} onClick={() => { stopAllAlarms(); setToasts(prev => prev.filter(x => x.id !== toast.id)); }}
               className="grid h-10 w-10 shrink-0 place-items-center -mr-1.5 -mt-1.5 rounded-full text-slate-500 hover:bg-purple-50"><X size={16} /></button>
           </div>
         ))}

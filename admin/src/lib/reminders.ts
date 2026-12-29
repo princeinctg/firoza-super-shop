@@ -20,6 +20,14 @@ export interface Reminder {
 
 const LOCAL_KEY = "firoza-reminders-local";
 export const STOCK_INTERVAL_KEY = "firoza-stock-reminder-minutes";
+export const STOCK_ENABLED_KEY = "firoza-stock-reminder-enabled";
+// King 2026-12-29: stock reminder off korar switch chilo na — ekhon ache.
+export function stockReminderEnabled(): boolean {
+  try { return localStorage.getItem(STOCK_ENABLED_KEY) !== "0"; } catch { return true; }
+}
+export function setStockReminderEnabled(on: boolean) {
+  try { localStorage.setItem(STOCK_ENABLED_KEY, on ? "1" : "0"); } catch {}
+}
 
 export function normalizeReminder(r: any): Reminder {
   const minutes =

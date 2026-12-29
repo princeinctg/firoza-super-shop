@@ -8,10 +8,10 @@ import AlertControls from "@/components/AlertControls";
 import NotificationCategories from "@/components/NotificationCategories";
 import { api, isOperator, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
-import { fireToast, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, stopCustomAlarm, type AlarmSoundSetting } from "@/lib/alerts";
+import { fireToast, stopReminderAlarm, playProductAddAlarm, playStockOutAlarm, unlockAudio, productAlarmEnabled, productVoiceEnabled, setProductAlarmEnabled, setProductVoiceEnabled, getAlarmSound, setAlarmSoundLocal, refreshAlarmSound, previewAlarmSound, stopCustomAlarm, type AlarmSoundSetting } from "@/lib/alerts";
 import {
   fetchReminders, normalizeReminder, dueAt, loadLocalReminders, saveLocalReminders,
-  STOCK_INTERVAL_KEY, stockReminderMinutes, type Reminder,
+  STOCK_INTERVAL_KEY, stockReminderMinutes, stockReminderEnabled, setStockReminderEnabled, type Reminder,
 } from "@/lib/reminders";
 
 const changed = () => window.dispatchEvent(new Event("firoza-reminders-changed"));
@@ -28,6 +28,7 @@ export default function AdminReminders() {
   const [clockTime, setClockTime] = useState("");
   const [unit, setUnit] = useState<"minutes" | "hours">("minutes");
   const [stockMinutes, setStockMinutes] = useState("60");
+  const [stockOn, setStockOn] = useState(true);
   const [busy, setBusy] = useState(false);
   const [alarmOn, setAlarmOn] = useState(true);
   const [alarmSound, setAlarmSound] = useState<AlarmSoundSetting>(() => getAlarmSound());
@@ -43,6 +44,7 @@ export default function AdminReminders() {
   useEffect(() => {
     load();
     setStockMinutes(String(stockReminderMinutes()));
+    setStockOn(stockReminderEnabled());
     setAlarmOn(productAlarmEnabled());
     refreshAlarmSound().then(setAlarmSound).catch(() => {});
     setVoiceOn(productVoiceEnabled());
@@ -87,6 +89,7 @@ export default function AdminReminders() {
 
   async function toggle(r: Reminder) {
     const next = !r.isActive;
+    if (!next) stopReminderAlarm(); // off chaplei bajna bondho
     setReminders(prev => prev.map(x => (x.id === r.id ? { ...x, isActive: next } : x)));
     if (r.local) {
       saveLocalReminders(loadLocalReminders().map(x => (x.id === r.id ? { ...x, isActive: next } : x)));
@@ -103,6 +106,7 @@ export default function AdminReminders() {
 
   async function remove(r: Reminder) {
     if (!confirm(t("reminders.confirmDelete", { title: r.title }))) return;
+    stopReminderAlarm();
     setReminders(prev => prev.filter(x => x.id !== r.id));
     if (r.local) {
       saveLocalReminders(loadLocalReminders().filter(x => x.id !== r.id));
@@ -246,6 +250,10 @@ export default function AdminReminders() {
             </div>
             <button onClick={saveStockInterval}
               className="inline-flex min-h-[44px] items-center bg-purple-50 text-purple-700 font-black rounded-xl px-5 py-2.5 whitespace-nowrap shrink-0"><Save size={16} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("reminders.save")}</button>
+            <button aria-pressed={stockOn} onClick={() => { const v = !stockOn; setStockOn(v); setStockReminderEnabled(v); if (!v) stopReminderAlarm(); changed(); }}
+              className={`inline-flex min-h-[44px] items-center font-black text-sm px-4 py-2 rounded-full whitespace-nowrap shrink-0 ${stockOn ? "bg-green-100 text-green-700" : "bg-red-50 text-red-700"}`}>
+              {stockOn ? t("reminders.on") : t("reminders.off")}
+            </button>
           </div>
           <div className="border-t mt-4 pt-4">
             <h3 className="font-black"><Package size={17} strokeWidth={2.2} aria-hidden="true" className="mr-1.5 inline-block shrink-0 align-[-3px]" />{t("reminders.productAlarmTitle")}</h3>
@@ -334,7 +342,7 @@ export default function AdminReminders() {
                     {r.local ? ` • ${t("reminders.onThisDevice")}` : ""}
                   </span>
                 </div>
-                <button onClick={() => toggle(r)}
+                <button aria-pressed={r.isActive} onClick={() => toggle(r)}
                   className={`font-black text-sm px-4 py-1.5 rounded-full whitespace-nowrap shrink-0 ${r.isActive ? "bg-green-100 text-green-700" : "bg-purple-50 text-purple-700"}`}>
                   {r.isActive ? <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-green-500 align-middle" />{t("reminders.on")}</> : <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-slate-300 align-middle" />{t("reminders.off")}</>}
                 </button>

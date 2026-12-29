@@ -148,6 +148,9 @@ export const MIC_AUDIO_CONSTRAINTS: MediaStreamConstraints = {
 
 export async function warmMicrophone(): Promise<"ok" | "denied" | "unsupported"> {
   try {
+    // In Firoza app, ask Android RECORD_AUDIO via native bridge first
+    // (King: app permission prompt was not appearing).
+    try { (window as any).FirozaNative?.requestMicrophonePermission?.(); } catch {}
     if (!navigator?.mediaDevices?.getUserMedia) return "unsupported";
     const stream = await navigator.mediaDevices.getUserMedia(MIC_AUDIO_CONSTRAINTS);
     stream.getTracks().forEach((t) => t.stop());

@@ -35,7 +35,6 @@ export default function VoiceProduct({ items, cats, brands, onFill, onPriceUpdat
   const [result, setResult] = useState<VoiceProductResult | null>(null);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
-  const [sensitivity, setSensitivity] = useState<"normal" | "high">("high");
   const [continuous, setContinuous] = useState(false);
   const recRef = useRef<any>(null);
   const supported = typeof window !== "undefined" && !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
@@ -61,7 +60,7 @@ export default function VoiceProduct({ items, cats, brands, onFill, onPriceUpdat
       recRef.current = rec;
       rec.lang = "bn-BD"; rec.interimResults = true;
       rec.continuous = continuous;
-      rec.maxAlternatives = sensitivity === "high" ? 5 : 1;
+      rec.maxAlternatives = 5; // King: one internal High (low-voice) setting, no UI option
       rec.onresult = (e: any) => {
         let live = "";
         for (let i = 0; i < e.results.length; i++) live += e.results[i][0].transcript;
@@ -132,12 +131,6 @@ export default function VoiceProduct({ items, cats, brands, onFill, onPriceUpdat
               </div>
             )}
             <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
-              <span>{L("মাইক সংবেদনশীলতা:", "Mic sensitivity:")}</span>
-              {(["normal", "high"] as const).map((v) => (
-                <button key={v} type="button" onClick={() => setSensitivity(v)} className={`rounded-full px-3 py-1.5 border ${sensitivity === v ? "bg-purple-700 text-white border-transparent" : "border-slate-300 dark:border-slate-700"}`}>
-                  {v === "high" ? L("বেশি (আস্তে বললেও)", "High (low voice)") : L("সাধারণ", "Normal")}
-                </button>
-              ))}
               <label className="flex items-center gap-1.5">
                 <input type="checkbox" checked={continuous} onChange={(e) => setContinuous(e.target.checked)} />
                 {L("একটানা শুনুন (আমি চাপলে থামবে)", "Keep listening (tap to stop)")}

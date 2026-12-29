@@ -57,6 +57,9 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  // King: notification click korle alarm off — open panel ke bolo bajna bondho.
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) =>
+    list.forEach((c) => { try { c.postMessage({ type: "firoza-stop-alarm" }); } catch {} })));
   if (e.action === "dismiss") return;
   // Only same-origin paths from the push payload; never navigate off-site.
   let url = "/orders";

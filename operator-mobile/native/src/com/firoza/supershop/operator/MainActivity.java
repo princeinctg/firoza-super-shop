@@ -392,27 +392,25 @@ public class MainActivity extends Activity {
             }
             @Override public void onGeolocationPermissionsShowPrompt(String origin,
                     GeolocationPermissions.Callback cb) {
-                cb.invoke(origin, false, false);
+                boolean ok = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                        == PackageManager.PERMISSION_GRANTED
+                    || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+                        == PackageManager.PERMISSION_GRANTED;
+                if (!ok) requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, 2003);
+                cb.invoke(origin, ok, false);
             }
             @Override public void onPermissionRequest(PermissionRequest req) {
-                // King 2026-12-26: "Camera access off kno?" — getUserMedia
-                // was denied instantly when the CAMERA runtime permission
-                // was not already granted; we never asked. Now: ask Android
-                // first, grant/deny when the user answers. Microphone/other
-                // resources stay denied.
+                // King 2026-12-29: mic prompt never appeared — no
+                // RECORD_AUDIO in manifest, audio denied outright.
+                // Camera AND microphone now ask Android first.
                 suppressFocusAlertUntil = System.currentTimeMillis() + 60_000;
-                boolean wantsCamera = false;
+                boolean wantsMedia = false;
                 for (String r : req.getResources())
-                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) wantsCamera = true;
-                if (!wantsCamera) { req.deny(); return; }
-                if (checkSelfPermission(Manifest.permission.CAMERA)
-                        == PackageManager.PERMISSION_GRANTED) {
-                    req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
-                } else {
-                    if (pendingCameraRequest != null) pendingCameraRequest.deny();
-                    pendingCameraRequest = req;
-                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 2002);
-                }
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                            || PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)) wantsMedia = true;
+                if (!wantsMedia) { req.deny(); return; }
+                if (!requestMissingMediaPermissions(req)) grantGrantedMedia(req);
             }
         });
         String deep = deepLinkUrl(getIntent());
@@ -524,16 +522,46 @@ public class MainActivity extends Activity {
             })
             .show();
     }
+    // Grant WebView media resources whose Android permission is held.
+    private void grantGrantedMedia(PermissionRequest req) {
+        java.util.ArrayList<String> granted = new java.util.ArrayList<>();
+        for (String r : req.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                granted.add(r);
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                granted.add(r);
+        }
+        if (granted.isEmpty()) req.deny();
+        else req.grant(granted.toArray(new String[0]));
+    }
+    // Ask Android for missing CAMERA/RECORD_AUDIO; true if prompt shown.
+    private boolean requestMissingMediaPermissions(PermissionRequest req) {
+        java.util.ArrayList<String> missing = new java.util.ArrayList<>();
+        for (String r : req.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+                    && !missing.contains(Manifest.permission.CAMERA))
+                missing.add(Manifest.permission.CAMERA);
+            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                    && !missing.contains(Manifest.permission.RECORD_AUDIO))
+                missing.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (missing.isEmpty()) return false;
+        if (pendingCameraRequest != null) pendingCameraRequest.deny();
+        pendingCameraRequest = req;
+        requestPermissions(missing.toArray(new String[0]), 2002);
+        return true;
+    }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == 2001) requireNotificationAccess(); // denied -> gate again
         if (requestCode == 2002 && pendingCameraRequest != null) {
             PermissionRequest req = pendingCameraRequest;
             pendingCameraRequest = null;
-            if (checkSelfPermission(Manifest.permission.CAMERA)
-                    == PackageManager.PERMISSION_GRANTED)
-                req.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
-            else req.deny();
+            grantGrantedMedia(req);
         }
     }
     // Server/web category + type -> King category channel.
@@ -659,7 +687,7 @@ public class MainActivity extends Activity {
                 o.put("hasSession", AlertService.hasSession(MainActivity.this));
                 o.put("notificationsEnabled", notificationsEnabled());
                 o.put("lastOk", p.getLong("alert_last_ok", 0));
-                o.put("version", "3.6");
+                o.put("version", APP_VERSION);
                 o.put("batteryUnrestricted", AlertService.batteryUnrestricted(MainActivity.this));
                 return o.toString();
             } catch (Throwable e) { return "{}"; }
@@ -674,7 +702,7 @@ public class MainActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2001);
             });
         }
-        // Camera only at upload/scan time; microphone is never requested.
+        // Camera/mic only when user taps scan/voice — never at launch.
         // King 2026-12-26: in-app "Paste pic" — navigator.clipboard
         // is blocked in WebView, so read the system clipboard natively
         // (app is foreground, allowed). Returns a data URL or "".
@@ -695,6 +723,12 @@ public class MainActivity extends Activity {
             } catch (Throwable ignored) {}
             return "";
         }
+        @JavascriptInterface public void requestMicrophonePermission() {
+            runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 2004);
+            });
+        }
         @JavascriptInterface public void requestCameraPermission() {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
@@ -712,6 +746,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getPermissionStatus() {
             return "{\"notifications\":" + notificationsEnabled()
                 + ",\"camera\":" + (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                + ",\"microphone\":" + (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                 + ",\"location\":" + (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
                 + ",\"photos\":\"ask-every-time\"}";
         }

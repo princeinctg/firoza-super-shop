@@ -661,6 +661,6 @@ export const OperatorInvite = mongoose.model("OperatorInvite", OperatorInviteSch
 
 // Indexes declared after model creation only exist once syncIndexes runs.
 export async function ensureIndexes() {
-  await Promise.all([User, Category, Brand, Product, Order, Review, StoredImage]
+  await Promise.all([User, Category, Brand, Product, Order, Review, StoredImage, Setting]
     .map(m => m.syncIndexes().catch(() => null)));
 }

@@ -666,6 +666,15 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
   }
 }
 
+// King 2026-12-29: notification click korle off hbe — sob bajna bondho.
+export function stopAllAlarms() {
+  try { stopReminderAlarm(); } catch {}
+  try { stopOrderAlarm(); } catch {}
+  try { stopCustomAlarm(); } catch {}
+  try { stopVoice(); } catch {}
+  try { navigator.vibrate?.(0); } catch {}
+}
+
 export function notifyBrowser(title: string, body?: string, href?: string, category: NotifCategory = "info") {
   if (typeof window === "undefined") return;
   // King double-sound fix: every caller already played the ONE web
@@ -682,10 +691,12 @@ export function notifyBrowser(title: string, body?: string, href?: string, categ
   try {
     const n = new Notification(title, { body: body || "", tag: title + (body || ""), silent: true }); // web sound already played — tray must not add a 2nd
     n.onclick = () => {
+      stopAllAlarms(); // click = off
       window.focus();
       if (href) window.location.href = href;
       n.close();
     };
+    n.onclose = () => stopAllAlarms();
   } catch {
     // Some mobile browsers require a service worker; in-app toast still shows.
   }

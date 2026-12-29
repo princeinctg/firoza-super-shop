@@ -65,7 +65,7 @@ describe("advanced voice fuzzy", () => {
     expect(r.confidence).toBeGreaterThan(0.45);
   });
   for (const panel of ["client", "admin", "operator"]) {
-    it(`${panel}: mic processing + sensitivity + honest noise note`, () => {
+    it(`${panel}: mic processing + internal high sensitivity, no UI option + honest noise note`, () => {
       const fuzzy = read(`${panel}/src/lib/voice-fuzzy.ts`);
       expect(fuzzy).toContain("noiseSuppression");
       expect(fuzzy).toContain("autoGainControl");
@@ -75,6 +75,9 @@ describe("advanced voice fuzzy", () => {
       expect(comp).toContain("maxAlternatives");
       expect(comp).toContain("continuous");
       expect(comp).toContain("১০০%");
+      expect(comp).not.toContain("Mic sensitivity");
+      expect(comp).toContain("rec.maxAlternatives = 5");
+      expect(comp).toContain("Keep listening");
     });
   }
 });

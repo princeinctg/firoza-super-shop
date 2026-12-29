@@ -9,10 +9,10 @@
 // Regular browser shopping is not blocked: a dismissible banner asks,
 // and re-asks after 3 days (no spam).
 import { useEffect, useRef, useState } from "react";
-import { Bell, Camera, Check, MapPin, Phone, Settings } from "lucide-react";
+import { Bell, Camera, Check, Phone, Settings } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import { playTestAlertSound, unlockAudio } from "@/lib/alerts";
-import { enablePush, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, requestLocationPermission, sendBrowserTestNotification, NOTIF_DENIED_STEPS } from "@/lib/push";
+import { enablePush, isStandaloneApp, nativeBridge, notificationDenied, notificationGranted, openNativeNotificationSettings, permissionStatus, requestCameraPermission, sendBrowserTestNotification, NOTIF_DENIED_STEPS } from "@/lib/push";
 
 const ASKED_KEY = "firoza-notif-permission-asked-at";
 const DONE_KEY = "firoza-notif-access-done"; // King 2026-12-24: 1 bar Allow = sesh, Done tap lagbe na, gate auto close
@@ -165,13 +165,6 @@ export default function NotificationPermissionBanner() {
             <p className="text-xs text-slate-500">{L("রিভিউয়ের ছবি ও ছবি দিয়ে খোঁজা", "Review photo and search by photo")}</p></div>
             {permissionStatus().camera === true ? <Check size={20} className="text-green-600 shrink-0" aria-label={L("অনুমতি দেওয়া হয়েছে", "Allowed")} />
               : <button type="button" onClick={() => requestCameraPermission()} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11 shrink-0">{L("অনুমতি দিন", "Allow")}</button>}
-          </div>
-          <div className="flex items-center gap-3">
-            <MapPin size={20} className="text-purple-700 shrink-0" aria-hidden="true" />
-            <div className="flex-1 min-w-0"><p className="font-bold text-sm">{L("লোকেশন", "Location")}</p>
-            <p className="text-xs text-slate-500">{L("শুধু চাপ দিলেই — পেছনে ট্র্যাকিং নয়", "Only when you tap — no background tracking")}</p></div>
-            {permissionStatus().location === true ? <Check size={20} className="text-green-600 shrink-0" aria-label={L("অনুমতি দেওয়া হয়েছে", "Allowed")} />
-              : <button type="button" onClick={() => requestLocationPermission()} className="border-2 border-purple-300 text-purple-700 font-black rounded-full px-4 min-h-11 shrink-0">{L("অনুমতি দিন", "Allow")}</button>}
           </div>
           <div className="flex items-center gap-3">
             <Phone size={20} className="text-purple-700 shrink-0" aria-hidden="true" />

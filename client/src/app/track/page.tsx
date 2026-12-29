@@ -57,7 +57,7 @@ export default function TrackOrder() {
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("order") || "";
     let saved: any = {};
-    try { saved = JSON.parse(localStorage.getItem("firoza-last-order") || sessionStorage.getItem("firoza-last-order") || "{}"); } catch {}
+    try { saved = JSON.parse(sessionStorage.getItem("firoza-last-order") || "{}"); } catch {}
     const orderNumber = q || saved.orderNumber || "";
     const phone = saved.phone || "";
     if (orderNumber || phone) setForm({ orderNumber, phone });

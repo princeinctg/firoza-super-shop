@@ -37,7 +37,6 @@ export default function VoiceOrder() {
   const [unmatched, setUnmatched] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
-  const [sensitivity, setSensitivity] = useState<"normal" | "high">("high");
   const [continuous, setContinuous] = useState(false);
   const [suggestions, setSuggestions] = useState<VoiceMatch[]>([]);
   const recRef = useRef<any>(null);
@@ -135,7 +134,7 @@ export default function VoiceOrder() {
       rec.lang = "bn-BD"; // Bangla + English mixed grocery speech
       rec.interimResults = true;
       rec.continuous = continuous; // only when user ticks it (clear permission)
-      rec.maxAlternatives = sensitivity === "high" ? 5 : 1;
+      rec.maxAlternatives = 5; // King: one internal High (low-voice) setting, no UI option
       rec.onresult = async (e: any) => {
         let live = "";
         for (let i = 0; i < e.results.length; i++) live += e.results[i][0].transcript;
@@ -193,7 +192,7 @@ export default function VoiceOrder() {
       <button
         onClick={() => setOpen(true)}
         aria-label={L("ভয়েসে অর্ডার করুন", "Order by voice")}
-        className="fixed z-40 bottom-24 md:bottom-6 left-4 flex items-center gap-2 rounded-full grad text-white font-extrabold shadow-xl px-5 py-3.5 min-h-14 active:scale-95 transition"
+        className="fixed z-40 bottom-44 md:bottom-6 left-4 flex items-center gap-2 rounded-full grad text-white font-extrabold shadow-xl px-5 py-3.5 min-h-14 active:scale-95 transition"
       >
         <Mic size={24} aria-hidden="true" />
         <span>{L("ভয়েসে অর্ডার", "Voice order")}</span>
@@ -225,12 +224,6 @@ export default function VoiceOrder() {
               </div>
             )}
             <div className="flex flex-wrap items-center gap-3 text-sm font-semibold">
-              <span>{L("মাইক সংবেদনশীলতা:", "Mic sensitivity:")}</span>
-              {(["normal", "high"] as const).map((v) => (
-                <button key={v} onClick={() => setSensitivity(v)} className={`rounded-full px-3 py-1.5 border ${sensitivity === v ? "grad text-white border-transparent" : "border-slate-300 dark:border-slate-700"}`}>
-                  {v === "high" ? L("বেশি (আস্তে বললেও)", "High (low voice)") : L("সাধারণ", "Normal")}
-                </button>
-              ))}
               <label className="flex items-center gap-1.5">
                 <input type="checkbox" checked={continuous} onChange={(e) => setContinuous(e.target.checked)} />
                 {L("একটানা শুনুন (আমি চাপলে থামবে)", "Keep listening (tap to stop)")}
