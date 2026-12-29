@@ -703,8 +703,11 @@ export default function AdminProducts() {
   // Multiple paste: pics pasted one after another while a batch is
   // uploading/detail-reading are QUEUED (max 16 waiting), never dropped.
   async function processPastedFiles(files: File[]) {
-    const incoming = files.filter(f => !f.type || f.type.startsWith("image/"));
-    if (!incoming.length) return;
+    const incoming0 = files.filter(f => !f.type || f.type.startsWith("image/") ||
+      /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i.test(f.name || ""));
+    if (!incoming0.length) { setUploadError(pasteHint()); return; }
+    // Clipboard/picker File can die after chooser closes — copy bytes now.
+    const incoming = await copyInputFiles(incoming0);
     pasteQueue.current.push(...incoming.slice(0, Math.max(0, 16 - pasteQueue.current.length)));
     if (galleryBusy.current) {
       setUploadOk(L(`⏳ ${pasteQueue.current.length}ta pic line-e ache — ager gula shesh hole auto add + detail ashbe`,
@@ -752,7 +755,12 @@ export default function AdminProducts() {
         let dataUrl = "";
         try {
           dataUrl = await compressUpload(file, 1200, 450_000);
-          const addedUrl = await uploadChosen(file.name, dataUrl, true);
+          // Attach FIRST so Images count updates immediately even if
+          // upload/detail hangs or fails (King Images (0) screenshot).
+          setForm(f => f.images.includes(dataUrl) ? f : ({ ...f, images: [...f.images, dataUrl] }));
+          const addedUrl = await uploadChosen(file.name, dataUrl, false);
+          if (addedUrl && addedUrl !== dataUrl)
+            setForm(f => ({ ...f, images: f.images.map(u => u === dataUrl ? addedUrl : u) }));
           if (addedUrl) addedUrls.push(addedUrl);
           added++;
           if (detailSources.length < 2) detailSources.push(dataUrl);
@@ -798,7 +806,7 @@ export default function AdminProducts() {
     } finally { setUpload(null); galleryBusy.current = false; }
     if (!added || !addedUrls.length) {
       setUploadOk("");
-      const why = String(lastErr?.message || "").slice(0, 140);
+      const why = String(lastErr?.message || lastErr || "pic pora jay nai").slice(0, 140);
       setUploadError(L(`Pic add hoyni${why ? ` (${why})` : ""} — abar Upload theke pic dao`,
                        `Photo was not added${why ? ` (${why})` : ""} — please add it again from Upload`));
       return;
@@ -865,8 +873,17 @@ export default function AdminProducts() {
   async function fileFromImageSrc(src: string): Promise<File | null> {
     try {
       if (src.startsWith("data:")) {
-        const blob = await (await fetch(src)).blob();
-        return blob.type.startsWith("image/") ? pastedFile(blob, 0) : null;
+        // King 2026-12-29 paste fail app+web: CSP connect-src has no
+        // data:/blob:, so fetch(dataUrl) is BLOCKED — native keyboard
+        // paste + Paste button pic died here silently. Decode manually.
+        const m = src.match(/^data:([^;,]+)?(;base64)?,([\s\S]*)$/);
+        if (!m) return null;
+        const type = m[1] || "image/png";
+        if (!type.startsWith("image/")) return null;
+        const bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return pastedFile(new Blob([bytes], { type }), 0);
       }
       if (src.startsWith("blob:")) {
         const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -976,6 +993,12 @@ export default function AdminProducts() {
           if (type) {
             const blob = await item.getType(type).catch(() => null);
             if (blob) collect(pastedFile(blob, collected.length));
+          } else if ((item.types || []).includes("text/html")) {
+            const html = await item.getType("text/html").then((b: Blob) => b.text()).catch(() => "");
+            for (const u of imageUrlsFromPaste("", html)) {
+              const f = u.startsWith("data:") ? await fileFromImageSrc(u) : null;
+              if (f) collect(f);
+            }
           }
         }
       }

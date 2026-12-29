@@ -139,7 +139,9 @@ a.grad, button.grad, a.grad-pink, button.grad-pink { transition: filter .15s eas
    :active press state shows the tap landed immediately, before
    navigation/API finishes. No layout/design change. */
 a, button, label, [role="button"] { touch-action: manipulation; }
-button:active:not(:disabled), a:active, label:active { filter: brightness(.93); }
+button:not(:disabled), a, label { cursor: pointer; }
+button, a, label, [role="button"] { transition: filter .08s ease, transform .08s ease, opacity .08s ease; }
+button:active:not(:disabled), a:active, label:active, [role="button"]:active { filter: brightness(.9); transform: scale(.97); opacity: .92; }
 
 /* King 2026-12-28 Android 4-16 universal compat: graceful degradation.
    Modern design unchanged; these only help old WebView/320px/low-RAM. */

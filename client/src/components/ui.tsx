@@ -288,12 +288,12 @@ export function Header() {
         <div className="ml-auto flex items-center gap-0.5 sm:gap-2 text-sm shrink-0">
           <NotificationBell /><ThemeToggle />
           {user ? (
-            <Link href="/profile" aria-current={pathname === "/profile" ? "page" : undefined} className="flex min-h-10 min-w-10 flex-col items-center justify-center px-1.5 sm:px-2 py-1 hover:text-purple-700">
+            <a href="/profile" aria-label={t("profile")} aria-current={pathname === "/profile" ? "page" : undefined} className="flex min-h-11 min-w-11 touch-manipulation flex-col items-center justify-center px-1.5 sm:px-2 py-1 rounded-xl hover:text-purple-700 active:bg-purple-50 active:scale-95 transition">
               {user?.avatar
                 ? <img decoding="async" loading="lazy" src={optimizedImage(user.avatar, 256)} alt="" className="w-6 h-6 rounded-full object-cover border-2 border-purple-300" />
                 : <User size={20} />}
               <span className="text-[11px] sm:text-xs font-bold max-w-[64px] sm:max-w-[96px] truncate">{(user.name || "").split(" ")[0]}</span>
-            </Link>
+            </a>
           ) : (
             <>
               <Link href="/login" className="hidden sm:inline-flex items-center gap-1 border-2 border-purple-600 text-purple-700 font-black rounded-full px-3.5 sm:px-4 min-h-10 text-xs sm:text-sm whitespace-nowrap hover:bg-purple-50">
@@ -419,7 +419,7 @@ export function Header() {
               <Link href="/orders" onClick={() => setOpen(false)} aria-current={pathname === "/orders" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("myOrders")}</Link>
               <Link href="/track" onClick={() => setOpen(false)} aria-current={pathname === "/track" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Package size={16} className="text-slate-400" aria-hidden="true" />{t("trackOrder")}</Link>
               <Link href="/wishlist" onClick={() => setOpen(false)} aria-current={pathname === "/wishlist" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><Heart size={16} className="text-slate-400" />{t("wishlist")}{wishCount > 0 ? ` (${wishCount})` : ""}</Link>
-              <Link href="/profile" onClick={() => setOpen(false)} aria-current={pathname === "/profile" ? "page" : undefined} className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100"><User size={16} className="text-slate-400" />{t("profile")}</Link>
+              <a href="/profile" aria-current={pathname === "/profile" ? "page" : undefined} className="flex min-h-11 touch-manipulation items-center gap-3 px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-100 active:bg-purple-50"><User size={16} className="text-slate-400" />{t("profile")}</a>
             </div>
           </nav>
           {user ? (
@@ -438,7 +438,7 @@ export function Header() {
         </aside>
       </div>
       {/* King shop template: 5-item bottom nav, badges, active bar */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white transform-gpu will-change-transform border-t-2 border-purple-200 shadow-[0_-6px_24px_rgba(76,29,149,0.22)] grid grid-cols-5 text-slate-600 pb-[env(safe-area-inset-bottom)]" aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-[65] bg-white transform-gpu will-change-transform border-t-2 border-purple-200 shadow-[0_-6px_24px_rgba(76,29,149,0.22)] grid grid-cols-5 text-slate-600 pb-[env(safe-area-inset-bottom)]" aria-label={L("মোবাইল নেভিগেশন", "Mobile navigation")}>
         {[
           { href: "/", label: t("home"), icon: <Home size={22} />, badge: 0 },
           { href: "/shop", label: t("shop"), icon: <Store size={22} />, badge: 0 },
@@ -447,16 +447,19 @@ export function Header() {
           { href: user ? "/profile" : "/login", label: t("profile"), icon: user?.avatar ? <img decoding="async" loading="lazy" src={optimizedImage(user.avatar, 256)} alt="" className="w-[22px] h-[22px] rounded-full object-cover border-2 border-purple-300" /> : <User size={22} />, badge: 0 },
         ].map(item => {
           const active = pathname === item.href || (item.href === "/orders" && pathname === "/track");
-          return (
-            <Link key={item.label} href={item.href} aria-current={active ? "page" : undefined}
-              className={`relative flex flex-col items-center gap-0.5 py-2 min-h-11 ${active ? "text-purple-700 font-semibold" : ""}`}>
+          const hardNav = item.href === "/profile" || item.href === "/login";
+          const cls = `relative flex touch-manipulation flex-col items-center gap-0.5 py-2 min-h-11 active:bg-purple-50 ${active ? "text-purple-700 font-semibold" : ""}`;
+          const inner = (<>
               {active && <span className="absolute top-0 w-9 h-0.5 rounded-full grad" />}
               <span className="relative">{item.icon}
                 {item.badge > 0 && <span className="absolute -top-1.5 -right-2.5 min-w-5 h-5 px-1 grad text-white text-[11px] font-bold rounded-full grid place-items-center ring-2 ring-white">{item.badge}</span>}
               </span>
               <span className="text-[11px] leading-none font-bold">{item.label}</span>
-            </Link>
-          );
+            </>);
+          return hardNav
+            ? <a key={item.label} href={item.href} aria-current={active ? "page" : undefined} className={cls}>{inner}</a>
+            : <Link key={item.label} href={item.href} aria-current={active ? "page" : undefined} className={cls}>{inner}</Link>;
+
         })}
       </nav>
     </>

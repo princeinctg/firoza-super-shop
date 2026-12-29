@@ -25,8 +25,9 @@ export default function Profile() {
       }
     } catch {}
     setHasToken(!!token());
+    try { const cached = JSON.parse(localStorage.getItem("firoza-user") || "null"); if (cached) setUser(cached); } catch {}
     if (!token()) return;
-    api("/api/auth/me").then(d => { setUser(d.user); localStorage.setItem("firoza-user", JSON.stringify(d.user)); }).catch(() => {});
+    api("/api/auth/me").then(d => { setUser(d.user); localStorage.setItem("firoza-user", JSON.stringify(d.user)); window.dispatchEvent(new Event("firoza-user")); }).catch(() => {});
   }, []);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -84,10 +85,10 @@ export default function Profile() {
           : <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-full bg-white/20 text-white text-5xl font-black flex items-center justify-center mx-auto border-4 border-white/50">{(user?.name || "?")[0]}</div>}
         <h2 className="text-xl sm:text-2xl font-black mt-4 break-words">{user?.name}</h2>
         <p className="text-sm text-white/85 break-all">{user?.email || user?.phone}</p>
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only absolute opacity-0 pointer-events-none" onChange={onFile} />
-        <button disabled={busy} onClick={() => fileRef.current?.click()} className="bg-white text-purple-800 font-black px-6 py-2.5 rounded-full mt-5 disabled:opacity-40 shadow inline-flex items-center gap-2">
+        <input id="firoza-profile-picture" ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="sr-only absolute opacity-0 pointer-events-none" onChange={onFile} />
+        <label htmlFor="firoza-profile-picture" aria-disabled={busy} className={`bg-white text-purple-800 font-black px-6 py-2.5 rounded-full mt-5 shadow inline-flex min-h-11 touch-manipulation cursor-pointer items-center gap-2 active:scale-95 transition ${busy ? "opacity-40 pointer-events-none" : ""}`}>
           <Camera size={17} aria-hidden="true" />{busy ? L("আপলোড হচ্ছে...", "Uploading...") : L("প্রোফাইল ছবি বদলান", "Change Profile Picture")}
-        </button>
+        </label>
         {msg && <p className="text-sm mt-3 font-bold">{msg}</p>}
       </div>
 
