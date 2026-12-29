@@ -7,6 +7,25 @@ import { taka } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { parseVoiceProduct, type VoiceProductResult } from "@/lib/voice-product";
 import { warmMicrophone, pickBestTranscript } from "@/lib/voice-fuzzy";
+import { optimizedImage, onImageError } from "@/lib/image";
+
+// King 2026-12-29: voice result-e product pic dekhale chinte sohoj.
+const voiceImgOf = (p: any): string => {
+  const raw = Array.isArray(p?.images) ? p.images[0] : p?.image;
+  return (typeof raw === "string" ? raw : raw?.url || raw?.src || "") || "";
+};
+const voiceGramOf = (p: any): string => {
+  const g = String(p?.packageSize || "").trim();
+  return g && !String(p?.name || "").toLowerCase().includes(g.toLowerCase()) ? g : "";
+};
+function VoiceThumb({ product, size = "w-16 h-16" }: { product: any; size?: string }) {
+  const src = voiceImgOf(product);
+  return src ? (
+    <img decoding="async" loading="lazy" src={optimizedImage(src, 160)} onError={onImageError(src)} alt={product?.name || ""} className={`${size} rounded-2xl object-cover bg-white border border-purple-100 shrink-0`} />
+  ) : (
+    <span aria-hidden="true" className={`${size} rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-100 shrink-0 flex items-center justify-center text-2xl`}>🛍️</span>
+  );
+}
 
 function speakBn(text: string) {
   try {
@@ -167,7 +186,7 @@ export default function VoiceProduct({ items, cats, brands, onFill, onPriceUpdat
               <div className="space-y-3 rounded-2xl border border-purple-200 dark:border-purple-800 p-4">
                 <h3 className="font-extrabold">{L("আমি বুঝেছি — চেক করুন:", "I understood — check:")}</h3>
                 {result.matched
-                  ? <p className="text-sm font-semibold text-purple-700 bg-purple-50 dark:bg-purple-950/40 rounded-xl px-3 py-2">🔎 {L("আগের পণ্য পেয়েছি:", "Existing product:")} {result.matched.name} — {L("এখন দাম", "now")} {taka(result.matched.price)}</p>
+                  ? <div className="flex items-center gap-3 text-sm font-semibold text-purple-700 bg-purple-50 dark:bg-purple-950/40 rounded-2xl p-2"><VoiceThumb product={result.matched} /><span className="flex-1 min-w-0">🔎 {L("আগের পণ্য পেয়েছি:", "Existing product:")} <b>{result.matched.name}</b>{voiceGramOf(result.matched) ? <> · {voiceGramOf(result.matched)}</> : null} — {L("এখন দাম", "now")} {taka(result.matched.price)}</span></div>
                   : <p className="text-sm font-semibold text-amber-700 bg-amber-50 dark:bg-amber-950/40 rounded-xl px-3 py-2">{L("নতুন পণ্য মনে হচ্ছে — ফর্মে বসিয়ে ছবি দিয়ে সেভ করুন।", "Looks like a new product — fill the form, add a photo, then save.")}</p>}
                 <label className="block text-sm font-bold">{L("নাম", "Name")}
                   <input className={field} value={result.name} onChange={(e) => patch({ name: e.target.value })} /></label>
@@ -184,11 +203,12 @@ export default function VoiceProduct({ items, cats, brands, onFill, onPriceUpdat
                 {result.ambiguous && result.matched && (
                   <div className="space-y-2">
                     <p className="text-sm font-bold text-amber-700">{L("নিশ্চিত না — কোন পণ্যটা?", "Not sure — which product?")}</p>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="space-y-2">
                       {[result.matched, ...result.alternatives].map((prod: any) => (
                         <button key={prod._id} type="button" onClick={() => patch({ matched: prod, name: prod.name, category: prod.category || result.category, brand: prod.brand || result.brand, ambiguous: false })}
-                          className={`rounded-full px-3 py-2 text-sm font-bold border ${prod._id === result.matched._id ? "bg-purple-700 text-white border-transparent" : "border-purple-300 text-purple-700 dark:text-purple-300"}`}>
-                          {prod.name}
+                          className={`w-full flex items-center gap-3 rounded-2xl p-2 text-left border active:scale-[.99] transition ${prod._id === result.matched._id ? "bg-purple-700 text-white border-transparent" : "border-purple-300 text-purple-700 dark:text-purple-300 bg-white dark:bg-slate-900"}`}>
+                          <VoiceThumb product={prod} size="w-14 h-14" />
+                          <span className="flex-1 min-w-0"><span className="block font-bold">{prod.name}</span><span className="block text-sm opacity-90">{[voiceGramOf(prod), taka(prod.effectivePrice ?? prod.price)].filter(Boolean).join(" · ")}</span></span>
                         </button>
                       ))}
                     </div>

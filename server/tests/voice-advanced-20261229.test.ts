@@ -78,6 +78,10 @@ describe("advanced voice fuzzy", () => {
       expect(comp).not.toContain("Mic sensitivity");
       expect(comp).toContain("rec.maxAlternatives = 5");
       expect(comp).toContain("Keep listening");
+      // King: voice result + alternatives-e product pic
+      expect(comp).toContain("VoiceThumb");
+      expect(comp).toContain("voiceImgOf");
+      expect(comp).toContain("optimizedImage(src, 160)");
     });
   }
 });

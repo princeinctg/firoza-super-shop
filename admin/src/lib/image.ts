@@ -117,3 +117,17 @@ export async function upscaleWhite(dataUrl: string, size = 1600): Promise<string
   }
   return canvas.toDataURL("image/jpeg", 0.8);
 }
+
+/** CDN transform fail hole original pic, tao fail hole lukiye felo. */
+export function onImageError(original: any) {
+  return (e: any) => {
+    const el = e.currentTarget as HTMLImageElement;
+    const orig = typeof original === "string" ? original : "";
+    if (orig && el.src !== orig && !el.dataset.fallback) {
+      el.dataset.fallback = "1";
+      el.src = orig;
+    } else {
+      el.style.opacity = "0";
+    }
+  };
+}

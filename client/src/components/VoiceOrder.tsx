@@ -10,6 +10,25 @@ import { addToLocalCart } from "@/components/ui";
 import { parseVoiceOrder, voiceTranscriptScore, type VoiceItem } from "@/lib/voice-order";
 import { warmMicrophone, pickBestTranscript, type VoiceMatch } from "@/lib/voice-fuzzy";
 import { useDialog } from "@/lib/use-dialog";
+import { optimizedImage, onImageError } from "@/lib/image";
+
+// King 2026-12-29: voice result-e product pic dekhale chinte sohoj.
+const voiceImgOf = (p: any): string => {
+  const raw = Array.isArray(p?.images) ? p.images[0] : p?.image;
+  return (typeof raw === "string" ? raw : raw?.url || raw?.src || "") || "";
+};
+const voiceGramOf = (p: any): string => {
+  const g = String(p?.packageSize || "").trim();
+  return g && !String(p?.name || "").toLowerCase().includes(g.toLowerCase()) ? g : "";
+};
+function VoiceThumb({ product, size = "w-16 h-16" }: { product: any; size?: string }) {
+  const src = voiceImgOf(product);
+  return src ? (
+    <img decoding="async" loading="lazy" src={optimizedImage(src, 160)} onError={onImageError(src)} alt={product?.name || ""} className={`${size} rounded-2xl object-cover bg-white border border-purple-100 shrink-0`} />
+  ) : (
+    <span aria-hidden="true" className={`${size} rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-100 shrink-0 flex items-center justify-center text-2xl`}>🛍️</span>
+  );
+}
 
 function speakBn(text: string) {
   try {
@@ -276,8 +295,9 @@ export default function VoiceOrder() {
                 <h3 className="font-extrabold">{L("আমি বুঝেছি:", "I understood:")}</h3>
                 {items.map((it, idx) => (
                   <div key={it.product._id} className="flex items-center gap-3 rounded-2xl border border-slate-200 dark:border-slate-700 p-3">
+                    <VoiceThumb product={it.product} />
                     <div className="flex-1 min-w-0">
-                      <p className="font-bold truncate">{it.product.name}</p>
+                      <p className="font-bold">{it.product.name}{voiceGramOf(it.product) ? <span className="text-purple-700 dark:text-purple-300"> · {voiceGramOf(it.product)}</span> : null}</p>
                       {it.ambiguous && <p className="text-xs font-bold text-amber-700">{L("নিশ্চিত না — কোনটা?", "Not sure — which one?")}</p>}
                       <p className="text-sm text-slate-500">{taka(it.product.effectivePrice ?? it.product.price)} × {it.quantity} = <b>{taka((it.product.effectivePrice ?? it.product.price) * it.quantity)}</b></p>
                     </div>
@@ -292,11 +312,12 @@ export default function VoiceOrder() {
                 {items.some((i) => i.ambiguous) && (
                   <div className="space-y-2">
                     {items.map((it, idx) => it.ambiguous && (
-                      <div key={idx} className="flex flex-wrap gap-2">
+                      <div key={idx} className="space-y-2">
                         {[it.product, ...it.alternatives.map((a) => a.product)].map((prod: any) => (
                           <button key={prod._id} onClick={() => setItems(items.map((x, i) => i === idx ? { ...x, product: prod, ambiguous: false } : x))}
-                            className={`rounded-full px-3 py-2 text-sm font-bold border ${prod._id === it.product._id ? "grad text-white border-transparent" : "border-purple-300 text-purple-700 dark:text-purple-300"}`}>
-                            {prod.name} · {taka(prod.effectivePrice ?? prod.price)}
+                            className={`w-full flex items-center gap-3 rounded-2xl p-2 text-left border active:scale-[.99] transition ${prod._id === it.product._id ? "grad text-white border-transparent" : "border-purple-300 text-purple-700 dark:text-purple-300 bg-white dark:bg-slate-900"}`}>
+                            <VoiceThumb product={prod} size="w-14 h-14" />
+                            <span className="flex-1 min-w-0"><span className="block font-bold">{prod.name}</span><span className="block text-sm opacity-90">{[voiceGramOf(prod), taka(prod.effectivePrice ?? prod.price)].filter(Boolean).join(" · ")}</span></span>
                           </button>
                         ))}
                       </div>
@@ -318,11 +339,12 @@ export default function VoiceOrder() {
             {suggestions.length > 0 && items.length === 0 && (
               <div className="space-y-2">
                 <p className="text-sm font-bold">{L("এগুলোর কোনোটা কি?", "Did you mean one of these?")}</p>
-                <div className="flex flex-wrap gap-2">
+                <div className="space-y-2">
                   {suggestions.map((sg) => (
                     <button key={sg.product._id} onClick={() => { setItems([{ product: sg.product, quantity: 1, heard: transcript, score: sg.confidence * 3, confidence: sg.confidence, alternatives: [], ambiguous: false }]); setSuggestions([]); setUnmatched([]); }}
-                      className="rounded-full px-3 py-2 text-sm font-bold border border-purple-300 text-purple-700 dark:text-purple-300">
-                      {sg.product.name} · {taka(sg.product.effectivePrice ?? sg.product.price)}
+                      className="w-full flex items-center gap-3 rounded-2xl p-2 text-left border border-purple-300 text-purple-700 dark:text-purple-300 bg-white dark:bg-slate-900 active:scale-[.99] transition">
+                      <VoiceThumb product={sg.product} size="w-14 h-14" />
+                      <span className="flex-1 min-w-0"><span className="block font-bold">{sg.product.name}</span><span className="block text-sm">{[voiceGramOf(sg.product), taka(sg.product.effectivePrice ?? sg.product.price)].filter(Boolean).join(" · ")}</span></span>
                     </button>
                   ))}
                 </div>
