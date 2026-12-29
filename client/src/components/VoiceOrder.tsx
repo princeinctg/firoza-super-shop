@@ -213,8 +213,8 @@ export default function VoiceOrder() {
       </button>
 
       {open && (
-        <div ref={dialogRef} tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }} className="fixed inset-0 z-[90] bg-black/50 flex items-start sm:items-center justify-center overflow-y-auto p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] outline-none" role="dialog" aria-modal="true" aria-label={L("ভয়েসে অর্ডার", "Voice order")}>
-          <div className="bg-white dark:bg-slate-900 w-full max-w-lg max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl p-5 space-y-4 my-auto">
+        <div ref={dialogRef} tabIndex={-1} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }} className="fixed inset-0 z-[90] bg-black/50 flex items-start justify-center overflow-hidden p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(5.5rem,env(safe-area-inset-bottom))] outline-none" role="dialog" aria-modal="true" aria-label={L("ভয়েসে অর্ডার", "Voice order")}>
+          <div className="bg-white dark:bg-slate-900 w-full max-w-lg max-h-[calc(100dvh-6rem)] overflow-y-auto rounded-3xl p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold flex items-center gap-2"><Mic size={22} className="text-purple-700" aria-hidden="true" />{L("ভয়েসে অর্ডার করুন", "Order by voice")}</h2>
               <button data-dialog-initial onClick={closeModal} aria-label={L("বন্ধ করুন", "Close")} className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800"><X size={22} /></button>
