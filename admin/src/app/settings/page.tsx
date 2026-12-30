@@ -8,7 +8,6 @@ import { Reveal } from "@/components/Shell";
 import { api, API, fetchApi, timeoutSignal, handleUnauthorized, refreshStaffSessionDetailed, storeStaffSession, clearStaffSession, adminRole, fmtDate, fmtDateTime } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import AlertControls from "@/components/AlertControls";
-import CdnStatus from "@/components/CdnStatus";
 import OperatorControl from "@/components/OperatorControl";
 
 export default function AdminSettings() {
@@ -108,7 +107,6 @@ export default function AdminSettings() {
       <Reveal>
         <h1 className="text-2xl sm:text-3xl font-black flex items-center gap-2"><SettingsIcon aria-hidden="true" /> {L("সেটিংস", "Settings")}</h1>
       </Reveal>
-      <Reveal><CdnStatus /></Reveal>
       <Reveal>
         <div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
           <h2 className="font-black text-lg"><LockKeyhole size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("অ্যাডমিন পাসওয়ার্ড বদলান", "Change Admin Password")}</h2>
