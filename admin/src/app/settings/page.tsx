@@ -90,14 +90,14 @@ export default function AdminSettings() {
   const [cleanMsg, setCleanMsg] = useState("");
   const [cleanBusy, setCleanBusy] = useState(false);
   async function fakeCleanup() {
-    if (!confirm(L("10টি fake test order ও fake customer মুছে যাবে। Md Adnan (real) থাকবে। নিশ্চিত?",
-      "10 fake test orders and fake customers will be deleted. Md Adnan (real) stays. Sure?"))) return;
+    if (!confirm(L("10টি fake test order ও fake customer মুছে যাবে। নিশ্চিত?",
+      "10 fake test orders and fake customers will be deleted. Sure?"))) return;
     setCleanBusy(true); setCleanMsg("");
     try {
       const d = await api("/api/admin/cleanup/fake-test-data", { method: "POST",
         body: JSON.stringify({ confirm: "DELETE FAKE", currentPassword: cleanPass }) });
       setCleanPass("");
-      setCleanMsg(`✅ Orders deleted: ${d.data.deletedOrders} • Customers deleted: ${d.data.deletedCustomers} • Stock released: ${d.data.stockReleased} • Md Adnan kept: ${d.data.mdAdnanKept ? "✅" : "check"}`);
+      setCleanMsg(`✅ Orders deleted: ${d.data.deletedOrders} • Customers deleted: ${d.data.deletedCustomers} • Stock released: ${d.data.stockReleased}`);
     } catch (e: any) { setCleanMsg(e.message); }
     setCleanBusy(false);
   }
@@ -145,8 +145,8 @@ export default function AdminSettings() {
       </div></Reveal>}
       {adminRole() === "admin" && <Reveal><div className="bg-white rounded-3xl shadow-sm p-5 space-y-3">
         <h2 className="font-black text-lg"><Trash2 size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("Fake test data পরিষ্কার", "Fake test data cleanup")}</h2>
-        <p className="text-sm text-slate-500">{L("King-এর বলা 10টি fake test order ও fake customer মুছবে, stock/হিসাব ঠিক হবে। Md Adnan (real customer) থাকবে।",
-          "Deletes King's listed 10 fake test orders and fake customers, stock/accounts corrected. Md Adnan (real customer) stays.")}</p>
+        <p className="text-sm text-slate-500">{L("King-এর বলা 10টি fake test order ও fake customer মুছবে, stock/হিসাব ঠিক হবে।",
+          "Deletes King's listed 10 fake test orders and fake customers, stock/accounts corrected.")}</p>
         <input type="password" autoComplete="current-password" value={cleanPass} onChange={e => setCleanPass(e.target.value)} className={input}
           aria-label={L("বর্তমান অ্যাডমিন পাসওয়ার্ড", "Current admin password")} placeholder={L("বর্তমান অ্যাডমিন পাসওয়ার্ড", "Current admin password")} />
         {cleanMsg && <p role="status" className="text-sm font-bold bg-purple-50 text-purple-800 rounded-xl p-3">{cleanMsg}</p>}
