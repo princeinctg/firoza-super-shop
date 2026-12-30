@@ -3,6 +3,7 @@
 // ring when closed — Web Push is the real route: phone shows a notification
 // with system sound + vibration even when the admin site is closed.
 // VAPID keys are generated once and stored in the Setting doc (no env needed).
+import { createECDH } from "node:crypto";
 import { Setting, PushSubscription, User } from "./models";
 import { sendWhatsApp } from "./whatsapp-agent";
 import { maskPayloadForOperator } from "./pii";
@@ -14,24 +15,59 @@ const loadWebPush = () => loadEsm<any>("web-push");
 
 let vapid: { publicKey: string; privateKey: string } | null = null;
 
+// King 2026-12-31 01:26: GET /api/admin/push/public-key returned 503 and
+// spammed a Bug alert. That route only needs the public key, but it used
+// to load the ESM-only web-push bundle (and call setVapidDetails) first —
+// any bundle/key problem turned a harmless key read into a 503. VAPID
+// keys are plain P-256 ECDH keys: generate/validate them with node:crypto
+// and load web-push only when actually sending. Missing VAPID env is NOT
+// an error: keys are generated once and stored in the Setting doc.
+const b64urlLen = (s: string) => {
+  try { return Buffer.from(s, "base64url").length; } catch { return 0; }
+};
+export const validVapidPair = (pub?: string, priv?: string) =>
+  !!pub && !!priv && b64urlLen(pub.trim()) === 65 && b64urlLen(priv.trim()) === 32;
+
+export function generateVapidKeysLocal() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  const priv = ecdh.getPrivateKey();
+  const padded = priv.length === 32 ? priv : Buffer.concat([Buffer.alloc(32 - priv.length), priv]);
+  return {
+    publicKey: ecdh.getPublicKey(null, "uncompressed").toString("base64url"),
+    privateKey: padded.toString("base64url"),
+  };
+}
+
 export async function getVapid() {
   if (vapid) return vapid;
-  if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
-    vapid = { publicKey: process.env.VAPID_PUBLIC_KEY, privateKey: process.env.VAPID_PRIVATE_KEY };
-  } else {
-    let doc: any = await Setting.findOne({ key: "webpush" });
-    if (!doc?.vapidPublicKey || !doc?.vapidPrivateKey) {
-      const keys = (await loadWebPush()).generateVAPIDKeys();
-      doc = await Setting.findOneAndUpdate(
-        { key: "webpush" },
-        { $set: { vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey } },
-        { upsert: true, new: true },
-      );
-    }
-    vapid = { publicKey: doc.vapidPublicKey, privateKey: doc.vapidPrivateKey };
+  const envPub = (process.env.VAPID_PUBLIC_KEY || "").trim();
+  const envPriv = (process.env.VAPID_PRIVATE_KEY || "").trim();
+  if (validVapidPair(envPub, envPriv)) {
+    vapid = { publicKey: envPub, privateKey: envPriv };
+    return vapid;
   }
-  (await loadWebPush()).setVapidDetails("mailto:admin@firoza.shop", vapid.publicKey, vapid.privateKey);
+  // Env missing/partial/invalid: fall through to DB keys, never 503 for that.
+  let doc: any = await Setting.findOne({ key: "webpush" });
+  if (!validVapidPair(doc?.vapidPublicKey, doc?.vapidPrivateKey)) {
+    const keys = generateVapidKeysLocal();
+    doc = await Setting.findOneAndUpdate(
+      { key: "webpush" },
+      { $set: { vapidPublicKey: keys.publicKey, vapidPrivateKey: keys.privateKey } },
+      { upsert: true, new: true },
+    );
+  }
+  vapid = { publicKey: String(doc.vapidPublicKey).trim(), privateKey: String(doc.vapidPrivateKey).trim() };
   return vapid;
+}
+
+/** Load web-push + set VAPID details — send path only, never key reads. */
+async function webPushReady() {
+  const v = await getVapid();
+  const wp = await loadWebPush();
+  (wp.setVapidDetails || wp.default?.setVapidDetails)
+    .call(wp, "mailto:admin@firoza.shop", v.publicKey, v.privateKey);
+  return wp;
 }
 
 export interface PushPayload { title: string; body: string; url?: string; tag?: string; category?: string; orderNumber?: string; image?: string; type?: string; alarmState?: "ringing" | "accepted" | "cancelled"; silent?: boolean }
@@ -43,7 +79,7 @@ export interface PushPayload { title: string; body: string; url?: string; tag?: 
  */
 export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: boolean } = {}): Promise<{ sent: number; failed: number; subscriptions: number }> {
   try {
-    await getVapid();
+    const wp = await webPushReady();
     // Staff only: customer subscriptions now share this collection and must
     // never receive admin/operator alerts. Category opt-outs are honoured.
     const roles = opts.adminOnly ? ["admin", "manager"] : ["admin", "manager", "operator"];
@@ -57,7 +93,7 @@ export async function sendAdminPush(payload: PushPayload, opts: { adminOnly?: bo
     let sent = 0, failed = 0;
     await Promise.allSettled(subs.map(async (s) => {
       try {
-        await (await loadWebPush()).sendNotification(
+        await (wp.sendNotification || wp.default.sendNotification).call(wp, 
           { endpoint: s.endpoint, keys: s.keys },
           JSON.stringify({ ...(allowed.get(String(s.user))?.role === "operator" ? maskPayloadForOperator(payload) : payload), url: payload.url || "/orders" }),
           { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },
@@ -82,7 +118,7 @@ const categoryAllowed = (sub: any, category: string) =>
 /** Web Push to specific accounts (customer order updates + staff alerts). */
 export async function sendPushToUsers(userIds: string[], payload: PushPayload) {
   try {
-    await getVapid();
+    const wp = await webPushReady();
     const ids = new Set(userIds.filter(Boolean));
     const category = payload.category || "orders";
     const subs: any[] = (await PushSubscription.find({ user: { $in: [...ids] } }))
@@ -92,7 +128,7 @@ export async function sendPushToUsers(userIds: string[], payload: PushPayload) {
     let sent = 0, failed = 0;
     await Promise.allSettled(subs.map(async (sub) => {
       try {
-        await (await loadWebPush()).sendNotification(
+        await (wp.sendNotification || wp.default.sendNotification).call(wp, 
           { endpoint: sub.endpoint, keys: sub.keys },
           JSON.stringify({ ...(roleOf.get(String(sub.user)) === "operator" ? maskPayloadForOperator(payload) : payload), url: payload.url || "/orders" }),
           { TTL: 3600, urgency: "high", topic: (payload.tag || "firoza-alert").slice(0, 32) },
