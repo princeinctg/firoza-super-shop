@@ -29,7 +29,7 @@ export default function NotificationPermissionBanner() {
   const strict = false || isStandaloneApp();
   const { lang } = useLang();
   const L = (bn: string, en: string) => (lang === "en" ? en : bn);
-  const deniedSteps = L("এই সাইটের বিজ্ঞপ্তি বন্ধ আছে। Chrome: উপরে ডানদিকে ⋮ → Settings → Site settings → Notifications → এই সাইটে চাপ দিয়ে Allow করুন। Edge: ⋯ → Settings → Site permissions → Notifications → Allow করুন। তারপর ফিরে এসে “বিজ্ঞপ্তির অনুমতি দিন” চাপুন।", NOTIF_DENIED_STEPS);
+  const deniedSteps = L("এই সাইটের বিজ্ঞপ্তি বন্ধ আছে। উপরে ওয়েব ঠিকানার পাশের আইকনে চাপ দিন → Permissions → Notifications → Allow করুন, তারপর নিচে “বিজ্ঞপ্তির অনুমতি দিন” চাপুন।", NOTIF_DENIED_STEPS);
   // push.ts messages are English-only; map the known ones for Bangla mode
   // (admin/operator push.ts already returns Bangla via pick() — passes through).
   const localMsg = (m?: string): string => {
@@ -132,7 +132,7 @@ export default function NotificationPermissionBanner() {
         <div className="flex-1 min-w-0">
           <p className="font-black flex items-center gap-2"><Bell size={18} className="text-purple-700" aria-hidden="true" />{L("লাইভ অর্ডার বিজ্ঞপ্তি", "Live order alerts")}</p>
           <p className="text-sm text-slate-600">{L("ডেলিভারি মিস করবেন না। অর্ডার ও ডেলিভারির খবর বিজ্ঞপ্তি হিসেবে আসবে।", "Never miss a delivery. Order and delivery updates will come as notifications.")}</p>
-          {(msg || denied) && <p role="status" className={`text-sm font-bold mt-1 text-red-700`}>{shownMsg || deniedSteps}</p>}
+          {(msg || denied) && <p role="status" className={`text-sm font-semibold mt-1 text-purple-800`}>{shownMsg || deniedSteps}</p>}
         </div>
         <div className="shrink-0 sm:w-56">{buttons}</div>
       </div>
@@ -179,7 +179,7 @@ export default function NotificationPermissionBanner() {
             <Check size={20} className="text-green-600 shrink-0" aria-label={L("প্রস্তুত", "Ready")} />
           </div>
         </div>
-        {(msg || denied) && <p role="status" className={`text-sm font-bold rounded-2xl p-3 text-red-700 bg-red-50`}>{shownMsg || deniedSteps}</p>}
+        {(msg || denied) && <p role="status" className={`text-sm font-semibold rounded-2xl p-3 text-purple-800 bg-purple-50`}>{shownMsg || deniedSteps}</p>}
         {buttons}
         <p className="text-xs text-slate-400">{L("“Deny” চাপলে এই স্ক্রিনই থাকবে। এগিয়ে যেতে বিজ্ঞপ্তির অনুমতি দিন।", "If you tap Deny, this screen will stay. Allow notifications to continue.")}</p>
       </div>

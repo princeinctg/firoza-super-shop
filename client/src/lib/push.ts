@@ -55,7 +55,7 @@ export function isInAppBrowser(): boolean {
   catch { return false; }
 }
 export const NOTIF_DENIED_STEPS =
-  "Notifications are blocked for this site. Chrome: tap ⋮ (top right) → Settings → Site settings → Notifications → tap this site → Allow. Edge: ⋯ → Settings → Site permissions → Notifications → Allow. Then come back and tap Allow notifications.";
+  "Notifications are off for this site. Tap the icon beside the web address above → Permissions → Notifications → Allow, then tap Allow notifications below.";
 export const NOTIF_INAPP_MSG =
   "This in-app browser cannot show notifications. Open this site in Chrome, or use the Firoza app.";
 export const NOTIF_LOGIN_MSG =
