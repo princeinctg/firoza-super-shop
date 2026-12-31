@@ -138,7 +138,7 @@ export default async function handler(req: any, res: any) {
   // Audit bug 7: API root "/" returned a raw 500 — it now serves the same
   // friendly health JSON as /api/health, without waiting on the DB first.
   if (path === "/api/health" || path === "/" || path === "/api" || path === "/api/index") {
-    if (path === "/api/index") req.url = "/";
+    if (path === "/" || path === "/api/index") return res.status(200).json({success:true,service:"firoza-super-shop",build:"vercel-api-v4",message:"Firoza Super Shop API is running",health:"/api/health",products:"/api/products",appVersion:"/api/app-version"});
     // Wait briefly for the lazy connection so health does not falsely
     // report db:"disconnected" on a cold instance while products work
     // (King keep-alive false alarm 2026-12-27). Still answer 200 with
