@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     template: "%s | Firoza Super Shop",
   },
   description: "Official website of Firoza Super Shop (ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট) — 100% authentic imported and local products delivered across Bangladesh. Chocolates, cosmetics, skincare, grocery, baby care and more. Cash on delivery, free delivery in Halishahar L Block, Chattogram. Download the free official Android app.",
-  keywords: ["Firoza Super Shop official website", "Firoza Super Shop", "ফিরোজা সুপার শপ অফিসিয়াল ওয়েবসাইট", "ফিরোজা সুপার শপ", "Firoza Super Shop app", "Firoza app download", "online shop Bangladesh", "imported chocolate Bangladesh", "imported cosmetics Bangladesh", "grocery delivery Chattogram", "Halishahar online shop", "cash on delivery Bangladesh", "authentic imported products BD"],
+  keywords: ["Halishahar L Block", "Firoza", "Firoza Super", "Firoza Shop", "Firoza Super Shop Halishahar Chattogram", "Firoza Super Shop official website", "Firoza Super Shop", "ফিরোজা সুপার শপ অফিসিয়াল ওয়েবসাইট", "ফিরোজা সুপার শপ", "Firoza Super Shop app", "Firoza app download", "online shop Bangladesh", "imported chocolate Bangladesh", "imported cosmetics Bangladesh", "grocery delivery Chattogram", "Halishahar online shop", "cash on delivery Bangladesh", "authentic imported products BD"],
   authors: [{ name: "Firoza Super Shop" }],
   creator: "Firoza Super Shop",
   publisher: "Firoza Super Shop",
