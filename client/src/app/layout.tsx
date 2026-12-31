@@ -37,6 +37,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
   openGraph: { title: "Firoza Super Shop Official Website — ফিরোজা সুপার শপ অফিসিয়াল ওয়েবসাইট", description: "ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট। আসল পণ্য, ক্যাশ অন ডেলিভারি — হালিশহর এল ব্লকে ডেলিভারি ফ্রি। ফ্রি Android অ্যাপ ডাউনলোড করুন।", siteName: "Firoza Super Shop", type: "website", locale: "bn_BD", alternateLocale: ["en_US"], url: "/", images: [{ url: "/pwa-icon/512", alt: "Firoza Super Shop" }] },
   twitter: { card: "summary_large_image", title: "Firoza Super Shop Official Website", description: "অফিসিয়াল ওয়েবসাইট। আসল পণ্য, ক্যাশ অন ডেলিভারি — ফ্রি Android অ্যাপ ডাউনলোড করুন", images: ["/pwa-icon/512"] },
+  verification: { google: "w5YEJ-XMoWWyyk8JXaRslu4W2q1BuJmXauIz_VpNwU8" },
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Firoza", statusBarStyle: "default" },
   icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" },
