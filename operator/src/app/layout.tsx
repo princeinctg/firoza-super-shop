@@ -7,6 +7,7 @@ import type { Metadata, Viewport } from "next";
 import Shell from "@/components/Shell";
 import BootSplash from "@/components/BootSplash";
 import InstallApp from "@/components/InstallApp";
+import AppUpdate from "@/components/AppUpdate";
 import { LangProvider } from "@/lib/i18n";
 export const metadata: Metadata = { title: "Firoza Super Shop — Operator", manifest: "/manifest.webmanifest", appleWebApp: { capable: true, title: "Firoza Operator", statusBarStyle: "default" }, icons: { icon: [{ url: "/favicon.svg", type: "image/svg+xml" }, { url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }], shortcut: "/favicon.svg", apple: [{ url: "/pwa-icon/192", sizes: "192x192", type: "image/png" }] }, other: { "mobile-web-app-capable": "yes" } };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", colorScheme: "light dark", themeColor: "#059669" };
@@ -19,7 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet" /><link rel="preconnect" href="https://firoza-api-backup.vercel.app" crossOrigin="anonymous" /><link rel="preconnect" href="https://firoza-super-shop-wv57.vercel.app" crossOrigin="anonymous" />
         <script dangerouslySetInnerHTML={{ __html: LEGACY_POLYFILL }} /><script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
-      <body style={{ background: "#fbfaff" }}><BootSplash label="Operator Panel" /><noscript><div style={{ padding: 16, textAlign: "center", fontWeight: 700 }}>JavaScript off / old browser? <a href="/lite.html">Lite page — call / WhatsApp order</a></div></noscript><LangProvider><Shell>{children}</Shell><InstallApp /><AutoScrollClicked /><BugReporter /><OfflineBanner /></LangProvider></body>
+      <body style={{ background: "#fbfaff" }}><BootSplash label="Operator Panel" /><noscript><div style={{ padding: 16, textAlign: "center", fontWeight: 700 }}>JavaScript off / old browser? <a href="/lite.html">Lite page — call / WhatsApp order</a></div></noscript><LangProvider><Shell>{children}</Shell><InstallApp /><AppUpdate /><AutoScrollClicked /><BugReporter /><OfflineBanner /></LangProvider></body>
     </html>
   );
 }

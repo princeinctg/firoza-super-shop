@@ -137,7 +137,8 @@ export default async function handler(req: any, res: any) {
   // be verified (build marker + db state) instead of masking as a 503/500.
   // Audit bug 7: API root "/" returned a raw 500 — it now serves the same
   // friendly health JSON as /api/health, without waiting on the DB first.
-  if (path === "/api/health" || path === "/" || path === "/api") {
+  if (path === "/api/health" || path === "/" || path === "/api" || path === "/api/index") {
+    if (path === "/api/index") req.url = "/";
     // Wait briefly for the lazy connection so health does not falsely
     // report db:"disconnected" on a cold instance while products work
     // (King keep-alive false alarm 2026-12-27). Still answer 200 with
