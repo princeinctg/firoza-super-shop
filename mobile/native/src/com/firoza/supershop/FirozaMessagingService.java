@@ -47,7 +47,7 @@ public class FirozaMessagingService extends FirebaseMessagingService {
         String body = first(d.get("body"),
             msg.getNotification() != null ? msg.getNotification().getBody() : null, "");
         showPush(this, title, body, d.get("url"), d.get("category"),
-            d.get("voice"), d.get("tag"));
+            d.get("voice"), d.get("tag"), d.get("type"));
       } catch (Throwable ignored) {}
     }
 
@@ -104,15 +104,38 @@ public class FirozaMessagingService extends FirebaseMessagingService {
         } catch (Throwable ignored) {}
     }
 
-    private static String channelFor(String category) {
+    // Audit canonical mapping: type wins over category. Royal only
+    // new/assigned; cancel Soft; return/payment/delivery/support info;
+    // reminder/stock/security unchanged.
+    private static String channelFor(String category, String type) {
         String c = category == null ? "" : category.toLowerCase();
-        if (c.contains("cancel")) return "firoza_cancel_v1";
-        if (c.equals("security") || c.equals("system")) return "firoza_security_v4";
-        if (c.equals("stock") || c.equals("products")) return "firoza_stock_v4";
-        if (c.equals("reminder") || c.equals("tasks")) return "firoza_reminder_v4";
-        if (c.equals("orders") || c.equals("order") || c.equals("delivery")
-            || c.equals("payments") || c.equals("support")) return "firoza_order_v6";
+        String t = type == null ? "" : type.toLowerCase();
+        if (t.contains("cancel") || c.equals("cancellations")) return "firoza_cancel_v1";
+        if (t.equals("new-order") || t.equals("order-assigned")) return "firoza_order_v6";
+        if (t.contains("return") || c.equals("returns")) return "firoza_info_v4";
+        if (t.contains("payment") || t.contains("refund") || c.equals("payments")) return "firoza_info_v4";
+        if (c.equals("security") || c.equals("system") || t.contains("bug")
+            || t.contains("security") || t.contains("login") || t.contains("password")
+            || t.contains("face-failure") || t.contains("operator-call"))
+            return "firoza_security_v4";
+        if (c.equals("stock") || c.equals("products") || t.contains("stock")) return "firoza_stock_v4";
+        if (c.equals("reminder") || c.equals("tasks") || t.contains("reminder")) return "firoza_reminder_v4";
         return "firoza_info_v4";
+    }
+    // Voice guard: an old server payload must not speak "new order" for
+    // payment/delivery/support/status, nor reminder voice for assigned.
+    private static String voiceFor(String category, String type, String voice) {
+        String c = category == null ? "" : category.toLowerCase();
+        String t = type == null ? "" : type.toLowerCase();
+        if (t.contains("cancel") || c.equals("cancellations")) return "\u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u09AC\u09BE\u09A4\u09BF\u09B2 \u09B9\u09DF\u09C7\u099B\u09C7";
+        if (t.equals("new-order") || t.equals("order-assigned")) return "\u09A8\u09A4\u09C1\u09A8 \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u098F\u09B8\u09C7\u099B\u09C7";
+        if (t.contains("return") || c.equals("returns"))
+            return (t.contains("received") || t.contains("returned"))
+                ? "\u09AA\u09A3\u09CD\u09AF \u09AB\u09C7\u09B0\u09A4 \u09AA\u09BE\u0993\u09DF\u09BE \u0997\u09C7\u099B\u09C7"
+                : "\u09B0\u09BF\u099F\u09BE\u09B0\u09CD\u09A8\u09C7\u09B0 \u0985\u09A8\u09C1\u09B0\u09CB\u09A7 \u098F\u09B8\u09C7\u099B\u09C7";
+        if (t.contains("payment") || t.contains("refund") || c.equals("payments")
+            || c.equals("delivery") || c.equals("support") || c.equals("orders")) return "";
+        return voice == null ? "" : voice;
     }
 
     private static String prefixFor(String channel) {
@@ -124,13 +147,13 @@ public class FirozaMessagingService extends FirebaseMessagingService {
     }
 
     static void showPush(Context ctx, String rawTitle, String body, String url,
-                         String category, String voice, String tag) {
+                         String category, String voice, String tag, String type) {
         try {
             if (Build.VERSION.SDK_INT >= 33
                 && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
             createChannels(ctx);
-            String channel = channelFor(category);
+            String channel = channelFor(category, type);
             String title = rawTitle == null ? "Firoza Super Shop" : rawTitle;
             if (!title.startsWith("\uD83D") && !title.startsWith("\u23F0")
                 && !title.startsWith("\uD83D\uDD14"))
@@ -161,7 +184,8 @@ public class FirozaMessagingService extends FirebaseMessagingService {
                 alert.flags |= Notification.FLAG_INSISTENT;
             if (nm != null) {
                 nm.notify(notifId, alert);
-                if (voice != null && !voice.isEmpty()) speakVoice(ctx, voice);
+                String effVoice = voiceFor(category, type, voice);
+                if (!effVoice.isEmpty()) speakVoice(ctx, effVoice);
             }
         } catch (Throwable ignored) {}
     }

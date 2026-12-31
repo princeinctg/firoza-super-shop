@@ -68,7 +68,6 @@ export default function Home() {
   useEffect(() => {
     if (!loaded || !freshSettled.current || (!flash.length && !best.length)) return;
     try { localStorage.setItem("firoza-home-cache-v2", JSON.stringify({ at: Date.now(), cats, flash, best, imported, topRated, brands })); } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, cats, flash, best, imported, topRated, brands]);
 
   const skeletonGrid = (
@@ -173,7 +172,7 @@ export default function Home() {
             {brands.map((b, i) => (
               <Reveal key={b._id} delay={(i % 6) * 0.05}>
                 <Link href={`/shop?brand=${b.slug}`} className="flex flex-col items-center justify-center gap-1.5 bg-white rounded-2xl shadow-sm py-4 px-2 text-center font-black text-slate-700 hover:text-purple-700 hover:shadow-md transition break-words min-h-[92px]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}<img decoding="async" src={brandLogoSrc(b)} alt={L(`${b.name} লোগো`, `${b.name} logo`)} className="h-12 w-auto max-w-full object-contain" loading="lazy" onError={(e) => { const el = e.currentTarget; if (!el.dataset.fb) { el.dataset.fb = "1"; el.src = brandMonogram(b.name); } }} /><span className="text-xs">{b.name}</span>
+                  <img decoding="async" src={brandLogoSrc(b)} alt={L(`${b.name} লোগো`, `${b.name} logo`)} className="h-12 w-auto max-w-full object-contain" loading="lazy" onError={(e) => { const el = e.currentTarget; if (!el.dataset.fb) { el.dataset.fb = "1"; el.src = brandMonogram(b.name); } }} /><span className="text-xs">{b.name}</span>
                 </Link>
               </Reveal>
             ))}

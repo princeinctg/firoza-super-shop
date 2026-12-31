@@ -149,6 +149,7 @@ export function parseVoiceProduct(
   // Category words leave the name; brand words stay (packet name includes brand).
   const nameWords = rest.filter((w) => !(catHit && catHit.used.includes(w)));
   const { p: matched, score, confidence, alternatives, ambiguous } = matchProduct(nameWords, opts.products || []);
+  // eslint-disable-next-line no-control-regex -- intentional non-ASCII check
   const spokenName = nameWords.map((w) => (SYN[w] && /[^\x00-\x7F]/.test(w) ? SYN[w] : w)).join(" ");
   const name = matched?.name || spokenName.replace(/\b\w/g, (c) => c.toUpperCase());
 

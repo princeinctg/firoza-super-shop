@@ -140,7 +140,7 @@ describe("King: notification devices + FCM preparation", () => {
     expect(channelForCategory("mega")).toBe("firoza_info_v4");
     expect(channelForCategory("bogus")).toBe("firoza_info_v4");
     const m: any = buildFcmMessage("tok", { title: "New order", body: "FS-1", url: "/orders",
-      category: "orders", orderNumber: "FS-1", tag: "firoza-order" });
+      category: "orders", type: "new-order", orderNumber: "FS-1", tag: "firoza-order" });
     expect(m.message.android.priority).toBe("HIGH");
     expect(m.message.data.channel).toBe("firoza_order_v6");
     expect(m.message.data).toMatchObject({ url: "/orders", orderNumber: "FS-1", category: "orders" });
@@ -164,13 +164,16 @@ describe("King: notification devices + FCM preparation", () => {
       expect(s + read(p.replace("MainActivity.java","FirozaMessagingService.java"))).toContain("firoza_order_v6");
       expect(s).toContain("deepLinkUrl");
       expect(s).toContain("openNotificationSettings");
+      expect(s).toContain("requestMicrophonePermission"); // mic bridge, tap-only
     }
     // Daraz permission set: location for CUSTOMER (checkout address) and
     // OPERATOR (delivery, on user tap only — manifest comment, no
     // background tracking); ADMIN keeps notifications/camera/photos only.
     for (const m of ["mobile/native/AndroidManifest.xml","admin-mobile/native/AndroidManifest.xml","operator-mobile/native/AndroidManifest.xml"]) {
       const manifest = read(m);
-      for (const ok of ["POST_NOTIFICATIONS","CAMERA","READ_MEDIA_VISUAL_USER_SELECTED"])
+      // King 2026-12-29 mic APKs: RECORD_AUDIO present in all three apps
+      // (voice order); asked on user tap only, never at launch.
+      for (const ok of ["POST_NOTIFICATIONS","CAMERA","RECORD_AUDIO","READ_MEDIA_VISUAL_USER_SELECTED"])
         expect(manifest).toContain(ok);
       expect(manifest).not.toContain("ACCESS_BACKGROUND_LOCATION");
       if (m.startsWith("admin-mobile/")) {
@@ -180,7 +183,7 @@ describe("King: notification devices + FCM preparation", () => {
         expect(manifest).toContain("ACCESS_COARSE_LOCATION");
         expect(manifest).toContain("ACCESS_FINE_LOCATION");
       }
-      for (const no of ["READ_CALENDAR","READ_CONTACTS","RECORD_AUDIO","READ_PHONE_STATE","NEARBY_WIFI_DEVICES","READ_MEDIA_AUDIO","BLUETOOTH"])
+      for (const no of ["READ_CALENDAR","READ_CONTACTS","READ_PHONE_STATE","NEARBY_WIFI_DEVICES","READ_MEDIA_AUDIO","BLUETOOTH"])
         expect(manifest).not.toContain(no);
     }
     expect(read("mobile/native/src/com/firoza/supershop/MainActivity.java")).toContain("requestLocationPermission");

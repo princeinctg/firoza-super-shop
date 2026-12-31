@@ -8,6 +8,7 @@ import { PaymentLogo } from "@/components/PaymentLogo";
 import { paymentMethodLabel, useLang } from "@/lib/i18n";
 import { api, taka, token } from "@/lib/api";
 import { saveLastOrder } from "@/lib/session";
+import { META_PIXEL_CONSENT_EVENT, metaCartParams, setMetaPixelConsent, trackMeta, trackMetaPurchase } from "@/lib/meta-pixel";
 import { PartyPopper, Receipt, Lock, Sparkles, CircleCheck, Save, TicketPercent, Check, Banknote, Smartphone, Landmark, CreditCard, Truck, MapPin } from "lucide-react";
 import { SavedAddressPicker, LabelChips, addressToForm, sortAddresses, type SavedAddress } from "@/components/SavedAddresses";
 
@@ -70,7 +71,6 @@ export default function Checkout() {
       if (first && !formTouchedRef.current) selectAddress(first);
       else if (!list.length) setAddressIsDefault(true);
     }).catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   async function deleteAddress(a: SavedAddress) {
     if (!confirm(L("এই save করা তথ্য মুছবেন?", "Delete this saved info?"))) return;
@@ -151,6 +151,20 @@ export default function Checkout() {
   const safeDiscount = Math.min(Math.max(0, discount), subtotal);
   const delivery = !cart.length || subtotal - safeDiscount >= 1500 ? 0 : areaCharge;
   const total = Math.max(0, subtotal - safeDiscount + delivery);
+  // Meta Pixel InitiateCheckout: once when checkout starts with a real
+  // non-empty cart (empty-cart / re-render / qty edits fire nothing).
+  const initiateCheckoutRef = useRef(false);
+  useEffect(() => {
+    if (!cart.length || initiateCheckoutRef.current) return;
+    const fire = () => {
+      if (initiateCheckoutRef.current) return;
+      if (trackMeta("InitiateCheckout", metaCartParams(cart, subtotal))) initiateCheckoutRef.current = true;
+    };
+    fire();
+    window.addEventListener(META_PIXEL_CONSENT_EVENT, fire);
+    return () => window.removeEventListener(META_PIXEL_CONSENT_EVENT, fire);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cart.length]);
   const set = (k: string) => (e: any) => { formTouchedRef.current = true; setForm({ ...form, [k]: e.target.value }); };
   const cleanForm = { ...form, fullName: form.fullName.trim(), phone: form.phone.trim(), email: form.email.trim().toLowerCase(), details: form.details.trim(), instructions: form.instructions.trim() };
 
@@ -221,6 +235,11 @@ export default function Checkout() {
       if (isBuyNow) localStorage.removeItem("firoza-buynow");
       else { localStorage.removeItem("firoza-cart"); window.dispatchEvent(new Event("firoza-cart")); window.dispatchEvent(new Event("firoza-order")); }
       saveLastOrder(d.data.orderNumber, cleanForm.phone);
+      // Meta Pixel Purchase: only here, after the server confirmed the
+      // real order. The optional marketing tick on this form is consent.
+      // Deduped per order number inside trackMetaPurchase.
+      if (marketingConsent) setMetaPixelConsent(true);
+      trackMetaPurchase(d.data);
       setDone(d.data); setShowSlip(true); // slip immediately after order placed
     } catch (err: any) { setMsg(err.message); placingRef.current = false; }
     setBusy(false);

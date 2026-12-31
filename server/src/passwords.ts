@@ -9,6 +9,7 @@ let argon: Promise<any> | null = null;
 function loadArgon(): Promise<any> {
   if (!argon) {
     argon = Promise.resolve()
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy native load, see above
       .then(() => require("@node-rs/argon2"))
       .catch((e) => { argon = null; throw e; });
   }

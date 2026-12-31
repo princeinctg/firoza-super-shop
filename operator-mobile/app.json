@@ -8,7 +8,7 @@
       "package": "com.firoza.supershop.operator"
     },
     "extra": {
-      "operatorUrl": "https://firoza-super-shop-operator.onrender.com"
+      "operatorUrl": "https://firoza-super-shop-1j8x.vercel.app"
     },
     "icon": "./assets/icon.png",
     "name": "Firoza Operator",
@@ -24,6 +24,6 @@
       "resizeMode": "contain"
     },
     "userInterfaceStyle": "light",
-    "version": "1.0.0"
+    "version": "3.11.0"
   }
 }

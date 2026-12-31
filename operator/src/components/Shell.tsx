@@ -11,7 +11,7 @@ import ColorIcon, { iconKindForHref, type ColorIconKind } from "@/components/Col
 import AppIcon from "@/components/AppIcon";
 import { useLang, LangToggle, type TFunc, type TKey } from "@/lib/i18n";
 import {
-  playOrderAlarm, startOrderAlarm, stopOrderAlarm, stopAllAlarms, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, isCriminalNotification, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
+  playOrderAlarm, startOrderAlarm, stopOrderAlarm, stopAllAlarms, isOrderAlarmRinging, playReminderBeep, playReminderAlarm, playSecurityAlarm, playInfoBeep, playCancelSound, playPaymentSound, playReturnSound, playBugAlarm, categoryForNotification, NOTIF_CATEGORY_META, notifCategoryLabel, notifLabelFor, isCriminalNotification, type NotifCategory, playBeep, playProductAddAlarm, playStockOutAlarm, playCrimeAlarm, unlockAudio, isAudioUnlocked,
   notifyBrowser, refreshAlarmSound, claimEventSound, type ToastPayload,
 } from "@/lib/alerts";
 import { ensurePushSubscription } from "@/lib/push";
@@ -79,7 +79,7 @@ function normalizeNotif(n: any, t: TFunc): Notif {
       const OPERATOR_ROUTES = ["/", "/categories", "/coupon-abuse", "/customers",
         "/ledger", "/marketing", "/orders", "/products", "/reminders",
         "/reviews", "/support"];
-      if (/^\/(?![\/\\])[^\s\\]*$/.test(raw)) {
+      if (/^\/(?![/\\])[^\s\\]*$/.test(raw)) {
         const clean = raw.split("?")[0].replace(/\/+$/, "") || "/";
         if (OPERATOR_ROUTES.some(r => clean === r || (r !== "/" && clean.startsWith(r + "/"))))
           return raw;
@@ -92,7 +92,8 @@ function normalizeNotif(n: any, t: TFunc): Notif {
       if (type.includes("security") || type.includes("operator-call")) return "/";
       if (type.includes("reminder")) return "/reminders";
       if (type.includes("review")) return "/reviews";
-      if (type.includes("complaint") || type.includes("support") || type.includes("return")) return "/support";
+      if (type.includes("return") || type.includes("payment") || type.includes("cancel")) return orderNumber ? `/orders?search=${encodeURIComponent(orderNumber)}` : "/orders";
+      if (type.includes("complaint") || type.includes("support")) return "/support";
       if (type.includes("registration")) return "/customers";
       if (isOrder || type.includes("payment")) return orderNumber ? `/orders?search=${encodeURIComponent(orderNumber)}` : "/orders";
       if (isStock) return "/products";
@@ -641,9 +642,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     let sounded = false;
     const priority = (n: Notif) => n.category === "security" ? 0
       : n.type === "new-order" || n.type === "order-assigned" ? 1
-      : n.type.includes("cancel") ? 2
-      : isStockType(n.type) ? 3 : n.category === "bug" ? 4
-      : n.category === "reminder" ? 5 : 6;
+      : n.category === "cancel" ? 2 : n.category === "return" ? 3
+      : isStockType(n.type) ? 4 : n.category === "bug" ? 5
+      : n.category === "reminder" ? 6 : n.category === "payment" ? 7 : 8;
     const batch = freshUnread.slice(0, 5).sort((a, b) => priority(a) - priority(b));
     const claim = (n: Notif) => {
       if (sounded) return false;
@@ -658,6 +659,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         const title = crime ? "🚨 ক্রিমিনাল পাওয়া গেছে!" : `🚨 ${n.title}`;
         pushToast({ kind: "security", title, body: n.message || n.title, href: "/", ttl: 0 });
         notifyBrowser(title, n.message || n.title, "/", "security");
+      } else if (n.category === "payment" || n.category === "return" || n.category === "cancel") {
+        // Separate categories: payment = soft info bell, return = return
+        // voice, cancel = Soft Descending + cancel voice. None of them
+        // may ring the Royal new-order alarm.
+        if (n.category === "cancel") { ringingForFreshOrder.current = false; stopOrderAlarm(); }
+        if (claim(n)) {
+          if (n.category === "cancel") playCancelSound();
+          else if (n.category === "return") playReturnSound();
+          else playPaymentSound();
+        }
+        pushToast({ kind: n.category, title: n.category === "cancel" ? "❌ " + n.title : n.title, body: n.message || n.title, href: n.href, orderNumber: n.orderNumber });
+        notifyBrowser(n.title, n.message || n.title, n.href, n.category);
       } else if (n.type.includes("order")) {
         // Sound is handled by the pending-order check above (only for orders
         // never alarmed on this device) — ringing here too would re-ring on
@@ -681,8 +694,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           ringingForFreshOrder.current = true;
           if (claim(n) && !isOrderAlarmRinging()) startOrderAlarm();
         } else if (claim(n)) playInfoBeep(); // status/refund: ek beep
-        pushToast({ kind: "order", title: n.type.includes("cancel") ? "❌ " + n.title : "🛒 " + t("notif.newOrderArrived"), body: bits || n.title, href: "/orders", ttl: n.type.includes("cancel") ? undefined : 0, orderNumber: n.orderNumber });
-        notifyBrowser("🛒 " + t("notif.newOrderBrowser"), bits || n.title, "/orders", "order");
+        pushToast({ kind: "order", title: n.type.includes("cancel") ? "❌ " + n.title : isNewOrder ? "🛒 " + t("notif.newOrderArrived") : n.title, body: bits || n.title, href: "/orders", ttl: n.type.includes("cancel") ? undefined : 0, orderNumber: n.orderNumber });
+        notifyBrowser(isNewOrder ? "🛒 " + t("notif.newOrderBrowser") : n.title, bits || n.title, "/orders", isNewOrder ? "order" : "info");
       } else if (isStockType(n.type)) {
         const body = n.productName
           ? `${n.productName}${n.message ? " — " + n.message : ""}`
@@ -1030,7 +1043,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         {toasts.map(toast => (
           <div key={toast.id} onClick={() => stopAllAlarms()}
             className={`toast-in pointer-events-auto bg-white rounded-2xl shadow-xl border-l-8 p-3 flex gap-2.5 items-start ${
-              toast.kind === "bug" ? "border-orange-600 bg-orange-50" : toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "reminder" ? "border-blue-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
+              toast.kind === "bug" ? "border-orange-600 bg-orange-50" : toast.kind === "security" ? "border-red-600 bg-red-50" : toast.kind === "order" ? "border-pink-500" : toast.kind === "payment" ? "border-emerald-500" : toast.kind === "return" ? "border-rose-500" : toast.kind === "cancel" ? "border-slate-500" : toast.kind === "reminder" ? "border-blue-500" : toast.kind === "stock" ? "border-amber-500" : "border-purple-500"}`}>
             <div className="min-w-0 flex-1">
               <p className="font-black leading-snug break-words">{toast.title}</p>
               {toast.body && <p className="text-sm text-slate-600 mt-0.5 break-words line-clamp-3">{toast.body}</p>}

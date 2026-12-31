@@ -202,6 +202,10 @@ export function storeStaffSession(data: any) {
     if (data?.refreshToken) localStorage.setItem("firoza-admin-refresh-token", data.refreshToken);
     if (data?.user?.role) localStorage.setItem("firoza-admin-role", data.user.role);
     const userKey = String(data?.user?._id || data?.user?.id || data?.user?.email || data?.user?.role || "");
+    // Account change on a shared device: previous staff member's offline
+    // customers/orders cache must not survive into the new login.
+    const prevUserKey = localStorage.getItem("firoza-admin-user-key") || "";
+    if (userKey && prevUserKey && prevUserKey !== userKey) clearOfflineCache();
     if (userKey) localStorage.setItem("firoza-admin-user-key", userKey);
     localStorage.setItem("firoza-admin-session-updated", String(Date.now()));
     syncNativeStaffSession();
@@ -212,6 +216,9 @@ export function storeStaffSession(data: any) {
   } catch {}
 }
 export function clearStaffSession() {
+  // Audit bug 8: offline cache holds customers/orders GET data for 24h —
+  // logout/session-clear must not leave it on a shared device.
+  clearOfflineCache();
   try {
     localStorage.removeItem("firoza-admin-token");
     localStorage.removeItem("firoza-admin-refresh-token");
@@ -341,6 +348,14 @@ function offlineCacheKey(path:string){
   try { who=localStorage.getItem("firoza-admin-user-key")||localStorage.getItem("firoza-admin-role")||(JSON.parse(localStorage.getItem("firoza-user")||"null")?._id)||"public"; } catch {}
   return "firoza-offline-cache-v1:"+who+":"+path;
 }
+export function clearOfflineCache(){
+  if(typeof window==="undefined") return;
+  try{ const keys:string[]=[];
+    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i);
+      if(k&&k.startsWith("firoza-offline-cache-v1:")) keys.push(k); }
+    for(const k of keys) localStorage.removeItem(k);
+  }catch{}
+}
 export function readOfflineCache(path:string):any|null{
   if(typeof window==="undefined"||!offlineCacheable(path)) return null;
   try{ const c=JSON.parse(localStorage.getItem(offlineCacheKey(path))||"null");
@@ -425,7 +440,7 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
         if (nowRt && nowRt !== beforeRt) return apiOnce(path, opts, true);
         if (outcome === "transient") return fail(); // keep session, retry later
       }
-      try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+      clearStaffSession();
       if (!window.location.pathname.startsWith("/login"))
         window.location.replace("/login?expired=1");
       throw new Error(pick("সেশন শেষ হয়ে গেছে — আবার লগইন করুন", "Session expired — please login again"));
@@ -470,7 +485,7 @@ export function handleUnauthorized(status: number): boolean {
     });
     return true;
   }
-  try { localStorage.removeItem("firoza-admin-token"); localStorage.removeItem("firoza-admin-refresh-token"); localStorage.removeItem("firoza-admin-role"); } catch {}
+  clearStaffSession();
   if (!window.location.pathname.startsWith("/login"))
     window.location.replace("/login?expired=1");
   return true;

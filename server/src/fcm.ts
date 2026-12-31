@@ -34,26 +34,38 @@ export const fcmConfigured = () => {
 // Must match the Android category channels created in AlertService /
 // MainActivity (King 2026-12-28 category alada). A channel_id that does
 // not exist on the phone makes Android drop/default the push silently.
+// Audit 2027-01-01 canonical mapping (server + web + SW + native must
+// agree): type wins over category, because legacy rows filed assigned
+// orders under "tasks" (reminder voice!) and returns under "support".
+//   new-order / order-assigned -> Royal firoza_order_v6 + নতুন অর্ডার
+//   cancel                     -> Soft firoza_cancel_v1 + অর্ডার বাতিল
+//   return                     -> info channel + রিটার্ন voice
+//   payment / delivery / support / order-status / review -> info, no voice
+//   reminder / stock / security unchanged. Royal is explicit-type only:
+//   a no-type "orders" payload (customer order-placed/status) is info.
 export const channelForCategory = (category = "orders", type = "") => {
   const c = String(category || "").toLowerCase();
-  if (String(type || "").toLowerCase().includes("cancel")) return "firoza_cancel_v1"; // King soft descending cancel sound
-  if (c === "security" || c === "system") return "firoza_security_v4"; // bug alert: distinct loud channel
-  if (c === "stock" || c === "products") return "firoza_stock_v4";
-  if (c === "reminder" || c === "tasks") return "firoza_reminder_v4";
-  if (["orders", "delivery", "payments", "support"].includes(c)) return "firoza_order_v6";
+  const t = String(type || "").toLowerCase();
+  if (t.includes("cancel") || c === "cancellations" || c === "cancel") return "firoza_cancel_v1";
+  if (t === "new-order" || t === "order-assigned") return "firoza_order_v6";
+  if (t.includes("return") || c === "returns" || c === "return") return "firoza_info_v4";
+  if (t.includes("payment") || t.includes("refund") || c === "payments" || c === "payment") return "firoza_info_v4";
+  if (c === "security" || c === "system" || t.includes("bug")) return "firoza_security_v4";
+  if (c === "stock" || c === "products" || t.includes("stock")) return "firoza_stock_v4";
+  if (c === "reminder" || c === "tasks" || t.includes("reminder")) return "firoza_reminder_v4";
   return "firoza_info_v4";
 };
 export const voiceForCategory = (category = "orders", type = "") => {
   const c = String(category || "").toLowerCase();
   const t = String(type || "").toLowerCase();
-  // King double-sound fix: voice sudhu asol event-e. Cancel/status/
-  // operator-activity te "নতুন অর্ডার এসেছে" voice bajto — bondho.
-  if (t.includes("cancel")) return "অর্ডার বাতিল হয়েছে";
-  if (t && !["new-order", "order-assigned"].includes(t) && ["orders", "delivery", "payments"].includes(c)) return "";
-  if (c === "reminder" || c === "stock" || c === "products") return "পণ্য যুক্ত করতে হবে";
-  if (c === "system") return "সিস্টেমে সমস্যা হয়েছে";
+  if (t.includes("cancel") || c === "cancellations" || c === "cancel") return "অর্ডার বাতিল হয়েছে";
+  if (t === "new-order" || t === "order-assigned") return "নতুন অর্ডার এসেছে";
+  if (t.includes("return") || c === "returns" || c === "return")
+    return t.includes("received") || t.includes("returned") ? "পণ্য ফেরত পাওয়া গেছে" : "রিটার্নের অনুরোধ এসেছে";
+  if (t.includes("payment") || t.includes("refund") || c === "payments" || c === "payment") return "";
+  if (c === "reminder" || c === "tasks" || c === "stock" || c === "products" || t.includes("reminder") || t.includes("stock")) return "পণ্য যুক্ত করতে হবে";
+  if (c === "system" || t.includes("bug")) return "সিস্টেমে সমস্যা হয়েছে";
   if (c === "security") return "ক্রিমিনাল পাওয়া গেছে";
-  if (["orders", "delivery", "payments"].includes(c)) return "নতুন অর্ডার এসেছে";
   return "";
 };
 

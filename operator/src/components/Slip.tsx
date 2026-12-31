@@ -31,7 +31,7 @@ export function SlipModal({ order, onClose }: { order: any; onClose: () => void 
         </span>
       </span>
     )],
-    [L("পেমেন্ট", "Payment"), (<span className="inline-flex items-center gap-2"><PaymentLogo method={order.paymentMethod} height={28} /><span>{order.paymentMethod} • {payLabel(order.paymentStatus)}</span></span>)],
+    [L("পেমেন্ট", "Payment"), (<span key="p" className="inline-flex items-center gap-2"><PaymentLogo method={order.paymentMethod} height={28} /><span>{order.paymentMethod} • {payLabel(order.paymentStatus)}</span></span>)],
   ];
   return (
     <div role="dialog" aria-modal="true" aria-label={L("অর্ডার স্লিপ", "Order slip")}

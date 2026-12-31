@@ -18,6 +18,14 @@ export function currentUserId(): string {
 export function clearUserData() {
   try {
     for (const k of USER_KEYS) { localStorage.removeItem(k); sessionStorage.removeItem(k); }
+    // Audit bug 8: the 24h offline GET cache can hold this account's data —
+    // logout/account change must clear it too, not just cart/wishlist keys.
+    const cacheKeys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("firoza-offline-cache-v1:")) cacheKeys.push(k);
+    }
+    for (const k of cacheKeys) localStorage.removeItem(k);
     window.dispatchEvent(new Event("firoza-cart"));
     window.dispatchEvent(new Event("firoza-wishlist"));
   } catch {}

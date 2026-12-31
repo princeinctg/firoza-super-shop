@@ -166,6 +166,14 @@ function offlineCacheKey(path:string){
   try { who=localStorage.getItem("firoza-admin-user-key")||localStorage.getItem("firoza-admin-role")||(JSON.parse(localStorage.getItem("firoza-user")||"null")?._id)||"public"; } catch {}
   return "firoza-offline-cache-v1:"+who+":"+path;
 }
+export function clearOfflineCache(){
+  if(typeof window==="undefined") return;
+  try{ const keys:string[]=[];
+    for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i);
+      if(k&&k.startsWith("firoza-offline-cache-v1:")) keys.push(k); }
+    for(const k of keys) localStorage.removeItem(k);
+  }catch{}
+}
 export function readOfflineCache(path:string):any|null{
   if(typeof window==="undefined"||!offlineCacheable(path)) return null;
   try{ const c=JSON.parse(localStorage.getItem(offlineCacheKey(path))||"null");
@@ -242,6 +250,7 @@ async function apiOnce(path: string, opts: RequestInit = {}, retried = false): P
         localStorage.removeItem("firoza-token");
         localStorage.removeItem("firoza-refresh-token");
         localStorage.removeItem("firoza-user");
+        clearOfflineCache(); // audit bug 8: no cached account data after expiry
         window.dispatchEvent(new Event("firoza-user"));
       } catch {}
       throw new Error(localizeMessage(

@@ -8,6 +8,7 @@ import ProductReviews from "@/components/ProductReviews";
 import { api, taka } from "@/lib/api";
 import { useLang, categoryLabel } from "@/lib/i18n";
 import { optimizedImage, onImageError } from "@/lib/image";
+import { META_PIXEL_CONSENT_EVENT, metaProductParams, trackMeta } from "@/lib/meta-pixel";
 
 // King 2026-12-23: product choose korle Daraz screenshot moto hbe —
 // top search/back/cart/share bar, sticky Overview/Ratings/Details/
@@ -52,6 +53,20 @@ export default function ProductPage() {
       .catch((e: any) => { if (!stale) setP(/not found/i.test(e?.message || "") ? { notFound: true } : { loadError: true }); });
     return () => { stale = true; };
   }, [id]);
+  // Meta Pixel ViewContent: once per real loaded product (not on
+  // loading / not-found / error states, not on re-renders).
+  const viewedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!p?._id) return;
+    const fire = () => {
+      if (viewedRef.current === String(p._id)) return;
+      if (trackMeta("ViewContent", metaProductParams(p, 1))) viewedRef.current = String(p._id);
+    };
+    fire();
+    // Consent granted while still on this product page: fire then.
+    window.addEventListener(META_PIXEL_CONSENT_EVENT, fire);
+    return () => window.removeEventListener(META_PIXEL_CONSENT_EVENT, fire);
+  }, [p]);
   useEffect(() => {
     const sync = () => setCount(cartCount());
     sync(); window.addEventListener("firoza-cart", sync);

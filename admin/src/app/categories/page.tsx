@@ -90,9 +90,9 @@ export default function AdminCategories() {
       ) : (
         <>
           {kind === "brands" && (pendingLogo?.id === c._id
-            ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={pendingLogo!.preview} alt="" className="h-10 w-14 shrink-0 rounded-lg border object-contain bg-white" />
+            ? <img src={pendingLogo!.preview} alt="" className="h-10 w-14 shrink-0 rounded-lg border object-contain bg-white" />
             : c.logo
-              ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={c.logo} alt="" className="h-10 w-14 shrink-0 rounded-lg border object-contain bg-white" />
+              ? <img src={c.logo} alt="" className="h-10 w-14 shrink-0 rounded-lg border object-contain bg-white" />
               : <span className="grid h-10 w-14 shrink-0 place-items-center rounded-lg bg-purple-50 text-xs font-black text-purple-700">{String(c.name || "?").slice(0, 2).toUpperCase()}</span>)}
           <b className="flex-1 min-w-[100px] break-words">{c.name}</b>
           {c.slug && <span className="text-slate-400 text-xs break-all">{c.slug}</span>}

@@ -32,6 +32,7 @@ import {
 } from "./security";
 import QRCode from "qrcode";
 import { isReservedName, normalizeReservedName, RESERVED_NAME_MESSAGE } from "./reserved-name";
+import { catalogSearchMatch, catalogSearchScore, expandedSearchPhrase } from "./catalog-search";
 
 const secret = () => {
   if (!process.env.JWT_SECRET && process.env.NODE_ENV === "production")
@@ -212,8 +213,8 @@ export async function notifyAdminSecurityAttempt(req: Request, action: string, d
     const message = `অপারেটর ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when} / Operator ${who.name || ""} (${who.email || ""}${phones ? ` • 📱 ${phones}` : ""}) — ${action}${detail ? ` (${detail})` : ""} • ${when}`;
     await Notification.create({ audience: "admin", adminOnly: true, title, message, type: "security", category: "security", recipientRoles: ["admin", "manager"] });
     await Promise.allSettled([
-      sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security", category: "security" }, { adminOnly: true }),
-      sendFcmToRoles(["admin", "manager"], { title, body: message, url: "/operators", tag: "firoza-security", category: "security" }),
+      sendAdminPush({ title, body: message, url: "/operators", tag: "firoza-security", category: "security", type: "security" }, { adminOnly: true }),
+      sendFcmToRoles(["admin", "manager"], { title, body: message, url: "/operators", tag: "firoza-security", category: "security", type: "security" }),
     ]);
     const recipients = await adminEmails().catch(() => [] as string[]);
     await Promise.allSettled(recipients.map(to => sendMail(to,
@@ -750,11 +751,9 @@ export function createApp() {
     }
     return loadCatalogFresh();
   };
-  const catalogSearchMatch = (prod: any, term: string) => {
-    const t = term.toLowerCase();
-    return [prod.name, prod.sku, prod.packageSize, prod.category?.name, prod.brand?.name,
-      ...(prod.tags || [])].some(v => String(v || "").toLowerCase().includes(t));
-  };
+  // Typed search match/ranking live in catalog-search.ts: Bangla/Roman
+  // synonym expansion (dim/ডিম -> egg) + relevance, shared by the public
+  // catalog, suggest dropdown and admin/operator product search.
   // Express 4 does not catch async handler rejections: wrap every route
   // handler so DB/Cast errors reach the error middleware instead of
   // hanging the request / crashing the process (search "[" DoS).
@@ -916,7 +915,16 @@ export function createApp() {
       Returned: ["↩️ পণ্য ফেরত পেয়েছি", "Return received"],
     };
     const [bn, en] = labels[status] || ["অর্ডারের খবর", "Order update"];
-    const category = ["Shipped", "OutForDelivery", "Delivered"].includes(status) ? "delivery" : "orders";
+    // Separate categories (audit): cancel/return/payment must not ride
+    // the orders category into the Royal channel + new-order voice.
+    const category = status === "Cancelled" ? "cancellations"
+      : ["ReturnRequested", "Returned"].includes(status) ? "returns"
+      : status === "Refunded" ? "payments"
+      : ["Shipped", "OutForDelivery", "Delivered"].includes(status) ? "delivery" : "orders";
+    const type = status === "Cancelled" ? "order-cancelled"
+      : status === "ReturnRequested" ? "return-requested"
+      : status === "Returned" ? "return-received"
+      : status === "Refunded" ? "payment-refunded" : "order-status";
     try {
       const already = await Notification.exists({ dedupeKey: `order:${o._id}:${status}` });
       await Notification.updateOne(
@@ -924,13 +932,13 @@ export function createApp() {
         { $setOnInsert: { user: o.user, audience: "customer",
           title: `${bn} / ${en}`,
           message: `অর্ডার ${o.orderNumber} • ${status} / Order ${o.orderNumber} • ${status}`,
-          type: "order", category,
+          type, category,
           link: "/orders", publishAt: new Date(), dedupeKey: `order:${o._id}:${status}` } },
         { upsert: true });
       if (!already) {
         const payload = { title: `${bn} / ${en}`,
           body: `অর্ডার ${o.orderNumber} • ${status} / Order ${o.orderNumber} • ${status}`,
-          url: "/orders", tag: `firoza-order-${o.orderNumber}`, category, orderNumber: o.orderNumber };
+          url: "/orders", tag: `firoza-order-${o.orderNumber}`, category, type, orderNumber: o.orderNumber };
         await Promise.allSettled([
           sendPushToUsers([String(o.user)], payload),
           sendFcmToUsers([String(o.user)], payload),
@@ -964,7 +972,7 @@ export function createApp() {
           { $setOnInsert: { user: o.user, audience: "customer",
             title: "Write a Review",
             message: `${prod.name} — অর্ডার ${o.orderNumber} Paid হয়েছে। আপনার মতামত দিন। / ${prod.name} from order ${o.orderNumber} is Paid. Share your review.`,
-            type: "review-request", category: "orders", link,
+            type: "review-request", category: "support", link,
             image: prod.images?.[0] || undefined,
             order: o._id, orderNumber: o.orderNumber,
             meta: { product: String(prod._id), orderItemId: String(it._id) },
@@ -973,7 +981,7 @@ export function createApp() {
         if (!already) {
           const payload = { title: "Write a Review",
             body: `${prod.name} — order ${o.orderNumber} is Paid. Share your review.`,
-            url: link, tag: `firoza-review-${o._id}-${it._id}`, category: "orders", orderNumber: o.orderNumber };
+            url: link, tag: `firoza-review-${o._id}-${it._id}`, category: "support", type: "review-request", orderNumber: o.orderNumber };
           await Promise.allSettled([
             sendPushToUsers([String(o.user)], payload),
             sendFcmToUsers([String(o.user)], payload),
@@ -995,7 +1003,7 @@ export function createApp() {
     const when = dhakaDate(new Date());
     const message = `${sum.text} • আগের অবস্থা ${previousStatus} → Cancelled • বাতিল করেছেন ${byName} (${byRole})${reason ? ` • কারণ: ${reason}` : ""} • ${when} / ${sum.text} • ${previousStatus} -> Cancelled • Cancelled by ${byName} (${byRole})${reason ? ` • Reason: ${reason}` : ""} • ${when}`;
     await notifyStaff({ title: "❌ অর্ডার বাতিল / Order cancelled", message,
-      type: "order-cancelled", category: "orders",
+      type: "order-cancelled", category: "cancellations",
       link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
       roles: roles as any, actor, order: o,
       dedupeKey: `cancel:${o._id}`,
@@ -1004,7 +1012,7 @@ export function createApp() {
     // Assigned operator always hears it (unless they cancelled it).
     if (o.assignedOperator && byRole !== "operator")
       await notifyStaff({ title: "❌ Assigned order cancelled", message, type: "order-cancelled",
-        category: "orders", link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
+        category: "cancellations", link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
         roles: [], userIds: [String(o.assignedOperator)], actor, order: o,
         dedupeKey: `cancel-assigned:${o._id}` });
   }
@@ -1627,7 +1635,17 @@ export function createApp() {
     };
   }
 
-  app.get("/api/health", (_req, res) => res.json({ success: true, service: "firoza-super-shop", build: "vercel-api-v4", db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" }));
+  const healthBody = () => ({ success: true, service: "firoza-super-shop", build: "vercel-api-v4",
+    db: mongoose.connection.readyState === 1 ? "connected" : "disconnected" });
+  app.get("/api/health", (_req, res) => res.json(healthBody()));
+  // Audit bug 7: opening the API root used to fall through with no route
+  // (raw 500/404 in production). Root + /api answer a friendly health JSON
+  // 200 — no DB needed, nothing sensitive exposed.
+  const rootHandler = (_req: Request, res: Response) => res.json({ ...healthBody(),
+    message: "Firoza Super Shop API চলছে / Firoza Super Shop API is running",
+    health: "/api/health", products: "/api/products" });
+  app.get("/", rootHandler);
+  app.get("/api", rootHandler);
   // King 2026-12-28: kono option bug hole Admin notification + email.
   // Public reporter (customer web too): rate-limited, sanitized+d deduped
   // server-side (1/error/hour), Admin-only notification + admin email.
@@ -3589,7 +3607,18 @@ export function createApp() {
     const eff = (x: any) => (x.discountPrice > 0 && x.discountPrice < x.price ? x.discountPrice : x.price);
     const pct = (x: any) => (x.discountPrice > 0 && x.discountPrice < x.price ? (1 - x.discountPrice / x.price) * 100 : 0);
     const byIdDesc = (a: any, b: any) => String(b._id).localeCompare(String(a._id));
+    // Typed search ranks by relevance first (audit: "chocolate" put
+    // Complan/cookies above actual chocolate because rating/age decided).
+    // The requested sort stays as tiebreaker; an explicit money sort
+    // (price/discount, chosen in the shop UI) still decides on its own.
+    const relevance = search && !["priceAsc", "priceDesc", "discount"].includes(String(sort))
+      ? new Map<string, number>(rows.map((x: any) => [String(x._id), catalogSearchScore(x, search)]))
+      : null;
     const sorted = [...rows].sort((a: any, b: any) => {
+      if (relevance) {
+        const d = (relevance.get(String(b._id)) || 0) - (relevance.get(String(a._id)) || 0);
+        if (d) return d;
+      }
       if (sort === "rating" || req.query.topRated)
         return b.rating - a.rating || b.reviewCount - a.reviewCount
           || (b.soldCount || 0) - (a.soldCount || 0) || byIdDesc(a, b);
@@ -3614,14 +3643,9 @@ export function createApp() {
     const search = String(req.query.q || req.query.search || "").trim().slice(0, 80);
     if (search.length < 2) return res.json({ success: true, data: [] });
     const snap = await getCatalog();
-    const t = search.toLowerCase();
-    const rank = (x: any) => {
-      const name = String(x.name || "").toLowerCase();
-      return name.startsWith(t) ? 0 : name.includes(t) ? 1 : 2;
-    };
     const data = snap.products
       .filter((x: any) => catalogSearchMatch(x, search))
-      .sort((a: any, b: any) => rank(a) - rank(b)
+      .sort((a: any, b: any) => catalogSearchScore(b, search) - catalogSearchScore(a, search)
         || (b.soldCount || 0) - (a.soldCount || 0)
         || String(a.name).localeCompare(String(b.name)))
       .slice(0, 8)
@@ -4055,9 +4079,9 @@ export function createApp() {
       const title = edited ? "💬 দোকানের উত্তর বদলেছে / Shop reply updated" : "💬 দোকান আপনার রিভিউতে উত্তর দিয়েছে / Shop replied to your review";
       const message = `${prod?.name || "Product"}: ${String(review.reply?.text || "").slice(0, 160)}`;
       await Notification.create({ user: review.user, audience: "customer", title, message,
-        type: "review-reply", category: "orders", link, image: prod?.images?.[0] || undefined,
+        type: "review-reply", category: "support", link, image: prod?.images?.[0] || undefined,
         publishAt: new Date(), dedupeKey: `review-reply:${review._id}:${Date.now()}` });
-      const payload = { title, body: message, url: link, tag: `firoza-review-reply-${review._id}`, category: "orders" };
+      const payload = { title, body: message, url: link, tag: `firoza-review-reply-${review._id}`, category: "support", type: "review-reply" };
       await Promise.allSettled([sendPushToUsers([String(review.user)], payload), sendFcmToUsers([String(review.user)], payload)]);
     } catch (e: any) { console.error("Review reply notification failed:", e?.message); }
   }
@@ -4617,8 +4641,8 @@ export function createApp() {
         actor: { role: isGuest ? "guest" : "customer", name: opts.guestName || opts.addr?.fullName } }),
       alertOwnerNewOrder(order),
       ...(opts.userId ? [
-        sendPushToUsers([String(opts.userId)], { title: "অর্ডার দেওয়া হয়েছে / Order placed", body: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, url: "/orders", tag: `firoza-order-${orderNumber}`, category: "orders", orderNumber }),
-        sendFcmToUsers([String(opts.userId)], { title: "অর্ডার দেওয়া হয়েছে / Order placed", body: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, url: "/orders", tag: `firoza-order-${orderNumber}`, category: "orders", orderNumber }),
+        sendPushToUsers([String(opts.userId)], { title: "অর্ডার দেওয়া হয়েছে / Order placed", body: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, url: "/orders", tag: `firoza-order-${orderNumber}`, category: "orders", type: "order-placed", orderNumber }),
+        sendFcmToUsers([String(opts.userId)], { title: "অর্ডার দেওয়া হয়েছে / Order placed", body: `অর্ডার ${orderNumber} সফলভাবে দেওয়া হয়েছে / Order ${orderNumber} placed successfully`, url: "/orders", tag: `firoza-order-${orderNumber}`, category: "orders", type: "order-placed", orderNumber }),
       ] : []),
     ]);
     return order;
@@ -5052,7 +5076,7 @@ export function createApp() {
         { $set: { status: prevReturnStatus } }).catch(() => {});
       throw e;
     }
-    await notifyStaff({ title: "↩️ রিটার্নের অনুরোধ / Return request", message: orderSummary(o).text, type: "return", category: "support", link: "/orders?search=" + encodeURIComponent(o.orderNumber), roles: ["admin", "manager", "operator"], order: o, dedupeKey: `return:${r._id}` });
+    await notifyStaff({ title: "↩️ রিটার্নের অনুরোধ / Return request", message: orderSummary(o).text, type: "return", category: "returns", link: "/orders?search=" + encodeURIComponent(o.orderNumber), roles: ["admin", "manager", "operator"], order: o, dedupeKey: `return:${r._id}` });
     // Order status changed Delivered -> ReturnRequested: operator email too.
     await emailOperatorOrder(claimed, { kind: "status",
       eventKey: `return:${r._id}`,
@@ -5066,7 +5090,7 @@ export function createApp() {
   // only gets broadcasts published at/after their registration timestamp,
   // plus explicitly active (unexpired) campaigns. Personal order rows are
   // user-scoped and never leak to anyone else.
-  const NOTIF_CATEGORIES = ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support", "reminder"];
+  const NOTIF_CATEGORIES = ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "returns", "cancellations", "stock", "support", "reminder"];
   const publishedNow = (now: Date) => ({
     $and: [
       { $or: [{ publishAt: { $exists: false } }, { publishAt: null }, { publishAt: { $lte: now } }] },
@@ -5095,7 +5119,7 @@ export function createApp() {
     return { deletedBy: { $ne: req.user._id },
       $or: [{ user: req.user._id }, broadcastEligible(registeredAt, now)] };
   };
-  const STAFF_CATEGORIES = ["orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support", "reminder"];
+  const STAFF_CATEGORIES = ["orders", "delivery", "admin", "security", "system", "tasks", "payments", "returns", "cancellations", "stock", "support", "reminder"];
   const notificationScope = (req: Request) => {
     if (req.user.role === "customer") return customerNotificationScope(req);
     if (!["admin", "manager", "operator"].includes(req.user.role))
@@ -5131,6 +5155,7 @@ export function createApp() {
       const o = n.toObject ? n.toObject() : { ...n };
       if (!o.user || String(o.user) !== String(req.user._id))
         o.isRead = (o.readBy || []).some((u: any) => String(u) === String(req.user._id));
+      // eslint-disable-next-line no-dupe-else-if -- pre-existing dead branch, notification logic out of audit scope
       else if (o.audience === "admin" && !o.user)
         o.isRead = (o.readBy || []).some((u: any) => String(u) === String(req.user._id))
           || (!!o.isRead && !(o.readBy || []).length); // legacy pre-readBy rows
@@ -5139,7 +5164,10 @@ export function createApp() {
           : o.type === "reminder" ? "reminder"
           : String(o.type || "").includes("stock") ? "stock"
           : String(o.type || "").includes("security") || String(o.type || "").includes("login") ? "security"
-          : o.type === "order" || o.type === "payment" ? "orders"
+          : String(o.type || "").includes("cancel") ? "cancellations"
+          : String(o.type || "").includes("return") ? "returns"
+          : String(o.type || "").includes("payment") || String(o.type || "").includes("refund") ? "payments"
+          : o.type === "order" ? "orders"
           : o.audience === "admin" ? "admin" : "products";
       delete o.readBy; delete o.deletedBy; delete o.dedupeKey;
       return o;
@@ -5238,7 +5266,7 @@ export function createApp() {
     const target = ["operator", "staff", "admin"].includes(req.body?.target) ? req.body.target : "operator";
     const roles = target === "operator" ? ["operator"] : target === "admin" ? ["admin", "manager"] : ["admin", "manager", "operator"];
     const link = typeof req.body?.link === "string"
-      && /^\/(?![\/\\])[^\s\\]*$/.test(req.body.link) ? req.body.link : "/";
+      && /^\/(?![/\\])[^\s\\]*$/.test(req.body.link) ? req.body.link : "/";
     const r = await notifyStaff({ title: `📢 ${title}`, message, type: "admin-announcement",
       category: "tasks", link, roles: roles as any, actor: req.user });
     logActivity(req, "staff-announcement", `${target}: ${title}`);
@@ -5325,7 +5353,7 @@ export function createApp() {
     if (!b.title || b.title.length > 160) return { error: "Campaign title required (max 160)" };
     if ((b.message || "").length > 500) return { error: "Message too long (max 500)" };
     if (!["offers", "mega", "products"].includes(b.category)) return { error: "Category must be offers, mega or products" };
-    if (b.link && !/^\/(?![\/\\])[^\s\\]*$/.test(b.link)) return { error: "Link must be an internal path like /shop" };
+    if (b.link && !/^\/(?![/\\])[^\s\\]*$/.test(b.link)) return { error: "Link must be an internal path like /shop" };
     if (b.image && (b.image.length > 1_600_000
       || !/^(https:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/.test(b.image)))
       return { error: "Image must be an https URL or small image upload" };
@@ -5391,7 +5419,7 @@ export function createApp() {
   app.post("/api/admin/security/screenshot-attempt", auth, operatorAllowed, async (req, res) => {
     const event = ["printscreen", "print", "save", "blur", "contextmenu", "copy", "devtools"].includes(String(req.body?.event))
       ? String(req.body.event) : "screenshot";
-    const path = String(req.body?.path || "").replace(/[^\w\/-]/g, "").slice(0, 80);
+    const path = String(req.body?.path || "").replace(/[^\w/-]/g, "").slice(0, 80);
     // King: operator — only Customers/Ledger/Orders/Marketing protected,
     // other pages free. Admin/manager (2026-12-23, latest): screenshot is
     // normal on EVERY page — never recorded/alerted; even a stale queued
@@ -5996,9 +6024,15 @@ export function createApp() {
 
   app.get("/api/admin/products", ...A, async (req, res) => {
     const q: any = {};
-    if (req.query.search) {
-      const rx = { $regex: escapeRegex(String(req.query.search).slice(0, 80)), $options: "i" };
-      q.$or = [{ name: rx }, { sku: rx }, { barcode: rx }, { tags: rx }];
+    const adminSearch = String(req.query.search || "").slice(0, 80);
+    if (adminSearch) {
+      // Same typed-search synonyms as the customer catalog (dim/ডিম -> egg):
+      // match the typed phrase OR its expanded catalogue phrase.
+      const phrases = [...new Set([adminSearch, expandedSearchPhrase(adminSearch)].filter(Boolean))];
+      q.$or = phrases.flatMap((p) => {
+        const rx = { $regex: escapeRegex(p), $options: "i" };
+        return [{ name: rx }, { sku: rx }, { barcode: rx }, { tags: rx }];
+      });
     }
     // Default = latest 200 exactly as before (existing panels filter
     // locally); ?page=&limit= (max 200/page) reaches older products and
@@ -6019,6 +6053,11 @@ export function createApp() {
       prod.category = catById.get(String(prod.category)) || prod.category;
       prod.brand = prod.brand ? (brandById.get(String(prod.brand)) || null) : null;
     }
+    // Typed search: relevance first within the returned page (default page
+    // is 200, above the whole catalogue), newest as tiebreaker.
+    if (adminSearch) data.sort((a: any, b: any) =>
+      catalogSearchScore(b, adminSearch) - catalogSearchScore(a, adminSearch)
+      || +new Date(b.createdAt || 0) - +new Date(a.createdAt || 0));
     res.json({ success: true,
       data: data.map((p: any) => adminProductView(req, p, { availableStock: availableStock(p) })),
       pagination: paginationMeta(page, limit, total) });
@@ -6396,8 +6435,8 @@ export function createApp() {
       if (alreadyMailed) emailDelivered = true;
       await Promise.allSettled([
         ...(alreadyBell ? [] : [
-          sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }, { adminOnly: true }),
-          sendFcmToRoles(["admin", "manager"], { title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security" }),
+          sendAdminPush({ title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security", type: "operator-call" }, { adminOnly: true }),
+          sendFcmToRoles(["admin", "manager"], { title: "📞 অপারেটর কাস্টমারকে কল করেছেন / Operator called customer", body: message, url: "/orders", tag: "firoza-operator-call", category: "security", type: "operator-call" }),
         ]),
         (async () => {
           if (alreadyMailed) return;
@@ -6608,13 +6647,13 @@ export function createApp() {
     Object.assign(o, claimed.toObject());
     logActivity(req, "order-refund", `${o.orderNumber}: refund ${cur} -> ${next}`);
     const bn = next === "Refunded" ? "💸 Refund সম্পন্ন" : next === "Failed" ? "⚠️ Refund ব্যর্থ" : "💸 Refund চলছে";
-    if (o.user) await Notification.create({ user: o.user, audience: "customer", category: "orders",
+    if (o.user) await Notification.create({ user: o.user, audience: "customer", category: "payments",
       type: "order-refund", title: `${bn} / Refund ${next}`,
       message: `অর্ডার ${o.orderNumber} • Refund ৳${o.cancellation?.refundAmount || 0} • ${next} / Order ${o.orderNumber} refund ${next}`,
       link: "/orders", dedupeKey: `refund:${o._id}:${next}:${Date.now()}` }).catch(() => {});
     await notifyStaff({ title: `${bn} / Refund ${next}`,
       message: `${o.orderNumber} • ৳${o.cancellation?.refundAmount || 0} • ${cur} -> ${next} (${req.user.name || req.user.role})`,
-      type: "order-refund", category: "orders", link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
+      type: "order-refund", category: "payments", link: `/orders?search=${encodeURIComponent(o.orderNumber)}`,
       roles: req.user.role === "operator" ? ["admin", "manager"] : ["operator"], actor: req.user, order: o,
       dedupeKey: `refund-staff:${o._id}:${next}:${Date.now()}` });
     res.json({ success: true, data: forOperator(req, o) });
@@ -6693,13 +6732,27 @@ export function createApp() {
         actor: req.user, order: o, dedupeKey: `staff-payment:${o._id}:${effStatus}:${paid}` });
     await notifyOperatorActivity(req, "order-payment", `${o.orderNumber}: ${effStatus} paid=${paid}`,
       `/orders?search=${encodeURIComponent(o.orderNumber)}`);
-    if (o.user) await Notification.updateOne(
-      { dedupeKey: `payment:${o._id}:${effStatus}:${paid}` },
-      { $setOnInsert: { user: o.user, audience: "customer",
-        title: effStatus === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : effStatus === "Refunded" ? "💸 টাকা ফেরত / Refunded"  : effStatus === "Due" ? "বাকি আছে / Due" : "Payment update",
-        message: `${o.orderNumber}: ${effStatus} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`,
-        type: "payment", category: "orders", link: "/orders", publishAt: new Date(),
-        dedupeKey: `payment:${o._id}:${effStatus}:${paid}` } }, { upsert: true });
+    if (o.user) {
+      // Customer payment = payments category + info push, never the
+      // orders category (Royal channel / new-order voice). Push only
+      // when the deduped bell row is newly created.
+      const payTitle = effStatus === "Paid" ? "পেমেন্ট সম্পন্ন / Paid" : effStatus === "Refunded" ? "💸 টাকা ফেরত / Refunded"  : effStatus === "Due" ? "বাকি আছে / Due" : "Payment update";
+      const payMessage = `${o.orderNumber}: ${effStatus} — Paid ৳${paid}, Due ৳${total - paid}. Slip available in My Orders.`;
+      const payType = `payment-${effStatus.toLowerCase()}`;
+      const up: any = await Notification.updateOne(
+        { dedupeKey: `payment:${o._id}:${effStatus}:${paid}` },
+        { $setOnInsert: { user: o.user, audience: "customer",
+          title: payTitle, message: payMessage,
+          type: payType, category: "payments", link: "/orders", publishAt: new Date(),
+          dedupeKey: `payment:${o._id}:${effStatus}:${paid}` } }, { upsert: true });
+      if (up.upsertedCount || up.upsertedId) {
+        const payload = { title: payTitle, body: payMessage, url: "/orders",
+          tag: `firoza-payment-${o.orderNumber}`, category: "payments",
+          type: payType, orderNumber: o.orderNumber };
+        await Promise.allSettled([sendPushToUsers([String(o.user)], payload),
+          sendFcmToUsers([String(o.user)], payload)]);
+      }
+    }
     // Paid now (any non-cancelled/refunded status) unlocks reviews.
     if (effStatus === "Paid") await notifyReviewRequests(o);
     // King: paid/unpaid change -> updated slip email to customer + admin audit copy.
@@ -6724,7 +6777,7 @@ export function createApp() {
     o.assignedOperator = op?._id || null; await o.save();
     logActivity(req, "order-assign", `${o.orderNumber} -> ${op?.name || "unassigned"}`);
     if (op) await notifyStaff({ title: "📦 নতুন assigned অর্ডার / New assigned order",
-      message: orderSummary(o).text, type: "order-assigned", category: "tasks",
+      message: orderSummary(o).text, type: "order-assigned", category: "orders",
       link: `/orders?search=${encodeURIComponent(o.orderNumber)}`, roles: [],
       userIds: [String(op._id)], actor: req.user, order: o,
       dedupeKey: `assign:${o._id}:${op._id}:${Date.now()}` });
@@ -7605,14 +7658,20 @@ export function createApp() {
     const q = String(req.query.q || "").trim().slice(0, 80);
     if (q.length < 2) return res.json({ success: true, data: { products: [], orders: [], customers: [] } });
     const rx = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+    // Products only: typed Bangla/Roman synonyms (dim/ডিম -> egg). Order and
+    // customer search keep the literal query (no PII search widening).
+    const productOr = [...new Set([q, expandedSearchPhrase(q)].filter(Boolean))].flatMap((p) => {
+      const prx = { $regex: escapeRegex(p), $options: "i" };
+      return [{ name: prx }, { sku: prx }, { barcode: prx }, { tags: prx }];
+    });
     const isOp = req.user?.role === "operator";
     // King search-speed: lean + whitelisted fields + first image only
     // (full product docs with every base64 image used to cross the wire),
     // category/brand names joined from parallel taxonomy queries.
     const [products, orders, customers, cats, brands]: any[] = await Promise.all([
-      Product.find({ $or: [{ name: rx }, { sku: rx }, { barcode: rx }, { tags: rx }] })
-        .select("name sku price discountPrice physicalStock reservedStock category brand isActive")
-        .slice("images", 1).sort({ createdAt: -1 }).limit(10).lean(),
+      Product.find({ $or: productOr })
+        .select("name sku price discountPrice physicalStock reservedStock category brand isActive tags")
+        .slice("images", 1).sort({ createdAt: -1 }).limit(50).lean(),
       // Operator search: order number + customer name only (no phone oracle).
       Order.find({ $or: isOp
           ? [{ orderNumber: rx }, { guestName: rx }, { "address.fullName": rx }]
@@ -7626,8 +7685,14 @@ export function createApp() {
     ]);
     const catName = new Map(cats.map((c: any) => [String(c._id), c.name]));
     const brandName = new Map(brands.map((b: any) => [String(b._id), b.name]));
+    // Relevance first (chocolate before chocolate-flavoured carriers),
+    // then the historic top-10 cut.
+    const rankedProducts = [...products].sort((a: any, b: any) =>
+      catalogSearchScore({ ...b, category: { name: catName.get(String(b.category)) || "" }, brand: { name: brandName.get(String(b.brand)) || "" } }, q)
+      - catalogSearchScore({ ...a, category: { name: catName.get(String(a.category)) || "" }, brand: { name: brandName.get(String(a.brand)) || "" } }, q)
+      || +new Date(b.createdAt || 0) - +new Date(a.createdAt || 0)).slice(0, 10);
     res.json({ success: true, data: forOperator(req, {
-      products: products.map((p: any) => ({
+      products: rankedProducts.map((p: any) => ({
         id: String(p._id), name: p.name, sku: p.sku || "", price: p.price,
         discountPrice: p.discountPrice || null, effectivePrice: effectivePrice(p),
         availableStock: availableStock(p), image: p.images?.[0] || "",

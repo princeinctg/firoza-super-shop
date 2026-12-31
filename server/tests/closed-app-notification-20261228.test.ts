@@ -10,7 +10,8 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 describe("closed-app notification hardening + FCM readiness", () => {
   it("FCM channel ids match Android category channels", () => {
-    expect(channelForCategory("orders")).toBe("firoza_order_v6");
+    expect(channelForCategory("orders", "new-order")).toBe("firoza_order_v6");
+    expect(channelForCategory("orders")).toBe("firoza_info_v4"); // no-type customer update != Royal
     expect(channelForCategory("reminder")).toBe("firoza_reminder_v4");
     expect(channelForCategory("stock")).toBe("firoza_stock_v4");
     expect(channelForCategory("security")).toBe("firoza_security_v4");
@@ -41,7 +42,7 @@ describe("closed-app notification hardening + FCM readiness", () => {
       const manifest = read(`${mob}/native/AndroidManifest.xml`);
       expect(manifest).toContain("PollJobService");
       expect(manifest).toContain("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS");
-      expect(read(`${mob}/native/build-apk.sh`)).toContain("--version-name 3.10");
+      expect(read(`${mob}/native/build-apk.sh`)).toContain("--version-name 3.11");
       const fcmSvc = read(`${base}/FirozaMessagingService.java`);
       expect(fcmSvc).toContain("onNewToken");
       expect(fcmSvc).toContain("onMessageReceived");

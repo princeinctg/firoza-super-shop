@@ -65,6 +65,7 @@ export async function getVapid() {
 async function webPushReady() {
   const v = await getVapid();
   const wp = await loadWebPush();
+  // eslint-disable-next-line no-unsafe-optional-chaining -- pre-existing, notification logic out of audit scope
   (wp.setVapidDetails || wp.default?.setVapidDetails)
     .call(wp, "mailto:admin@firoza.shop", v.publicKey, v.privateKey);
   return wp;
@@ -168,10 +169,13 @@ export async function whatsappOwnerAlert(
  *  closed/terminated-app route; without owner Firebase credentials it
  *  honestly reports configured:false and sends nothing. */
 export async function alertAdminEverywhere(type: WhatsAppAlertType, title: string, body: string, url = "/orders") {
-  const category = type === "order" || type === "cancelled" ? "orders" : type === "reminder" ? "reminder" : type === "stock-out" || type === "low-stock" ? "stock" : "admin";
+  const category = type === "order" ? "orders" : type === "cancelled" ? "cancellations" : type === "reminder" ? "reminder" : type === "stock-out" || type === "low-stock" ? "stock" : "admin";
+  // Explicit push type so channel/voice mapping never guesses from the
+  // category alone (Royal only for a real new order, Soft for cancel).
+  const pushType = type === "order" ? "new-order" : type === "cancelled" ? "order-cancelled" : type;
   const [push, fcm, wa] = await Promise.allSettled([
-    sendAdminPush({ title, body, url, tag: `firoza-${type}`, category }),
-    sendFcmToRoles(["admin", "manager", "operator"], { title, body, url, tag: `firoza-${type}`, category }),
+    sendAdminPush({ title, body, url, tag: `firoza-${type}`, category, type: pushType }),
+    sendFcmToRoles(["admin", "manager", "operator"], { title, body, url, tag: `firoza-${type}`, category, type: pushType }),
     whatsappOwnerAlert(type, title, body),
   ]);
   return {

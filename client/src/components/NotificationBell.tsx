@@ -14,7 +14,7 @@ import { setAppBadge, showNativeNotification } from "@/lib/push";
 // time, so a new signup never receives old notifications (active
 // campaigns excepted). Polls every 15s for near real-time updates.
 const POLL_MS = 15_000;
-const CATS = ["all", "products", "offers", "mega", "orders", "delivery"] as const;
+const CATS = ["all", "products", "offers", "mega", "orders", "delivery", "payments", "returns", "cancellations", "support"] as const;
 
 type Notif = { id: string; title: string; message?: string; category: string;
   link?: string; image?: string; price?: number; oldPrice?: number;
@@ -27,7 +27,7 @@ function normalize(d: any): Notif[] {
     id: String(n._id || n.id),
     title: localizeMessage(n.title || n.message || ""),
     message: n.title ? localizeMessage(n.message || "") || undefined : undefined,
-    category: n.category || (n.type === "offer" ? "offers" : n.type === "order" || n.type === "payment" ? "orders" : "products"),
+    category: n.category || (n.type === "offer" ? "offers" : String(n.type || "").includes("cancel") ? "cancellations" : String(n.type || "").includes("return") ? "returns" : String(n.type || "").includes("payment") || String(n.type || "").includes("refund") ? "payments" : n.type === "order" ? "orders" : "products"),
     // Only same-site paths are navigable; a stored external/javascript:
     // link must never become a clickable href.
     link: (typeof n.link === "string" && /^\/(?!\/)/.test(n.link) && !n.link.includes("\\")) ? n.link : undefined,
@@ -80,7 +80,7 @@ export default function NotificationBell() {
         if (fresh.length) {
           setToast(fresh);
           if ("Notification" in window && Notification.permission === "granted")
-            try { navigator.vibrate?.([300, 120, 300]); } catch {}
+            try { navigator.vibrate?.(fresh[0]?.category === "cancellations" ? [200, 100, 200] : fresh[0]?.category === "returns" ? [200, 100, 300] : [150]); } catch {}
           fresh.slice(0, 3).forEach(n => {
             // APK: real Android notification via native bridge (WebView
             // has no Web Push). Browser/PWA: local Notification.
@@ -157,6 +157,8 @@ export default function NotificationBell() {
   const catLabel = (c: string) => ({
     all: L("সব", "All"), products: L("পণ্য", "Products"), offers: L("অফার", "Offers"),
     mega: L("ধামাকা", "Mega Deals"), orders: L("অর্ডার", "Orders"), delivery: L("ডেলিভারি", "Delivery"),
+    payments: L("পেমেন্ট", "Payment"), returns: L("রিটার্ন", "Return"),
+    cancellations: L("বাতিল", "Cancelled"), support: L("সাপোর্ট", "Support"),
   } as any)[c];
 
   if (!loggedIn) return null; // signed-out: bell hidden entirely

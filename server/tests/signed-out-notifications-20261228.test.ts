@@ -23,7 +23,7 @@ describe("signed-out notifications hidden (King 2026-12-28)", () => {
   });
   it("logged-in feed, categories, mark read/delete preserved", () => {
     expect(bell).toContain('api("/api/notifications")');
-    expect(bell).toContain('const CATS = ["all", "products", "offers", "mega", "orders", "delivery"]');
+    expect(bell).toContain('const CATS = ["all", "products", "offers", "mega", "orders", "delivery", "payments", "returns", "cancellations", "support"]');
     expect(bell).toContain("/read`");
     expect(bell).toContain('api("/api/notifications/read-all"');
   });

@@ -14,6 +14,7 @@ import { Mic, Clock } from "lucide-react";
 import { loadSearchHistory, addSearchHistory, removeSearchHistory, clearSearchHistory, searchResultsUrl } from "@/lib/search-history";
 import { optimizedImage, onImageError } from "@/lib/image";
 import { useDialog } from "@/lib/use-dialog";
+import { metaProductParams, trackMeta } from "@/lib/meta-pixel";
 
 export const Reveal = ({ children, delay = 0, className }: any) => (
   <div className={`firoza-reveal ${className || ""}`} style={delay ? { animationDelay: `${delay}s` } : undefined}>{children}</div>
@@ -121,10 +122,15 @@ export function addToLocalCart(p: any, qty = 1) {
   qty = Math.max(1, Math.floor(qty) || 1);
   if (cap === 0) return;
   const item = cart.find((i: any) => i._id === p._id);
+  const beforeQty = item ? item.quantity : 0;
   if (item) { item.quantity = Math.min(cap, item.quantity + qty); item.availableStock = cap; item.price = p.effectivePrice ?? p.price; item.basePrice = p.price; item.discountPrice = p.discountPrice; }
   else cart.push({ _id: p._id, name: p.name, price: p.effectivePrice ?? p.price, basePrice: p.price, discountPrice: p.discountPrice, image: p.images?.[0], quantity: Math.min(cap, qty), availableStock: cap });
   localStorage.setItem("firoza-cart", JSON.stringify(cart.filter((i: any) => i.quantity > 0)));
   window.dispatchEvent(new Event("firoza-cart"));
+  // Meta Pixel AddToCart: only when the cart quantity really increased
+  // (stock-capped no-op adds fire nothing).
+  const afterQty = cart.find((i: any) => i._id === p._id)?.quantity || 0;
+  if (afterQty > beforeQty) trackMeta("AddToCart", metaProductParams(p, afterQty - beforeQty));
   // Cart lives locally; checkout sends exact items. (Server-cart sync here
   // used to double quantities on retry / order stale items.)
 }

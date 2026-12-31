@@ -25,6 +25,35 @@ self.addEventListener("activate", (e) => {
   })());
 });
 
+// Audit: push presentation per category — heavy vibration +
+// "অর্ডার দেখুন" + sticky only for a real new/assigned order (and
+// security/reminder); payment/delivery/support = light info,
+// cancel = soft, return = its own pattern/label.
+function pushPresentation(data) {
+  const c = String(data.category || "").toLowerCase();
+  const t = String(data.type || "").toLowerCase();
+  if (t.includes("cancel") || c === "cancellations")
+    return { vibrate: [200, 100, 200], action: "অর্ডার দেখুন", sticky: false };
+  if (t === "new-order" || t === "order-assigned")
+    return { vibrate: [500, 150, 500, 150, 800, 150, 800], action: "অর্ডার দেখুন", sticky: true };
+  if (t.includes("return") || c === "returns")
+    return { vibrate: [200, 100, 300], action: "রিটার্ন দেখুন", sticky: false };
+  if (t.includes("payment") || t.includes("refund") || c === "payments")
+    return { vibrate: [150], action: "পেমেন্ট দেখুন", sticky: false };
+  if (c === "security" || c === "system" || t.includes("bug"))
+    return { vibrate: [500, 150, 500, 150, 500, 150, 800], action: "নিরাপত্তা দেখুন", sticky: true };
+  if (c === "stock" || t.includes("stock"))
+    return { vibrate: [300, 100, 300, 100, 500], action: "পণ্য দেখুন", sticky: false };
+  if (c === "reminder" || c === "tasks" || t.includes("reminder"))
+    return { vibrate: [200, 100, 200, 100, 200], action: "রিমাইন্ডার দেখুন", sticky: true };
+  if (c === "support" || t.includes("complaint") || t.includes("review"))
+    return { vibrate: [150], action: "সাপোর্ট দেখুন", sticky: false };
+  if (c === "delivery")
+    return { vibrate: [150], action: "ডেলিভারি দেখুন", sticky: false };
+  if (c === "orders" || t.includes("order"))
+    return { vibrate: [150], action: "অর্ডার দেখুন", sticky: false };
+  return { vibrate: [150], action: "দেখুন", sticky: false };
+}
 self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: "Firoza Super Shop", body: e.data ? e.data.text() : "" }; }
@@ -38,16 +67,17 @@ self.addEventListener("push", (e) => {
       const list = await clients.matchAll({ type: "window", includeUncontrolled: true });
       list.forEach((c) => { try { c.postMessage({ type: "firoza-order-resolved", orderNumber: data.orderNumber || "", alarmState: data.alarmState || "" }); } catch {} });
     }
+    const pres = pushPresentation(data);
     return self.registration.showNotification(title, {
     body: data.body || "",
     tag: data.tag || "firoza-alert",
     renotify: !resolved,
-    requireInteraction: !resolved,
-    vibrate: resolved ? [] : [500, 150, 500, 150, 800, 150, 800],
+    requireInteraction: !resolved && pres.sticky,
+    vibrate: resolved ? [] : pres.vibrate,
     silent: resolved,
     icon: "/pwa-icon/192", badge: "/pwa-icon/192",
     actions: [
-      { action: "open", title: "অর্ডার দেখুন" },
+      { action: "open", title: pres.action },
       { action: "dismiss", title: "পরে" },
     ],
     data: { url: data.url || "/orders" },

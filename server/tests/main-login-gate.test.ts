@@ -20,7 +20,7 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 
-describe("Main site login gate (guest site stays login-free)", () => {
+describe("Main site login gate (guest checkout disabled, King)", () => {
   it("main-site origin cannot guest-order (401 login required)", async () => {
     const r = await request(app).post("/api/guest/orders").set("Origin", MAIN)
       .send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
@@ -32,7 +32,22 @@ describe("Main site login gate (guest site stays login-free)", () => {
       .send({ code: "FIROZA5", phone: addr.phone, items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(401);
   });
-  it("guest-panel origin still orders without login", async () => {
+  it("guest-panel origin cannot order either while guest checkout is disabled (403)", async () => {
+    const saved = process.env.ALLOW_GUEST_CHECKOUT;
+    delete process.env.ALLOW_GUEST_CHECKOUT;
+    try {
+      const r = await request(app).post("/api/guest/orders").set("Origin", GUEST).set("X-Firoza-Panel", "guest")
+        .send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
+      expect(r.status).toBe(403);
+      expect(r.body.message).toMatch(/guest checkout is disabled/i);
+    } finally {
+      if (saved === undefined) delete process.env.ALLOW_GUEST_CHECKOUT;
+      else process.env.ALLOW_GUEST_CHECKOUT = saved;
+    }
+  });
+  it("legacy guest-panel order still works under ALLOW_GUEST_CHECKOUT=1 opt-in", async () => {
+    // setup-env.ts opts the harness in; production default stays disabled.
+    expect(process.env.ALLOW_GUEST_CHECKOUT).toBe("1");
     const r = await request(app).post("/api/guest/orders").set("Origin", GUEST).set("X-Firoza-Panel", "guest")
       .send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD", items: [{ productId: String(product._id), quantity: 1 }] });
     expect(r.status).toBe(201);

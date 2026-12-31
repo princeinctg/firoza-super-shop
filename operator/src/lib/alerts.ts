@@ -4,7 +4,7 @@ import { api } from "./api";
 // Toasts are rendered by Shell, which listens for the "firoza-toast" window event,
 // so any page can fire one without prop drilling.
 
-export type ToastKind = "order" | "stock" | "reminder" | "info" | "security" | "bug";
+export type ToastKind = "order" | "payment" | "return" | "cancel" | "stock" | "reminder" | "info" | "security" | "bug";
 export interface ToastPayload {
   title: string;
   body?: string;
@@ -484,14 +484,20 @@ export function playCrimeAlarm(force = false) {
 // Konta order, konta reminder, konta stock-out, konta criminal/security —
 // prottek category-r alada naam, rong, sound, vibration ar voice, jate
 // shunlei/dekhlei bujha jai konta ki.
-export type NotifCategory = "order" | "reminder" | "stock" | "security" | "bug" | "info";
-export const NOTIF_CATEGORIES: NotifCategory[] = ["order", "reminder", "stock", "security", "bug", "info"];
+export type NotifCategory = "order" | "payment" | "return" | "cancel" | "reminder" | "stock" | "security" | "bug" | "info";
+export const NOTIF_CATEGORIES: NotifCategory[] = ["order", "payment", "return", "cancel", "reminder", "stock", "security", "bug", "info"];
 export const NOTIF_CATEGORY_META: Record<NotifCategory, {
   bn: string; en: string; icon: string; color: string; bg: string; border: string;
   voiceBn: string; vibration: number[];
 }> = {
   order:    { bn: "অর্ডার", en: "Order", icon: "🛒", color: "text-pink-700", bg: "bg-pink-100", border: "border-pink-500",
               voiceBn: "নতুন অর্ডার এসেছে", vibration: [400, 120, 400, 120, 600] },
+  payment:  { bn: "পেমেন্ট", en: "Payment", icon: "💰", color: "text-emerald-700", bg: "bg-emerald-100", border: "border-emerald-500",
+              voiceBn: "", vibration: [150] },
+  return:   { bn: "রিটার্ন", en: "Return", icon: "↩️", color: "text-rose-700", bg: "bg-rose-100", border: "border-rose-500",
+              voiceBn: "রিটার্নের অনুরোধ এসেছে", vibration: [200, 100, 300] },
+  cancel:   { bn: "অর্ডার বাতিল", en: "Order cancelled", icon: "❌", color: "text-slate-700", bg: "bg-slate-200", border: "border-slate-500",
+              voiceBn: "অর্ডার বাতিল হয়েছে", vibration: [200, 100, 200] },
   reminder: { bn: "রিমাইন্ডার", en: "Reminder", icon: "⏰", color: "text-blue-700", bg: "bg-blue-100", border: "border-blue-500",
               voiceBn: "পণ্য যুক্ত করতে হবে", vibration: [200, 100, 200, 100, 200] },
   stock:    { bn: "স্টক শেষ / কম", en: "Stock out / low", icon: "📦", color: "text-amber-700", bg: "bg-amber-100", border: "border-amber-500",
@@ -509,9 +515,15 @@ export function categoryForNotification(type?: string, category?: string): Notif
   const c = String(category || "").toLowerCase();
   if (c === "system" || /bug|system-error/.test(t)) return "bug";
   if (c === "security" || /security|crime|criminal|login|logout|password|face-failure|operator-call|operator-new-device|unknown-staff|download/.test(t)) return "security";
+  // Audit: payment/return/cancel are their own categories — type wins
+  // over legacy categories (assigned was "tasks", return was "support").
+  if (t.includes("cancel") || c === "cancellations" || c === "cancel") return "cancel";
+  if (t.includes("return") || c === "returns" || c === "return") return "return";
+  if (t.includes("payment") || t.includes("refund") || c === "payments" || c === "payment") return "payment";
   if (c === "stock" || t.includes("stock")) return "stock";
-  if (c === "reminder" || t.includes("reminder")) return "reminder";
-  if (c === "orders" || c === "delivery" || c === "payments" || /order|payment|return|complaint/.test(t)) return "order";
+  if (t === "new-order" || t === "order-assigned") return "order";
+  if (c === "reminder" || c === "tasks" || t.includes("reminder")) return "reminder";
+  if (c === "orders" || c === "delivery" || t.includes("order")) return "order";
   return "info";
 }
 export function notifCategoryLabel(cat: NotifCategory, bn: boolean): string {
@@ -623,25 +635,33 @@ export function playBugAlarm(force = false) {
   if (force || notifPref("bug", "voice"))
     scheduleVoice(voiceText("সিস্টেমে সমস্যা হয়েছে। সিস্টেমে সমস্যা হয়েছে।", "There is a system problem. There is a system problem."), 1200);
 }
-export function playInfoBeep() {
-  if (!alertSoundEnabled() || !notifPref("info", "sound")) { vibrateCategory("info"); return; }
+export function playInfoBeep(cat: NotifCategory = "info") {
+  if (!alertSoundEnabled() || !notifPref(cat, "sound")) { vibrateCategory(cat); return; }
   const c = audioCtx();
   if (c) { beep(c, 1047, 0.28, 0.6, 0, "triangle"); beep(c, 1319, 0.28, 0.6, 0.3, "triangle"); }
-  vibrateCategory("info");
+  vibrateCategory(cat);
+}
+/** Payment: soft info bell only — never Royal, never new-order voice. */
+export function playPaymentSound() { playInfoBeep("payment"); }
+/** Return: soft bell + return voice (its own toggle/test category). */
+export function playReturnSound(force = false) {
+  playInfoBeep("return");
+  if (force || notifPref("return", "voice"))
+    scheduleVoice(voiceText("রিটার্নের অনুরোধ এসেছে", "A return request has arrived"), 900);
 }
 /** King 2026-12-28 new Cancel sound (Option 1 "Soft Descending"):
  *  gentle E-C-A descending soft tone, ekbar-i, tarpor voice
  *  "অর্ডার বাতিল হয়েছে" — order chime theke alada shunlei bujha jai. */
-export function playCancelSound() {
-  if (!alertSoundEnabled() || !notifPref("order", "sound")) { vibrateNow([200, 100, 200]); return; }
+export function playCancelSound(force = false) {
+  if (!force && (!alertSoundEnabled() || !notifPref("cancel", "sound"))) { vibrateCategory("cancel"); return; }
   const c = audioCtx();
   if (c) {
     chimeNote(c, 659.25, 0, 0.7, true);
     chimeNote(c, 523.25, 0.38, 0.65, true);
     chimeNote(c, 440, 0.76, 0.6, true);
   }
-  vibrateNow([200, 100, 200]);
-  if (notifPref("order", "voice")) scheduleVoice(voiceText("অর্ডার বাতিল হয়েছে", "Order cancelled"), 1500);
+  vibrateCategory("cancel");
+  if (force || notifPref("cancel", "voice")) scheduleVoice(voiceText("অর্ডার বাতিল হয়েছে", "Order cancelled"), 1500);
 }
 /** Settings test button per category: sound + voice + vibration ekbare. */
 export async function playCategoryTest(cat: NotifCategory): Promise<boolean> {
@@ -649,7 +669,10 @@ export async function playCategoryTest(cat: NotifCategory): Promise<boolean> {
   if (cat === "order") {
     orderAlarmBurst();
     scheduleVoice(voiceText("নতুন অর্ডার এসেছে", "New order received"), 2900);
-  } else if (cat === "reminder") playReminderAlarm(undefined, true);
+  } else if (cat === "payment") playPaymentSound();
+  else if (cat === "return") playReturnSound(true);
+  else if (cat === "cancel") playCancelSound(true);
+  else if (cat === "reminder") playReminderAlarm(undefined, true);
   else if (cat === "stock") playStockOutAlarm(undefined, true);
   else if (cat === "security") playCrimeAlarm(true);
   else if (cat === "bug") playBugAlarm(true);

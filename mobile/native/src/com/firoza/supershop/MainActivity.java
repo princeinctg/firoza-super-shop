@@ -336,25 +336,39 @@ public class MainActivity extends Activity {
     private static final String APP_ROLE = "customer";
     // Keep in sync with build-apk.sh --version-name; web reads it via
     // the bridge instead of hardcoding a drifting label.
-    private static final String APP_VERSION = "3.2";
+    private static final String APP_VERSION = "3.3";
     private void createNotificationChannels() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
-        String[][] channels = {
-            {"firoza_orders", "Orders"}, {"firoza_delivery", "Delivery"},
-            {"firoza_offers", "Offers"}, {"firoza_mega", "Mega Deals"},
-            {"firoza_products", "New Products"},
-            {"firoza_admin", "Shop Alerts"},
-            {"firoza_security", "Security"}};
-        for (String[] c : channels) {
-            NotificationChannel ch = new NotificationChannel(c[0], c[1], NotificationManager.IMPORTANCE_HIGH);
+        // Audit: customer updates are light info, cancel is Soft —
+        // the old shared heavy pattern made payment/delivery/support
+        // feel like a new-order alarm. firoza_info_v4 / firoza_cancel_v1
+        // match the FCM service channels (same ids/patterns/sounds).
+        Object[][] channels = {
+            {"firoza_info_v4", "Shop Notification", new long[]{0, 150}},
+            {"firoza_offers", "Offers", new long[]{0, 150}},
+            {"firoza_mega", "Mega Deals", new long[]{0, 150}},
+            {"firoza_products", "New Products", new long[]{0, 150}},
+            {"firoza_security", "Security", new long[]{0, 500, 150, 500, 150, 800}}};
+        for (Object[] c : channels) {
+            NotificationChannel ch = new NotificationChannel((String) c[0], (String) c[1], NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
-            ch.setVibrationPattern(new long[]{0, 500, 150, 500, 150, 800});
+            ch.setVibrationPattern((long[]) c[2]);
             ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
             nm.createNotificationChannel(ch);
         }
+        try {
+            NotificationChannel cancelCh = new NotificationChannel("firoza_cancel_v1",
+                "Order Cancelled", NotificationManager.IMPORTANCE_HIGH);
+            cancelCh.enableVibration(true);
+            cancelCh.setVibrationPattern(new long[]{0, 200, 100, 200});
+            cancelCh.setSound(android.net.Uri.parse("android.resource://" + getPackageName() + "/raw/cancel_sound"),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            nm.createNotificationChannel(cancelCh);
+        } catch (Throwable ignored) {}
     }
     // King 2026-12-24: "App down korle access must deta hbe" — notification
     // access is mandatory. Non-cancelable gate on every open until granted;
@@ -432,8 +446,12 @@ public class MainActivity extends Activity {
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
-            String channel = "firoza_orders";
-            if (category != null && category.matches("orders|delivery|offers|mega|products|admin|security"))
+            // Category -> channel: cancel Soft, offers/mega/products
+            // their own light channels, everything else (orders,
+            // delivery, payments, returns, support, admin) light info.
+            String channel = "firoza_info_v4";
+            if (category != null && category.equals("cancellations")) channel = "firoza_cancel_v1";
+            else if (category != null && category.matches("offers|mega|products|security"))
                 channel = "firoza_" + category;
             Intent intent = new Intent(this, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);

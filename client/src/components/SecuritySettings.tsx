@@ -5,6 +5,7 @@
 // but NOT configured: consent is recorded, enrollment is refused honestly.
 import { useEffect, useRef, useState } from "react";
 import { api, fmtDate, fmtDateTime } from "@/lib/api";
+import { clearSession } from "@/lib/session";
 import { useLang } from "@/lib/i18n";
 import FaceVerify from "@/components/FaceVerify";
 import { Lock, KeyRound, Copy, ShieldCheck, ScanFace, Smartphone, ScrollText, Trash2, RefreshCw, Mail } from "lucide-react";
@@ -171,7 +172,7 @@ export default function SecuritySettings({ section = "all" }: { section?: "all" 
       if (d.data?.changedDirectly) {
         setPassMsg(L("পাসওয়ার্ড বদলে গেছে। সব ডিভাইস লগআউট হয়েছে — নতুন পাসওয়ার্ড দিয়ে আবার লগইন করুন।",
           "Password changed. All devices were signed out — login again with the new password."));
-        try { localStorage.removeItem("firoza-token"); localStorage.removeItem("firoza-refresh-token"); localStorage.removeItem("firoza-user"); } catch {}
+        clearSession(); // also clears user data + offline cache (audit bug 8)
         setTimeout(() => window.location.replace("/login"), 1200);
         return;
       }

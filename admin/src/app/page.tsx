@@ -43,7 +43,7 @@ export default function Dashboard() {
       .then(d => { if (want === daysRef.current) setS(d.data); })
       .catch(e => setMsg(e.message));
   };
-  useEffect(loadStats, [days]); // eslint-disable-line
+  useEffect(loadStats, [days]);
   useEffect(() => { const again = () => loadStats();
     window.addEventListener("online", again);
     window.addEventListener("firoza-retry", again);

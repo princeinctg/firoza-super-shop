@@ -18,7 +18,7 @@ export default function AdminActivity() {
       .then(d => setRows(d.data || []))
       .catch(e => { setRows([]); setMsg(e.message); });
   };
-  useEffect(() => { load(""); /* eslint-disable-next-line */ }, []);
+  useEffect(() => { load(""); }, []);
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="text-2xl sm:text-3xl font-black mb-1"><ReceiptText size={24} strokeWidth={2.2} aria-hidden="true" className="mr-2 inline-block shrink-0 align-[-4px]" /> {L("কার্যকলাপ লগ", "Activity Log")}</h1>

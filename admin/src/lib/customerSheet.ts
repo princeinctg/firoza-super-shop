@@ -89,7 +89,7 @@ function openPrint(title: string, body: string) {
   .card strong{display:block;font-size:20px;margin-top:4px}
   @media print{body{margin:14mm}.card,.head{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
   </style></head><body>${body}
-  <script>window.onload=()=>setTimeout(()=>window.print(),350)<\/script></body></html>`);
+  <script>window.onload=()=>setTimeout(()=>window.print(),350)</script></body></html>`);
   w.document.close();
 }
 

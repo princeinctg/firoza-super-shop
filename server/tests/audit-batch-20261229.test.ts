@@ -48,24 +48,26 @@ describe("2 Operator security headers parity with Admin", () => {
   });
 });
 
-describe("3 Version drift: Admin/Operator 3.10, Customer 3.2", () => {
+describe("3 Version drift: Admin/Operator 3.11, Customer 3.3", () => {
   it("website footer + APK section + structured data labels", () => {
     const ui = read("../../client/src/components/ui.tsx");
-    expect(ui.match(/v3\.10 · 2\.8MB/g)?.length).toBe(2); // Admin + Operator footer
+    expect(ui.match(/v3\.11 · 2\.8MB/g)?.length).toBe(2); // Admin + Operator footer
     expect(ui).not.toContain("v3.6");
+    expect(ui).not.toContain("v3.10");
     const apk = read("../../client/src/components/ApkInstallSection.tsx");
-    expect(apk.match(/\(v3\.2, 2\.8MB\)/g)?.length).toBe(2);
+    expect(apk.match(/\(v3\.3, 2\.8MB\)/g)?.length).toBe(2);
     expect(apk).not.toContain("v3.0");
-    expect(read("../../client/src/app/layout.tsx")).toContain('softwareVersion: "3.2"');
+    expect(apk).not.toContain("v3.2");
+    expect(read("../../client/src/app/layout.tsx")).toContain('softwareVersion: "3.3"');
   });
   it("native bridge version matches build-apk.sh version-name", () => {
     const cases: [string, string, string][] = [
       ["../../mobile/native/src/com/firoza/supershop/MainActivity.java",
-       "../../mobile/native/build-apk.sh", "3.2"],
+       "../../mobile/native/build-apk.sh", "3.3"],
       ["../../admin-mobile/native/src/com/firoza/supershop/admin/MainActivity.java",
-       "../../admin-mobile/native/build-apk.sh", "3.10"],
+       "../../admin-mobile/native/build-apk.sh", "3.11"],
       ["../../operator-mobile/native/src/com/firoza/supershop/operator/MainActivity.java",
-       "../../operator-mobile/native/build-apk.sh", "3.10"],
+       "../../operator-mobile/native/build-apk.sh", "3.11"],
     ];
     for (const [java, sh, ver] of cases) {
       expect(read(sh)).toContain(`--version-name ${ver}`);

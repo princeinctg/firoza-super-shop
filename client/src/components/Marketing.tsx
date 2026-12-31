@@ -4,37 +4,18 @@ import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { usePathname } from "next/navigation";
 import { Target } from "lucide-react";
+import { META_PIXEL_CONSENT_KEY, setMetaPixelConsent } from "@/lib/meta-pixel";
 
-// Meta Pixel + Facebook Page/chat + marketing consent (King).
-// Pixel loads ONLY after the visitor accepts the consent banner.
-// No consent = no pixel, no tracking. Facebook Page link/chat is a plain
-// link — it does not pull customer info from Facebook.
-const CONSENT_KEY = "firoza-marketing-consent"; // "yes" | "no"
-const ENV_PIXEL = (process.env.NEXT_PUBLIC_META_PIXEL_ID || "").replace(/[^\d]/g, "");
+// Facebook Page/chat + marketing consent banner (King).
+// The Meta Pixel itself lives in components/MetaPixel + lib/meta-pixel
+// (mounted in the root layout) and loads ONLY after the visitor accepts
+// this consent banner. No consent = no pixel, no tracking. Facebook
+// Page link/chat is a plain link — it does not pull customer info
+// from Facebook.
+const CONSENT_KEY = META_PIXEL_CONSENT_KEY; // "yes" | "no"
 const ENV_PAGE = process.env.NEXT_PUBLIC_FACEBOOK_PAGE_URL || "";
 
-declare global { interface Window { fbq?: any; _fbq?: any } }
-
-function loadPixel(pixelId: string) {
-  if (!pixelId || typeof window === "undefined" || window.fbq) return;
-  const n: any = (window.fbq = function (...args: any[]) {
-    n.callMethod ? n.callMethod(...args) : n.queue.push(args);
-  });
-  if (!window._fbq) window._fbq = n;
-  n.push = n; n.loaded = true; n.version = "2.0"; n.queue = [];
-  const s = document.createElement("script");
-  s.async = true; s.src = "https://connect.facebook.net/en_US/fbevents.js";
-  document.head.appendChild(s);
-  window.fbq("init", pixelId);
-  window.fbq("track", "PageView");
-}
-
-export function trackMeta(event: string, params?: any) {
-  try {
-    if (localStorage.getItem(CONSENT_KEY) === "yes" && window.fbq)
-      window.fbq("track", event, params || {});
-  } catch {}
-}
+export { trackMeta } from "@/lib/meta-pixel";
 
 export default function Marketing() {
   const { lang } = useLang();
@@ -48,18 +29,14 @@ export default function Marketing() {
     api("/api/settings/marketing").then(d => setCfg(d.data)).catch(() => setCfg({}));
   }, []);
 
-  const pixelId = cfg?.pixelId || ENV_PIXEL;
   const pageUrl = cfg?.facebookPageUrl || ENV_PAGE;
   const chatUrl = cfg?.chatUrl || "";
 
-  useEffect(() => {
-    if (choice === "yes" && pixelId) loadPixel(pixelId);
-  }, [choice, pixelId]);
-
   const decide = (v: "yes" | "no") => {
-    try { localStorage.setItem(CONSENT_KEY, v); } catch {}
     setChoice(v);
-    if (v === "yes" && pixelId) loadPixel(pixelId);
+    // Notifies MetaPixel (layout) — on "yes" it loads the pixel and
+    // fires PageView for the current route.
+    setMetaPixelConsent(v === "yes");
   };
 
   return (

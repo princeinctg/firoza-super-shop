@@ -289,7 +289,7 @@ const NotificationSchema = new Schema({
   order: { type: Schema.Types.ObjectId, ref: "Order", index: true }, orderNumber: String,
   meta: { type: Object },
   title: String, message: String, type: String,
-  category: { type: String, enum: ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "stock", "support", "reminder"], index: true },
+  category: { type: String, enum: ["products", "offers", "mega", "orders", "delivery", "admin", "security", "system", "tasks", "payments", "returns", "cancellations", "stock", "support", "reminder"], index: true },
   link: String, image: String,
   price: Number, oldPrice: Number, discountPercent: Number,
   publishAt: { type: Date, index: true }, // scheduled campaigns stay hidden until then
@@ -453,7 +453,7 @@ export const AuthSession = mongoose.model("AuthSession", AuthSessionSchema);
 // Native FCM device registrations (customer/operator/admin). A token moves
 // to the account that most recently proved login on that device; category
 // preferences are per device and enforced before any send.
-export const NOTIFICATION_CATEGORIES = ["orders", "delivery", "offers", "mega", "products", "admin", "security", "system", "tasks", "payments", "stock", "support", "reminder"] as const;
+export const NOTIFICATION_CATEGORIES = ["orders", "delivery", "offers", "mega", "products", "admin", "security", "system", "tasks", "payments", "returns", "cancellations", "stock", "support", "reminder"] as const;
 const DeviceTokenSchema = new Schema({
   token: { type: String, required: true, unique: true, maxlength: 4096 },
   user: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },

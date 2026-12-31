@@ -18,7 +18,32 @@ beforeAll(async () => {
 }, 120000);
 afterAll(async () => { await mongoose.disconnect(); await mongo.stop(); });
 
-describe("Guest customer panel (no login / no password)", () => {
+// King: guest checkout is disabled in production. The legacy guest-order
+// flow below runs only under the ALLOW_GUEST_CHECKOUT=1 opt-in (set by
+// tests/setup-env.ts) because pre-existing guest orders still need
+// tracking/cancel/masking coverage.
+describe("Guest checkout disabled by default; legacy flow env-gated", () => {
+  it("guest order is 403 by default, creates no order and reserves no stock", async () => {
+    const saved = process.env.ALLOW_GUEST_CHECKOUT;
+    delete process.env.ALLOW_GUEST_CHECKOUT;
+    try {
+      const before: any = await Product.findById(product._id);
+      const ordersBefore = await Order.countDocuments({ guestPhone: addr.phone });
+      const r = await request(app).post("/api/guest/orders").send({ updateConsent: true, marketingConsent: true, address: addr, paymentMethod: "COD",
+        items: [{ productId: String(product._id), quantity: 1 }],
+      });
+      expect(r.status).toBe(403);
+      expect(r.body.success).toBe(false);
+      expect(r.body.message).toMatch(/guest checkout is disabled/i);
+      expect(await Order.countDocuments({ guestPhone: addr.phone })).toBe(ordersBefore);
+      const after: any = await Product.findById(product._id);
+      expect(after.reservedStock).toBe(before.reservedStock);
+    } finally {
+      if (saved === undefined) delete process.env.ALLOW_GUEST_CHECKOUT;
+      else process.env.ALLOW_GUEST_CHECKOUT = saved;
+    }
+  });
+
   it("guest order succeeds without auth, price+stock from DB, client price ignored", async () => {
     const before: any = await Product.findById(product._id);
     const unit = before.discountPrice && before.discountPrice < before.price ? before.discountPrice : before.price;

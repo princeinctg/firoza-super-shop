@@ -16,7 +16,7 @@ import path from "node:path";
 import os from "node:os";
 // @ts-ignore - pure-JS codecs, no bundled types
 import jpeg from "jpeg-js";
-// @ts-ignore
+// @ts-ignore - pure-JS codec, no bundled types
 import { PNG } from "pngjs";
 
 export interface WhiteBgResult {

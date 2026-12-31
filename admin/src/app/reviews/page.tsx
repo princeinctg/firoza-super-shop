@@ -37,7 +37,7 @@ export default function ReviewsPage() {
       setProductAverages(d.productAverages || []);
     } catch (e: any) { setRows([]); setMsg(e?.message || ""); }
   }
-  useEffect(() => { load(); /* eslint-disable-next-line */ }, []);
+  useEffect(() => { load(); }, []);
 
   async function act(r: any, action: string) {
     try {

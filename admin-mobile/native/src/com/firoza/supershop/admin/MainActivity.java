@@ -411,7 +411,7 @@ public class MainActivity extends Activity {
     private static final String APP_ROLE = "admin";
     // Keep in sync with build-apk.sh --version-name; web reads it via
     // the bridge instead of hardcoding a drifting label.
-    private static final String APP_VERSION = "3.10";
+    private static final String APP_VERSION = "3.11";
     private void createNotificationChannels() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -552,19 +552,38 @@ public class MainActivity extends Activity {
             grantGrantedMedia(req);
         }
     }
-    // Server/web category + type -> King category channel.
+    // Audit canonical mapping: type wins over category. Royal only
+    // new/assigned; cancel Soft; return/payment/delivery/support info;
+    // reminder/stock/security unchanged.
     private static String channelFor(String category, String type) {
         String c = category == null ? "" : category.toLowerCase();
         String t = type == null ? "" : type.toLowerCase();
-        if (t.contains("cancel")) return "firoza_cancel_v1";
-        if (c.equals("security") || t.contains("security") || t.contains("login")
-            || t.contains("password") || t.contains("face-failure") || t.contains("operator-call"))
+        if (t.contains("cancel") || c.equals("cancellations")) return "firoza_cancel_v1";
+        if (t.equals("new-order") || t.equals("order-assigned")) return "firoza_order_v6";
+        if (t.contains("return") || c.equals("returns")) return "firoza_info_v4";
+        if (t.contains("payment") || t.contains("refund") || c.equals("payments")) return "firoza_info_v4";
+        if (c.equals("security") || c.equals("system") || t.contains("bug")
+            || t.contains("security") || t.contains("login") || t.contains("password")
+            || t.contains("face-failure") || t.contains("operator-call"))
             return "firoza_security_v4";
-        if (c.equals("stock") || t.contains("stock")) return "firoza_stock_v4";
-        if (c.equals("reminder") || t.contains("reminder")) return "firoza_reminder_v4";
-        if (c.equals("orders") || c.equals("order") || c.equals("delivery") || c.equals("payments")
-            || t.contains("order") || t.contains("payment")) return "firoza_order_v6";
+        if (c.equals("stock") || c.equals("products") || t.contains("stock")) return "firoza_stock_v4";
+        if (c.equals("reminder") || c.equals("tasks") || t.contains("reminder")) return "firoza_reminder_v4";
         return "firoza_info_v4";
+    }
+    // Voice guard: an old server payload must not speak "new order" for
+    // payment/delivery/support/status, nor reminder voice for assigned.
+    private static String voiceFor(String category, String type, String voice) {
+        String c = category == null ? "" : category.toLowerCase();
+        String t = type == null ? "" : type.toLowerCase();
+        if (t.contains("cancel") || c.equals("cancellations")) return "\u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u09AC\u09BE\u09A4\u09BF\u09B2 \u09B9\u09DF\u09C7\u099B\u09C7";
+        if (t.equals("new-order") || t.equals("order-assigned")) return "\u09A8\u09A4\u09C1\u09A8 \u0985\u09B0\u09CD\u09A1\u09BE\u09B0 \u098F\u09B8\u09C7\u099B\u09C7";
+        if (t.contains("return") || c.equals("returns"))
+            return (t.contains("received") || t.contains("returned"))
+                ? "\u09AA\u09A3\u09CD\u09AF \u09AB\u09C7\u09B0\u09A4 \u09AA\u09BE\u0993\u09DF\u09BE \u0997\u09C7\u099B\u09C7"
+                : "\u09B0\u09BF\u099F\u09BE\u09B0\u09CD\u09A8\u09C7\u09B0 \u0985\u09A8\u09C1\u09B0\u09CB\u09A7 \u098F\u09B8\u09C7\u099B\u09C7";
+        if (t.contains("payment") || t.contains("refund") || c.equals("payments")
+            || c.equals("delivery") || c.equals("support") || c.equals("orders")) return "";
+        return voice == null ? "" : voice;
     }
     private static String prefixFor(String channel) {
         if (channel.contains("order")) return "🛒 Order: ";

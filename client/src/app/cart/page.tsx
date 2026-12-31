@@ -6,6 +6,7 @@ import { taka, token } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { Trash2, ShoppingCart, ShoppingBag, X, Minus, Plus, ArrowRight } from "lucide-react";
 import { optimizedImage } from "@/lib/image";
+import { metaProductParams, trackMeta } from "@/lib/meta-pixel";
 
 export default function CartPage() {
   const { lang, t } = useLang();
@@ -40,7 +41,7 @@ export default function CartPage() {
                   <div className="flex items-center border rounded-full shrink-0 ml-auto sm:ml-0">
                     <button className="min-w-11 min-h-11" aria-label={t("decrease")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.max(1, x.quantity - 1) } : x))}><Minus size={16} className="mx-auto" aria-hidden="true" /></button>
                     <span className="w-6 text-center">{i.quantity}</span>
-                    <button className="min-w-11 min-h-11" aria-label={t("increase")} onClick={() => save(cart.map(x => x._id === i._id ? { ...x, quantity: Math.min(x.availableStock ?? 999, x.quantity + 1) } : x))}><Plus size={16} className="mx-auto" aria-hidden="true" /></button>
+                    <button className="min-w-11 min-h-11" aria-label={t("increase")} onClick={() => { const nextQty = Math.min(i.availableStock ?? 999, i.quantity + 1); save(cart.map(x => x._id === i._id ? { ...x, quantity: nextQty } : x)); if (nextQty > i.quantity) trackMeta("AddToCart", metaProductParams(i, 1)); }}><Plus size={16} className="mx-auto" aria-hidden="true" /></button>
                   </div>
                   <b className="min-w-0 text-right whitespace-nowrap sm:w-20">{taka(i.price * i.quantity)}</b>
                   <button className="text-red-500 font-bold shrink-0 min-w-11 min-h-11" onClick={() => save(cart.filter(x => x._id !== i._id))} aria-label={t("remove")}><X size={18} className="mx-auto" aria-hidden="true" /></button>

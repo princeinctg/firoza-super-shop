@@ -257,6 +257,7 @@ export function safeInternalPath(v: any, fallback = "/orders"): string {
   let n = String(v || "");
   try { n = decodeURIComponent(n); } catch { return fallback; }
   if (!n.startsWith("/") || n.startsWith("//") || n.includes("\\")
+    // eslint-disable-next-line no-control-regex -- intentional control-char rejection
     || /[\u0000-\u001f\u007f]/.test(n) || /^\/[^/]*:/.test(n)) return fallback;
   return n.slice(0, 200);
 }

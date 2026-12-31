@@ -21,7 +21,7 @@ describe("notification sound + vibration (Admin + Operator native)", () => {
         expect(s).toContain("FLAG_INSISTENT");
         expect(s).toContain("IMPORTANCE_HIGH");
       }
-      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.10");
+      expect(read(`${app}/native/build-apk.sh`)).toContain("--version-name 3.11");
     });
   }
   it("web alarm still rings + vibrates in both panels", () => {
@@ -34,11 +34,13 @@ describe("notification sound + vibration (Admin + Operator native)", () => {
   });
 });
 
-describe("CDN measure CORS root cause fix", () => {
-  it("Admin measure falls back to Image load timing when fetch is CORS-blocked", () => {
+describe("CDN speed card removed, CDN delivery stays (King 2026-12-31)", () => {
+  it("Admin CDN card renders nothing and measures/downloads nothing", () => {
     const s = read("admin/src/components/CdnStatus.tsx");
-    expect(s).toContain("new Image()");
-    expect(s).toContain("img-load");
+    expect(s).toContain("return null");
+    expect(s).not.toContain("new Image()");
+    expect(s).not.toContain("img-load");
+    expect(s).not.toContain("fetch(");
   });
   it("customer optimizer route allows cross-origin image fetch", () => {
     const s = read("client/next.config.mjs");

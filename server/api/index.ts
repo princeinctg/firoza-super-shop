@@ -133,9 +133,11 @@ async function handleCronTick(req: any, res: any) {
 export default async function handler(req: any, res: any) {
   const path = String(req.url || "").split("?")[0];
   if (path === "/api/cron/tick") return handleCronTick(req, res);
-  // Health must answer even if the DB is unreachable, so a deploy can be
-  // verified (build marker + db state) instead of masking as a 503/500.
-  if (path === "/api/health") {
+  // Health/root must answer even if the DB is unreachable, so a deploy can
+  // be verified (build marker + db state) instead of masking as a 503/500.
+  // Audit bug 7: API root "/" returned a raw 500 — it now serves the same
+  // friendly health JSON as /api/health, without waiting on the DB first.
+  if (path === "/api/health" || path === "/" || path === "/api") {
     // Wait briefly for the lazy connection so health does not falsely
     // report db:"disconnected" on a cold instance while products work
     // (King keep-alive false alarm 2026-12-27). Still answer 200 with

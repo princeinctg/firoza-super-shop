@@ -100,14 +100,26 @@ self.addEventListener("fetch", (e) => {
   }
 });
 
-// Web Push: order/offer alerts with sound+vibration, click deep-links.
+// Web Push: order/offer alerts, click deep-links. Vibration per
+// category (audit): payment/delivery/support/order-status = light
+// info, cancel = soft, return = its own pattern — never the heavy
+// new-order pattern for a customer update.
+function pushVibrate(data) {
+  const c = String(data.category || "").toLowerCase();
+  const t = String(data.type || "").toLowerCase();
+  if (t.includes("cancel") || c === "cancellations") return [200, 100, 200];
+  if (t.includes("return") || c === "returns") return [200, 100, 300];
+  if (c === "security" || c === "system") return [500, 150, 500, 150, 800];
+  return [150];
+}
 self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data ? e.data.json() : {}; } catch { data = { title: "Firoza Super Shop", body: e.data ? e.data.text() : "" }; }
   if (!data || typeof data !== "object") data = {};
+  const silent = data.silent === true || data.alarmState === "accepted" || data.alarmState === "cancelled";
   e.waitUntil(self.registration.showNotification(data.title || "🔔 Firoza Super Shop", {
-    body: data.body || "", tag: data.tag || "firoza-alert", renotify: true,
-    vibrate: [300, 120, 300], silent: false,
+    body: data.body || "", tag: data.tag || "firoza-alert", renotify: !silent,
+    vibrate: silent ? [] : pushVibrate(data), silent,
     icon: "/pwa-icon/192", badge: "/pwa-icon/192",
     data: { url: data.url || "/orders" },
   }));

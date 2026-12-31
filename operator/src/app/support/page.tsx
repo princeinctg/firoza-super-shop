@@ -26,7 +26,6 @@ export default function SupportPage() {
     api("/api/notifications/preferences").then(d => setPrefs(d.data.preferences || {})).catch(() => {});
     api("/api/auth/me").then(d => setMeId(String(d.user?.id || d.user?._id || ""))).catch(() => {});
     
-    /* eslint-disable-next-line */
   }, []);
   useEffect(load, [load]);
   const patch = async (id: string, data: any) => {

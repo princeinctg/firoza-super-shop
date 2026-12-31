@@ -6,7 +6,7 @@ import { api } from "./api";
 export function nativeBridge(): any {
   return typeof window !== "undefined" ? (window as any).FirozaNative : null;
 }
-export async function registerNativeDevice(categories = ["orders", "delivery", "offers", "mega", "products"]): Promise<boolean> {
+export async function registerNativeDevice(categories = ["orders", "delivery", "payments", "returns", "cancellations", "support", "offers", "mega", "products"]): Promise<boolean> {
   const bridge = nativeBridge();
   if (!bridge?.getFcmToken) return false;
   try {
@@ -98,7 +98,7 @@ export async function enableCustomerPush(): Promise<{ ok: boolean; denied?: bool
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
     await api("/api/notifications/push/subscribe", { method: "POST",
-      body: JSON.stringify({ subscription: sub.toJSON(), categories: ["orders", "delivery", "offers", "mega", "products"] }) });
+      body: JSON.stringify({ subscription: sub.toJSON(), categories: ["orders", "delivery", "payments", "returns", "cancellations", "support", "offers", "mega", "products"] }) });
     try { localStorage.setItem("firoza-push-enabled", "1"); } catch {}
     return { ok: true, message: "✅ Notifications on" };
   } catch (e: any) {

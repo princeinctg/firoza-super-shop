@@ -12,6 +12,9 @@ import { api, isOperator } from "@/lib/api";
 // vibration/voice, ekhane per-category on/off + test button.
 const VOICE_HINT: Record<NotifCategory, { bn: string; en: string }> = {
   order: { bn: "Voice: “নতুন অর্ডার এসেছে”", en: "Voice: “New order arrived”" },
+  payment: { bn: "Voice nai, halka bell (Royal na)", en: "No voice, soft bell (not Royal)" },
+  return: { bn: "Voice: “রিটার্নের অনুরোধ এসেছে”", en: "Voice: “Return request arrived”" },
+  cancel: { bn: "Voice: “অর্ডার বাতিল হয়েছে” (Soft Descending)", en: "Voice: “Order cancelled” (Soft Descending)" },
   reminder: { bn: "Voice: “পণ্য যুক্ত করতে হবে”", en: "Voice: “পণ্য যুক্ত করতে হবে” (add product)" },
   stock: { bn: "Voice: “পণ্য যুক্ত করতে হবে” / “প্রোডাক্ট শেষ হয়ে গেছে”", en: "Voice: add product / product finished" },
   security: { bn: "Voice: “নিরাপত্তা সতর্কতা” (সন্দেহজনক হলে “ক্রিমিনাল পাওয়া গেছে”)", en: "Voice: “Security alert” (suspicious only: “Criminal found”)" },
@@ -64,7 +67,7 @@ export default function NotificationCategories() {
     await playCategoryTest(c);
     const m = NOTIF_CATEGORY_META[c];
     fireToast({
-      kind: c === "info" ? "info" : c,
+      kind: c,
       title: `${m.icon} ${bn ? m.bn : m.en} — ${L("টেস্ট", "test")}`,
       body: bn ? VOICE_HINT[c].bn : VOICE_HINT[c].en,
       href: "/reminders",

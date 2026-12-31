@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { join } from "path";
 import { sanitizeBugText, bugPagePath, bugFingerprint, bugDedupeKey, isHarmlessClientAbort, bugIncidentWindowMs, reportBug } from "../src/bug-alerts";
 
 describe("bug alerts (King: bug hole Admin notification + email)", () => {
@@ -48,12 +49,12 @@ describe("King 2026-12-29: criminal label + bug spam", () => {
   it("operator block/unblock/emergency = Security, criminal na (admin+operator)", async () => {
     const fs = await import("fs");
     for (const f of ["../../admin/src/lib/alerts.ts", "../../operator/src/lib/alerts.ts"]) {
-      const s = fs.readFileSync(require("path").join(__dirname, f), "utf8");
+      const s = fs.readFileSync(join(__dirname, f), "utf8");
       expect(s).toContain("operator-blocked|operator-unblocked|operator-emergency");
       expect(s).not.toMatch(/unknown-staff\|blocked\|theft/);
     }
     for (const f of ["../../admin/src/components/Shell.tsx", "../../operator/src/components/Shell.tsx"]) {
-      const s = fs.readFileSync(require("path").join(__dirname, f), "utf8");
+      const s = fs.readFileSync(join(__dirname, f), "utf8");
       expect(s).toContain("isCriminalNotification(n.type, n.title)");
     }
   });

@@ -25,7 +25,6 @@ export default function OperatorReviewsPage() {
   useEffect(() => {
     load();
     api("/api/auth/me").then(d => setMeId(String(d.user?.id || d.user?._id || ""))).catch(() => {});
-    /* eslint-disable-next-line */
   }, []);
 
   async function saveReply(r: any) {

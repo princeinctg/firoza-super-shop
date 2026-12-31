@@ -3,7 +3,7 @@
     "name": "Firoza Admin",
     "slug": "firoza-admin",
     "scheme": "firoza-admin",
-    "version": "1.0.0",
+    "version": "3.11.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -20,7 +20,7 @@
       }
     },
     "extra": {
-      "adminUrl": "https://firoza-super-shop-admin.onrender.com"
+      "adminUrl": "https://firoza-super-shop.vercel.app"
     }
   }
 }
