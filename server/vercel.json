@@ -1,1 +1,25 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","crons":[{"path":"/api/cron/tick","schedule":"0 1 * * *"}],"functions":{"api/index.ts":{"includeFiles":"node_modules/{jose,web-push,@node-rs,asn1.js,bn.js,inherits,minimalistic-assert,safer-buffer,http_ece,jws,jwa,buffer-equal-constant-time,ecdsa-sig-formatter,safe-buffer,agent-base,https-proxy-agent,debug,ms}/**","maxDuration":60}},"rewrites":[{"destination":"/api/index","source":"/(.*)"}]}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/cron/tick",
+      "schedule": "0 1 * * *"
+    }
+  ],
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "node_modules/{jose,web-push,@node-rs,asn1.js,bn.js,inherits,minimalistic-assert,safer-buffer,http_ece,jws,jwa,buffer-equal-constant-time,ecdsa-sig-formatter,safe-buffer,agent-base,https-proxy-agent,debug,ms}/**",
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/index"
+    },
+    {
+      "destination": "/api/index",
+      "source": "/(.*)"
+    }
+  ]
+}
