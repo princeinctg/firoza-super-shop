@@ -15,11 +15,11 @@
   "rewrites": [
     {
       "source": "/",
-      "destination": "/api/index"
+      "destination": "/api"
     },
     {
-      "destination": "/api/index",
-      "source": "/(.*)"
+      "source": "/(.*)",
+      "destination": "/api/index"
     }
   ]
 }
