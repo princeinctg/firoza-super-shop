@@ -20,6 +20,7 @@ export interface BugReportInput {
 }
 
 const SENSITIVE = [
+  /\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g,                     // IPs (King 2027-01-02: raw Atlas IP in alert)
   /[\w.+-]+@[\w-]+\.[\w.]+/g,                                  // emails
   /\b(?:\+?880|0)1[3-9]\d{8}\b/g,                              // BD mobiles
   /\b\d{4,}\b/g,                                               // OTPs / long numbers
@@ -36,8 +37,26 @@ export const bugPagePath = (raw: unknown): string => {
   const s = String(raw ?? "").split(/[?#]/)[0].trim();
   return (/^\/[\w\-./]*$/.test(s) ? s : "/").slice(0, 160);
 };
+/** King 2027-01-02 12:57 AM: Atlas closed the idle Mongo monitor
+ *  connection ("connection <monitor> to <ip>:<port> closed") on a
+ *  serverless tick; reminder + guest-expiry each alerted separately.
+ *  This is a transient driver reconnect case: scheduler jobs retry
+ *  once (api/index.ts), and if it still fails both jobs share ONE
+ *  incident fingerprint instead of one alert per job. */
+export function isTransientMongoConnectionError(...texts: unknown[]): boolean {
+  const t = texts.map(x => {
+    if (x && typeof x === "object") {
+      const e: any = x;
+      return `${e.code || ""} ${e.name || ""} ${e.message || String(x)}`;
+    }
+    return String(x ?? "");
+  }).join(" ");
+  return /connection <monitor> to \S+ closed|MongoNetworkError|connection pool (?:was )?closed|topology was destroyed|server selection timed out|connection (?:to \S+ )?(?:was )?closed/i.test(t);
+}
 export function bugFingerprint(input: BugReportInput): string {
   const norm = input.kind === "api-network" ? "api-network transient"
+    : input.kind === "scheduler" && isTransientMongoConnectionError(input.message, input.detail)
+      ? "scheduler transient mongo connection"
     : sanitizeBugText(input.message, 200).toLowerCase()
     .replace(/\d+/g, "#").replace(/[^a-z\u0980-\u09FF# ]+/g, " ").replace(/\s+/g, " ").trim();
   return crypto.createHash("sha256")

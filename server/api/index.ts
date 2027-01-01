@@ -23,7 +23,7 @@ import { ensureIndexes } from "../src/models";
 import { runStatementScheduler, processEmailQueue } from "../src/email";
 import { fireDueReminders } from "../src/reminder-scheduler";
 import { expireStaleGuestOrders } from "../src/guest-expiry";
-import { reportBug, runHealthWatchdog } from "../src/bug-alerts";
+import { reportBug, runHealthWatchdog, isTransientMongoConnectionError } from "../src/bug-alerts";
 
 const app = createApp();
 let connecting: Promise<unknown> | null = null;
@@ -59,6 +59,21 @@ let lastStatementTickAt = 0;
 let fastTickRunning = false;
 let statementTickRunning = false;
 
+/** King 2027-01-02: Atlas closed the idle monitor connection between
+ *  60s ticks; the job's first query failed and alerted Admin. Jobs are
+ *  idempotent/atomically claimed, so one retry after a short pause
+ *  (driver reconnects) is safe and turns a transient blip into a
+ *  silent recovery. Real failures still throw and alert. */
+export async function runSchedulerJob<T>(fn: () => Promise<T>, retryDelayMs = 1_000): Promise<T> {
+  try {
+    return await fn();
+  } catch (e: any) {
+    if (!isTransientMongoConnectionError(e)) throw e;
+    await new Promise((r) => setTimeout(r, retryDelayMs));
+    return fn();
+  }
+}
+
 function maybeOpportunisticTick(): void {
   if (mongoose.connection.readyState !== 1) return;
   const now = Date.now();
@@ -67,15 +82,15 @@ function maybeOpportunisticTick(): void {
     fastTickRunning = true;
     // Fire-and-forget: never delay or fail the customer's request.
     void (async () => {
-      try { await fireDueReminders(); } catch (e: any) { console.error("Reminder tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Reminder scheduler fail", detail: e?.message }); }
-      try { await expireStaleGuestOrders(); } catch (e: any) { console.error("Guest expiry tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Guest expiry scheduler fail", detail: e?.message }); }
+      try { await runSchedulerJob(fireDueReminders); } catch (e: any) { console.error("Reminder tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Reminder scheduler fail", detail: e?.message }); }
+      try { await runSchedulerJob(expireStaleGuestOrders); } catch (e: any) { console.error("Guest expiry tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Guest expiry scheduler fail", detail: e?.message }); }
     })().finally(() => { fastTickRunning = false; });
   }
   if (!statementTickRunning && now - lastStatementTickAt >= STATEMENT_TICK_INTERVAL_MS) {
     lastStatementTickAt = now;
     statementTickRunning = true;
     void processEmailQueue().catch(() => {});
-    void runStatementScheduler()
+    void runSchedulerJob(runStatementScheduler)
       .catch((e: any) => { console.error("Statement tick:", e?.message); void reportBug({ source: "cron", kind: "scheduler", message: "Statement scheduler fail", detail: e?.message }); })
       .finally(() => { statementTickRunning = false; });
   }
@@ -101,9 +116,9 @@ async function handleCronTick(req: any, res: any) {
     return res.status(503).json({ success: false, message: "Database connection failed, try again" });
   }
   const [reminders, guestExpired, statements, health, emailQueue] = await Promise.allSettled([
-    fireDueReminders(),
-    expireStaleGuestOrders(),
-    runStatementScheduler(),
+    runSchedulerJob(fireDueReminders),
+    runSchedulerJob(expireStaleGuestOrders),
+    runSchedulerJob(runStatementScheduler),
     runHealthWatchdog(), // King: panel/API/AI down hole Admin notification + email
     processEmailQueue(), // King: Brevo fire ashle queued bug email abar jai
   ]);
