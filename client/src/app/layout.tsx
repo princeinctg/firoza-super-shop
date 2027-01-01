@@ -70,7 +70,7 @@ const JSON_LD = {
       applicationCategory: "ShoppingApplication",
       downloadUrl: `${SITE.origin}/downloads/firoza-super-shop.apk`,
       installUrl: `${SITE.origin}/downloads/firoza-super-shop.apk`,
-      softwareVersion: "3.4",
+      softwareVersion: "3.5",
       fileSize: "2.8MB",
       offers: { "@type": "Offer", price: "0", priceCurrency: "BDT" },
       publisher: { "@id": `${SITE.origin}/#store` },

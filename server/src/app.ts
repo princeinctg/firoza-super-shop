@@ -1647,9 +1647,9 @@ export function createApp() {
   app.get("/", rootHandler);
   app.get("/api", rootHandler);
   app.get("/api/app-version", (_req,res)=>res.json({success:true,data:{
-    customer:{version:"3.4",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-super-shop.apk"},
-    admin:{version:"3.12",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-admin.apk"},
-    operator:{version:"3.12",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-operator.apk"}}}));
+    customer:{version:"3.5",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-super-shop.apk"},
+    admin:{version:"3.13",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-admin.apk"},
+    operator:{version:"3.13",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-operator.apk"}}}));
   // King 2026-12-28: kono option bug hole Admin notification + email.
   // Public reporter (customer web too): rate-limited, sanitized+d deduped
   // server-side (1/error/hour), Admin-only notification + admin email.

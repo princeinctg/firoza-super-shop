@@ -25,7 +25,7 @@ export async function getMarketingSettings(): Promise<MarketingSettings> {
   const m = s?.marketing || {};
   // Env wins over DB so King/owner can configure from the host dashboard without the UI.
   return {
-    pixelId: clean(process.env.META_PIXEL_ID || m.pixelId, 40).replace(/[^\d]/g, ""),
+    pixelId: clean(process.env.META_PIXEL_ID || m.pixelId || "1170743159004870", 40).replace(/[^\d]/g, ""),
     facebookPageUrl: clean(process.env.FACEBOOK_PAGE_URL || m.facebookPageUrl, 300),
     facebookPageId: clean(process.env.FACEBOOK_PAGE_ID || m.facebookPageId, 40).replace(/[^\d]/g, ""),
     messengerUsername: clean(process.env.MESSENGER_USERNAME || m.messengerUsername, 80).replace(/^@/, "").replace(/[^A-Za-z0-9._-]/g, ""),

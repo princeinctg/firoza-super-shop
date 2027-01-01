@@ -187,6 +187,7 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
         web.addJavascriptInterface(new NativeBridge(), "FirozaNative");
+        web.setDownloadListener((url,ua,cd,mime,len)->{try{android.app.DownloadManager dm=(android.app.DownloadManager)getSystemService(DOWNLOAD_SERVICE);android.app.DownloadManager.Request r=new android.app.DownloadManager.Request(android.net.Uri.parse(url));r.setMimeType("application/vnd.android.package-archive");r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS,"firoza-update.apk");dm.enqueue(r);}catch(Throwable e){try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)));}catch(Throwable ignored){}}});
         web.setWebViewClient(new WebViewClient() {
             // Android 6 (API 23) WebView only calls this String overload;
             // without it every link (incl. Google) stayed/broke in WebView.
@@ -423,7 +424,7 @@ public class MainActivity extends Activity {
     private static final String APP_ROLE = "operator";
     // Keep in sync with build-apk.sh --version-name; web reads it via
     // the bridge instead of hardcoding a drifting label.
-    private static final String APP_VERSION = "3.12";
+    private static final String APP_VERSION = "3.13";
     private void createNotificationChannels() {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);

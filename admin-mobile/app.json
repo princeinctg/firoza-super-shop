@@ -3,7 +3,7 @@
     "name": "Firoza Admin",
     "slug": "firoza-admin",
     "scheme": "firoza-admin",
-    "version": "3.12.0",
+    "version": "3.13.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
