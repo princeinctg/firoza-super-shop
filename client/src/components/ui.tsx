@@ -490,6 +490,21 @@ export function Footer() {
             <a href="https://wa.me/8801580453161" target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-10 px-4 rounded-full bg-[#15803d] text-white font-bold">WhatsApp</a>
             <a href="tel:+8801580453161" className="inline-flex items-center min-h-10 px-4 rounded-full bg-white/10 border border-white/25 text-white font-bold">{lang === "en" ? "Call: +880 1580-453161" : "কল: +880 1580-453161"}</a>
           </p>
+          <p className="mt-4 flex flex-wrap gap-2" aria-label={lang === "en" ? "Follow Firoza Super Shop" : "ফিরোজা সুপার শপকে ফলো করুন"}>
+            {[
+              ["Facebook", "https://www.facebook.com/profile.php?id=61598400896313", <path key="i" d="M13.5 21v-7h2.4l.4-3h-2.8V9.1c0-.9.3-1.5 1.6-1.5h1.3V4.9c-.3 0-1.1-.1-2-.1-2 0-3.4 1.2-3.4 3.5V11H8.5v3H11v7h2.5z" />],
+              ["Instagram", "https://www.instagram.com/firozasupershop/", <g key="i" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="4" width="16" height="16" rx="4.5" /><circle cx="12" cy="12" r="3.6" /><circle cx="17" cy="7" r="1" fill="currentColor" stroke="none" /></g>],
+              ["YouTube", "https://www.youtube.com/@firozasupershop", <path key="i" d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8c1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15.2V8.8L15.5 12z" />],
+              ["TikTok", "https://www.tiktok.com/@firoza.super.shop", <path key="i" d="M16.6 3c.4 2 1.7 3.4 3.9 3.6v3c-1.5 0-2.8-.5-3.9-1.3v6.5a5.9 5.9 0 1 1-5.9-5.9c.3 0 .7 0 1 .1v3.1a2.8 2.8 0 1 0 1.9 2.7V3h3z" />],
+              ["X", "https://x.com/FirozaSuperShop", <path key="i" d="M17.8 3h3l-6.7 7.7L22 21h-6.2l-4.8-6.3L5.4 21h-3l7.2-8.2L2 3h6.4l4.4 5.8zm-1.1 16.1h1.7L7.4 4.8H5.6z" />],
+              ["Threads", "https://www.threads.com/@firozasupershop", <path key="i" d="M12 2a10 10 0 1 0 10 10h-2.2A7.8 7.8 0 1 1 12 4.2c3.2 0 5.7 2 6.9 4.9.3.8.4 1.7.2 2.5-.2 1-1 1.6-2 1.4-1.2-.2-1.7-1.4-1.9-2.7-.2-1.4-.9-2.3-2.2-2.3-1.6 0-2.6 1.3-2.6 3s1 3 2.6 3c1 0 1.9-.6 2.4-1.5l1.8 1.1A4.9 4.9 0 1 1 12 2z" transform="scale(0.92) translate(1 1)" />],
+            ].map(([name, href, icon]: any) => (
+              <a key={name} href={href} target="_blank" rel="noopener noreferrer" aria-label={`Firoza Super Shop on ${name}`} title={name}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/10 border border-white/25 text-white hover:bg-white/20 active:scale-95 transition">
+                <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">{icon}</svg>
+              </a>
+            ))}
+          </p>
         </div>
         <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="flex min-h-10 items-center hover:text-white">{x}</Link>)}</div>
         <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="flex min-h-10 items-center hover:text-white">{t("trackOrder")}</Link><Link href="/terms#returns" className="flex min-h-10 items-center hover:text-white">{t("returns")}</Link><Link href="/terms#delivery" className="flex min-h-10 items-center hover:text-white">{t("deliveryInfo")}</Link><Link href="/terms" className="flex min-h-10 items-center hover:text-white">{lang === "en" ? "Terms of Service" : "সেবার শর্তাবলী"}</Link><Link href="/privacy" className="flex min-h-10 items-center hover:text-white">{t("privacy")}</Link></div>
