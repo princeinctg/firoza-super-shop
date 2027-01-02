@@ -1650,6 +1650,15 @@ export function createApp() {
     customer:{version:"3.5",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-super-shop.apk"},
     admin:{version:"3.13",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-admin.apk"},
     operator:{version:"3.13",url:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-operator.apk"}}}));
+  // Update fallback for old app WebViews without the downloadUpdate bridge:
+  // plain https on the API host -> old wrapper opens system browser -> APK.
+  // (intent-scheme URL failed with ERR_UNKNOWN_URL_SCHEME, King screenshot 2027-01-02.)
+  app.get("/api/app-download/:app", (req,res)=>{
+    const urls:Record<string,string>={customer:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-super-shop.apk",admin:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-admin.apk",operator:"https://firoza-super-shop-wv57.vercel.app/downloads/firoza-operator.apk"};
+    const url=urls[String(req.params.app||"")];
+    if(!url)return res.status(404).json({success:false,message:"Unknown app"});
+    return res.redirect(302,url);
+  });
   // King 2026-12-28: kono option bug hole Admin notification + email.
   // Public reporter (customer web too): rate-limited, sanitized+d deduped
   // server-side (1/error/hour), Admin-only notification + admin email.
