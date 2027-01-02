@@ -225,9 +225,9 @@ export default function VoiceOrder() {
       <button
         onClick={() => setOpen(true)}
         aria-label={L("ভয়েসে অর্ডার করুন", "Order by voice")}
-        className="fixed z-40 bottom-44 md:bottom-6 left-4 flex items-center gap-2 rounded-full grad text-white font-extrabold shadow-xl px-5 py-3.5 min-h-14 active:scale-95 transition"
+        className="fixed z-40 bottom-[5.25rem] md:bottom-5 left-3 sm:left-5 flex items-center gap-1.5 rounded-full grad text-white font-extrabold text-sm shadow-xl ring-2 ring-white px-3.5 min-h-11 active:scale-95 transition"
       >
-        <Mic size={24} aria-hidden="true" />
+        <Mic size={19} aria-hidden="true" />
         <span>{L("ভয়েসে অর্ডার", "Voice order")}</span>
       </button>
 

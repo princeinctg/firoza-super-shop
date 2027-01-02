@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { MessageCircle, X, Send } from "lucide-react";
+import { MessageCircle, X, Send, Phone } from "lucide-react";
 import { api } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { usePathname } from "next/navigation";
@@ -38,17 +38,21 @@ export default function ChatWidget() {
   return (
     <>
       {!onProduct && <button onClick={() => setOpen(!open)} aria-label={t("chatOpen")} aria-expanded={open}
-        className="fixed bottom-24 md:bottom-5 right-3.5 sm:right-5 z-[60] h-12 px-4 inline-flex items-center gap-2 grad text-white font-black text-sm rounded-full shadow-xl ring-2 ring-white hover:scale-105 active:scale-95 transition">
+        className="fixed bottom-[5.25rem] md:bottom-5 right-3 sm:right-5 z-[60] h-11 px-3.5 inline-flex items-center gap-1.5 grad text-white font-black text-sm rounded-full shadow-xl ring-2 ring-white hover:scale-105 active:scale-95 transition">
         {open ? <X className="text-white" /> : <><MessageCircle className="fill-white text-white" size={20} />{lang === "en" ? "Chat" : "চ্যাট"}</>}
       </button>}
         {open && (
-          <div className="firoza-pop fixed bottom-40 lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70dvh)" }}>
+          <div className="firoza-pop fixed bottom-[8.75rem] lg:bottom-24 right-3 sm:right-5 z-[60] w-[calc(100vw-24px)] max-w-sm bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: "min(520px, 70dvh)" }}>
             <div className="grad text-white px-4 py-3 flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <b>{t("chatTitle")}</b>
                 <p className="text-xs text-white/85">{t("chatSub")}</p>
               </div>
               <button onClick={() => setOpen(false)} aria-label={t("close")} className="shrink-0 grid h-10 w-10 place-items-center rounded-full bg-white/20 hover:bg-white/30 transition"><X size={17} /></button>
+            </div>
+            <div className="flex gap-2 px-3 py-2.5 border-b bg-white">
+              <a href="https://wa.me/8801580453161" target="_blank" rel="noopener noreferrer" className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-10 rounded-full bg-[#15803d] text-white text-sm font-bold"><MessageCircle size={16} aria-hidden="true" />WhatsApp</a>
+              <a href="tel:+8801580453161" className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-10 rounded-full grad text-white text-sm font-bold"><Phone size={16} aria-hidden="true" />{lang === "en" ? "Call shop" : "দোকানে কল"}</a>
             </div>
             <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#fbfaff]">
               <div className="max-w-[85%] px-3.5 py-2.5 rounded-2xl text-sm whitespace-pre-line break-words bg-white shadow-sm rounded-bl-md">{t("chatGreeting")}</div>

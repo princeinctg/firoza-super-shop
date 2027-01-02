@@ -486,6 +486,10 @@ export function Footer() {
           <p className="mt-2 text-purple-200">{t("footerDesc")}</p>
           <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wide text-emerald-300"><BadgeCheck size={15} aria-hidden="true" />{lang === "en" ? "Official Website of Firoza Super Shop" : "ফিরোজা সুপার শপের অফিসিয়াল ওয়েবসাইট"}</p>
           <p className="mt-3">{t("weAccept")}</p>
+          <p className="mt-3 flex flex-wrap gap-2">
+            <a href="https://wa.me/8801580453161" target="_blank" rel="noopener noreferrer" className="inline-flex items-center min-h-10 px-4 rounded-full bg-[#15803d] text-white font-bold">WhatsApp</a>
+            <a href="tel:+8801580453161" className="inline-flex items-center min-h-10 px-4 rounded-full bg-white/10 border border-white/25 text-white font-bold">{lang === "en" ? "Call: +880 1580-453161" : "কল: +880 1580-453161"}</a>
+          </p>
         </div>
         <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="flex min-h-10 items-center hover:text-white">{x}</Link>)}</div>
         <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="flex min-h-10 items-center hover:text-white">{t("trackOrder")}</Link><Link href="/terms#returns" className="flex min-h-10 items-center hover:text-white">{t("returns")}</Link><Link href="/terms#delivery" className="flex min-h-10 items-center hover:text-white">{t("deliveryInfo")}</Link><Link href="/terms" className="flex min-h-10 items-center hover:text-white">{lang === "en" ? "Terms of Service" : "সেবার শর্তাবলী"}</Link><Link href="/privacy" className="flex min-h-10 items-center hover:text-white">{t("privacy")}</Link></div>
