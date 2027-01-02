@@ -1,7 +1,7 @@
 export const metadata = { title: "Privacy Policy — Firoza Super Shop" };
 export default function PrivacyPage() {
   return (
-    <article className="mx-auto max-w-3xl px-4 py-10 leading-7">
+    <article className="mx-auto max-w-3xl px-4 py-10 leading-7 text-slate-800 dark:text-slate-100">
       <h1 className="mb-2 text-3xl font-black">Privacy Policy</h1>
       <p className="mb-6 text-sm opacity-70">Firoza Super Shop • Last updated: 23-12-26</p>
       <h2 className="mt-6 text-xl font-bold">Information we collect</h2>

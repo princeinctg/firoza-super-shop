@@ -80,6 +80,11 @@ export function onImageError(original: any) {
     if (orig && el.src !== orig && !el.dataset.fallback) {
       el.dataset.fallback = "1";
       el.src = orig;
+    } else if (orig && el.dataset.fallback === "1") {
+      // Audit 2027-01-02: one transient CDN/API failure left cards on the
+      // placeholder. Retry the original once cache-busted before hiding.
+      el.dataset.fallback = "2";
+      el.src = orig + (orig.includes("?") ? "&" : "?") + "retry=1";
     } else {
       el.style.opacity = "0";
     }

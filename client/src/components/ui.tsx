@@ -474,6 +474,8 @@ export function Header() {
 
 export function Footer() {
   const { lang, t } = useLang();
+  const [staffVersion, setStaffVersion] = useState("3.13");
+  useEffect(() => { api("/api/app-version").then(d => { const v = d.data?.admin?.version; if (v) setStaffVersion(String(v)); }).catch(() => {}); }, []);
   const [newsMsg, setNewsMsg] = useState("");
   const [newsBusy, setNewsBusy] = useState(false);
   return (
@@ -486,7 +488,7 @@ export function Footer() {
           <p className="mt-3">{t("weAccept")}</p>
         </div>
         <div><h4 className="font-bold text-white mb-2">{t("quickLinks")}</h4>{[[t("shop"), "/shop"], [t("flashSale"), "/shop?flash=1"], [t("importedProducts"), "/shop?imported=1"], [t("myOrders"), "/orders"], [t("wishlist"), "/wishlist"]].map(([x, href]) => <Link key={x} href={href} className="flex min-h-10 items-center hover:text-white">{x}</Link>)}</div>
-        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="flex min-h-10 items-center hover:text-white">{t("trackOrder")}</Link><Link href="/terms" className="flex min-h-10 items-center hover:text-white">{t("returns")}</Link><Link href="/terms" className="flex min-h-10 items-center hover:text-white">{t("deliveryInfo")}</Link><Link href="/privacy" className="flex min-h-10 items-center hover:text-white">{t("privacy")}</Link></div>
+        <div><h4 className="font-bold text-white mb-2">{t("customerService")}</h4><Link href="/track" className="flex min-h-10 items-center hover:text-white">{t("trackOrder")}</Link><Link href="/terms#returns" className="flex min-h-10 items-center hover:text-white">{t("returns")}</Link><Link href="/terms#delivery" className="flex min-h-10 items-center hover:text-white">{t("deliveryInfo")}</Link><Link href="/terms" className="flex min-h-10 items-center hover:text-white">{lang === "en" ? "Terms of Service" : "সেবার শর্তাবলী"}</Link><Link href="/privacy" className="flex min-h-10 items-center hover:text-white">{t("privacy")}</Link></div>
         <div>
           <h4 className="font-bold text-white mb-2">{t("newsletter")}</h4>
           <p className="mb-2">{t("newsletterSub")}</p>
@@ -512,13 +514,13 @@ export function Footer() {
             <a href="/downloads/firoza-admin.apk" download
               className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
               <ShieldCheck size={17} aria-hidden="true" />
-              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v3.11 · 2.8MB</span>
+              {lang === "en" ? "Admin App" : "Admin অ্যাপ"} <span className="font-normal text-purple-200">v{staffVersion}</span>
               <Download size={15} aria-hidden="true" />
             </a>
             <a href="/downloads/firoza-operator.apk" download
               className="bg-white/10 hover:bg-white/20 border border-white/25 text-white font-bold text-sm px-5 py-2.5 rounded-full active:scale-[0.98] transition inline-flex items-center gap-2">
               <Truck size={17} aria-hidden="true" />
-              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v3.11 · 2.8MB</span>
+              {lang === "en" ? "Operator App" : "Operator অ্যাপ"} <span className="font-normal text-purple-200">v{staffVersion}</span>
               <Download size={15} aria-hidden="true" />
             </a>
           </div>
@@ -549,9 +551,8 @@ export function ProductCard({ p, delay = 0 }: { p: any; delay?: number }) {
         {/* Template: discount badge top-left, floating share top-right */}
         <div className="relative w-full aspect-[4/3] max-h-52 sm:max-h-60 overflow-hidden shrink-0 bg-gradient-to-br from-purple-50 via-pink-50 to-cyan-50">
           <Link href={`/product/${p.slug || p._id}`} className="absolute inset-0 block" aria-label={p.name}>
-            {p.images?.[0]
-              ? <img decoding="async" src={optimizedImage(p.images[0], 480)} onError={onImageError(p.images[0])} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading="lazy" />
-              : <div className="absolute inset-0 grid place-items-center text-purple-300"><ShoppingBag size={56} strokeWidth={1.4} aria-hidden="true" /></div>}
+            <div className="absolute inset-0 grid place-items-center text-purple-300" aria-hidden="true"><ShoppingBag size={56} strokeWidth={1.4} /></div>
+            {p.images?.[0] && <img decoding="async" src={optimizedImage(p.images[0], 480)} onError={onImageError(p.images[0])} alt={p.name} className="absolute inset-0 w-full h-full object-cover" loading={delay === 0 ? "eager" : "lazy"} {...(delay === 0 ? { fetchPriority: "high" as const } : {})} />}
             {out && <span className="absolute inset-0 bg-white/70 grid place-items-center font-bold text-red-600">{t("outOfStock")}</span>}
           </Link>
           {p.discountPercent > 0 && <span className="absolute top-2.5 left-2.5 grad text-white text-[11px] font-bold px-2 py-0.5 rounded-full shadow-sm">-{p.discountPercent}%</span>}

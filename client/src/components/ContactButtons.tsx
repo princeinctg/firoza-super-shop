@@ -3,10 +3,11 @@ import { Phone } from "lucide-react";
 import { useLang } from "@/lib/i18n";
 import { usePathname } from "next/navigation";
 
-// Numbers come from env only — never hardcode real numbers in code.
-// NEXT_PUBLIC_WHATSAPP_NUMBER / NEXT_PUBLIC_CALL_NUMBER (country code + number, digits)
-const WA = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(/[^\d]/g, "");
-const CALL = (process.env.NEXT_PUBLIC_CALL_NUMBER || "").replace(/[^\d+]/g, "");
+// Env can override; default is the shop's public order number (already
+// printed on posts/site) so buttons never silently disappear when the
+// Vercel env vars are unset (audit 2027-01-02: no WhatsApp/Call on desktop).
+const WA = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "8801580453161").replace(/[^\d]/g, "");
+const CALL = (process.env.NEXT_PUBLIC_CALL_NUMBER || "+8801580453161").replace(/[^\d+]/g, "");
 
 export default function ContactButtons() {
   const { lang, t } = useLang();

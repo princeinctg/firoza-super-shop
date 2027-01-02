@@ -16,7 +16,8 @@ body { @apply bg-[#fbfaff] text-slate-800 antialiased; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* ---- Dark mode (pragmatic overrides; toggled by .dark on <html>) ---- */
-.dark body { background-color: #0f0b1e; color: #e2e8f0; }
+.dark body { background-color: #0f0b1e !important; color: #e2e8f0; }
+html.dark { background-color: #0f0b1e !important; }
 .dark .bg-white { background-color: #1c1633 !important; }
 .dark .bg-white\/95 { background-color: #17102e !important; }
 .dark .bg-white\/70 { background-color: rgba(28,22,51,.75) !important; }

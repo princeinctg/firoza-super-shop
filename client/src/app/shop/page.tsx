@@ -48,7 +48,24 @@ function ShopInner() {
       setTotal(cached.pagination?.total ?? (cached.data || []).length);
       setLoading(false);
     }
-    api("/api/products?" + cacheKey)
+    // Audit 2027-01-02: cosmetics-beauty category has 0 products; real
+    // beauty items live under personal/skin/hair/perfume. Aggregate them
+    // (real products only, nothing moved in DB) so Cosmetics is not empty.
+    const BEAUTY = ["cosmetics-beauty", "personal-care", "skin-care", "hair-care", "perfumes-fragrances"];
+    const fetchProducts = category === "cosmetics-beauty" && !search && !params?.get("brand") && !params?.get("flash") && !params?.get("imported")
+      ? Promise.all(BEAUTY.map(c => { const qq = new URLSearchParams(q); qq.set("category", c); qq.set("limit", "48"); qq.set("page", "1"); return api("/api/products?" + qq.toString()).catch(() => ({ data: [] })); }))
+          .then(rows => {
+            const merged = Array.from(new Map(rows.flatMap((r: any) => r.data || []).map((x: any) => [x._id, x])).values());
+            const price = (x: any) => x.effectivePrice ?? x.price ?? 0;
+            if (sort === "priceAsc") merged.sort((a: any, b: any) => price(a) - price(b));
+            else if (sort === "priceDesc") merged.sort((a: any, b: any) => price(b) - price(a));
+            else if (sort === "discount") merged.sort((a: any, b: any) => (b.discountPercent || 0) - (a.discountPercent || 0));
+            else if (sort === "newest") merged.sort((a: any, b: any) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+            else merged.sort((a: any, b: any) => (b.rating || 0) - (a.rating || 0));
+            return { data: merged, pagination: { pages: 1, total: merged.length } };
+          })
+      : api("/api/products?" + cacheKey);
+    fetchProducts
       .then(d => {
         if (page === 1) shopCache.set(cacheKey, d);
         if (stale) return;
